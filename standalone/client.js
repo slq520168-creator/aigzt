@@ -3491,32 +3491,12 @@ let freeToolLogoActive=0,freeToolLogosStarted=false;
 
 
 
-const FREE_TOOL_CATEGORY_ART=Object.freeze({
- "作图":["#7C3AED","#C084FC",'<rect x="6" y="8" width="28" height="24" rx="5" fill="#F5F3FF"/><circle cx="25" cy="15" r="3.1" fill="#FBBF24"/><path d="M8 29l9-11 7 8 4-5 4 8z" fill="#8B5CF6"/><path d="M28 3l1.5 4.5L34 9l-4.5 1.5L28 15l-1.5-4.5L22 9l4.5-1.5z" fill="#FDE68A"/>'],
- "聊天":["#2563EB","#60A5FA",'<path d="M10 19c0-6 5.4-10 12-10s12 4 12 10-5.4 10-12 10h-4l-6 4 1-6c-2-2-3-4-3-8z" fill="#DBEAFE"/><path d="M5 17c0-5.5 5-10 11.5-10S28 11.5 28 17 23 27 16.5 27h-3L7 31l1.2-6C6 23 5 20 5 17z" fill="#fff"/><g fill="#3B82F6"><circle cx="11.5" cy="17" r="1.7"/><circle cx="16.5" cy="17" r="1.7"/><circle cx="21.5" cy="17" r="1.7"/></g>'],
- "写作":["#D97706","#FBBF24",'<rect x="7" y="5" width="23" height="30" rx="4" fill="#FFF7ED"/><path d="M12 12h12v3H12zm0 6h10v3H12zm0 6h7v3h-7z" fill="#F59E0B"/><path d="M20 28l-1 6 6-2 11-14-5-4z" fill="#92400E"/><path d="M31 14l2-3a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3l-2 2z" fill="#FDE68A"/>'],
- "编程":["#0F766E","#2DD4BF",'<rect x="5" y="8" width="30" height="24" rx="4" fill="#E0F2F1"/><path d="M5 12a4 4 0 0 1 4-4h22a4 4 0 0 1 4 4v3H5z" fill="#115E59"/><g fill="#99F6E4"><circle cx="10" cy="11.5" r="1"/><circle cx="14" cy="11.5" r="1"/></g><path d="M15 19l-5 4 5 4 2-2-3-2 3-2zm10 0l5 4-5 4-2-2 3-2-3-2zm-3-2h-3l-3 12h3z" fill="#0F766E"/>'],
- "修图":["#DB2777","#F472B6",'<rect x="7" y="7" width="25" height="25" rx="5" fill="#FCE7F3"/><path d="M9 28l8-10 6 6 3-4 4 8z" fill="#EC4899"/><circle cx="25" cy="13" r="3" fill="#FBBF24"/><path d="M14 5v5H9v3h8V5zm17 21h-3v5h-5v3h8z" fill="#831843"/><path d="M33 3l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#FFF"/>'],
- "角色":["#9333EA","#E879F9",'<circle cx="20" cy="14" r="8" fill="#FDF4FF"/><path d="M6 33c0-8 5-13 14-13s14 5 14 13a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3z" fill="#F3E8FF"/><path d="M20 26l2 3.5 4 .5-3 2.5.8 3.5-3.8-2-3.8 2 .8-3.5-3-2.5 4-.5z" fill="#F59E0B"/>'],
- "识图":["#0891B2","#22D3EE",'<path d="M5 20s5-11 15-11 15 11 15 11-5 11-15 11S5 20 5 20z" fill="#ECFEFF"/><circle cx="20" cy="20" r="8" fill="#67E8F9"/><circle cx="20" cy="20" r="4.5" fill="#155E75"/><circle cx="22" cy="17" r="1.5" fill="#FFF"/>'],
- "办公":["#2563EB","#38BDF8",'<rect x="7" y="8" width="26" height="25" rx="4" fill="#EFF6FF"/><path d="M7 12a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v4H7z" fill="#1E40AF"/><g fill="#BFDBFE"><rect x="11" y="19" width="7" height="5" rx="1"/><rect x="22" y="19" width="7" height="5" rx="1"/><rect x="11" y="26" width="7" height="4" rx="1"/><rect x="22" y="26" width="7" height="4" rx="1"/></g>'],
- "综合":["#4F46E5","#A78BFA",'<rect x="7" y="7" width="11" height="11" rx="3" fill="#E0E7FF"/><rect x="22" y="7" width="11" height="11" rx="3" fill="#FDE68A"/><rect x="7" y="22" width="11" height="11" rx="3" fill="#A7F3D0"/><rect x="22" y="22" width="11" height="11" rx="3" fill="#FBCFE8"/>'],
- "音频":["#0D9488","#5EEAD4",'<rect x="5" y="15" width="4" height="10" rx="2" fill="#CCFBF1"/><rect x="11" y="10" width="4" height="20" rx="2" fill="#F0FDFA"/><rect x="18" y="5" width="4" height="30" rx="2" fill="#FFF"/><rect x="25" y="10" width="4" height="20" rx="2" fill="#F0FDFA"/><rect x="31" y="15" width="4" height="10" rx="2" fill="#CCFBF1"/>'],
- "搜索":["#0284C7","#7DD3FC",'<circle cx="17" cy="17" r="10" fill="#E0F2FE"/><circle cx="17" cy="17" r="6" fill="#38BDF8"/><rect x="23" y="24" width="14" height="6" rx="3" transform="rotate(45 23 24)" fill="#F0F9FF"/>'],
- "翻译":["#059669","#6EE7B7",'<rect x="4" y="6" width="23" height="23" rx="5" fill="#ECFDF5"/><rect x="17" y="17" width="19" height="19" rx="4" fill="#A7F3D0"/><path d="M9 12h13v2h-3c-.5 3-1.5 5-3 7l4 3-1 2-5-4-4 4-2-2 5-3-3-5 2-1 3 4 2-5H9zm17 10h2l5 11h-3l-1-3h-5l-1 3h-3zm1 3l-2 3h3z" fill="#047857"/>'],
- "API/开发":["#334155","#64748B",'<rect x="5" y="9" width="30" height="22" rx="5" fill="#F1F5F9"/><path d="M14 15l-6 5 6 5 2-3-3-2 3-2zm12 0l6 5-6 5-2-3 3-2-3-2zm-5-2h-3l-3 14h3z" fill="#334155"/><circle cx="32" cy="8" r="5" fill="#34D399"/>'],
- "智能体":["#6366F1","#818CF8",'<rect x="7" y="12" width="26" height="21" rx="7" fill="#EEF2FF"/><rect x="11" y="16" width="18" height="11" rx="4" fill="#312E81"/><circle cx="16" cy="21.5" r="2.5" fill="#67E8F9"/><circle cx="24" cy="21.5" r="2.5" fill="#67E8F9"/><path d="M19 6h2v6h-2z" fill="#FFF"/><circle cx="20" cy="6" r="3" fill="#FDE68A"/>'],
- "本地":["#475569","#94A3B8",'<rect x="5" y="7" width="30" height="23" rx="4" fill="#F1F5F9"/><rect x="8" y="10" width="24" height="15" rx="2" fill="#334155"/><path d="M17 30h6v4h7v2H10v-2h7z" fill="#E2E8F0"/><path d="M13 17h14v2H13z" fill="#38BDF8"/>'],
- "营销":["#EA580C","#FDBA74",'<path d="M5 17h10l17-8v22l-17-8H5z" fill="#FFF7ED"/><path d="M10 23h6l3 11h-6z" fill="#FED7AA"/><path d="M30 9h4v22h-4z" fill="#9A3412"/><path d="M35 16l4-3v5l-4 1zm0 7 4 1v5l-4-3z" fill="#FDE68A"/>'],
- "目录":["#CA8A04","#FACC15",'<path d="M5 11a4 4 0 0 1 4-4h10l4 4h8a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#FEF9C3"/><path d="M5 17h30v14a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#FDE68A"/><rect x="12" y="22" width="16" height="3" rx="1.5" fill="#CA8A04"/><rect x="12" y="28" width="11" height="3" rx="1.5" fill="#CA8A04"/>'],
- "互动":["#E11D48","#FB7185",'<path d="M8 13a8 8 0 0 1 9-1l3 2 3-2a8 8 0 0 1 9 1c8 8-3 16-12 23C11 29 0 21 8 13z" fill="#FFF1F2"/><path d="M20 18l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="#FB7185"/>']
-});
+// Original Microsoft Fluent Emoji 3D PNG artwork, MIT licensed.
+const FREE_TOOL_CATEGORY_ART=Object.freeze({"作图":"image","聊天":"chat","写作":"writing","编程":"code","修图":"edit","角色":"character","识图":"vision","办公":"office","综合":"general","音频":"audio","搜索":"search","翻译":"translate","API/开发":"api","智能体":"agent","本地":"local","营销":"marketing","目录":"directory","互动":"interactive"});
 const FREE_TOOL_CATEGORY_ONLY_HOSTS=new Set(["perchance.org","vexa-ai.pages.dev","prompthero.com","tensor.art","www.yollo.ai","www.polybuzz.ai","pixlr.com","quillbot.com"]);
 function freeToolCategoryArt(item){
  const category=item.category==="音乐"?"音频":item.category==="思维导图"?"办公":item.category;
- const [top,bottom,art]=FREE_TOOL_CATEGORY_ART[category]||FREE_TOOL_CATEGORY_ART["综合"];
- const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="'+top+'"/><stop offset="1" stop-color="'+bottom+'"/></linearGradient></defs><rect width="40" height="40" rx="9" fill="url(#bg)"/>'+art+'</svg>';
- return "data:image/svg+xml,"+encodeURIComponent(svg);
+ return "/tool-icons/preview/v1/category-"+(FREE_TOOL_CATEGORY_ART[category]||"general");
 }
 function freeToolLogoSources(item){
  let u=null;try{u=item.url?new URL(item.url):null}catch{}
@@ -3559,6 +3539,7 @@ function freeToolLogo(item){
 function preloadFreeToolLogos(){
  if(freeToolLogosStarted)return;
  freeToolLogosStarted=true;
+ for(const id of new Set(Object.values(FREE_TOOL_CATEGORY_ART)))void freeToolLogoRequest("/tool-icons/preview/v1/category-"+id);
  for(const item of EXTERNAL_FREE_TOOLS){
   if(["视频","动图","贴纸","图生图"].includes(item.category))continue;
   try{if(new URL(item.url).protocol==="https:"&&freeToolLogoSources(item).length)void freeToolLogo(item)}catch{}
