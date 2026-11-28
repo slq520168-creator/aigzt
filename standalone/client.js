@@ -3483,30 +3483,28 @@ function isPerchanceTool(item){
  try{return new URL(item.url).hostname==="perchance.org"||item.provider==="Perchance 社区"}catch{return false}
 }
 const PERCHANCE_CREATOR_PATHS=new Set(["/fur-ai","/ai-character-chat","/ai-character-chat-extended","/ai-character-generator","/ai-chat-roleplay-v2","/ai-character-description"]);
-// One eager load per official icon source for the lifetime of the document.
-// Draw the actual decoded image onto each card; cross-origin pixels are never read or exported.
+// Build-time snapshots of the actual website favicons. No drawn substitutes.
+const FREE_TOOL_LOCAL_ICONS=Object.freeze({});
 const freeToolLogoCache=new Map(),freeToolLogoQueue=[];
 const FREE_TOOL_LOGO_CONCURRENCY=16;
 let freeToolLogoActive=0,freeToolLogosStarted=false;
 function freeToolLogoSources(item){
- let hostname=null;try{hostname=item.url?new URL(item.url).hostname:null}catch{}
- return [...new Set((hostname?[FREE_TOOL_OFFICIAL_ICONS[hostname],"https://"+hostname+"/favicon.ico","https://"+hostname+"/apple-touch-icon.png"]:[SITE_BRAND_ICON]).filter(Boolean))];
+ let host=null;try{host=item.url?new URL(item.url).hostname:null}catch{}
+ return [...new Set((host?[FREE_TOOL_LOCAL_ICONS[host],FREE_TOOL_OFFICIAL_ICONS[host],"https://"+host+"/favicon.ico","https://"+host+"/apple-touch-icon.png"]:[SITE_BRAND_ICON]).filter(Boolean))];
 }
 function loadFreeToolLogo(url){
  return new Promise(resolve=>{
   const img=new Image();img.referrerPolicy="no-referrer";img.decoding="async";
-  let done=false;
-  const finish=value=>{if(done)return;done=true;clearTimeout(timer);img.onload=img.onerror=null;if(!value)img.removeAttribute("src");resolve(value)};
-  const timer=setTimeout(()=>finish(null),8000);
+  let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);img.onload=img.onerror=null;if(!value)img.removeAttribute("src");resolve(value)};
+  const timer=setTimeout(()=>finish(null),12000);
   img.onload=()=>finish(img.naturalWidth>1&&img.naturalHeight>1?img:null);
-  img.onerror=()=>finish(null);
-  img.src=url;
+  img.onerror=()=>finish(null);img.src=url;
  });
 }
 function pumpFreeToolLogos(){
  while(freeToolLogoActive<FREE_TOOL_LOGO_CONCURRENCY&&freeToolLogoQueue.length){
   const job=freeToolLogoQueue.shift();freeToolLogoActive++;
-  loadFreeToolLogo(job.url).then(job.resolve,()=>job.resolve(null)).finally(()=>{freeToolLogoActive--;pumpFreeToolLogos()});
+  loadFreeToolLogo(job.url).then(img=>{if(!img)freeToolLogoCache.delete(job.url);job.resolve(img)},()=>{freeToolLogoCache.delete(job.url);job.resolve(null)}).finally(()=>{freeToolLogoActive--;pumpFreeToolLogos()});
  }
 }
 function freeToolLogoRequest(url){
@@ -3522,6 +3520,7 @@ function freeToolLogo(item){
  if(!freeToolDomainLogos.has(key)){
   const task=(async()=>{for(const url of candidates){const img=await freeToolLogoRequest(url);if(img)return img}return null})();
   freeToolDomainLogos.set(key,task);
+  void task.then(img=>{if(!img&&freeToolDomainLogos.get(key)===task)freeToolDomainLogos.delete(key)});
  }
  return freeToolDomainLogos.get(key);
 }
@@ -3536,19 +3535,20 @@ function preloadFreeToolLogos(){
 }
 function freeToolGraphic(item){
  const graphic=node("span","free-tool-icon");graphic.setAttribute("aria-hidden","true");
- const canvas=node("canvas","free-tool-logo");canvas.width=96;canvas.height=96;
- graphic.append(canvas);
- void freeToolLogo(item).then(img=>{
-  if(!img){graphic.classList.add("logo-unavailable");return}
-  try{
-   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable");
-   const ratio=Math.min(96/img.naturalWidth,96/img.naturalHeight);
-   const w=img.naturalWidth*ratio,h=img.naturalHeight*ratio;
-   ctx.drawImage(img,(96-w)/2,(96-h)/2,w,h);
-   graphic.classList.add("has-logo");
-  }catch{graphic.classList.add("logo-unavailable")}
- });
- return graphic;
+ const img=node("img","free-tool-logo");img.alt="";img.width=32;img.height=32;img.loading="eager";img.decoding="async";img.referrerPolicy="no-referrer";
+ graphic.append(img);
+ let pending=false;
+ const update=()=>{
+  if(pending||graphic.classList.contains("has-logo"))return;
+  pending=true;
+  void freeToolLogo(item).then(loaded=>{
+   pending=false;if(!loaded){graphic.classList.add("logo-unavailable");return}
+   img.onload=()=>{graphic.classList.remove("logo-unavailable");graphic.classList.add("has-logo")};
+   img.onerror=()=>{graphic.classList.remove("has-logo");graphic.classList.add("logo-unavailable")};
+   img.src=loaded.src;if(img.complete&&img.naturalWidth>1){graphic.classList.remove("logo-unavailable");graphic.classList.add("has-logo")}
+  });
+ };
+ graphic.retryLogo=update;update();return graphic;
 }
 function renderFreeTools(){
  freeToolsFilters();
@@ -3620,7 +3620,7 @@ function renderFreeTools(){
  }
  if(recent)desired.sort((a,b)=>recentRank.get(a.dataset.freeToolKey)-recentRank.get(b.dataset.freeToolKey));
  if(favorites){const rank=new Map([...favoriteKeys].map((key,i)=>[key,i]));desired.sort((a,b)=>rank.get(a.dataset.freeToolKey)-rank.get(b.dataset.freeToolKey))}
- for(const tile of desired)syncFavoriteButton(tile.querySelector(".catalog-favorite"),favoriteKeys.has(tile.dataset.freeToolKey));
+ for(const tile of desired){syncFavoriteButton(tile.querySelector(".catalog-favorite"),favoriteKeys.has(tile.dataset.freeToolKey));const logo=tile.querySelector(".free-tool-icon");if(logo?.classList.contains("logo-unavailable"))logo.retryLogo?.()}
  const keep=new Set(desired);
  for(const child of Array.from(list.children))if(!keep.has(child))child.remove();
  desired.forEach((card,i)=>{if(list.children[i]!==card)list.insertBefore(card,list.children[i]||null)});
