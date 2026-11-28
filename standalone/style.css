@@ -1072,10 +1072,10 @@ html.aigzt-ios-pwa.pwa-boot-rainbow body::before,html.aigzt-ios-pwa body.rainbow
 .free-tool-tile>.free-tool-card{padding-top:20px}
 .free-tool-card:hover,.free-tool-card:active{border-color:#d8c2c4;background:#fffafa}
 .free-tool-card:focus-visible{outline:2px solid #c63c43;outline-offset:2px}
-.free-tool-icon{position:relative;display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:8px;background:transparent;overflow:hidden}
+.free-tool-icon{position:relative;display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:10px;background:transparent;overflow:hidden}
 .free-tool-logo{display:block;width:32px;height:32px;object-fit:contain;border-radius:5px;visibility:hidden}
 .free-tool-icon.has-logo .free-tool-logo{visibility:visible}
-.free-tool-category-art{display:block;width:34px;height:34px;object-fit:contain;grid-area:1/1;border-radius:0}.free-tool-icon .free-tool-logo{grid-area:1/1}.free-tool-icon.has-logo .free-tool-category-art{visibility:hidden}
+.free-tool-category-art{display:block;width:42px;height:42px;grid-area:1/1;border-radius:10px;background-image:url("/tool-icons/category/v2/sprite.png");background-size:600% 300%;background-repeat:no-repeat}.free-tool-icon .free-tool-logo{grid-area:1/1}.free-tool-icon.has-logo .free-tool-category-art{visibility:hidden}
 
 .free-tool-name{display:block;max-width:100%;font-size:12px;font-weight:700;line-height:1.3;color:#293746;overflow-wrap:anywhere;white-space:normal}
 .free-tool-function{display:block;max-width:100%;font-size:11px;font-weight:600;line-height:1.3;color:#bd313d;overflow-wrap:anywhere;white-space:normal}
@@ -1414,3 +1414,22 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 
 /* Compact film header and three-column composer controls. */
 #videoProjectDialog .page-heading{gap:4px;flex-wrap:nowrap;min-width:0}#videoProjectDialog #videoProjectTitle{flex:none;white-space:nowrap;font-size:15px}#videoProjectDialog .film-main-models{flex:1;min-width:0;gap:3px;justify-content:flex-start}#videoProjectDialog .film-main-model{max-width:100%;min-width:0;padding:2px 3px;gap:3px;border:0;font-size:10px;min-height:28px}#videoProjectDialog .film-main-model .provider-brand-mark{width:18px;height:18px;min-width:18px;min-height:18px;flex-basis:18px}#videoProjectDialog .film-main-model .ui-icon{width:8px;height:8px}#videoProjectDialog .film-heading-actions{margin-left:auto;flex:none;gap:0}#videoProjectDialog .film-heading-actions .icon-btn{width:30px;height:30px}#filmPlanForm .film-quick-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.9fr);gap:8px;align-items:end}#filmPlanForm .film-quick-actions label{min-width:0;font-size:12px}#filmPlanForm .film-quick-actions select{min-height:42px;padding:7px;font-size:15px}#filmDirectVideo{min-height:42px;padding:8px;white-space:nowrap;border-radius:9px}#filmSequenceProgress .film-sequence-actions{display:flex;gap:8px}#filmSequenceProgress .film-sequence-actions button{flex:1;min-height:38px;border-radius:8px;font-size:13px}#filmSequenceResume{background:#245e79;color:#fff;border-color:#245e79}#filmSequenceStop{background:#fff0ee;color:#aa3c36;border-color:#efd3d0}.film-shot-title{display:flex;align-items:center;gap:5px;min-width:0;font-size:14px;font-weight:750}.film-shot-number{display:inline-grid;place-items:center;min-width:27px;height:25px;padding:0 4px;background:#e7f0f4;color:#254e63;border-radius:5px;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}.film-shot-name{overflow-wrap:anywhere}.film-validation-video{position:fixed;left:-200vw;top:0;width:32px;height:32px;pointer-events:none}.film-shot-preview-status{overflow-wrap:anywhere}
+
+.category-art-image{background-position:0% 0%}
+.category-art-chat{background-position:20% 0%}
+.category-art-writing{background-position:40% 0%}
+.category-art-code{background-position:60% 0%}
+.category-art-edit{background-position:80% 0%}
+.category-art-character{background-position:100% 0%}
+.category-art-vision{background-position:0% 50%}
+.category-art-office{background-position:20% 50%}
+.category-art-general{background-position:40% 50%}
+.category-art-audio{background-position:60% 50%}
+.category-art-search{background-position:80% 50%}
+.category-art-translate{background-position:100% 50%}
+.category-art-api{background-position:0% 100%}
+.category-art-agent{background-position:20% 100%}
+.category-art-local{background-position:40% 100%}
+.category-art-marketing{background-position:60% 100%}
+.category-art-directory{background-position:80% 100%}
+.category-art-interactive{background-position:100% 100%}

@@ -3491,12 +3491,12 @@ let freeToolLogoActive=0,freeToolLogosStarted=false;
 
 
 
-// Original Microsoft Fluent Emoji 3D PNG artwork, MIT licensed.
+// Original GZT 3D application icon artwork; one local 6x3 sprite.
 const FREE_TOOL_CATEGORY_ART=Object.freeze({"作图":"image","聊天":"chat","写作":"writing","编程":"code","修图":"edit","角色":"character","识图":"vision","办公":"office","综合":"general","音频":"audio","搜索":"search","翻译":"translate","API/开发":"api","智能体":"agent","本地":"local","营销":"marketing","目录":"directory","互动":"interactive"});
 const FREE_TOOL_CATEGORY_ONLY_HOSTS=new Set(["perchance.org","vexa-ai.pages.dev","prompthero.com","tensor.art","www.yollo.ai","www.polybuzz.ai","pixlr.com","quillbot.com"]);
 function freeToolCategoryArt(item){
  const category=item.category==="音乐"?"音频":item.category==="思维导图"?"办公":item.category;
- return "/tool-icons/preview/v1/category-"+(FREE_TOOL_CATEGORY_ART[category]||"general");
+ return FREE_TOOL_CATEGORY_ART[category]||"general";
 }
 function freeToolLogoSources(item){
  let u=null;try{u=item.url?new URL(item.url):null}catch{}
@@ -3539,7 +3539,7 @@ function freeToolLogo(item){
 function preloadFreeToolLogos(){
  if(freeToolLogosStarted)return;
  freeToolLogosStarted=true;
- for(const id of new Set(Object.values(FREE_TOOL_CATEGORY_ART)))void freeToolLogoRequest("/tool-icons/preview/v1/category-"+id);
+ void freeToolLogoRequest("/tool-icons/category/v2/sprite.png");
  for(const item of EXTERNAL_FREE_TOOLS){
   if(["视频","动图","贴纸","图生图"].includes(item.category))continue;
   try{if(new URL(item.url).protocol==="https:"&&freeToolLogoSources(item).length)void freeToolLogo(item)}catch{}
@@ -3548,7 +3548,7 @@ function preloadFreeToolLogos(){
 }
 function freeToolGraphic(item){
  const graphic=node("span","free-tool-icon");graphic.setAttribute("aria-hidden","true");
- const fallback=node("img","free-tool-category-art");fallback.alt="";fallback.width=32;fallback.height=32;fallback.src=freeToolCategoryArt(item);
+ const fallback=node("span","free-tool-category-art category-art-"+freeToolCategoryArt(item));
  graphic.append(fallback);
  if(!freeToolLogoSources(item).length)return graphic;
  const img=node("img","free-tool-logo");img.alt="";img.width=32;img.height=32;img.loading="eager";img.decoding="async";img.referrerPolicy="no-referrer";graphic.append(img);
