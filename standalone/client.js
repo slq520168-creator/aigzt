@@ -3488,9 +3488,15 @@ const PERCHANCE_CREATOR_PATHS=new Set(["/fur-ai","/ai-character-chat","/ai-chara
 const freeToolLogoCache=new Map(),freeToolLogoQueue=[];
 const FREE_TOOL_LOGO_CONCURRENCY=16;
 let freeToolLogoActive=0,freeToolLogosStarted=false;
+const PERCHANCE_PREVIEW_KEYS=Object.freeze({"better-ai-image-generator":"better-ai-image-generator","ai-image-url":"better-ai-image-generator","3ghr7wjn8e":"better-ai-image-generator","umgz4xz2xn":"better-ai-image-generator","l7wjej7gt4":"better-ai-image-generator","azkiohdwcj":"better-ai-image-generator","df7qgnkgxo":"better-ai-image-generator","text-to-image-with-neg":"better-ai-image-generator","charctermake":"better-ai-image-generator","ai-text-to-image-generator":"better-ai-image-generator","uus69max0w":"uus69max0w","story-ai":"story-ai","ai-story-generator":"story-ai","ai-fanfic-generator":"story-ai","ai-character-generator":"ai-character-generator","ai-anime-generator":"ai-anime-generator","ai-portrait-generator":"ai-portrait-generator","imgevo":"imgevo","stunning-images":"stunning-images","ftvaiart":"ftvaiart","aq7t07461n":"aq7t07461n","csm2b5489r":"csm2b5489r","arkisbaj83":"arkisbaj83","sagesupport-chatbot":"sagesupport-chatbot","ai-logo-generator":"ai-logo-generator","ai-landscape-generator":"ai-landscape-generator","43ho1oqd9l":"43ho1oqd9l","nekonome-chan":"nekonome-chan","7h81gglxqf":"7h81gglxqf","ai-character-chat-docs":"ai-character-chat-docs","adv-char-gen":"adv-char-gen","jermsgen":"jermsgen","appearance-generator":"appearance-generator","prpg":"prpg","w07bbo48qj":"w07bbo48qj","image-prompt-optimizer":"image-prompt-optimizer","burgs-take-ai-story-generator":"burgs-take-ai-story-generator","code-project-generator-public-use":"code-project-generator-public-use","ai-photo-generator":"ai-photo-generator","ai-scenario-generator":"ai-scenario-generator","ai-image-prompt":"ai-image-prompt","ai-chat":"ai-chat","ai-group-chat":"ai-group-chat","ask-ai":"ask-ai","ai-character-description":"ai-character-description","ai-human-generator":"ai-human-generator","ai-generated-hierarchical-world":"ai-generated-hierarchical-world","ai-story-outline":"ai-story-outline","ai-plot-generator":"ai-plot-generator","ai-text-rewriter":"ai-text-rewriter","ai-text-generator":"ai-text-generator","ai-bedtime-story":"ai-bedtime-story","ai-script-generator":"ai-script-generator","ai-title-generator":"ai-title-generator","ai-poem-generator":"ai-poem-generator","ai-lyrics-generator":"ai-lyrics-generator","ai-rap-lyrics-generator":"ai-rap-lyrics-generator","ai-code-generator":"ai-code-generator","ai-text-adventure":"ai-text-adventure","question-this":"question-this","c0d3-story-forge":"c0d3-story-forge"});
 function freeToolLogoSources(item){
- let host=null;try{host=item.url?new URL(item.url).hostname:null}catch{}
- return [...new Set((host?["/tool-icons/v1/"+encodeURIComponent(host)]:[SITE_BRAND_ICON]).filter(Boolean))];
+ let u=null;try{u=item.url?new URL(item.url):null}catch{}
+ if(!u)return [SITE_BRAND_ICON];
+ if(u.hostname==="perchance.org"){
+  const slug=u.pathname.replace(/^\/|\/$/g,""),key=PERCHANCE_PREVIEW_KEYS[slug];
+  if(key)return ["/tool-icons/preview/v1/"+encodeURIComponent(key),"/tool-icons/v1/perchance.org"];
+ }
+ return ["/tool-icons/v1/"+encodeURIComponent(u.hostname)];
 }
 function loadFreeToolLogo(url){
  return new Promise(resolve=>{
