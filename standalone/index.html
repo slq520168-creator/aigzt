@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement;if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(rainbow)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=594-chat-drawer"><script src="/app.js?v=594-chat-drawer" defer></script>
+ <link rel="stylesheet" href="/style.css?v=595-color-drawer"><script src="/app.js?v=595-color-drawer" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -30,17 +30,13 @@
     <div id="history" class="history" aria-label="历史会话"></div>
    </div>
    <div class="sidebar-lower">
-    <div class="sidebar-projects">
-     <div class="side-heading project-heading"><button id="projectsToggle" class="project-collapse-toggle" aria-expanded="false"><span class="ui-icon" data-icon="folder" aria-hidden="true"></span><span>个人项目</span><span class="ui-icon project-chevron" data-icon="chevron-down" aria-hidden="true"></span></button><button id="newProject" class="icon-btn small-btn" aria-label="新建项目" title="新建项目"><span class="ui-icon" data-icon="folder-plus" aria-hidden="true"></span></button></div>
-     <div id="projectsList" class="project-list" aria-label="个人项目" hidden></div>
-    </div>
     <div class="sidebar-links">
-     <button class="nav-row" id="navCode"><span class="ui-icon" data-icon="code-2" aria-hidden="true"></span><span>编程助手</span></button>
-     <button class="nav-row" id="navFreeTools"><span class="ui-icon" data-icon="blocks" aria-hidden="true"></span><span>免费工具</span></button>
-     <button class="nav-row" id="navDraw"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>免费作图</span></button>
-     <button class="nav-row" id="navKeys"><span class="ui-icon" data-icon="link" aria-hidden="true"></span><span>连接 AI</span></button>
-     <button class="nav-row" id="navFiles"><span class="ui-icon" data-icon="paperclip" aria-hidden="true"></span><span>已上传文件</span></button>
-     <button class="nav-row" id="groqConnect"><span class="ui-icon" data-icon="zap" aria-hidden="true"></span><span>用量与限额</span></button>
+     <button class="nav-row" id="navCode"><span class="ui-icon drawer-filled-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><defs><linearGradient id="drawer-fill-navCode" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#366be9"/><stop offset="1" stop-color="#56a9ff"/></linearGradient></defs><rect x="2" y="3" width="20" height="18" rx="4" fill="url(#drawer-fill-navCode)"/><path d="m9 8-4 4 4 4m6-8 4 4-4 4m-2-9-2 10" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>编程助手</span></button>
+     <button class="nav-row" id="navFreeTools"><span class="ui-icon drawer-filled-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><defs><linearGradient id="drawer-fill-navFreeTools" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8352d9"/><stop offset="1" stop-color="#d87af2"/></linearGradient></defs><rect x="2" y="2" width="9" height="9" rx="2.5" fill="url(#drawer-fill-navFreeTools)"/><rect x="13" y="2" width="9" height="9" rx="2.5" fill="#a56eea"/><rect x="2" y="13" width="9" height="9" rx="2.5" fill="#b878e8"/><rect x="13" y="13" width="9" height="9" rx="2.5" fill="url(#drawer-fill-navFreeTools)"/></svg></span><span>免费工具</span></button>
+     <button class="nav-row" id="navDraw"><span class="ui-icon drawer-filled-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><defs><linearGradient id="drawer-fill-navDraw" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e84c97"/><stop offset="1" stop-color="#ff9b6b"/></linearGradient></defs><rect x="2" y="3" width="20" height="18" rx="4" fill="url(#drawer-fill-navDraw)"/><circle cx="8" cy="8" r="2" fill="#fff"/><path d="m4.5 18 5-5 3 3 4.5-6 4 8z" fill="#fff" opacity=".96"/></svg></span><span>免费作图</span></button>
+     <button class="nav-row" id="navKeys"><span class="ui-icon drawer-filled-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><defs><linearGradient id="drawer-fill-navKeys" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b9b91"/><stop offset="1" stop-color="#41d8ae"/></linearGradient></defs><path d="M13.4 3.6a5 5 0 0 1 7 7l-4 4a5 5 0 0 1-6.8.2l2-2a2.2 2.2 0 0 0 2.8-.2l4-4a2.2 2.2 0 1 0-3.1-3.1l-2.6 2.6-2-2zm-2.8 16.8a5 5 0 0 1-7-7l4-4a5 5 0 0 1 6.8-.2l-2 2a2.2 2.2 0 0 0-2.8.2l-4 4a2.2 2.2 0 0 0 3.1 3.1l2.6-2.6 2 2z" fill="url(#drawer-fill-navKeys)"/></svg></span><span>连接 AI</span></button>
+     <button class="nav-row" id="navFiles"><span class="ui-icon drawer-filled-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><defs><linearGradient id="drawer-fill-navFiles" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f18b2a"/><stop offset="1" stop-color="#ffc34d"/></linearGradient></defs><path d="M4 5a3 3 0 0 1 3-3h7l6 6v11a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z" fill="url(#drawer-fill-navFiles)"/><path d="M14 2v6h6" fill="#fff" opacity=".65"/><path d="M8 12h8m-8 4h6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg></span><span>已上传文件</span></button>
+     <button class="nav-row" id="groqConnect"><span class="ui-icon drawer-filled-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><defs><linearGradient id="drawer-fill-groqConnect" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f0bb24"/><stop offset="1" stop-color="#f47744"/></linearGradient></defs><path d="M13.8 1.8 4 13h7l-1 9.2L20 10h-7z" fill="url(#drawer-fill-groqConnect)" stroke-linejoin="round"/></svg></span><span>用量与限额</span></button>
     </div>
    </div>
 
@@ -129,21 +125,6 @@
  <dialog id="actionsDialog" class="modal small-dialog context-popover" aria-label="会话操作">
   <div class="page-heading"><button class="close-modal page-back" data-close="actionsDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>聊天操作</h2></div>
   <div class="action-list" id="chatActionList"></div>
- </dialog>
- <dialog id="projectDialog" class="modal workspace-view" aria-label="项目">
-  <div class="page-heading"><button class="close-modal page-back" data-close="projectDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2 id="projectTitle">新建项目</h2></div>
-  <div class="page-content">
-    <form id="projectForm"><label>名称<input id="projectName" maxlength="60" required placeholder="项目名称"></label>
-   <label>项目说明<textarea id="projectInstructions" maxlength="1500" rows="3" placeholder="目标、要求与长期规则（可选）"></textarea></label>
-   <button type="submit" class="primary full" id="projectSave">保存项目</button>
-  </form><button class="danger-link" id="deleteProject" hidden>删除此项目</button>
-  </div>
- </dialog>
- <dialog id="moveDialog" class="modal small-dialog workspace-view" aria-label="移动到项目">
-  <div class="page-heading"><button class="close-modal page-back" data-close="moveDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>添加到项目</h2></div>
-  <div class="page-content">
-    <div class="action-list" id="moveProjectList"></div>
-  </div>
  </dialog>
  <dialog id="searchDialog" class="modal workspace-view" aria-label="搜索聊天">
   <div class="page-heading"><button class="close-modal page-back" data-close="searchDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>搜索聊天</h2></div>

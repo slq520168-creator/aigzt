@@ -99,7 +99,7 @@ function renderIcons(scope=document){
  if(scope.matches?.("[data-icon]"))icons.unshift(scope);
  for(const el of icons){
   const name=el.dataset.icon,path=ICONS[name]||ICONS.info;
-  if(el.closest(".model-mode-button,.composer-model-switch,.sidebar-projects,#projectDialog,#moveDialog")){el.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';continue;}
+  if(el.closest(".model-mode-button,.composer-model-switch")){el.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';continue;}
   const [from,to]=(el.closest(".message-copy-btn")&&MESSAGE_ICON_COLORS[name])||ICON_GRADIENTS[ICON_TONES[name]||"blue"];
   const id="aigzt-icon-"+(++iconGradientSerial);
   el.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="url(#'+id+')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><defs><linearGradient id="'+id+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="'+from+'"/><stop offset="100%" stop-color="'+to+'"/></linearGradient></defs>'+path+'</svg>';
@@ -662,7 +662,7 @@ async function fetchMe(){
   const v=await api("/api/me",undefined,8000);if(epoch!==accountFetchEpoch)return;
   const old=String(S.user?.id||""),owner=String(v.user?.id||"");
   if(old!==owner){++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
-  S.user=v.user;S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();renderProjects();if(owner){void fetchProjects();void fetchChats()}}setAuthUI();
+  S.user=v.user;S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();if(owner){void fetchChats()}}setAuthUI();
   restoreChatModelSelection();chatModelPreferenceReady=true;updateModelTitle();void loadModelHistory();
   if(owner){void hydrateModelPreferences(owner);if(!S.connectionsLoaded)void fetchConnections();if($("modelDialog").open)void syncCatalogFavorites("models");if(S.freeToolsMode)void syncCatalogFavorites("tools")}
  }catch(e){if(epoch!==accountFetchEpoch)return;chatModelPreferenceReady=true;updateModelTitle();flashError("账号状态读取失败："+humanError(e))}
@@ -774,50 +774,6 @@ async function loadOlderHistory(){
  }catch(e){if(currentHistoryRequest(seq,scope))flashError("旧聊天读取失败："+humanError(e))}
  finally{if(seq===chatFetchSerial)historyLoading=false}
 }
-function renderProjects(){
- const box=$("projectsList");box.replaceChildren();box.hidden=!S.projectsExpanded;
- $("projectsToggle").setAttribute("aria-expanded",String(S.projectsExpanded));
- $("projectsToggle").classList.toggle("expanded",S.projectsExpanded);
- if(!S.projectsExpanded)return;
- if(!S.user){box.append(node("div","hint","登录后查看个人项目"));return}
- for(const p of S.projects){
-  const row=node("div","project-row"+(S.activeProjectId===p.id?" active":""));
-  const b=node("button","project-select");b.append(iconSlot(S.activeProjectId===p.id?"folder-open":"folder"),node("span","project-name",p.name));b.setAttribute("aria-pressed",String(S.activeProjectId===p.id));b.title=p.name;
-  b.addEventListener("click",()=>{S.activeProjectId=p.id;S.archivedView=false;newChat();void fetchChats();renderProjects()});
-  const edit=node("button","project-edit");edit.title="项目设置";edit.setAttribute("aria-label","编辑项目");
-  edit.append(iconSlot("ellipsis"));edit.addEventListener("click",()=>openProject(p));row.append(b,edit);box.append(row);renderIcons(row);
- }
- if(!S.projects.length)box.append(node("div","hint","暂无个人项目"));
-}
-let projectFetchSerial=0;
-async function fetchProjects(){
- const owner=S.user?.id,seq=++projectFetchSerial;
- if(!owner){S.projects=[];renderProjects();return}
- try{const d=await api("/api/projects");if(owner!==S.user?.id||seq!==projectFetchSerial)return;S.projects=d.projects||[];renderProjects()}
- catch(e){if(owner===S.user?.id&&seq===projectFetchSerial)flashError("项目加载失败："+humanError(e))}
-}
-function openProject(project=null){
- if(!S.user){show("authDialog");return}
- S.editProjectId=project?.id||null;$("projectTitle").textContent=project?"项目设置":"新建项目";
- $("projectName").value=project?.name||"";$("projectInstructions").value=project?.instructions||"";
- $("deleteProject").hidden=!project;show("projectDialog");closeMenu();
-}
-async function saveProject(e){
- e.preventDefault();const body={name:$("projectName").value.trim(),instructions:$("projectInstructions").value.trim()};
- try{
-  const p=S.editProjectId,answer=await api(p?"/api/projects/"+p+"/edit":"/api/projects",body);
-  hide("projectDialog");if(!p)S.activeProjectId=answer.project.id;
-  await fetchProjects();newChat();await fetchChats();
- }catch(e){flashError(humanError(e))}
-}
-async function deleteProject(){
- if(!S.editProjectId||!confirm("删除项目？项目内聊天将保留在全部聊天中。"))return;
- try{
-  await api("/api/projects/"+S.editProjectId+"/delete",{});
-  if(S.activeProjectId===S.editProjectId)S.activeProjectId=null;
-  S.editProjectId=null;hide("projectDialog");await fetchProjects();await fetchChats()
- }catch(e){flashError(humanError(e))}
-}
 let historyActionAnchor=null;
 function closeHistoryActions(){
  const dialog=$("actionsDialog"),anchor=historyActionAnchor;
@@ -859,28 +815,16 @@ function openChatActions(chatId=S.chatId,anchor=null){
  closeHistoryActions();
  S.actionChatId=chatId;
  const list=$("chatActionList");list.replaceChildren();
- if(!chatId){list.append(actionItem("square-pen","新聊天",async()=>newChat()),actionItem("search","搜索聊天",async()=>show("searchDialog")),actionItem("folder","新建项目",async()=>openProject()));show("actionsDialog");return}
+ if(!chatId){list.append(actionItem("square-pen","新聊天",async()=>newChat()),actionItem("search","搜索聊天",async()=>show("searchDialog")));show("actionsDialog");return}
  const item=S.chats.find(x=>x.id===chatId)||{id:chatId};
  list.append(
   actionItem("share","分享 / 导出聊天",async()=>exportChat(chatId)),
   actionItem("pin",item.pinned_at?"取消置顶":"置顶聊天",async()=>{await api("/api/chats/"+chatId+"/pin",{pinned:!item.pinned_at});await fetchChats()}),
-  anchor?iconButton("folder","添加到项目",()=>showHistoryProjects(chatId,anchor)):actionItem("folder","添加到项目",async()=>openMoveDialog(chatId)),
   anchor?iconButton("square-pen","重命名",()=>showHistoryRename(chatId,item.title,anchor)):actionItem("square-pen","重命名",async()=>{const name=prompt("聊天名称",item.title||"新对话");if(name?.trim()){await api("/api/chats/"+chatId+"/rename",{title:name.trim()});await fetchChats()}}),
   actionItem("archive",item.archived_at?"恢复聊天":"归档聊天",async()=>{await api("/api/chats/"+chatId+"/archive",{archived:!item.archived_at});if(S.chatId===chatId)newChat(Boolean(anchor));await fetchChats()}),
   actionItem("trash","删除聊天",async()=>{if(!confirm("永久删除这段聊天及消息？"))return;await api("/api/chats/"+chatId+"/delete",{});if(S.chatId===chatId)newChat(Boolean(anchor));await fetchChats()})
  );
  if(anchor)showHistoryActions(anchor);else show("actionsDialog");
-}
-function showHistoryProjects(chatId,anchor){
- const list=$("chatActionList");list.replaceChildren();
- list.append(iconButton("message-circle","不属于任何项目",()=>void assign(null)));
- for(const p of S.projects)list.append(iconButton("folder",p.name,()=>void assign(p.id)));
- list.append(iconButton("arrow-up","返回聊天操作",()=>{closeHistoryActions();openChatActions(chatId,anchor)}));
- positionHistoryActions();
- async function assign(projectId){
-  try{await api("/api/chats/"+chatId+"/project",{projectId});closeHistoryActions();await fetchChats();await fetchProjects()}
-  catch(e){flashError(humanError(e))}
- }
 }
 function showHistoryRename(chatId,title,anchor){
  const list=$("chatActionList"),form=node("form","history-inline-rename"),input=node("input"),save=node("button","action-row","保存名称");
@@ -900,18 +844,6 @@ async function exportChat(id){
  const file=new File([text],title.replace(/[\\/:*?"<>|]/g,"_")+".txt",{type:"text/plain"});
  if(navigator.share&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title}).catch(e=>{if(e.name!=="AbortError")throw e});return}
  const link=document.createElement("a"),url=URL.createObjectURL(file);link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
-function openMoveDialog(id){
- S.actionChatId=id;const list=$("moveProjectList");list.replaceChildren();
- list.append(iconButton("message-circle","不属于任何项目",()=>void moveChat(null)));
- for(const p of S.projects)list.append(iconButton("folder",p.name,()=>void moveChat(p.id)));
- list.append(iconButton("plus","新建项目",()=>{hide("moveDialog");openProject()}));
- show("moveDialog");
-}
-async function moveChat(id){
- try{
-  await api("/api/chats/"+S.actionChatId+"/project",{projectId:id});hide("moveDialog");await fetchChats();await fetchProjects();
- }catch(e){flashError(humanError(e))}
 }
 let chatSearchTimer=0,chatSearchSerial=0,chatSearchComposing=false;
 function fuzzyChatMatch(value,query){
@@ -3006,8 +2938,8 @@ async function loadChat(id){
   if(epoch!==chatOpenEpoch||S.user?.id!==owner||S.busy)return;
   S.chatId=id;restoreChatInputMode();$("messageList").replaceChildren();hideWelcome();
   for(const m of v.messages){let incomplete=false;try{incomplete=Boolean(JSON.parse(m.usage_json||"null")?.incomplete)}catch{}appendMessage(m.role,m.body,m.model,null,incomplete,m.id,Boolean(m.saved),m.feedback,m.usage_json,m.created_at)}
-  const c=S.chats.find(c=>c.id===id);
-  if(c&&c.project_id!==undefined){S.activeProjectId=c.project_id||null;renderProjects()}
+  // Existing project chats stay in the normal history; do not filter new chats into old projects.
+  S.activeProjectId=null;
   // A chat's saved provider is historical; viewing it must not overwrite the active selection.
   updateModelTitle();
   renderHistory();closeMenu();
@@ -4642,7 +4574,7 @@ async function login(event){
  try{
   const d=await api(S.authRegister?"/api/register":"/api/login",{email,password});
   ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();newChat();void loadModelHistory();
-  await Promise.all([fetchMe(),fetchProjects(),fetchChats(),fetchConnections()]);
+  await Promise.all([fetchMe(),fetchChats(),fetchConnections()]);
   const brand=pendingHomeBrand;pendingHomeBrand=null;if(brand)openHomeBrand(brand);
  }catch(e){$("authError").textContent=humanError(e)}
  finally{$("authSubmit").disabled=false}
@@ -4658,7 +4590,7 @@ function toggleAuth(){
 async function account(){
  if(!S.user){show("authDialog");return}
  if(!confirm("确定退出当前 IMAI 账号？聊天记录会保存在你的云端。"))return;
- try{await api("/api/logout",{});stopDrawBatch();$("drawResults").replaceChildren();$("drawPrevious").replaceChildren();$("drawPreviousSection").hidden=true;$("drawElapsed").hidden=true;$("drawElapsed").textContent="00:00";$("createStatus").textContent="";uploadedFilesOwner=null;uploadedFilesSignature="";++uploadedFilesRequest;$("savedFiles").replaceChildren();++accountFetchEpoch;connectionsFlight=null;S.user=null;S.quota=null;S.chats=[];S.chatId=null;S.keys={};S.connected={};S.savedProviders={};S.connectionsLoaded=false;S.connectionsLoading=false;S.freeToolsMode=false;S.freeToolsCategory="全部";restoredChatModelOwner=null;activateModelPrefOwner(null);setFreeDefault(false);S.projects=[];S.activeProjectId=null;S.notes=[];newChat();setAuthUI();renderHistory();renderProjects()}
+ try{await api("/api/logout",{});stopDrawBatch();$("drawResults").replaceChildren();$("drawPrevious").replaceChildren();$("drawPreviousSection").hidden=true;$("drawElapsed").hidden=true;$("drawElapsed").textContent="00:00";$("createStatus").textContent="";uploadedFilesOwner=null;uploadedFilesSignature="";++uploadedFilesRequest;$("savedFiles").replaceChildren();++accountFetchEpoch;connectionsFlight=null;S.user=null;S.quota=null;S.chats=[];S.chatId=null;S.keys={};S.connected={};S.savedProviders={};S.connectionsLoaded=false;S.connectionsLoading=false;S.freeToolsMode=false;S.freeToolsCategory="全部";restoredChatModelOwner=null;activateModelPrefOwner(null);setFreeDefault(false);S.projects=[];S.activeProjectId=null;S.notes=[];newChat();setAuthUI();renderHistory()}
  catch(e){flashError("退出失败："+humanError(e))}
 }
 async function verifyKey(event){
@@ -4754,8 +4686,7 @@ function wire(){
  window.addEventListener("popstate",restoreWorkspaceRoute);
  $("menuBtn").addEventListener("click",openMenu);
  $("sideShade").addEventListener("click",closeMenu);
- $("navChat").addEventListener("click",()=>{S.activeProjectId=null;S.archivedView=false;newChat();void fetchChats();renderProjects()});
- $("projectsToggle").addEventListener("click",()=>{S.projectsExpanded=!S.projectsExpanded;renderProjects()});
+ $("navChat").addEventListener("click",()=>{S.activeProjectId=null;S.archivedView=false;newChat();void fetchChats()});
  $("navFreeTools").addEventListener("click",()=>enterWorkspace("tools"));
  $("navDraw").addEventListener("click",openCreate);
  $("freeToolsClose").addEventListener("click",returnWorkspace);
@@ -4772,7 +4703,6 @@ function wire(){
  $("newChat").addEventListener("click",newChat);
  $("headerNew").addEventListener("click",newChat);
  $("searchBtn").addEventListener("click",()=>{closeMenu();show("searchDialog");$("chatSearchInput").focus()});
- $("newProject").addEventListener("click",()=>openProject());
  $("accountBtn").addEventListener("click",()=>{if(!S.user)show("authDialog");else void openSettings()});
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
  $("settingsBtn").addEventListener("click",()=>void openSettings());
@@ -4815,9 +4745,7 @@ function wire(){
   void uploadAvatar(file);
  })}
  $("settingsLogout").addEventListener("click",()=>{hide("settingsDialog");void account(true)});
- $("projectForm").addEventListener("submit",e=>void saveProject(e));
  $("personalKey").addEventListener("input",syncChatConnectButton);
- $("deleteProject").addEventListener("click",()=>void deleteProject());
  $("searchForm").addEventListener("submit",searchChats);
  $("chatSearchInput").addEventListener("compositionstart",()=>{chatSearchComposing=true;clearTimeout(chatSearchTimer);++chatSearchSerial});
  $("chatSearchInput").addEventListener("compositionend",()=>{chatSearchComposing=false;queueChatSearch()});
@@ -4919,6 +4847,6 @@ document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());let enabled=true;try{enabled=localStorage.getItem("aigzt:rainbow")!=="0"}catch{}
  applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();resizePrompt();
  syncWorkspaceRoute("");showWelcome();updateModelTitle();
- restorePublicCatalog();void loadCatalog();await fetchMe();void fetchProjects();void fetchChats();void finishOpenRouterOAuth();
+ restorePublicCatalog();void loadCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()});
 });
