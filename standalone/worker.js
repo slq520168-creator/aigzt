@@ -883,7 +883,9 @@ function freeSources(env){
 }
 // Chat and work use the same live, zero-price text catalog, never a personal API key.
 async function automaticFreeSources(env,mode,level){
- const base=freeSources(env);
+ const base=freeSources(env),groq=base.find(x=>x.id==="groq");
+ // Additional documented Free Plan text models use the same existing platform key, but independent model cooldowns.
+ if(groq){for(const [model,name] of [["openai/gpt-oss-120b","GPT-OSS 120B"],["qwen/qwen3.8-27b","Qwen 3.8 27B"]])base.push({...groq,model,name,routeKey:"groq:"+model});}
  if(typeof env.OPENROUTER_FREE_KEY!=="string"||env.OPENROUTER_FREE_KEY.length<12)return base;
  const catalog=await listModels(env,true);
  const shared=(catalog.sharedFreeModels||[]).filter(m=>m.shared===true&&m.free===true&&m.type==="text"&&m.sharedModel?.endsWith(":free"));
@@ -893,7 +895,9 @@ async function automaticFreeSources(env,mode,level){
  const publicRoutes=base.filter(x=>!x.key);
  // Distinct quota pools before additional models on one OpenRouter account.
  const preferred=named.length?[named[0]]:generic.slice(0,1),rest=named.length?[...named.slice(1),...generic]:generic.slice(1);
- return level==="long"||mode==="code"?[...preferred,...primary,...publicRoutes,...rest]:[...primary,...preferred,...publicRoutes,...rest];
+ const first=primary.slice(0,1),alternates=primary.slice(1);
+ // Use independent quota pools first, then additional Groq model quotas before exhausting the shared OpenRouter request pool.
+ return level==="long"||mode==="code"?[...preferred,...first,...alternates,...publicRoutes,...rest]:[...first,...preferred,...alternates,...publicRoutes,...rest];
 }
 async function freeRouteStates(env){
  try{
@@ -939,7 +943,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
  const states=await freeRouteStates(env),now=Date.now();
  const isAuto=sharedAuto&&preferred==="free:auto";
  // Standard conversation reaches the existing Groq fast route without waiting on the external catalog.
- const base=freeSources(env),fast=isAuto&&mode!=="code"?base.filter(s=>s.id==="groq"&&s.key):[];
+ const base=freeSources(env),fast=isAuto&&mode!=="code"?base.filter(s=>s.id==="groq"&&s.key).slice(0,1):[];
  const blockedProviders=new Set(),attemptedRoutes=new Set();
  const eligible=s=>(!authenticatedOnly||Boolean(s.key))&&!blockedProviders.has(s.id)&&!attemptedRoutes.has(s.routeKey||s.id)&&(states.get(s.routeKey||s.id)?.cool_until||0)<=now;
  async function* candidates(){
