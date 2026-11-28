@@ -1072,13 +1072,10 @@ html.aigzt-ios-pwa.pwa-boot-rainbow body::before,html.aigzt-ios-pwa body.rainbow
 .free-tool-tile>.free-tool-card{padding-top:20px}
 .free-tool-card:hover,.free-tool-card:active{border-color:#d8c2c4;background:#fffafa}
 .free-tool-card:focus-visible{outline:2px solid #c63c43;outline-offset:2px}
-.free-tool-icon{position:relative;display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:#f1f5fb;border:1px solid #e6edf6;overflow:hidden}
-.free-tool-icon .free-tool-icon-fallback{display:grid;place-items:center;width:25px;height:25px;color:#5173b5}
-.free-tool-icon .free-tool-icon-fallback svg{width:21px;height:21px}
-.free-tool-logo{position:absolute;inset:0;margin:auto;display:block;width:32px;height:32px;object-fit:contain;border-radius:8px;opacity:0}
-.free-tool-icon.has-logo{background:#fff;border-color:#edf0f5}
-.free-tool-icon.has-logo .free-tool-logo{opacity:1}
-.free-tool-icon.has-logo .free-tool-icon-fallback{visibility:hidden}
+.free-tool-icon{position:relative;display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:8px;background:transparent;overflow:hidden}
+.free-tool-logo{display:block;width:32px;height:32px;object-fit:contain;border-radius:5px;visibility:hidden}
+.free-tool-icon.has-logo .free-tool-logo{visibility:visible}
+.free-tool-icon.logo-unavailable{visibility:hidden}
 
 .free-tool-name{display:block;max-width:100%;font-size:12px;font-weight:700;line-height:1.3;color:#293746;overflow-wrap:anywhere;white-space:normal}
 .free-tool-function{display:block;max-width:100%;font-size:11px;font-weight:600;line-height:1.3;color:#bd313d;overflow-wrap:anywhere;white-space:normal}
