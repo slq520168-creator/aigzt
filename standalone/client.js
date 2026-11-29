@@ -155,7 +155,7 @@ function openMenu(){
  closeMessageMore();
  // The composer must release the iOS keyboard before the independent drawer opens.
  const focused=document.activeElement;
- if(focused?.closest?.("#composerArea")&&focused.matches?.("input,textarea,[contenteditable]")){focused.blur();syncMobileHeight()}
+ if(focused?.closest?.("#composerArea,#workComposerArea")&&focused.matches?.("input,textarea,[contenteditable]")){focused.blur();syncMobileHeight()}
  if(!$("attachMenu").hidden||!$("toolTray").hidden)hideAttachMenu();
  $("shell").classList.add("menu-open");
  $("sideShade").hidden=false;
@@ -820,11 +820,16 @@ function mergeHistoryRows(previous,next){
  return [...map.values()];
 }
 function currentHistoryRequest(seq,scope){return seq===chatFetchSerial&&scope===chatHistoryScope()}
+function combinedHistoryRows(chatRows,workRows){
+ return [...chatRows.map(x=>({...x,kind:"chat"})),...workRows.map(x=>({...x,kind:"work",pinned_at:0}))].sort((a,b)=>Number(b.pinned_at||0)-Number(a.pinned_at||0)||Number(b.updated_at||0)-Number(a.updated_at||0)||String(b.id).localeCompare(String(a.id)));
+}
+function visibleWorkHistory(){return S.user?.id===W.owner&&!S.archivedView&&!S.activeProjectId?W.history:[]}
+function openHistoryRecord(item){if(item.kind==="work"){if(W.mode!=="work")switchTopMode("work");void openWorkSession(item.id)}else void loadChat(item.id)}
 function renderHistory(){
  const recent=$("history"),pinned=$("pinnedHistory"),pinHeading=$("pinHeading"),scroller=$("sidebarChatScroll");
- const rows=S.chats||[],hasPinned=!S.archivedView&&rows.some(x=>!!x.pinned_at);
+ const rows=combinedHistoryRows(S.chats||[],visibleWorkHistory()),hasPinned=!S.archivedView&&rows.some(x=>!!x.pinned_at);
  const normal=rows.filter(x=>!hasPinned||!x.pinned_at);
- const heading=S.archivedView?"已归档聊天":S.activeProjectId?"项目聊天":"最近聊天";
+ const heading=S.archivedView?"已归档聊天":S.activeProjectId?"项目聊天":"最近记录";
  if($("historyHeading").textContent!==heading)$("historyHeading").textContent=heading;
  const navHidden=!(S.activeProjectId||S.archivedView);
  if($("navChat").hidden!==navHidden)$("navChat").hidden=navHidden;
@@ -832,25 +837,26 @@ function renderHistory(){
  if($("chatCount").textContent!==count)$("chatCount").textContent=count;
  if(pinHeading.hidden===hasPinned)pinHeading.hidden=!hasPinned;
  if(pinned.hidden===hasPinned)pinned.hidden=!hasPinned;
- const existing=new Map([...pinned.children,...recent.children].filter(el=>el.dataset.chatId).map(el=>[el.dataset.chatId,el]));
+ const existing=new Map([...pinned.children,...recent.children].filter(el=>el.dataset.chatId).map(el=>[(el.dataset.kind||"chat")+":"+el.dataset.chatId,el]));
  const makeRow=x=>{
-  const row=node("div","history-row");row.dataset.chatId=x.id;
+  const row=node("div","history-row");row.dataset.chatId=x.id;row.dataset.kind=x.kind;
   const select=node("button","history-select");select.type="button";
-  select.append(iconSlot("message-circle"),node("span","history-title",""));
-  select.addEventListener("click",()=>void loadChat(x.id));
+  select.append(iconSlot(x.kind==="work"?"briefcase":"message-circle"),node("span","history-title",""));
+  select.addEventListener("click",()=>openHistoryRecord(x));
+  if(x.kind==="work"){row.append(select);renderIcons(row);return row}
   const more=node("button","history-more");more.type="button";more.title="聊天操作";
   more.setAttribute("aria-haspopup","dialog");more.setAttribute("aria-expanded","false");
    more.append(iconSlot("ellipsis"));more.addEventListener("click",event=>{event.stopPropagation();openChatActions(x.id,more)});
   row.append(select,more);renderIcons(row);return row;
  };
  const update=x=>{
-  const row=existing.get(x.id)||makeRow(x),active=S.chatId===x.id;
+  const key=x.kind+":"+x.id,row=existing.get(key)||makeRow(x),active=x.kind==="work"?W.mode==="work"&&W.session===x.id:W.mode==="chat"&&S.chatId===x.id;
   if(row.classList.contains("active")!==active)row.classList.toggle("active",active);
   const name=x.title||"新对话",select=row.querySelector(".history-select"),text=row.querySelector(".history-title"),more=row.querySelector(".history-more");
   if(text.textContent!==name)text.textContent=name;
   if(select.title!==name)select.title=name;
-  const aria=name+"的操作";if(more.getAttribute("aria-label")!==aria)more.setAttribute("aria-label",aria);
-  existing.set(x.id,row);return row;
+  const aria=name+"的操作";if(more&&more.getAttribute("aria-label")!==aria)more.setAttribute("aria-label",aria);
+  existing.set(key,row);return row;
  };
  const reconcile=(target,items,emptyText)=>{
   if(!items.length){
@@ -871,7 +877,7 @@ function renderHistory(){
  };
  const top=scroller.scrollTop;
  reconcile(pinned,hasPinned?rows.filter(x=>x.pinned_at):[],"");
- const empty=!S.user?"登录后查看聊天记录":!rows.length?(S.archivedView?"暂无归档聊天":"暂无聊天记录"):"";
+ const empty=!S.user?"登录后查看聊天记录":!rows.length?(S.archivedView?"暂无归档聊天":"暂无记录"):"";
  reconcile(recent,normal,empty);
  if(scroller.scrollTop!==top)scroller.scrollTop=top;
  if(historyActionAnchor)positionHistoryActions();
@@ -900,13 +906,15 @@ async function fetchChats(){
 }
 async function loadOlderHistory(){
  const scope=chatHistoryScope(),seq=chatFetchSerial,cursor=historyNextCursor,box=$("sidebarChatScroll");
- if(!S.user||historyLoading||!cursor||historyScope!==scope||!$("shell").classList.contains("menu-open")||box.scrollHeight-box.clientHeight-box.scrollTop>120)return;
+ const workMore=!!(W.historyCursor&&!S.archivedView&&!S.activeProjectId&&W.owner===S.user?.id);
+ if(!S.user||historyLoading||(!cursor&&!workMore)||historyScope!==scope||!$("shell").classList.contains("menu-open")||box.scrollHeight-box.clientHeight-box.scrollTop>120)return;
  historyLoading=true;
  try{
-  const data=await api(chatHistoryUrl(cursor));
+  if(workMore)void refreshWorkHistory(true).catch(()=>{});
+  if(cursor){const data=await api(chatHistoryUrl(cursor));
   if(!currentHistoryRequest(seq,scope))return;
   S.chats=mergeHistoryRows(S.chats,data.chats||[]);
-  historyNextCursor=(data.chats||[]).length&&typeof data.nextCursor==="string"&&data.nextCursor!==cursor?data.nextCursor:null;
+  historyNextCursor=(data.chats||[]).length&&typeof data.nextCursor==="string"&&data.nextCursor!==cursor?data.nextCursor:null;}
   renderHistory();
  }catch(e){if(currentHistoryRequest(seq,scope))flashError("旧聊天读取失败："+humanError(e))}
  finally{if(seq===chatFetchSerial)historyLoading=false}
@@ -990,19 +998,20 @@ function fuzzyChatMatch(value,query){
 }
 function renderChatSearchRows(rows){
  const r=$("searchResults");r.replaceChildren();
- for(const c of rows){const b=iconButton("message-circle",c.title||"未命名聊天",()=>{hide("searchDialog");void loadChat(c.id)});r.append(b)}
+ for(const c of rows){const b=iconButton(c.kind==="work"?"briefcase":"message-circle",c.title||"未命名记录",()=>{hide("searchDialog");openHistoryRecord(c)});r.append(b)}
 }
 function queueChatSearch(immediate=false){
  clearTimeout(chatSearchTimer);const serial=++chatSearchSerial,owner=S.user?.id,q=$("chatSearchInput").value.trim(),r=$("searchResults");
  if(!$("searchDialog").open)return;
  if(!owner){r.replaceChildren(node("div","hint","登录后搜索聊天记录"));return}
- const local=(S.chats||[]).filter(c=>fuzzyChatMatch(c.title,q)).slice(0,35);renderChatSearchRows(local);
+ const local=combinedHistoryRows(S.chats||[],W.owner===owner?W.history:[]).filter(c=>fuzzyChatMatch(c.title,q)).slice(0,35);renderChatSearchRows(local);
  if(!q){if(!local.length)r.append(node("div","hint","暂无聊天记录"));return}
  if(!local.length)r.append(node("div","hint","搜索中…"));
  const current=()=>serial===chatSearchSerial&&S.user?.id===owner&&$("searchDialog").open&&$("chatSearchInput").value.trim()===q;
  const run=async()=>{try{
-  const d=await api("/api/chats/search?q="+encodeURIComponent(q));if(!current())return;
-  const rows=Array.isArray(d.chats)?d.chats:[];renderChatSearchRows(rows);
+  const encoded=encodeURIComponent(q),results=await Promise.allSettled([api("/api/chats/search?q="+encoded),api("/api/work-mode/history?q="+encoded,12000)]);if(!current())return;
+  const chats=results[0].status==="fulfilled"?results[0].value.chats||[]:local.filter(x=>x.kind==="chat"),work=results[1].status==="fulfilled"?results[1].value.sessions||[]:local.filter(x=>x.kind==="work");
+  const rows=combinedHistoryRows(chats,work).slice(0,35);renderChatSearchRows(rows);
   if(!rows.length)r.append(node("div","hint","未找到聊天"));
  }catch(e){if(current()){renderChatSearchRows(local);r.append(node("div","hint",humanError(e)))}}};
  if(immediate)void run();else chatSearchTimer=setTimeout(run,350);
@@ -3843,7 +3852,7 @@ function renderWorkModels(){
 function renderWorkRepo(){const label=$("workRepoLabel");if(label){label.textContent=toolConnectorRepo||"";label.title=toolConnectorRepo||""}}
 function syncWorkOwner(){
  const owner=S.user?.id||null;if(owner===W.owner)return;
- W.epoch++;W.owner=owner;W.session=null;W.turns=[];W.history=[];W.pending=new Map();W.configSeq=0;W.configLoaded=false;W.loading=false;W.provider="free";W.model="free:auto";W.repo="";W.configQueue=Promise.resolve();
+ W.epoch++;W.owner=owner;W.session=null;W.turns=[];W.history=[];W.historyCursor=null;W.historyFlight=null;W.pending=new Map();W.configSeq=0;W.configLoaded=false;W.loading=false;W.provider="free";W.model="free:auto";W.repo="";W.configQueue=Promise.resolve();
  if(owner){
   const p=workRead("preferences");if(p&&typeof p.provider==="string"&&typeof p.model==="string"){W.provider=p.provider;W.model=p.model;W.repo=validToolConnectorRepo(p.repo)?p.repo:"";toolConnectorRepo=W.repo}
   else W.repo=toolConnectorRepo;
@@ -3851,8 +3860,8 @@ function syncWorkOwner(){
  }
  $("workPrompt").value=workRead(workDraftKey())||"";if(owner){const draft=readModelPref("aigzt:chat-draft:v1:"+owner);if(typeof draft==="string")$("prompt").value=draft}
  else {$("prompt").value=""}
- workResize();settlePromptSize();renderWorkModels();renderWorkRepo();renderComposerConnectors();renderWorkHistory();renderWorkTurns();workStatus("");
- if(W.mode==="work"&&owner)void loadWorkMode();
+ workResize();settlePromptSize();renderWorkModels();renderWorkRepo();renderComposerConnectors();renderHistory();renderWorkTurns();workStatus("");
+ if(owner){if(W.mode==="work")void loadWorkMode();else void refreshWorkHistory().catch(()=>{})}
 }
 async function loadWorkMode(){
  if(!W.owner||W.loading)return;const owner=W.owner,epoch=W.epoch,seq=W.configSeq;W.loading=true;
@@ -3865,14 +3874,19 @@ async function loadWorkMode(){
   await Promise.all([refreshWorkHistory(),refreshWorkSession()]);
  }catch(e){if(W.owner===owner&&W.epoch===epoch)workStatus(humanError(e))}finally{if(W.owner===owner&&W.epoch===epoch)W.loading=false}
 }
-function renderWorkHistory(){
- const root=$("workHistory");root.replaceChildren();
- for(const item of W.history){const row=node("div","history-row"+(W.session===item.id?" active":"")),b=node("button","history-select");b.type="button";b.append(iconSlot("message-circle"),node("span","history-title",item.title||"工作会话"));b.onclick=()=>void openWorkSession(item.id);row.append(b);root.append(row)}
- renderIcons(root);
-}
-async function refreshWorkHistory(){
- if(!W.owner)return;const owner=W.owner,epoch=W.epoch;
- const d=await api("/api/work-mode/history",undefined,12000);if(W.owner!==owner||W.epoch!==epoch)return;W.history=d.sessions||[];renderWorkHistory()
+async function refreshWorkHistory(more=false){
+ if(!W.owner)return;if(W.historyFlight)return W.historyFlight;
+ const owner=W.owner,epoch=W.epoch,cursor=more?W.historyCursor:null;
+ if(more&&!cursor)return;
+ const flight=(async()=>{try{
+  const d=await api("/api/work-mode/history"+(cursor?"?cursor="+encodeURIComponent(cursor):""),undefined,12000);
+  if(W.owner!==owner||W.epoch!==epoch||d.owner!==owner)return;
+  const rows=Array.isArray(d.sessions)?d.sessions:[];
+  W.history=more?mergeHistoryRows(W.history,rows):W.history.length>60?mergeHistoryRows(W.history,rows):rows;
+  if(more||W.history.length<=60)W.historyCursor=d.nextCursor||null;
+  renderHistory();
+ }finally{if(W.owner===owner&&W.epoch===epoch)W.historyFlight=null}})();
+ W.historyFlight=flight;return flight;
 }
 function renderWorkTurns(){
  const root=$("workMessageList"),viewport=$("workConversation");const stick=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<160;root.replaceChildren();
@@ -3894,9 +3908,9 @@ async function refreshWorkSession(){
  const saved=d.turns||[],local=W.turns.filter(t=>t.state==="running"&&W.pending.has(sid)&&!saved.some(x=>x.id===t.id));W.turns=[...saved,...local];renderWorkTurns()
 }
 async function openWorkSession(sid){
- saveWorkDraft();W.session=sid;workStore("session",sid);W.turns=[];$("workPrompt").value=workRead(workDraftKey())||"";workResize();workStatus("");renderWorkTurns();renderWorkHistory();closeMenu();try{await refreshWorkSession()}catch(e){if(W.session===sid)workStatus(humanError(e))}
+ saveWorkDraft();W.session=sid;workStore("session",sid);W.turns=[];$("workPrompt").value=workRead(workDraftKey())||"";workResize();workStatus("");renderWorkTurns();renderHistory();closeMenu();try{await refreshWorkSession()}catch(e){if(W.session===sid)workStatus(humanError(e))}
 }
-function newWorkSession(){saveWorkDraft();W.session=null;W.turns=[];workStore("session",null);$("workPrompt").value=workRead("draft:new")||"";workResize();workStatus("");renderWorkTurns();renderWorkHistory();closeMenu()}
+function newWorkSession(){saveWorkDraft();W.session=null;W.turns=[];workStore("session",null);$("workPrompt").value=workRead("draft:new")||"";workResize();workStatus("");renderWorkTurns();renderHistory();closeMenu()}
 function syncTopMode(){
  const active=W.mode==="work"&&!S.freeToolsMode;
  $("topChatMode").setAttribute("aria-pressed",String(!active));$("topWorkMode").setAttribute("aria-pressed",String(active));
@@ -3904,7 +3918,7 @@ function syncTopMode(){
  $("shell").dataset.conversationMode=active?"work":"chat";
  $("workConversation").hidden=!active;$("workComposerArea").hidden=!active;
  $("conversation").hidden=active||S.freeToolsMode;$("composerArea").hidden=active||S.freeToolsMode;
- $("workHistoryHeading").hidden=!active;$("workHistory").hidden=!active;
+ renderHistory();
  $("headerNew").setAttribute("aria-label",active?"新建工作":"新聊天");
  syncHomeAmbient();syncMobileHeight();
 }

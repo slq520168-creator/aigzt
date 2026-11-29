@@ -1490,7 +1490,7 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .top-work-title{position:absolute;left:50%;transform:translateX(-50%);font-size:16px;font-weight:650;color:inherit;white-space:nowrap;pointer-events:none}
 .top-work-title[hidden],.top-mode-switch[hidden]{display:none!important}
 .page-actions .top-mode-switch{border:0;border-radius:0;background:transparent;box-shadow:none}
-#workConversation[hidden],#workComposerArea[hidden],#workHistory[hidden],#workHistoryHeading[hidden],#connectorAction[hidden]{display:none!important}
+#workConversation[hidden],#workComposerArea[hidden],#connectorAction[hidden]{display:none!important}
 .shell[data-conversation-mode=work] #conversation,.shell[data-conversation-mode=work] #composerArea,.shell[data-conversation-mode=work] #chatScrollArrows,.shell[data-conversation-mode=work] #pinHeading,.shell[data-conversation-mode=work] #pinnedHistory,.shell[data-conversation-mode=work] #history,.shell[data-conversation-mode=work] .side-chat-heading,.shell[data-conversation-mode=work] #voiceChatOpen,.shell[data-conversation-mode=work] #searchBtn{display:none!important}
 #workConversation .messages{padding-top:52px}
 #workConversation .work-mode-message{white-space:normal}
