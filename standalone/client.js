@@ -3844,7 +3844,7 @@ function shortWorkModel(id){
  const rules=[[/^gpt-oss-/i,"GPT-OSS "],[/^gpt-/i,"GPT-"],[/^claude-/i,"Claude "],[/^gemma-/i,"Gemma "],[/^gemini-/i,"Gemini "],[/^deepseek-/i,"DeepSeek "],[/^qwen/i,"Qwen"],[/^grok-/i,"Grok "],[/^mimo-/i,"MiMo "]];
  for(const [pattern,replacement] of rules){if(pattern.test(name)){name=name.replace(pattern,replacement);break}}
  name=name.replace(/-(?=\d+(?:b|m)(?:-|$))/gi," ").replace(/(\d)([bm])(?=$|[- ])/gi,(_,n,u)=>n+u.toUpperCase()).replace(/-(pro|flash|astra|fable|sonnet|opus|haiku|it|instruct|preview)(?=$|-)/gi,(_,x)=>" "+x[0].toUpperCase()+x.slice(1));
- return name;
+ return name.replace(/\b(fable|sonnet|opus|haiku|v\d+)\b/gi,x=>x[0].toUpperCase()+x.slice(1)).replace(/\b(Fable|Sonnet|Opus|Haiku)-(\d+)-(\d+)\b/g,"$1 $2.$3");
 }
 function workProviderTitle(provider){return provider==="novai"?"Nova AI":provider==="mimo"?"小米 MiMo":providerLabel(provider).split(" · ")[0]}
 function workModelRows(){
