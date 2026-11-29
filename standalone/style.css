@@ -314,9 +314,12 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .composer-actions>.plus-tool:hover,.composer-actions>#voiceInput:hover{background:#f1f4f6}
 .composer-actions>.send{background:#203942;color:#fff}
 .send svg{stroke-width:2.8}
-.composer-connectors{display:flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;max-width:calc(6 * 19px + 5 * 3px + 26px);white-space:nowrap;overflow:hidden}
+.composer-connectors{display:flex;align-items:center;gap:3px;flex:0 1 auto;min-width:38px;max-width:calc(6 * 19px + 6 * 3px + 38px);white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.composer-connectors::-webkit-scrollbar{display:none}
 .composer-connectors[hidden],.composer-connectors:empty{display:none}
-.connector-open{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 30px;border:0;background:transparent;color:#536873;border-radius:50%}
+.connector-open{display:inline-flex;align-items:center;justify-content:center;gap:2px;width:38px;height:30px;flex:0 0 38px;border:0;background:transparent;color:#536873;border-radius:8px;position:sticky;left:0;z-index:1;background:var(--surface,#fff)}
+.connector-open.has-connections{color:#168460}
+.composer-connectors .connector-open.has-connections .connector-count{color:#168460;font-weight:700}
 .connector-open .ui-icon,.connector-open .ui-icon svg{width:20px;height:20px}
 .connector-mark{border:0;background:transparent;padding:0;cursor:pointer}
 .connector-mark:focus-visible,.connector-open:focus-visible{outline:2px solid #7460b7;outline-offset:1px}
@@ -357,7 +360,7 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .connector-result-row input{flex:none;width:18px;height:18px}
 #connectorInsert,#connectorSelectRepo{margin-top:10px;width:100%}
 .composer-connectors .connector-mark{display:grid;place-items:center;width:19px;height:19px;flex:0 0 19px;overflow:hidden;border-radius:4px}
-.composer-connectors .connector-mark:nth-of-type(n+7){display:none}
+.composer-connectors .connector-mark:nth-of-type(n+8){display:none}
 .composer-connectors .connector-mark img{width:100%;height:100%;object-fit:contain}
 .composer-connectors .connector-count{font-size:10px;color:#687982;flex:none}
 .composer-actions>.reply-level-trigger{background:transparent;color:#7460b7;cursor:pointer}
@@ -374,7 +377,7 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .reply-level-menu button.selected .reply-level-mark{visibility:visible}
 .reply-level-menu button:hover,.reply-level-menu button.selected{background:#f4efff;color:#7046ad}
 #voiceInput.listening{color:#a344c2;background:#f5e8ff;box-shadow:0 0 0 2px #e8d3fb}
-@media(max-width:350px){.composer-actions{gap:2px}.composer-actions>.icon-btn,.composer-actions>.reply-level-trigger,.composer-actions>.send{width:30px;min-width:30px;height:30px;flex-basis:30px}.composer-connectors{gap:2px;max-width:calc(6 * 17px + 5 * 2px + 24px)}.composer-connectors .connector-mark{width:17px;height:17px;flex-basis:17px}}
+@media(max-width:350px){.composer-actions{gap:2px}.composer-actions>.icon-btn,.composer-actions>.reply-level-trigger,.composer-actions>.send{width:30px;min-width:30px;height:30px;flex-basis:30px}.composer-connectors{gap:2px;max-width:calc(6 * 17px + 6 * 2px + 38px)}.composer-connectors .connector-mark{width:17px;height:17px;flex-basis:17px}}
 .attachment-preview{display:flex;flex-wrap:wrap;gap:6px;padding:0 3px 7px}
 .attachment-preview:empty{display:none}
 .attachment-item{display:flex;align-items:center;gap:7px;max-width:min(100%,260px);background:#f0f4f6;border:1px solid #e2e8e9;border-radius:12px;padding:4px 7px;font-size:12px}
