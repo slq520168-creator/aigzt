@@ -312,11 +312,20 @@ function connectorLogo(c){const img=node("img","connector-logo");img.src=LOCAL_C
 function toolConnectorLive(rec){return rec&&!rec.expired&&(!rec.expiresAt||rec.expiresAt>Date.now())}
 function renderComposerConnectors(){
  const box=$("composerConnectors");if(!box)return;box.replaceChildren();
- const active=TOOL_CONNECTOR_CATALOG.filter(c=>toolConnectorLive(toolConnectorRecords[c.id])&&toolConnectorRecords[c.id].enabled);
  const known=toolConnectorSyncState==="ready"||!S.user;
- const label=known?(active.length?"已连接 "+active.length+" 个连接器":"未连接（0 个）"):"连接器状态"+(toolConnectorSyncState==="error"?"未能核实":"同步中");
- const b=node("button","connector-open"+(active.length&&known?" has-connections":""));b.type="button";b.title=label;b.setAttribute("aria-label",label);b.append(iconSlot("plug"),node("span","connector-count",known?String(active.length):"·"));b.onclick=()=>void openToolConnectors();box.append(b);
- for(const c of active.slice(0,6)){const mark=node("button","connector-mark");mark.type="button";mark.title=c.name+(c.id==="github"&&toolConnectorRepo?" · "+toolConnectorRepo:"");mark.setAttribute("aria-label",mark.title+" 已连接");mark.append(connectorLogo(c));mark.onclick=()=>void openToolConnectors(c.id);box.append(mark)}
+ const b=node("button","connector-open");b.type="button";b.title="连接器";b.setAttribute("aria-label","连接器");b.append(iconSlot("plug"));b.onclick=()=>void openToolConnectors();box.append(b);
+ const active=TOOL_CONNECTOR_CATALOG.filter(c=>c.id==="github"||toolConnectorLive(toolConnectorRecords[c.id])&&toolConnectorRecords[c.id].enabled);
+ for(const c of active.slice(0,6)){
+  const mark=node("button","connector-mark"+(c.id==="github"?" github-repo-mark":""));mark.type="button";
+  const rec=toolConnectorRecords[c.id],live=toolConnectorLive(rec)&&rec.enabled;
+  mark.title=c.name+(c.id==="github"&&toolConnectorRepo?" · "+toolConnectorRepo:"");mark.append(connectorLogo(c));
+  if(c.id==="github"){
+   const count=known?(!live?0:Number.isSafeInteger(rec.repositoryCount)&&rec.repositoryCount>=0?rec.repositoryCount:null):null;
+   const badge=node("span","github-repo-count"+(count>0?" has-repos":""),count===null?"·":String(count));
+   mark.append(badge);mark.title+=" · "+(count===null?"仓库数量待核实":"已授权 "+count+" 个仓库");
+  }
+  mark.setAttribute("aria-label",mark.title);mark.onclick=()=>void openToolConnectors(c.id);box.append(mark);
+ }
  renderIcons(box);
 }
 function syncToolConnectorOwner(){
