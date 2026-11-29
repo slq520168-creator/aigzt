@@ -422,7 +422,7 @@ async function connectorOperation(action,extra={}){
 function wireToolConnectors(){
  renderComposerConnectors();
  $("connectorAction").addEventListener("click",()=>void openToolConnectors());
- $("workRepoLabel").addEventListener("click",()=>void openToolConnectors("github"));
+ $("workRepoCurrent").addEventListener("click",()=>{closeWorkModelMenu();void openToolConnectors("github")});
  $("connectorSearch").addEventListener("input",renderToolConnectorList);
  $("connectorForm").addEventListener("submit",e=>{e.preventDefault();const token=$("connectorToken").value.trim();if(token)void connectorOperation("connect",{token})});
  $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));
@@ -3890,7 +3890,7 @@ function currentWorkRepoKey(){
 function renderWorkRepo(){
  const label=$("workRepoLabel"),wrap=$("workRepoCurrent"),check=$("workRepoCheck");if(!label||!wrap||!check)return;
  const repo=validToolConnectorRepo(toolConnectorRepo)?toolConnectorRepo:"",key=currentWorkRepoKey();
- label.textContent=repo.split("/").pop()||"";label.title=repo;wrap.hidden=!repo;
+ label.textContent=repo.split("/").pop()||"选择仓库";label.title=repo;wrap.hidden=false;wrap.setAttribute("aria-label",repo?"切换仓库："+repo:"选择仓库");
  check.hidden=!(key&&workRepoVerification?.key===key&&workRepoVerification.ok&&Date.now()-workRepoVerification.at<300000);
  if(W.mode==="work"&&key&&!(workRepoVerification?.key===key&&(workRepoVerification.pending||Date.now()-workRepoVerification.at<300000))){
   const flight={key,pending:true,ok:false,at:Date.now()};workRepoVerification=flight;

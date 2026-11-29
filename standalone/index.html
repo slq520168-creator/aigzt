@@ -1,16 +1,3 @@
-     <section id="githubBindingGuide" class="github-binding-guide" hidden aria-label="GitHub 仓库授权设置">
-      <div class="github-binding-options">
-       <button type="button" id="githubReadChoice" aria-pressed="false">仅检查</button>
-       <button type="button" id="githubWriteChoice" aria-pressed="false">修复提交</button>
-      </div>
-      <div id="githubBindingSteps" hidden>
-       <p class="github-binding-note">选择仓库：Only select repositories，勾选需要操作的仓库。</p>
-       <p class="github-binding-note" id="githubPermissionNote"></p>
-       <a id="githubReadToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Read&amp;expires_in=30&amp;contents=read&amp;issues=read" target="_blank" rel="noopener noreferrer" hidden>获取 Token ↗</a>
-       <a id="githubWriteToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Repair&amp;expires_in=30&amp;contents=write&amp;issues=read" target="_blank" rel="noopener noreferrer" hidden>获取 Token ↗</a>
-       <p class="github-binding-note">确认仓库和权限后，点击 Generate token，复制并返回粘贴。</p>
-      </div>
-     </section>
 <!doctype html>
 <html lang="zh-CN">
 <head>
@@ -23,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement;if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(rainbow)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=625-repo-switch"><script src="/app.js?v=625-repo-switch" defer></script>
+ <link rel="stylesheet" href="/style.css?v=626-github-structure"><script src="/app.js?v=626-github-structure" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -143,7 +130,7 @@
    <div class="conversation empty-chat" id="workConversation" aria-live="polite" hidden><div class="welcome" id="workWelcome"><h1>今天要完成什么工作？</h1></div><div class="messages" id="workMessageList"></div></div>
    <div class="composer-area" id="workComposerArea" hidden>
     <form class="composer" id="workForm">
-     <div class="composer-model-line work-model-line"><button type="button" id="workModel" class="composer-model-switch work-model-trigger" aria-label="选择工作模型" aria-expanded="false" aria-controls="workModelMenu"><span class="composer-model-symbol ui-icon" data-icon="layers" aria-hidden="true"></span><span id="workModelMode">自动模式</span><span class="model-switch-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button><span id="workModelName" class="composer-model-name work-model-name" hidden></span><span class="work-repo-current" id="workRepoCurrent" hidden><button type="button" id="workRepoLabel" aria-label="更换仓库"></button><span id="workRepoCheck" hidden aria-label="已验证仓库读取权限" title="已验证仓库读取权限"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span><div id="workModelMenu" class="work-model-menu" hidden><div class="work-model-menu-head"><strong>选择模型</strong><button type="button" id="workModelClose" aria-label="关闭"><span class="ui-icon" data-icon="x" aria-hidden="true"></span></button></div><div id="workModelOptions" class="work-model-options" role="group" aria-label="可选工作模型"></div></div></div>
+     <div class="composer-model-line work-model-line"><button type="button" id="workModel" class="composer-model-switch work-model-trigger" aria-label="选择工作模型" aria-expanded="false" aria-controls="workModelMenu"><span class="composer-model-symbol ui-icon" data-icon="layers" aria-hidden="true"></span><span id="workModelMode">自动模式</span><span class="model-switch-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button><span id="workModelName" class="composer-model-name work-model-name" hidden></span><button type="button" class="work-repo-current" id="workRepoCurrent" aria-label="切换仓库"><button type="button" id="workRepoLabel" aria-label="更换仓库"></button><span id="workRepoCheck" hidden aria-label="已验证仓库读取权限" title="已验证仓库读取权限"><svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3 3 7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><div id="workModelMenu" class="work-model-menu" hidden><div class="work-model-menu-head"><strong>选择模型</strong><button type="button" id="workModelClose" aria-label="关闭"><span class="ui-icon" data-icon="x" aria-hidden="true"></span></button></div><div id="workModelOptions" class="work-model-options" role="group" aria-label="可选工作模型"></div></div></div>
      <div class="composer-inner"><textarea id="workPrompt" rows="1" maxlength="10000" placeholder="描述需要执行的工作…" aria-label="工作任务"></textarea><div class="composer-actions"><div class="composer-connectors" id="composerConnectors" role="group" aria-label="工作连接器"></div><span class="composer-action-spacer" aria-hidden="true"></span><button type="submit" class="send" id="workSend" aria-label="发送工作任务"><span class="ui-icon" data-icon="arrow-up" aria-hidden="true"></span></button></div></div>
     </form>
     <div id="workStatus" class="work-mode-status" role="status" hidden></div>
@@ -179,23 +166,18 @@
     <div class="connector-detail-heading" id="connectorIdentity"><span id="connectorIdentityLogo"></span><h3 id="connectorTitle"></h3></div>
     <p id="connectorHelp"></p>
     <section id="githubBindingGuide" class="github-binding-guide" hidden aria-label="GitHub 仓库授权设置">
-     <strong>1. 选择授权用途</strong>
-     <div class="github-binding-options">
-      <a id="githubReadToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Read&amp;expires_in=30&amp;contents=read&amp;issues=read" target="_blank" rel="noopener noreferrer">仅检查 · 获取 Token ↗</a>
-      <a id="githubWriteToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Repair&amp;expires_in=30&amp;contents=write&amp;issues=read" target="_blank" rel="noopener noreferrer">修复提交 · 获取 Token ↗</a>
-     </div>
-     <strong>2. 在 GitHub 确认以下选项</strong>
-     <table class="github-binding-table"><thead><tr><th>GitHub 选项</th><th>选择内容</th></tr></thead><tbody>
-      <tr><td>Resource owner</td><td>仓库所属账号或组织</td></tr>
-      <tr><td>Repository access</td><td><b>Only select repositories</b><br>勾选要操作的仓库</td></tr>
-      <tr><td>Contents</td><td>仅检查：Read-only<br><b>修复：Read and write</b></td></tr>
-      <tr><td>Issues</td><td>Read-only（工单统计）</td></tr>
-      <tr><td>Metadata</td><td>Read-only（自动）</td></tr>
-     </tbody></table>
-     <p class="github-binding-note">名称、30 天有效期及相应权限已预填；仓库必须自行选择。其他权限保持默认。组织可能要求管理员批准。</p>
-     <strong>3. 点击 Generate token</strong>
-     <p class="github-binding-note">复制生成的 Token，返回此页粘贴并连接，然后选择仓库。目录连接成功不等于已验证写入权限。</p>
-    </section>
+      <div class="github-binding-options">
+       <button type="button" id="githubReadChoice" aria-pressed="false">仅检查</button>
+       <button type="button" id="githubWriteChoice" aria-pressed="false">修复提交</button>
+      </div>
+      <div id="githubBindingSteps" hidden>
+       <p class="github-binding-note">选择仓库：Only select repositories，勾选需要操作的仓库。</p>
+       <p class="github-binding-note" id="githubPermissionNote"></p>
+       <a id="githubReadToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Read&amp;expires_in=30&amp;contents=read&amp;issues=read" target="_blank" rel="noopener noreferrer" hidden>获取 Token ↗</a>
+       <a id="githubWriteToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Repair&amp;expires_in=30&amp;contents=write&amp;issues=read" target="_blank" rel="noopener noreferrer" hidden>获取 Token ↗</a>
+       <p class="github-binding-note">确认仓库和权限后，点击 Generate token，复制并返回粘贴。</p>
+      </div>
+     </section>
     <a id="connectorOfficial" target="_blank" rel="noopener noreferrer">官方授权入口</a>
     <form id="connectorForm" autocomplete="off"><label id="connectorTokenLabel" for="connectorToken">授权令牌</label><input id="connectorToken" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="4096" required placeholder="粘贴 Token"><button class="primary" type="submit" id="connectorSave">验证并连接</button></form>
     <div class="connector-detail-actions" id="connectorConnectedActions" hidden><button type="button" id="connectorRead">读取目录</button><button type="button" id="connectorToggle"></button><button type="button" id="githubRebind" hidden>更换 Token</button><button type="button" id="connectorDisconnect">解除连接</button></div>

@@ -1497,7 +1497,7 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .work-model-line{gap:4px;min-width:0}
 .work-model-trigger{flex:0 0 auto;width:auto;gap:4px;font-size:12px;white-space:nowrap}
 .work-model-name{font-size:10px;min-width:0;flex:0 1 auto}
-.work-repo-current{margin-left:auto;display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;max-width:46%;color:#b4232e;font-size:10px;font-weight:500;white-space:nowrap}
+.work-repo-current{border:0;background:transparent;padding:2px 0;cursor:pointer;margin-left:auto;display:inline-flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;max-width:46%;color:#b4232e;font-size:10px;font-weight:500;white-space:nowrap}
 #workRepoLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #workRepoCheck{display:inline-flex;align-items:center;color:#16864b;flex:none;width:10px;height:10px}
 .work-repo-current[hidden],#workRepoCheck[hidden],.work-model-menu[hidden]{display:none!important}
