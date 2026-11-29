@@ -448,21 +448,42 @@ function groqRequestPlan(history,requestedOutput,totalBudget=7800){
  const latest=history.findLastIndex(m=>m.role==="user");
  const optionalMemory=m=>m.role==="system"&&m.content.startsWith("以下是同一用户的相关上下文");
  const required=history.map((m,i)=>i===latest||(m.role==="system"&&!optionalMemory(m)));
- let used=160+history.reduce((n,m,i)=>n+(required[i]?groqMessageCost(m):0),0);
+ const used=160+history.reduce((n,m,i)=>n+(required[i]?groqMessageCost(m):0),0);
  // Never truncate the current user turn or explicit directives.
  if(used+600>totalBudget)throw Object.assign(Error("当前内容超过 Groq 免费额度，请选择更大上下文的模型"),{status:413});
- const historyCost=history.reduce((n,m,i)=>n+(!required[i]&&m.role!=="system"?groqMessageCost(m):0),0);
- const reserve=Math.min(historyCost,Math.floor(Math.max(0,totalBudget-used-600)*0.20));
- const output=Math.min(requestedOutput,Math.max(600,totalBudget-used-reserve));
- let room=Math.max(0,totalBudget-used-output);
+ const available=totalBudget-used;
+ const prior=history.map((m,i)=>i).filter(i=>i<latest&&!required[i]&&history[i].role!=="system").reverse();
+ const previousUser=prior.find(i=>history[i].role==="user");
+ const nearest=previousUser===undefined?prior:prior.filter(i=>i>=previousUser);
+ const historyCost=prior.reduce((n,i)=>n+groqMessageCost(history[i]),0);
+ const nearestCost=nearest.reduce((n,i)=>n+groqMessageCost(history[i]),0);
+ // Reserve the preceding exchange before allocating output, even in detailed mode.
+ // Free account quota remains the hard ceiling; don't buy capacity or drop the last answer wholesale.
+ const outputFloor=Math.min(available,Math.max(600,Math.min(1200,requestedOutput)));
+ const historyReserve=Math.min(historyCost,available-outputFloor,Math.max(nearestCost,Math.floor((available-outputFloor)*0.20)));
+ const output=Math.min(Math.max(600,requestedOutput),available-historyReserve);
+ let room=available-output;
  const selected=new Map();
- // Preserve the nearest conversation turns and saved memory as space permits.
- // Nothing is deleted from the database and the memory switch is unchanged.
- for(let i=history.length-1;i>=0;i--){
-  if(required[i]||history[i].role==="system")continue;
-  const cost=groqMessageCost(history[i]);
-  if(cost>room)break;
-  selected.set(i,history[i]);room-=cost;
+ // When an older message cannot fit, preserve a bounded head and tail instead of dropping it.
+ function fitMessage(m,budget){
+  if(groqMessageCost(m)<=budget)return m;
+  const source=Array.from(m.content),marker="\n[中间内容因额度省略]\n";
+  if(budget<groqMessageCost({...m,content:marker})+24)return null;
+  let lo=1,hi=source.length,best=null;
+  while(lo<=hi){
+   const n=Math.floor((lo+hi)/2),head=Math.ceil(n*0.4),tail=n-head;
+   const part={...m,content:source.slice(0,head).join("")+marker+(tail?source.slice(-tail).join(""):"")};
+   if(groqMessageCost(part)<=budget){best=part;lo=n+1}else hi=n-1;
+  }
+  return best;
+ }
+ for(const i of prior){
+  if(room<=0)break;
+  // Keep space for the preceding user question when its answer is long.
+  const questionReserve=previousUser!==undefined&&i>previousUser&&!selected.has(previousUser)?Math.min(groqMessageCost(history[previousUser]),Math.floor(room*0.25)):0;
+  const item=fitMessage(history[i],room-questionReserve);
+  if(item){selected.set(i,item);room-=groqMessageCost(item)}
+  if(!item&&i<previousUser)break;
  }
  for(let i=0;i<history.length;i++){
   const m=history[i];if(!optionalMemory(m))continue;
@@ -939,7 +960,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
  const started=Date.now();
  const levelHint={short:"回复简短，优先结论与必要要点。",standard:"回复适中，清晰说明必要理由与步骤。",long:"详细完整回复，展开相关分析、步骤与关键细节。"}[replyLevel]||"回复适中。";
  const system=(mode==="code"?"你是中文编程助手，给出可运行代码、错误处理和验证方法。":"你是中文 AI 助手，准确回答，不能编造事实。")+" "+levelHint+" 若用户明确要求完整代码或详细资料，优先满足用户要求。";
- const history=chatProviderHistory(messages.slice(-14));
+ const history=chatProviderHistory(messages);
  const states=await freeRouteStates(env),now=Date.now();
  const isAuto=sharedAuto&&preferred==="free:auto";
  // Standard conversation reaches the existing Groq fast route without waiting on the external catalog.
