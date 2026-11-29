@@ -184,7 +184,7 @@ a{color:inherit}
 .shell.menu-open .chat-scroll-arrows,.shell.free-tools-active .chat-scroll-arrows{display:none}
 .welcome{margin:auto;padding:0 15px 38px;text-align:center}
 .welcome h1{margin:0;font-size:clamp(25px,3vw,32px);font-weight:620;letter-spacing:-.5px}
-.messages{width:100%;max-width:1100px;margin:0 auto;padding:52px 16px 40px}
+.messages{width:100%;max-width:none;margin:0 auto;padding:52px 16px 40px;box-sizing:border-box}
 .message{display:flex;gap:13px;align-items:flex-start;line-height:1.75;margin:15px 0 24px}
 .message.user{justify-content:flex-end;flex-direction:column;align-items:flex-end;gap:2px}
 .message.assistant{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;row-gap:2px}
@@ -395,7 +395,16 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .attachment-image-item button{position:absolute;right:-6px;top:-6px;width:24px;height:24px;display:grid;place-items:center;background:#fff;border:1px solid #dfe6ec;border-radius:50%;box-shadow:0 2px 5px rgba(12,24,36,.1);padding:2px}
 .attachment-image-item button .ui-icon,.attachment-image-item button svg{width:15px;height:15px}
 .attachment-image-error{font-size:11px;max-width:90px;color:#657583}
-.attach-menu{position:absolute;bottom:calc(100% + 8px);left:0;width:min(230px,calc(100% - 8px));max-height:min(50dvh,360px);overflow:auto;overscroll-behavior:contain;border:1px solid #e1e6e9;border-radius:17px;padding:6px;display:flex;flex-direction:column;gap:2px;background:#fff;box-shadow:0 8px 28px rgba(17,32,40,.11);z-index:12}.attach-menu[hidden],.attach-menu [hidden]{display:none!important}
+.attach-menu{position:relative;width:100%;max-height:min(43dvh,340px);overflow:auto;overscroll-behavior:contain;border:0;border-radius:0;padding:8px 0 0;display:flex;flex-direction:column;gap:8px;background:transparent;box-shadow:none;box-sizing:border-box}.attach-menu[hidden],.attach-menu [hidden]{display:none!important}
+.attach-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.attach-menu .attach-shortcuts>button,.attach-menu .attach-shortcuts>label{min-width:0;min-height:63px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 1px;font-size:12px;white-space:nowrap;background:#f1f3f5;border:0;border-radius:12px;color:#25354a}
+.attach-shortcuts .ui-icon,.attach-shortcuts .ui-icon svg{width:22px;height:22px}
+.recent-photo-heading{font-size:11px;color:#667786;padding:1px 0 5px}
+.recent-attachment-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.attach-menu .recent-attachment-grid button{display:block;padding:0;aspect-ratio:1;overflow:hidden;border:0;border-radius:9px;background:#edf1f3}
+.recent-attachment-grid img{width:100%;height:100%;display:block;object-fit:cover}
+.attach-menu .tool-tray:not([hidden]){display:flex;gap:6px;flex-wrap:wrap}
+
 .attach-menu button,.attach-menu label{display:flex;align-items:center;gap:14px;text-align:left;padding:11px 13px;border-radius:12px;font-size:15px;cursor:pointer}
 .attach-menu button:hover,.attach-menu label:hover,.attach-menu label:focus-visible{background:#f2f5f6}
 .native-media-file-input{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;padding:0!important;opacity:0!important;clip-path:inset(50%)!important;pointer-events:none!important}
@@ -787,7 +796,7 @@ html.aigzt-ios-pwa.pwa-boot-rainbow body::before,html.aigzt-ios-pwa body.rainbow
  .welcome{padding:0 16px 15px}
  .welcome h1{font-size:26px}
  .composer-area{padding:4px 8px max(7px,env(safe-area-inset-bottom))}
- .attach-menu{left:0;width:min(230px,75vw);bottom:calc(100% + 8px)}
+ .attach-menu{width:100%;max-height:min(42dvh,300px)}
  .modal{max-height:87dvh;padding:20px}
  .wide-modal{height:85dvh}
  .model-tools{grid-template-columns:minmax(0,1fr) 115px}
@@ -1478,9 +1487,9 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .category-art-interactive{background-position:100% 100%}
 
 /* Same application shell, independently mounted conversation and composer. */
-.top-mode-switch{pointer-events:auto;display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:12px;background:#edf1f5;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
-.top-mode-switch button{border:0;background:transparent;color:#607080;font-size:13px;font-weight:600;padding:5px 15px;border-radius:10px;cursor:pointer;line-height:20px}
-.top-mode-switch button[aria-pressed=true]{background:#fff;color:#243d59;box-shadow:0 1px 4px #23334416}
+.top-work-title{position:absolute;left:50%;transform:translateX(-50%);font-size:16px;font-weight:650;color:inherit;white-space:nowrap;pointer-events:none}
+.top-work-title[hidden],.top-mode-switch[hidden]{display:none!important}
+.page-actions .top-mode-switch{border:0;border-radius:0;background:transparent;box-shadow:none}
 #workConversation[hidden],#workComposerArea[hidden],#workHistory[hidden],#workHistoryHeading[hidden],#connectorAction[hidden]{display:none!important}
 .shell[data-conversation-mode=work] #conversation,.shell[data-conversation-mode=work] #composerArea,.shell[data-conversation-mode=work] #chatScrollArrows,.shell[data-conversation-mode=work] #pinHeading,.shell[data-conversation-mode=work] #pinnedHistory,.shell[data-conversation-mode=work] #history,.shell[data-conversation-mode=work] .side-chat-heading,.shell[data-conversation-mode=work] #voiceChatOpen,.shell[data-conversation-mode=work] #searchBtn{display:none!important}
 #workConversation .messages{padding-top:52px}
