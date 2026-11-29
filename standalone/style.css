@@ -1476,3 +1476,19 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .category-art-marketing{background-position:60% 100%}
 .category-art-directory{background-position:80% 100%}
 .category-art-interactive{background-position:100% 100%}
+
+/* Same application shell, independently mounted conversation and composer. */
+.top-mode-switch{pointer-events:auto;display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:12px;background:#edf1f5;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+.top-mode-switch button{border:0;background:transparent;color:#607080;font-size:13px;font-weight:600;padding:5px 15px;border-radius:10px;cursor:pointer;line-height:20px}
+.top-mode-switch button[aria-pressed=true]{background:#fff;color:#243d59;box-shadow:0 1px 4px #23334416}
+#workConversation[hidden],#workComposerArea[hidden],#workHistory[hidden],#workHistoryHeading[hidden],#connectorAction[hidden]{display:none!important}
+.shell[data-conversation-mode=work] #conversation,.shell[data-conversation-mode=work] #composerArea,.shell[data-conversation-mode=work] #chatScrollArrows,.shell[data-conversation-mode=work] #pinHeading,.shell[data-conversation-mode=work] #pinnedHistory,.shell[data-conversation-mode=work] #history,.shell[data-conversation-mode=work] .side-chat-heading,.shell[data-conversation-mode=work] #voiceChatOpen,.shell[data-conversation-mode=work] #searchBtn{display:none!important}
+#workConversation .messages{padding-top:52px}
+#workConversation .work-mode-message{white-space:normal}
+#workConversation .work-mode-message.user .bubble{white-space:pre-wrap;overflow-wrap:anywhere}
+.work-mode-meta{display:block;color:#7c8794;font-size:10px;margin:4px 0 8px;overflow-wrap:anywhere}
+.work-model-select{min-width:0;max-width:68%;border:0;background:transparent;color:#7460b7;font-size:12px;padding:2px 4px;outline-offset:2px;text-overflow:ellipsis}
+#workRepoLabel{font-size:10px}
+.work-mode-status{font-size:11px;color:#a34e36;padding:4px 5px;overflow-wrap:anywhere}
+.work-mode-status[hidden]{display:none}
+.work-approve{display:block;margin-top:8px;font-size:12px}
