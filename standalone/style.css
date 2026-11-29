@@ -314,59 +314,6 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .composer-actions>.plus-tool:hover,.composer-actions>#voiceInput:hover{background:#f1f4f6}
 .composer-actions>.send{background:#203942;color:#fff}
 .send svg{stroke-width:2.8}
-.composer-connectors{display:flex;align-items:center;gap:3px;flex:0 1 auto;min-width:60px;max-width:calc(6 * 19px + 6 * 3px + 40px);height:32px;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
-.composer-connectors::-webkit-scrollbar{display:none}
-.composer-connectors[hidden],.composer-connectors:empty{display:none}
-.connector-open{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 30px;border:0;background:transparent;color:#536873;border-radius:50%}
-.connector-open .ui-icon,.connector-open .ui-icon svg{width:20px;height:20px}
-.connector-mark{border:0;background:transparent;padding:0;cursor:pointer}
-.connector-mark:focus-visible,.connector-open:focus-visible{outline:2px solid #7460b7;outline-offset:1px}
-.connector-page{width:100%;max-width:760px;margin:0 auto}
-#connectorSearch{display:block;width:100%;height:38px;min-height:38px;border:1px solid #dce3e9;border-radius:10px;padding:8px 12px;box-sizing:border-box;font-size:16px;background:#f7f9fa;color:var(--ink);appearance:none;-webkit-appearance:none}
-.connector-group-label{font-size:12px;color:#687982;font-weight:600;margin:17px 0 6px}
-.connector-list-row{display:flex;align-items:center;width:100%;gap:12px;min-height:59px;text-align:left;padding:8px 3px;border:0;border-bottom:1px solid #e9edf0;background:transparent;color:inherit}
-.connector-logo{display:block;object-fit:contain;flex:none}
-.connector-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;overflow-wrap:anywhere}
-.connector-info strong{font-size:14px;font-weight:600}
-.connector-info small{font-size:11px;color:#76848e}
-.connector-state{font-size:12px;color:#526e97;border:1px solid #dce4eb;border-radius:8px;padding:6px 10px;white-space:nowrap}
-.connector-state.connected{color:#167e57;border-color:#c6e5d7;background:#f5fbf8}
-.connector-detail{margin:0;padding:10px 0 20px}
-.connector-detail[hidden],.connector-detail [hidden]{display:none!important}
-.connector-detail-heading{display:flex;align-items:center;gap:10px}
-.connector-detail h3{font-size:16px;margin:0}
-.connector-detail p{font-size:13px;color:#637581;overflow-wrap:anywhere;margin:10px 0}
-.connector-detail a{display:inline-block;color:#4369a4;font-size:13px;margin:0 0 12px}
-.github-binding-guide{display:grid;gap:9px;margin:0 0 12px;min-width:0}
-.github-binding-guide>strong{font-size:14px;font-weight:650}
-.github-binding-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.github-binding-options button{display:flex;align-items:center;justify-content:center;min-height:44px;padding:7px 8px;border:1px solid #dce3e9;border-radius:9px;text-decoration:none;text-align:center;margin:0;font-weight:600;overflow-wrap:anywhere;background:transparent;color:inherit}
-.github-binding-options button[aria-pressed="true"]{background:#203640;color:#fff;border-color:#203640}
-.github-binding-guide .github-binding-note{font-size:12px;line-height:1.5;margin:0}
-#githubBindingSteps{display:grid;gap:7px}
-#githubBindingSteps a{margin:0;justify-self:start}
-.github-repo-select.selected{color:#16864b}
-#connectorForm{display:grid;gap:7px}
-#connectorForm label{font-size:12px;color:#52636e}
-#connectorForm input{font-size:16px;width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border:1px solid #dce3e9;border-radius:8px}
-.connector-detail-actions{display:flex;gap:7px;flex-wrap:wrap}
-.connector-detail-actions button,.connector-detail-heading button{font-size:12px;padding:7px 10px;border:1px solid #dce3e9;border-radius:8px;background:transparent;color:inherit}
-.connector-status{font-size:12px;color:#687982;margin:7px 0;overflow-wrap:anywhere}.connector-status:empty{display:none}#connectorDetailStatus:not(:empty){padding:7px 0}
-.connector-result-row{display:flex;gap:8px;align-items:center;padding:8px 2px;border-bottom:1px solid #e9edf0}
-.connector-result-row input{flex:none;width:18px;height:18px}
-#connectorInsert,#githubMoreRepos{margin-top:10px;width:100%}
-.github-repo-row{display:flex;align-items:center;gap:8px;min-height:48px;padding:6px 0;border-bottom:1px solid #e9edf0;box-sizing:border-box}
-.github-repo-row>.connector-logo{flex:0 0 19px;width:19px;height:19px;object-fit:contain}
-.github-repo-name{font-size:13px;font-weight:550;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.github-repo-select{flex:0 0 auto;white-space:nowrap;padding:6px 9px;min-height:31px;border-radius:7px;border:1px solid #cbd9de;background:transparent;color:inherit;font-size:12px;font-weight:600}
-.github-repo-select.selected{background:transparent;border-color:transparent;color:#167e57;opacity:1}
-.composer-connectors .connector-mark{display:grid;place-items:center;width:19px;height:19px;flex:0 0 19px;overflow:hidden;border-radius:4px}
-.composer-connectors .connector-mark:nth-of-type(n+8){display:none}
-.composer-connectors .connector-mark img{width:100%;height:100%;object-fit:contain}
-.composer-connectors .github-repo-mark{position:relative;width:30px;height:30px;flex:0 0 30px;overflow:visible;display:flex;align-items:center;justify-content:flex-start;padding:0 7px 0 2px}
-.composer-connectors .github-repo-mark img{width:20px;height:20px;object-fit:contain}
-.github-repo-count{position:absolute;top:0;right:0;min-width:11px;height:11px;padding:0 2px;box-sizing:border-box;border-radius:7px;background:#7b8792;color:#fff;font-size:8px;font-weight:700;line-height:11px;text-align:center;font-variant-numeric:tabular-nums}
-.github-repo-count.has-repos{background:#168460}
 .composer-actions>.reply-level-trigger{background:transparent;color:#7460b7;cursor:pointer}
 .composer-actions>.reply-level-trigger{position:relative}
 .reply-level-trigger .ui-icon,.reply-level-trigger .ui-icon svg{width:19px;height:19px;display:block}
@@ -381,7 +328,7 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .reply-level-menu button.selected .reply-level-mark{visibility:visible}
 .reply-level-menu button:hover,.reply-level-menu button.selected{background:#f4efff;color:#7046ad}
 #voiceInput.listening{color:#a344c2;background:#f5e8ff;box-shadow:0 0 0 2px #e8d3fb}
-@media(max-width:350px){.composer-actions{gap:2px}.composer-actions>.icon-btn,.composer-actions>.reply-level-trigger,.composer-actions>.send{width:30px;min-width:30px;height:30px;flex-basis:30px}.composer-connectors{gap:2px;max-width:calc(6 * 17px + 6 * 2px + 44px)}.composer-connectors .connector-mark:not(.github-repo-mark){width:17px;height:17px;flex-basis:17px}}
+@media(max-width:350px){.composer-actions{gap:2px}.composer-actions>.icon-btn,.composer-actions>.reply-level-trigger,.composer-actions>.send{width:30px;min-width:30px;height:30px;flex-basis:30px}}
 .attachment-preview{display:flex;flex-wrap:wrap;gap:6px;padding:0 3px 7px}
 .attachment-preview:empty{display:none}
 .attachment-item{display:flex;align-items:center;gap:7px;max-width:min(100%,260px);background:#f0f4f6;border:1px solid #e2e8e9;border-radius:12px;padding:4px 7px;font-size:12px}
@@ -394,7 +341,7 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .attachment-image-item button .ui-icon,.attachment-image-item button svg{width:15px;height:15px}
 .attachment-image-error{font-size:11px;max-width:90px;color:#657583}
 .attach-menu{position:relative;width:100%;max-height:min(43dvh,340px);overflow:auto;overscroll-behavior:contain;border:0;border-radius:0;padding:0 0 8px;display:flex;flex-direction:column;gap:8px;background:transparent;box-shadow:none;box-sizing:border-box}.attach-menu[hidden],.attach-menu [hidden]{display:none!important}
-.attach-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.attach-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .attach-menu .attach-shortcuts>button,.attach-menu .attach-shortcuts>label{min-width:0;min-height:63px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 1px;font-size:12px;white-space:nowrap;background:#f1f3f5;border:0;border-radius:12px;color:#25354a}
 .attach-shortcuts .attach-picture{display:block;width:32px;height:32px;object-fit:contain;flex:none;pointer-events:none}
 
@@ -1479,7 +1426,7 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .top-work-title{position:absolute;left:50%;transform:translateX(-50%);font-size:16px;font-weight:650;color:inherit;white-space:nowrap;pointer-events:none}
 .top-work-title[hidden],.top-mode-switch[hidden]{display:none!important}
 .page-actions .top-mode-switch{border:0;border-radius:0;background:transparent;box-shadow:none}
-#workConversation[hidden],#workComposerArea[hidden],#connectorAction[hidden]{display:none!important}
+#workConversation[hidden],#workComposerArea[hidden]{display:none!important}
 .shell[data-conversation-mode=work] #conversation,.shell[data-conversation-mode=work] #composerArea,.shell[data-conversation-mode=work] #chatScrollArrows,.shell[data-conversation-mode=work] #pinHeading,.shell[data-conversation-mode=work] #pinnedHistory,.shell[data-conversation-mode=work] #history,.shell[data-conversation-mode=work] .side-chat-heading,.shell[data-conversation-mode=work] #voiceChatOpen,.shell[data-conversation-mode=work] #searchBtn{display:none!important}
 #workConversation .messages{padding-top:52px}
 #workConversation .work-mode-message{white-space:normal}
