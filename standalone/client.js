@@ -128,6 +128,7 @@ function activeBackDialog(){
  return open[open.length-1]||Array.from(document.querySelectorAll("dialog[open]")).at(-1)||null;
 }
 function backDialog(id){
+ if(id==="connectorDialog"&&toolConnectorSelected){if(!toolConnectorBusy)closeToolConnectorDetail();return}
  if(id==="authDialog")pendingHomeBrand=null;
  if(id==="keyDialog")homeBrandBinding=null;
  if(id==="actionsDialog"){closeHistoryActions();return}
@@ -301,7 +302,9 @@ async function refreshAvatar(){
 /* Tool connections never alter the current model, credentials or chat routing. */
 const TOOL_CONNECTOR_CATALOG=[{"id":"github","name":"GitHub","host":"github.com","group":"代码与基础设施","desc":"授权仓库目录","label":"读取仓库","url":"https://github.com/settings/personal-access-tokens/new","help":"仅授权所需仓库，Metadata / Contents 只读。"},{"id":"cloudflare","name":"Cloudflare","host":"developers.cloudflare.com","group":"代码与基础设施","desc":"授权账户目录","label":"读取账户","url":"https://dash.cloudflare.com/profile/api-tokens","help":"选择所需账户及 Account Settings: Read 权限。"},{"id":"supabase","name":"Supabase","host":"supabase.com","group":"代码与基础设施","desc":"授权项目目录","label":"读取项目","url":"https://supabase.com/dashboard/account/tokens","help":"使用 Management API Access Token，不是数据库密码或 service_role Key。"},{"id":"drive","name":"Google Drive","host":"drive.google.com","group":"文件与办公","desc":"文件名称与类型","label":"读取文件目录","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，仅选 https://www.googleapis.com/auth/drive.metadata.readonly。"},{"id":"gmail","name":"Gmail","host":"mail.google.com","group":"文件与办公","desc":"邮箱标签","label":"读取标签","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，选择 https://www.googleapis.com/auth/gmail.readonly，不读取邮件正文。"},{"id":"notion","name":"Notion","host":"www.notion.so","group":"文件与办公","desc":"授权页面目录","label":"读取页面","url":"https://www.notion.so/my-integrations","help":"创建只读 Internal Integration，并将需要的页面共享给它。"}];
 let toolConnectorOwner=null,toolConnectorRecords={},toolConnectorFlight=null,toolConnectorEpoch=0,toolConnectorSelected=null,toolConnectorRows=[],toolConnectorBusy=false;
-function connectorLogo(c){const img=node("img","connector-logo");img.src="/tool-icons/v1/"+c.host;img.alt=c.name;img.width=28;img.height=28;img.decoding="async";return img}
+// Local copies of the Supabase and Notion brand marks from Simple Icons, not remote favicons.
+const LOCAL_CONNECTOR_MARKS={"supabase":"data:image/svg+xml,%3Csvg%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ctitle%3ESupabase%3C%2Ftitle%3E%3Cpath%20fill%3D%22%233ECF8E%22%20d%3D%22M11.9%201.036c-.015-.986-1.26-1.41-1.874-.637L.764%2012.05C-.33%2013.427.65%2015.455%202.409%2015.455h9.579l.113%207.51c.014.985%201.259%201.408%201.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z%22%2F%3E%3C%2Fsvg%3E","notion":"data:image/svg+xml,%3Csvg%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ctitle%3ENotion%3C%2Ftitle%3E%3Cpath%20fill%3D%22%23111111%22%20d%3D%22M4.459%204.208c.746.606%201.026.56%202.428.466l13.215-.793c.28%200%20.047-.28-.046-.326L17.86%201.968c-.42-.326-.981-.7-2.055-.607L3.01%202.295c-.466.046-.56.28-.374.466zm.793%203.08v13.904c0%20.747.373%201.027%201.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42%200%20.84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748%200-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21%2019s0%20.84-1.168.84l-3.222.186c-.093-.186%200-.653.327-.746l.84-.233V9.854L7.822%209.76c-.094-.42.14-1.026.793-1.073l3.456-.233%204.764%207.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936%201.035l13.31-.98c1.634-.14%202.055-.047%203.082.7l4.249%202.986c.7.513.934.653.934%201.213v16.378c0%201.026-.373%201.634-1.68%201.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54%201.447-1.632z%22%2F%3E%3C%2Fsvg%3E"};
+function connectorLogo(c){const img=node("img","connector-logo");img.src=LOCAL_CONNECTOR_MARKS[c.id]||"/tool-icons/v1/"+c.host;img.alt=c.name;img.width=28;img.height=28;img.decoding="async";return img}
 function toolConnectorLive(rec){return rec&&!rec.expired&&(!rec.expiresAt||rec.expiresAt>Date.now())}
 function renderComposerConnectors(){
  const box=$("composerConnectors");if(!box)return;box.replaceChildren();
@@ -338,15 +341,20 @@ function updateToolConnectorDetail(){
  $("connectorConnectedActions").hidden=!rec;
  $("connectorRead").textContent=c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
  $("connectorToggle").textContent=rec?.enabled?"停用":"启用";$("connectorToggle").disabled=toolConnectorBusy||!live;
- $("connectorDisconnect").disabled=toolConnectorBusy;$("connectorSave").disabled=toolConnectorBusy;
+ $("connectorDisconnect").disabled=toolConnectorBusy;$("connectorSave").disabled=toolConnectorBusy;$("connectorToken").disabled=toolConnectorBusy;
+}
+function closeToolConnectorDetail(){
+ toolConnectorSelected=null;$("connectorToken").value="";$("connectorDetail").hidden=true;$("connectorCatalogPanel").hidden=false;$("connectorPageTitle").textContent="连接器";$("connectorDetailStatus").textContent="";renderToolConnectorResults([]);
+ $("connectorDialog").querySelector(".page-content").scrollTop=0;
 }
 function selectToolConnector(id){
- if(toolConnectorBusy)return;toolConnectorSelected=id;toolConnectorRows=[];$("connectorToken").value="";$("connectorDetailStatus").textContent="";$("connectorDetail").hidden=false;renderToolConnectorResults([]);updateToolConnectorDetail();$("connectorDetail").scrollIntoView({block:"nearest"});
+ if(toolConnectorBusy)return;const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===id);if(!c)return;
+ toolConnectorSelected=id;toolConnectorRows=[];$("connectorToken").value="";$("connectorDetailStatus").textContent="";$("connectorCatalogPanel").hidden=true;$("connectorDetail").hidden=false;$("connectorPageTitle").textContent=c.name;$("connectorIdentityLogo").replaceChildren(connectorLogo(c));renderToolConnectorResults([]);updateToolConnectorDetail();$("connectorDialog").querySelector(".page-content").scrollTop=0;
 }
 async function openToolConnectors(id=null){
  hideAttachMenu();closeReplyLevel();
  if(!S.user){show("authDialog");return}
- $("connectorSearch").value="";$("connectorStatus").textContent="";show("connectorDialog");renderToolConnectorList();
+ $("connectorSearch").value="";$("connectorStatus").textContent="";closeToolConnectorDetail();show("connectorDialog");renderToolConnectorList();
  if(id)selectToolConnector(id);
  await loadToolConnectors();
  if($("connectorDialog").open&&toolConnectorSelected)updateToolConnectorDetail();
@@ -360,19 +368,19 @@ async function connectorOperation(action,extra={}){
  toolConnectorBusy=true;updateToolConnectorDetail();$("connectorDetailStatus").textContent="正在请求服务商…";
  try{const result=await api("/api/tool-connectors/"+id+"/"+action,{owner,...extra},15000);
   if(epoch!==toolConnectorEpoch||owner!==S.user?.id)return;
+  if(action==="connect")$("connectorToken").value="";
   if(result.connection)toolConnectorRecords[id]=result.connection;
   if(action==="disconnect")delete toolConnectorRecords[id];
   if(action==="connect"||action==="read"){renderToolConnectorResults(result.items||[]);$("connectorDetailStatus").textContent="已验证 · 本次读取 "+(result.items||[]).length+" 条（最多20条）"}
   else {renderToolConnectorResults([]);$("connectorDetailStatus").textContent=action==="disconnect"?"已解除本站授权":extra.enabled?"已启用":"已停用"}
   renderComposerConnectors();renderToolConnectorList();
- }catch(e){if(epoch!==toolConnectorEpoch)return;$("connectorDetailStatus").textContent=humanError(e);if(action==="read"){renderToolConnectorResults([]);await loadToolConnectors()}}finally{if(epoch===toolConnectorEpoch){toolConnectorBusy=false;updateToolConnectorDetail()}}
+ }catch(e){if(epoch!==toolConnectorEpoch)return;$("connectorDetailStatus").textContent=String(e?.message||"连接请求失败");if(action==="read"){renderToolConnectorResults([]);await loadToolConnectors()}}finally{if(epoch===toolConnectorEpoch){toolConnectorBusy=false;updateToolConnectorDetail()}}
 }
 function wireToolConnectors(){
  renderComposerConnectors();
  $("connectorAction").addEventListener("click",()=>void openToolConnectors());
  $("connectorSearch").addEventListener("input",renderToolConnectorList);
- $("connectorDetailClose").addEventListener("click",()=>{if(toolConnectorBusy)return;$("connectorDetail").hidden=true;toolConnectorSelected=null;$("connectorToken").value="";renderToolConnectorResults([])});
- $("connectorForm").addEventListener("submit",e=>{e.preventDefault();const token=$("connectorToken").value.trim();$("connectorToken").value="";if(token)void connectorOperation("connect",{token})});
+ $("connectorForm").addEventListener("submit",e=>{e.preventDefault();const token=$("connectorToken").value.trim();if(token)void connectorOperation("connect",{token})});
  $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));
  $("connectorToggle").addEventListener("click",()=>void connectorOperation("toggle",{enabled:!toolConnectorRecords[toolConnectorSelected]?.enabled}));
  $("connectorDisconnect").addEventListener("click",()=>{if(confirm("解除本站保存的授权？原服务商 Token 不会被撤销。"))void connectorOperation("disconnect")});
@@ -384,7 +392,7 @@ function wireToolConnectors(){
   const input=$("prompt");input.value+=(input.value?"\n\n":"")+"【"+c.name+" · 已授权的只读目录】\n"+rows.map(x=>"- "+x.name+"｜"+x.detail+"｜"+x.id).join("\n");
   hide("connectorDialog");settlePromptSize();input.focus({preventScroll:true});
  });
- $("connectorDialog").addEventListener("close",()=>{$("connectorToken").value="";renderToolConnectorResults([]);$("connectorDetail").hidden=true;toolConnectorSelected=null});
+ $("connectorDialog").addEventListener("close",closeToolConnectorDetail);
 }
 
 function setAuthUI(){

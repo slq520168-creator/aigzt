@@ -321,7 +321,7 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .connector-mark{border:0;background:transparent;padding:0;cursor:pointer}
 .connector-mark:focus-visible,.connector-open:focus-visible{outline:2px solid #7460b7;outline-offset:1px}
 .connector-page{width:100%;max-width:760px;margin:0 auto}
-.connector-page>input{width:100%;min-height:38px;border:1px solid #dce3e9;border-radius:10px;padding:8px 12px;box-sizing:border-box;font-size:16px}
+#connectorSearch{display:block;width:100%;height:38px;min-height:38px;border:1px solid #dce3e9;border-radius:10px;padding:8px 12px;box-sizing:border-box;font-size:16px;background:#f7f9fa;color:var(--ink);appearance:none;-webkit-appearance:none}
 .connector-group-label{font-size:12px;color:#687982;font-weight:600;margin:17px 0 6px}
 .connector-list-row{display:flex;align-items:center;width:100%;gap:12px;min-height:59px;text-align:left;padding:8px 3px;border:0;border-bottom:1px solid #e9edf0;background:transparent;color:inherit}
 .connector-logo{display:block;object-fit:contain;flex:none}
@@ -330,9 +330,9 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .connector-info small{font-size:11px;color:#76848e}
 .connector-state{font-size:12px;color:#526e97;border:1px solid #dce4eb;border-radius:8px;padding:6px 10px;white-space:nowrap}
 .connector-state.connected{color:#167e57;border-color:#c6e5d7;background:#f5fbf8}
-.connector-detail{margin:14px 0 20px;padding:12px 0;border-top:1px solid #dce4eb}
+.connector-detail{margin:0;padding:10px 0 20px}
 .connector-detail[hidden],.connector-detail [hidden]{display:none!important}
-.connector-detail-heading{display:flex;align-items:center;justify-content:space-between}
+.connector-detail-heading{display:flex;align-items:center;gap:10px}
 .connector-detail h3{font-size:16px;margin:0}
 .connector-detail p{font-size:13px;color:#637581;overflow-wrap:anywhere;margin:10px 0}
 .connector-detail a{display:inline-block;color:#4369a4;font-size:13px;margin:0 0 12px}
@@ -341,7 +341,7 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 #connectorForm input{font-size:16px;width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border:1px solid #dce3e9;border-radius:8px}
 .connector-detail-actions{display:flex;gap:7px;flex-wrap:wrap}
 .connector-detail-actions button,.connector-detail-heading button{font-size:12px;padding:7px 10px;border:1px solid #dce3e9;border-radius:8px;background:transparent;color:inherit}
-.connector-status{font-size:12px;color:#687982;margin:7px 0;overflow-wrap:anywhere}
+.connector-status{font-size:12px;color:#687982;margin:7px 0;overflow-wrap:anywhere}.connector-status:empty{display:none}#connectorDetailStatus:not(:empty){padding:7px 0}
 .connector-result-row{display:flex;gap:8px;align-items:center;padding:8px 2px;border-bottom:1px solid #e9edf0}
 .connector-result-row input{flex:none;width:18px;height:18px}
 #connectorInsert{margin-top:10px;width:100%}
