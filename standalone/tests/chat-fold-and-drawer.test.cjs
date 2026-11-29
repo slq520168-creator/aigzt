@@ -8,7 +8,8 @@ test("long user messages fold five lines without changing source or attachments"
  assert.match(c,/appendMessageCopy\(row,content\)/);
  assert.match(s,/\.user-message-text\.is-collapsed\{max-height:8\.75em;overflow:hidden\}/);
  assert.match(c,/toggle\.textContent=expanded\?"收起":"展开全文"/);
- assert.match(c,/bubble\.append\(frame\)/);
+ assert.match(c,/imageGroup\.append\(frame\)/);
+ assert.match(c,/if\(imageGroup\.childElementCount\)bubble\.append\(imageGroup\)/);
 });
 test("seven distinct gradients replace forced gray",()=>{
  const colors=new Function(c.slice(c.indexOf("const MESSAGE_ICON_COLORS="),c.indexOf("let iconGradientSerial="))+";return MESSAGE_ICON_COLORS;")();
@@ -99,4 +100,14 @@ test("edge swipe works over chat photos without opening on interior or vertical 
  assert.equal(run("photo",12,5,0).opens,0);
  assert.equal(run("video",12,140,0).opens,0);
  assert.match(s,/\.conversation\{[^}]*touch-action:pan-y pinch-zoom/);
+});
+
+
+test("uploaded images use a compact wrapping group without changing originals or generated image layout",()=>{
+ assert.match(s,/\.chat-user-image-group\{[^}]*flex-wrap:wrap[^}]*max-width:100%/);
+ assert.match(s,/\.chat-user-image-attachment\{[^}]*width:clamp\(54px,17vw,76px\)[^}]*aspect-ratio:1/);
+ assert.match(s,/\.chat-user-image-attachment:only-child\{width:clamp\(86px,28vw,112px\)\}/);
+ assert.match(s,/\.chat-user-image-attachment \.chat-upload-image\{[^}]*object-fit:contain/);
+ assert.match(c,/img\.src=url;img\.alt=name;img\.loading="lazy"/);
+ assert.match(c,/img\.matches\("\.chat-generated-image,\.chat-upload-image"\)/);
 });

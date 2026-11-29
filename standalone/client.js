@@ -2898,6 +2898,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   const marker=/^\[文件：([^\]]+)\]\((\/api\/files\/[0-9a-f-]{36})\)$/i;
   const parts=lines.map(line=>({line,file:line.match(marker)}));
   if(parts.some(part=>part.file)){
+   const imageGroup=node("div","chat-user-image-group");
    for(const part of parts){
     if(!part.file){if(part.line.trim()){if(textBody.childNodes.length)textBody.append(document.createTextNode("\n"));appendChatLinks(textBody,part.line)}continue;}
     const [,name,url]=part.file;
@@ -2906,11 +2907,12 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
      const frame=node("div","chat-user-image-attachment");
      const img=node("img","chat-upload-image");img.src=url;img.alt=name;img.loading="lazy";
      img.addEventListener("error",()=>{frame.replaceChildren();const link=node("a","chat-file","图片无法预览 · 点击打开");link.href=url;link.target="_blank";link.rel="noopener";frame.append(link)},{once:true});
-     frame.append(img);bubble.append(frame);
+     frame.append(img);imageGroup.append(frame);
     }else{
      const link=node("a","chat-file",name);link.href=url;link.target="_blank";link.rel="noopener";bubble.append(link);
     }
    }
+   if(imageGroup.childElementCount)bubble.append(imageGroup);
   }else appendChatLinks(textBody,content);
    attachUserMessageText(row,bubble,textBody);
    row.append(bubble);

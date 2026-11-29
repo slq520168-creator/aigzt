@@ -355,8 +355,12 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .error-banner{background:#fff5f2;border-radius:12px;color:#a93c30;padding:10px 13px;margin-bottom:8px;font-size:13px}
 .chat-file,.file-link{display:flex;align-items:center;gap:10px;border:1px solid #e5e9ed;padding:10px;border-radius:10px;margin-top:8px;text-decoration:none}
 .chat-upload-image,.chat-generated-image{display:block;max-width:min(100%,440px);max-height:440px;margin-top:9px;border-radius:12px}
-.chat-user-image-attachment{display:flex;flex-direction:column;align-items:flex-start;max-width:100%;gap:4px;margin-top:7px}
-.chat-user-image-attachment .chat-upload-image{width:auto;max-width:min(100%,260px);max-height:330px;object-fit:contain;margin:0;cursor:zoom-in}
+.chat-user-image-group{display:flex;flex-wrap:wrap;gap:6px;width:max-content;max-width:100%;margin-top:6px;white-space:normal;align-items:flex-start}
+.chat-user-image-group:first-child{margin-top:0}
+.chat-user-image-attachment{display:flex;align-items:center;justify-content:center;flex:0 1 auto;width:clamp(54px,17vw,76px);aspect-ratio:1;max-width:100%;min-width:0;overflow:hidden;border-radius:9px;background:rgba(127,127,127,.10)}
+.chat-user-image-attachment:only-child{width:clamp(86px,28vw,112px)}
+.chat-user-image-attachment .chat-upload-image{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;margin:0;border-radius:0;cursor:zoom-in}
+.chat-user-image-attachment .chat-file{font-size:10px;line-height:1.25;min-width:0;margin:0;padding:4px;border:0;overflow-wrap:anywhere;text-align:center}
 .chat-file-caption{display:block;max-width:min(100%,260px);font-size:.79em;line-height:1.4;color:#65737e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-download{display:inline-block;margin-top:8px;color:#345e92;font-size:13px}
 .modal{border:1px solid #dfe5e7;width:min(92vw,500px);max-height:min(88dvh,850px);overflow-y:auto;border-radius:21px;padding:22px;background:#fff;color:#193039;box-shadow:0 24px 70px rgba(15,37,48,.18);margin:auto}
