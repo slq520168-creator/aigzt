@@ -1907,8 +1907,8 @@ function closeReplyLevel(){
 function chooseReplyLevel(level){
  if(!Object.hasOwn(REPLY_LEVELS,level))return;
  replyLevel=level;
- $("replyLevelLabel").textContent=REPLY_LEVELS[level];
  const button=$("replyLevelTrigger");
+ button.dataset.level=level;
  button.title="回复长度："+REPLY_LEVELS[level];
  button.setAttribute("aria-label",button.title);
  for(const el of $("replyLevelMenu").querySelectorAll("[data-reply-level]")){
@@ -3079,12 +3079,10 @@ function setModel(row){
 
 function resizePrompt(){
  const textarea=$("prompt");if(!textarea)return;
- const layout=$("chatForm"),value=textarea.value;
- const threshold=window.innerWidth<=900?18:52;
- const multiline=value.includes("\n")||Array.from(value).length>=threshold;
- layout.classList.toggle("composer-multiline",multiline);
- textarea.style.height="32px";
- const needed=Math.max(32,textarea.scrollHeight),max=multiline?76:104;
+ // The composer never switches layout while typing. Measure actual text wrapping.
+ const base=28,max=94;
+ textarea.style.height=base+"px";
+ const needed=Math.max(base,textarea.scrollHeight);
  textarea.style.height=Math.min(needed,max)+"px";
  textarea.style.overflowY=needed>max?"auto":"hidden";
 }
