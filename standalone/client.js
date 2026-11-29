@@ -367,7 +367,7 @@ function updateToolConnectorDetail(){
  $("githubRebind").hidden=!github||!rec;$("githubRebind").disabled=toolConnectorBusy;$("githubRebind").textContent=editing&&live?"取消更换":"更换权限";
  $("connectorOfficial").href=c.url;form.hidden=github?(!editing||!choice):!!live;
  $("connectorConnectedActions").hidden=!rec;
- $("connectorRead").textContent=github?"刷新仓库":c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
+ $("connectorRead").textContent=github?"刷新仓库":c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;$("connectorChatUse").disabled=toolConnectorBusy||!live||!rec.enabled;
  $("connectorToggle").textContent=rec?.enabled?"停用":"启用";$("connectorToggle").disabled=toolConnectorBusy||!live;
  $("connectorDisconnect").disabled=toolConnectorBusy;$("githubMoreRepos").hidden=!github||!toolConnectorRows.length||!githubRepoHasMore;$("githubMoreRepos").disabled=toolConnectorBusy;$("connectorSave").disabled=toolConnectorBusy;$("connectorToken").disabled=toolConnectorBusy;
 }
@@ -397,7 +397,7 @@ function renderToolConnectorResults(items){
    const current=item.id.toLowerCase()===toolConnectorRepo.toLowerCase();
    const row=node("div","github-repo-row"),mark=connectorLogo(TOOL_CONNECTOR_CATALOG[0]),name=node("span","github-repo-name",String(item.name||item.id).split("/").pop()),select=node("button","github-repo-select"+(current?" selected":""),current?"✓":"选择");
    name.title=item.name;select.type="button";select.disabled=current;select.setAttribute("aria-label",(current?"当前仓库 ":"选择仓库 ")+item.name);
-   select.onclick=()=>{if(toolConnectorBusy||toolConnectorSelected!=="github"||!S.user||S.user.id!==toolConnectorOwner||!validToolConnectorRepo(item.id)||!toolConnectorRows.some(x=>x.id===item.id))return;storeToolConnectorRepo(item.id);renderComposerConnectors();hide("connectorDialog");$("prompt").focus({preventScroll:true})};
+   select.onclick=()=>{if(toolConnectorBusy||toolConnectorSelected!=="github"||!S.user||S.user.id!==toolConnectorOwner||!validToolConnectorRepo(item.id)||!toolConnectorRows.some(x=>x.id===item.id))return;storeToolConnectorRepo(item.id);renderComposerConnectors();useConnectorInChat("github")};
    row.append(mark,name,select);root.append(row);continue;
   }
   const row=node("label","connector-result-row"),check=node("input");check.type="checkbox";check.dataset.itemId=item.id;const info=node("span","connector-info");info.append(node("strong","",item.name),node("small","",item.detail||item.id));row.append(check,info);root.append(row)
@@ -419,13 +419,20 @@ async function connectorOperation(action,extra={}){
   renderComposerConnectors();renderToolConnectorList();
  }catch(e){if(epoch!==toolConnectorEpoch)return;$("connectorDetailStatus").textContent=String(e?.message||"连接请求失败");if(action==="read"){if(!(id==="github"&&extra.page>1))renderToolConnectorResults([]);await loadToolConnectors()}}finally{if(epoch===toolConnectorEpoch){toolConnectorBusy=false;updateToolConnectorDetail();$("githubMoreRepos").disabled=false}}
 }
+function useConnectorInChat(id){
+ const connector=TOOL_CONNECTOR_CATALOG.find(x=>x.id===id),rec=toolConnectorRecords[id];
+ if(!connector||!S.user||S.user.id!==toolConnectorOwner||!toolConnectorLive(rec)||!rec.enabled)return;
+ const input=$("prompt"),prefix="连接器："+connector.name+(id==="github"&&validToolConnectorRepo(toolConnectorRepo)?" "+toolConnectorRepo:"")+" ";
+ hide("connectorDialog");restoreChatInputMode();if(!/^连接器[：:]/.test(input.value))input.value=prefix+input.value;
+ saveNormalDraft();settlePromptSize();input.focus({preventScroll:true});
+}
 function wireToolConnectors(){
  renderComposerConnectors();
  $("connectorAction").addEventListener("click",()=>void openToolConnectors());
  
  $("connectorSearch").addEventListener("input",renderToolConnectorList);
  $("connectorForm").addEventListener("submit",e=>{e.preventDefault();const token=$("connectorToken").value.trim();if(token)void connectorOperation("connect",{token})});
- $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));
+ $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));$("connectorChatUse").addEventListener("click",()=>useConnectorInChat(toolConnectorSelected));
  $("githubRebind").addEventListener("click",()=>{if(toolConnectorBusy||toolConnectorSelected!=="github")return;const f=$("connectorForm");if(f.dataset.rebind==="1")delete f.dataset.rebind;else f.dataset.rebind="1";delete f.dataset.githubChoice;$("connectorToken").value="";$("connectorDetailStatus").textContent="";updateToolConnectorDetail()});
  for(const [id,choice] of [["githubReadChoice","read"],["githubWriteChoice","write"]])$(id).addEventListener("click",()=>{if(toolConnectorBusy||toolConnectorSelected!=="github")return;$("connectorForm").dataset.githubChoice=choice;updateToolConnectorDetail()});
  $("connectorToggle").addEventListener("click",()=>void connectorOperation("toggle",{enabled:!toolConnectorRecords[toolConnectorSelected]?.enabled}));
@@ -3937,8 +3944,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
  
  if(S.busy||chatOpenLoading)return;
- if(!S.model&&!forceFreeOnce&&!retryContext?.payload)return;
- if(freeModeChoosing&&!forceFreeOnce&&!retryContext?.payload){openModels();return}
+ const connectorRequest=/^连接器[：:]/.test($("prompt").value.trim())||retryContext?.payload?.connectorRequest===true;
+ if(!S.model&&!forceFreeOnce&&!retryContext?.payload&&!connectorRequest)return;
+ if(freeModeChoosing&&!forceFreeOnce&&!retryContext?.payload&&!connectorRequest){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
  const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
@@ -3950,8 +3958,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(submittedMode==="image"&&!prompt){flashError("请输入图片生成描述");return}
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=retryContext?.payload?.model||S.model;
- const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
- if(submittedMode==="text"&&S.provider!=="free"&&!forceFreeOnce&&!retryContext?.payload){
+ const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce||connectorRequest?"auto":selectedChatMode);
+ if(connectorRequest&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
+ if(submittedMode==="text"&&S.provider!=="free"&&!forceFreeOnce&&!retryContext?.payload&&!connectorRequest){
   if(requestChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return;
   if(!S.connectionsLoaded&&!connected(S.provider)){
    const selectedProvider=S.provider,selectedModel=S.model,viewEpoch=chatOpenEpoch,owner=S.user?.id;
@@ -3973,7 +3982,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const isFreeMessage=submittedMode==="text"&&requestProvider==="free";
  const isImageMessage=submittedMode==="image";
  const attached=S.attachments.slice();
- // Repository consent and execution are handled only in the work composer.
+ // Explicit connector requests use authorized read APIs, not model execution.
  const sentBody=prompt+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const sentRow=retryContext?.sentRow||appendMessage("user",sentBody);$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
@@ -4026,7 +4035,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,connectorRequest,selectedRepo:connectorRequest&&validToolConnectorRepo(toolConnectorRepo)?toolConnectorRepo:undefined,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined};result=await apiChatStream(submittedPayload,onDelta);}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
