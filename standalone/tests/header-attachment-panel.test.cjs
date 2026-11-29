@@ -7,8 +7,8 @@ test("header is a single icon switch with work-only centered title",()=>{
  assert.match(c,/workModeTitle"\)\.hidden=!active/);
  assert.match(s,/\.page-actions \.top-mode-switch\{border:0;border-radius:0;background:transparent;box-shadow:none\}/);
 });
-test("attachment panel is below chat form and uses native selection",()=>{
- assert.ok(h.indexOf('id="attachMenu"')>h.indexOf('</form>',h.indexOf('id="chatForm"')));
+test("attachment panel is above chat form and uses native selection",()=>{
+ assert.ok(h.indexOf('id="attachMenu"')<h.indexOf('id="chatForm"')); assert.match(s,/\.attach-menu\{position:relative;[^}]*padding:0 0 8px/);
  assert.match(h,/id="photosAction" for="photosInput"/);
  assert.match(h,/id="photosInput"[^>]*multiple/);
  assert.match(c,/recentAttachmentKey=owner=>/);
