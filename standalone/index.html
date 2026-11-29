@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement;if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(rainbow)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=609-reply-depth-ring"><script src="/app.js?v=609-reply-depth-ring" defer></script>
+ <link rel="stylesheet" href="/style.css?v=610-connectors"><script src="/app.js?v=610-connectors" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -85,6 +85,7 @@
      <label id="photosAction" for="photosInput" role="button" tabindex="0"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>照片</span></label>
      <label id="filesAction" for="attachmentInput" role="button" tabindex="0"><span class="ui-icon" data-icon="paperclip" aria-hidden="true"></span><span>文件</span></label>
      <button type="button" id="imageMode" aria-pressed="false"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>作图</span></button>
+     <button type="button" id="connectorAction"><span class="ui-icon" data-icon="plug" aria-hidden="true"></span><span>连接器</span></button>
      <button type="button" id="toolsAction" aria-expanded="false" aria-controls="toolTray"><span class="ui-icon" data-icon="blocks" aria-hidden="true"></span><span>工具</span></button>
      <div class="tool-tray" id="toolTray" hidden>
       <button type="button" class="subtle" id="publicSearchMode"><span class="ui-icon" data-icon="search" aria-hidden="true"></span><span>百科查询</span></button>
@@ -111,7 +112,7 @@
       <textarea id="prompt" rows="1" placeholder="向 AI 提问…" aria-label="输入消息"></textarea>
       <div class="composer-actions">
        <button type="button" class="plus-tool icon-btn" id="attachButton" aria-label="添加附件或工具" aria-expanded="false" aria-controls="attachMenu"><span class="ui-icon" data-icon="plus" aria-hidden="true"></span></button>
-       <div class="composer-connectors" id="composerConnectors" role="group" aria-label="已启用的连接器" hidden></div>
+       <div class="composer-connectors" id="composerConnectors" role="group" aria-label="连接器"></div>
        <span class="composer-action-spacer" aria-hidden="true"></span>
        <button type="button" class="reply-level-trigger" id="replyLevelTrigger" data-level="standard" aria-label="回复长度：标准" aria-expanded="false" aria-controls="replyLevelMenu" title="回复长度：标准"><span class="ui-icon" data-icon="sliders-horizontal" aria-hidden="true"></span><svg class="reply-depth-ring" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13.5" pathLength="100" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" transform="rotate(-90 16 16)"/></svg></button>
        <button type="button" class="icon-btn" id="voiceInput" aria-label="语音转文字" aria-pressed="false" title="语音转文字，点击开始或结束录音"><span class="ui-icon" data-icon="mic" aria-hidden="true"></span></button>
@@ -144,6 +145,24 @@
   </div>
  </dialog>
 
+ <dialog id="connectorDialog" class="modal workspace-view" aria-label="连接器">
+  <div class="page-heading"><button type="button" class="close-modal page-back" data-close="connectorDialog" aria-label="返回"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>连接器</h2></div>
+  <div class="page-content connector-page">
+   <input type="search" id="connectorSearch" placeholder="搜索连接器" aria-label="搜索连接器" maxlength="60">
+   <div id="connectorStatus" role="status" class="connector-status"></div>
+   <div id="connectorList"></div>
+   <section id="connectorDetail" class="connector-detail" hidden>
+    <div class="connector-detail-heading"><h3 id="connectorTitle"></h3><button type="button" id="connectorDetailClose" aria-label="关闭详情">关闭</button></div>
+    <p id="connectorHelp"></p>
+    <a id="connectorOfficial" target="_blank" rel="noopener noreferrer">官方授权入口</a>
+    <form id="connectorForm" autocomplete="off"><label for="connectorToken">授权令牌</label><input id="connectorToken" type="password" autocomplete="new-password" maxlength="4096" required placeholder="粘贴 Token"><button class="primary" type="submit" id="connectorSave">验证并连接</button></form>
+    <div class="connector-detail-actions" id="connectorConnectedActions" hidden><button type="button" id="connectorRead">读取目录</button><button type="button" id="connectorToggle"></button><button type="button" id="connectorDisconnect">解除连接</button></div>
+    <div class="connector-status" role="status" id="connectorDetailStatus"></div>
+    <div id="connectorResults" class="connector-results"></div>
+    <button type="button" id="connectorInsert" class="primary" hidden>引用所选结果到对话</button>
+   </section>
+  </div>
+ </dialog>
  <dialog id="settingsDialog" class="modal settings-dialog workspace-view" aria-label="设置">
   <div class="page-heading settings-intro"><button type="button" class="close-modal settings-back page-back" data-close="settingsDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>设置</h2><details class="settings-about">
     <summary aria-label="关于 IMAI" title="关于 IMAI"><span class="ui-icon" data-icon="info" aria-hidden="true"></span></summary>
