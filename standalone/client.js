@@ -300,7 +300,7 @@ async function refreshAvatar(){
 }
 
 /* Tool connections never alter the current model, credentials or chat routing. */
-const TOOL_CONNECTOR_CATALOG=[{"id":"github","name":"GitHub","host":"github.com","group":"代码与基础设施","desc":"授权仓库与代码","label":"读取仓库","url":"https://github.com/settings/personal-access-tokens/new","help":"仅选择所需仓库。检查：Contents Read；修复提交：Contents Read and write。提交前展示真实修改并确认。"},{"id":"cloudflare","name":"Cloudflare","host":"developers.cloudflare.com","group":"代码与基础设施","desc":"授权账户目录","label":"读取账户","url":"https://dash.cloudflare.com/profile/api-tokens","help":"选择所需账户及 Account Settings: Read 权限。"},{"id":"supabase","name":"Supabase","host":"supabase.com","group":"代码与基础设施","desc":"授权项目目录","label":"读取项目","url":"https://supabase.com/dashboard/account/tokens","help":"使用 Management API Access Token，不是数据库密码或 service_role Key。"},{"id":"drive","name":"Google Drive","host":"drive.google.com","group":"文件与办公","desc":"文件名称与类型","label":"读取文件目录","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，仅选 https://www.googleapis.com/auth/drive.metadata.readonly。"},{"id":"gmail","name":"Gmail","host":"mail.google.com","group":"文件与办公","desc":"邮箱标签","label":"读取标签","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，选择 https://www.googleapis.com/auth/gmail.readonly，不读取邮件正文。"},{"id":"notion","name":"Notion","host":"www.notion.so","group":"文件与办公","desc":"授权页面目录","label":"读取页面","url":"https://www.notion.so/my-integrations","help":"创建只读 Internal Integration，并将需要的页面共享给它。"}];
+const TOOL_CONNECTOR_CATALOG=[{"id":"github","name":"GitHub","host":"github.com","group":"代码与基础设施","desc":"授权仓库与代码","label":"读取仓库","url":"https://github.com/settings/personal-access-tokens/new","help":"根据用途获取 GitHub 令牌。检查和修复提交的权限不同，请按下方选项授权。"},{"id":"cloudflare","name":"Cloudflare","host":"developers.cloudflare.com","group":"代码与基础设施","desc":"授权账户目录","label":"读取账户","url":"https://dash.cloudflare.com/profile/api-tokens","help":"选择所需账户及 Account Settings: Read 权限。"},{"id":"supabase","name":"Supabase","host":"supabase.com","group":"代码与基础设施","desc":"授权项目目录","label":"读取项目","url":"https://supabase.com/dashboard/account/tokens","help":"使用 Management API Access Token，不是数据库密码或 service_role Key。"},{"id":"drive","name":"Google Drive","host":"drive.google.com","group":"文件与办公","desc":"文件名称与类型","label":"读取文件目录","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，仅选 https://www.googleapis.com/auth/drive.metadata.readonly。"},{"id":"gmail","name":"Gmail","host":"mail.google.com","group":"文件与办公","desc":"邮箱标签","label":"读取标签","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，选择 https://www.googleapis.com/auth/gmail.readonly，不读取邮件正文。"},{"id":"notion","name":"Notion","host":"www.notion.so","group":"文件与办公","desc":"授权页面目录","label":"读取页面","url":"https://www.notion.so/my-integrations","help":"创建只读 Internal Integration，并将需要的页面共享给它。"}];
 let toolConnectorOwner=null,toolConnectorRecords={},toolConnectorFlight=null,toolConnectorEpoch=0,toolConnectorSelected=null,toolConnectorRows=[],toolConnectorBusy=false,toolConnectorRepo="";
 function validToolConnectorRepo(x){return typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(x)}
 function restoreToolConnectorRepo(){try{const v=localStorage.getItem("imai:connector-repo:"+toolConnectorOwner)||"";toolConnectorRepo=validToolConnectorRepo(v)?v:""}catch{toolConnectorRepo=""}}
@@ -341,19 +341,24 @@ function updateToolConnectorDetail(){
  const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===toolConnectorSelected);if(!c)return;
  const rec=toolConnectorRecords[c.id],live=toolConnectorLive(rec);
  $("connectorTitle").textContent=c.name;$("connectorHelp").textContent=c.help+(c.id==="github"?" · Issue 查询需 Issues: Read。选择仓库后在聊天中直接输入分析、修复或统计指令。更换权限需重新连接。":"");$("connectorRepoChoice").hidden=c.id!=="github"||!toolConnectorRepo;$("connectorRepoChoice").textContent=toolConnectorRepo?"当前仓库："+toolConnectorRepo:"";
- $("connectorOfficial").href=c.url;$("connectorForm").hidden=!!live;
+ const github=c.id==="github";
+ $("githubBindingGuide").hidden=!github;$("connectorOfficial").hidden=github;
+ $("connectorTokenLabel").textContent=github?"GitHub Token（Fine-grained）":"授权令牌";
+ $("connectorToken").placeholder=github?"粘贴 github_pat_…":"粘贴 Token";
+ $("githubRebind").hidden=!github||!rec;$("githubRebind").disabled=toolConnectorBusy;
+ $("connectorOfficial").href=c.url;$("connectorForm").hidden=!!live&&!(github&&$("connectorForm").dataset.rebind==="1");
  $("connectorConnectedActions").hidden=!rec;
  $("connectorRead").textContent=c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
  $("connectorToggle").textContent=rec?.enabled?"停用":"启用";$("connectorToggle").disabled=toolConnectorBusy||!live;
  $("connectorDisconnect").disabled=toolConnectorBusy;$("connectorSave").disabled=toolConnectorBusy;$("connectorToken").disabled=toolConnectorBusy;
 }
 function closeToolConnectorDetail(){
- toolConnectorSelected=null;$("connectorToken").value="";$("connectorDetail").hidden=true;$("connectorCatalogPanel").hidden=false;$("connectorPageTitle").textContent="连接器";$("connectorDetailStatus").textContent="";renderToolConnectorResults([]);
+ toolConnectorSelected=null;delete $("connectorForm").dataset.rebind;$("connectorToken").value="";$("connectorDetail").hidden=true;$("connectorCatalogPanel").hidden=false;$("connectorPageTitle").textContent="连接器";$("connectorDetailStatus").textContent="";renderToolConnectorResults([]);
  $("connectorDialog").querySelector(".page-content").scrollTop=0;
 }
 function selectToolConnector(id){
  if(toolConnectorBusy)return;const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===id);if(!c)return;
- toolConnectorSelected=id;toolConnectorRows=[];$("connectorToken").value="";$("connectorDetailStatus").textContent="";$("connectorCatalogPanel").hidden=true;$("connectorDetail").hidden=false;$("connectorPageTitle").textContent=c.name;$("connectorIdentityLogo").replaceChildren(connectorLogo(c));renderToolConnectorResults([]);updateToolConnectorDetail();$("connectorDialog").querySelector(".page-content").scrollTop=0;
+ toolConnectorSelected=id;toolConnectorRows=[];delete $("connectorForm").dataset.rebind;$("connectorToken").value="";$("connectorDetailStatus").textContent="";$("connectorCatalogPanel").hidden=true;$("connectorDetail").hidden=false;$("connectorPageTitle").textContent=c.name;$("connectorIdentityLogo").replaceChildren(connectorLogo(c));renderToolConnectorResults([]);updateToolConnectorDetail();$("connectorDialog").querySelector(".page-content").scrollTop=0;
 }
 async function openToolConnectors(id=null){
  hideAttachMenu();closeReplyLevel();
@@ -364,18 +369,18 @@ async function openToolConnectors(id=null){
  if($("connectorDialog").open&&toolConnectorSelected)updateToolConnectorDetail();
 }
 function renderToolConnectorResults(items){
- toolConnectorRows=items;const root=$("connectorResults");root.replaceChildren();$("connectorInsert").hidden=!items.length;$("connectorSelectRepo").hidden=toolConnectorSelected!=="github"||!items.length;
- for(const item of items){const row=node("label","connector-result-row"),check=node("input");check.type="checkbox";check.checked=false;check.dataset.itemId=item.id;const info=node("span","connector-info");info.append(node("strong","",item.name),node("small","",item.detail||item.id));row.append(check,info);root.append(row)}
+ toolConnectorRows=items;const root=$("connectorResults");root.replaceChildren();$("connectorInsert").hidden=!items.length;$("connectorSelectRepo").hidden=toolConnectorSelected!=="github"||!items.length;$("githubRepoHint").hidden=toolConnectorSelected!=="github"||!items.length;
+ for(const item of items){const row=node("label","connector-result-row"),check=node("input");check.type=toolConnectorSelected==="github"?"radio":"checkbox";check.name="connectorResult";check.checked=toolConnectorSelected==="github"&&item.id===toolConnectorRepo;check.dataset.itemId=item.id;const info=node("span","connector-info");info.append(node("strong","",item.name),node("small","",item.detail||item.id));row.append(check,info);root.append(row)}
 }
 async function connectorOperation(action,extra={}){
  const id=toolConnectorSelected,owner=S.user?.id,epoch=toolConnectorEpoch;if(!id||!owner||toolConnectorBusy)return;
  toolConnectorBusy=true;updateToolConnectorDetail();$("connectorDetailStatus").textContent="正在请求服务商…";
  try{const result=await api("/api/tool-connectors/"+id+"/"+action,{owner,...extra},15000);
   if(epoch!==toolConnectorEpoch||owner!==S.user?.id)return;
-  if(action==="connect")$("connectorToken").value="";
+  if(action==="connect"){$("connectorToken").value="";delete $("connectorForm").dataset.rebind;}
   if(result.connection)toolConnectorRecords[id]=result.connection;
   if(action==="disconnect"){delete toolConnectorRecords[id];if(id==="github")storeToolConnectorRepo("")}
-  if(action==="connect"||action==="read"){renderToolConnectorResults(result.items||[]);$("connectorDetailStatus").textContent="已验证 · 本次读取 "+(result.items||[]).length+" 条（最多20条）"}
+  if(action==="connect"||action==="read"){renderToolConnectorResults(result.items||[]);$("connectorDetailStatus").textContent=(id==="github"?"仓库目录已验证（写入权限未验证）":"已验证")+" · 本次读取 "+(result.items||[]).length+" 条（最多20条）"}
   else {renderToolConnectorResults([]);$("connectorDetailStatus").textContent=action==="disconnect"?"已解除本站授权":extra.enabled?"已启用":"已停用"}
   renderComposerConnectors();renderToolConnectorList();
  }catch(e){if(epoch!==toolConnectorEpoch)return;$("connectorDetailStatus").textContent=String(e?.message||"连接请求失败");if(action==="read"){renderToolConnectorResults([]);await loadToolConnectors()}}finally{if(epoch===toolConnectorEpoch){toolConnectorBusy=false;updateToolConnectorDetail()}}
@@ -386,6 +391,7 @@ function wireToolConnectors(){
  $("connectorSearch").addEventListener("input",renderToolConnectorList);
  $("connectorForm").addEventListener("submit",e=>{e.preventDefault();const token=$("connectorToken").value.trim();if(token)void connectorOperation("connect",{token})});
  $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));
+ $("githubRebind").addEventListener("click",()=>{if(toolConnectorBusy||toolConnectorSelected!=="github")return;const f=$("connectorForm");f.dataset.rebind="1";f.hidden=false;$("connectorToken").focus()});
  $("connectorToggle").addEventListener("click",()=>void connectorOperation("toggle",{enabled:!toolConnectorRecords[toolConnectorSelected]?.enabled}));
  $("connectorDisconnect").addEventListener("click",()=>{if(confirm("解除本站保存的授权？原服务商 Token 不会被撤销。"))void connectorOperation("disconnect")});
  $("connectorSelectRepo").addEventListener("click",()=>{

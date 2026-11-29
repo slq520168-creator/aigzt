@@ -336,6 +336,17 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .connector-detail h3{font-size:16px;margin:0}
 .connector-detail p{font-size:13px;color:#637581;overflow-wrap:anywhere;margin:10px 0}
 .connector-detail a{display:inline-block;color:#4369a4;font-size:13px;margin:0 0 12px}
+.github-binding-guide{display:grid;gap:9px;margin:14px 0 16px;min-width:0}
+.github-binding-guide>strong{font-size:14px;font-weight:650}
+.github-binding-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.github-binding-options a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:7px 8px;border:1px solid #dce3e9;border-radius:9px;text-decoration:none;text-align:center;margin:0;font-weight:600;overflow-wrap:anywhere}
+.github-binding-options a:last-child{background:#203640;color:#fff;border-color:#203640}
+.github-binding-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;line-height:1.5;text-align:left}
+.github-binding-table th,.github-binding-table td{padding:7px 6px;border-bottom:1px solid #dce3e9;vertical-align:top;overflow-wrap:anywhere}
+.github-binding-table th:first-child{width:42%}
+.github-binding-table th{font-weight:600}
+.github-binding-guide .github-binding-note{font-size:12px;line-height:1.5;margin:0}
+#githubRepoHint{margin:10px 0 3px}
 #connectorForm{display:grid;gap:7px}
 #connectorForm label{font-size:12px;color:#52636e}
 #connectorForm input{font-size:16px;width:100%;box-sizing:border-box;min-height:38px;padding:8px 10px;border:1px solid #dce3e9;border-radius:8px}

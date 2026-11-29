@@ -154,10 +154,29 @@
    <section id="connectorDetail" class="connector-detail" hidden>
     <div class="connector-detail-heading" id="connectorIdentity"><span id="connectorIdentityLogo"></span><h3 id="connectorTitle"></h3></div>
     <p id="connectorHelp"></p>
+    <section id="githubBindingGuide" class="github-binding-guide" hidden aria-label="GitHub 仓库授权设置">
+     <strong>1. 选择授权用途</strong>
+     <div class="github-binding-options">
+      <a id="githubReadToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Read&amp;expires_in=30&amp;contents=read&amp;issues=read" target="_blank" rel="noopener noreferrer">仅检查 · 获取 Token ↗</a>
+      <a id="githubWriteToken" href="https://github.com/settings/personal-access-tokens/new?name=AIGZT-Repair&amp;expires_in=30&amp;contents=write&amp;issues=read" target="_blank" rel="noopener noreferrer">修复提交 · 获取 Token ↗</a>
+     </div>
+     <strong>2. 在 GitHub 确认以下选项</strong>
+     <table class="github-binding-table"><thead><tr><th>GitHub 选项</th><th>选择内容</th></tr></thead><tbody>
+      <tr><td>Resource owner</td><td>仓库所属账号或组织</td></tr>
+      <tr><td>Repository access</td><td><b>Only select repositories</b><br>勾选要操作的仓库</td></tr>
+      <tr><td>Contents</td><td>仅检查：Read-only<br><b>修复：Read and write</b></td></tr>
+      <tr><td>Issues</td><td>Read-only（工单统计）</td></tr>
+      <tr><td>Metadata</td><td>Read-only（自动）</td></tr>
+     </tbody></table>
+     <p class="github-binding-note">名称、30 天有效期及相应权限已预填；仓库必须自行选择。其他权限保持默认。组织可能要求管理员批准。</p>
+     <strong>3. 点击 Generate token</strong>
+     <p class="github-binding-note">复制生成的 Token，返回此页粘贴并连接，然后选择仓库。目录连接成功不等于已验证写入权限。</p>
+    </section>
     <a id="connectorOfficial" target="_blank" rel="noopener noreferrer">官方授权入口</a>
-    <form id="connectorForm" autocomplete="off"><label for="connectorToken">授权令牌</label><input id="connectorToken" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="4096" required placeholder="粘贴 Token"><button class="primary" type="submit" id="connectorSave">验证并连接</button></form>
-    <div class="connector-detail-actions" id="connectorConnectedActions" hidden><button type="button" id="connectorRead">读取目录</button><button type="button" id="connectorToggle"></button><button type="button" id="connectorDisconnect">解除连接</button></div>
+    <form id="connectorForm" autocomplete="off"><label id="connectorTokenLabel" for="connectorToken">授权令牌</label><input id="connectorToken" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" maxlength="4096" required placeholder="粘贴 Token"><button class="primary" type="submit" id="connectorSave">验证并连接</button></form>
+    <div class="connector-detail-actions" id="connectorConnectedActions" hidden><button type="button" id="connectorRead">读取目录</button><button type="button" id="connectorToggle"></button><button type="button" id="githubRebind" hidden>更换 Token / 权限</button><button type="button" id="connectorDisconnect">解除连接</button></div>
     <div class="connector-status" role="status" id="connectorDetailStatus"></div>
+    <p id="githubRepoHint" hidden>选择一个仓库，再点击「设为当前仓库」。</p>
     <div id="connectorResults" class="connector-results"></div>
     <div id="connectorRepoChoice" class="connector-status" hidden></div>
     <button type="button" id="connectorSelectRepo" class="primary" hidden>设为当前仓库</button>
