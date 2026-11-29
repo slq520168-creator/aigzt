@@ -396,21 +396,12 @@ html.aigzt-keyboard-visible .conversation.empty-chat:not([hidden])~.composer-are
 .attach-menu{position:relative;width:100%;max-height:min(43dvh,340px);overflow:auto;overscroll-behavior:contain;border:0;border-radius:0;padding:0 0 8px;display:flex;flex-direction:column;gap:8px;background:transparent;box-shadow:none;box-sizing:border-box}.attach-menu[hidden],.attach-menu [hidden]{display:none!important}
 .attach-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .attach-menu .attach-shortcuts>button,.attach-menu .attach-shortcuts>label{min-width:0;min-height:63px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 1px;font-size:12px;white-space:nowrap;background:#f1f3f5;border:0;border-radius:12px;color:#25354a}
-.attach-shortcuts .ui-icon,.attach-shortcuts .ui-icon svg{width:22px;height:22px}
-.recent-photo-heading{font-size:11px;color:#667786;padding:1px 0 5px}
-.recent-attachment-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.attach-menu .recent-attachment-grid button{display:block;padding:0;aspect-ratio:1;overflow:hidden;border:0;border-radius:9px;background:#edf1f3}
-.recent-attachment-grid img{width:100%;height:100%;display:block;object-fit:cover}
-.attach-menu .tool-tray:not([hidden]){display:flex;gap:6px;flex-wrap:wrap}
+.attach-shortcuts .attach-picture{display:block;width:32px;height:32px;object-fit:contain;flex:none;pointer-events:none}
 
 .attach-menu button,.attach-menu label{display:flex;align-items:center;gap:14px;text-align:left;padding:11px 13px;border-radius:12px;font-size:15px;cursor:pointer}
 .attach-menu button:hover,.attach-menu label:hover,.attach-menu label:focus-visible{background:#f2f5f6}
 .native-media-file-input{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;padding:0!important;opacity:0!important;clip-path:inset(50%)!important;pointer-events:none!important}
-.tool-tray{display:flex;flex-direction:column;gap:3px;max-height:min(34vh,300px);overflow-y:auto;overscroll-behavior:contain;padding-top:4px;border-top:1px solid #eff1f2}
 .subtle{display:inline-flex;align-items:center;gap:3px;padding:5px 4px;font-size:11px;color:#435a63;border-radius:8px}
-.tool-tray button{width:100%;justify-content:flex-start;background:transparent;border:0;color:#435a63;white-space:nowrap}
-.tool-tray button.active{background:#edf2f7;color:#234667}
-.tool-tray button:focus-visible{outline:2px solid #749ccb;outline-offset:-2px}
 .subtle:hover,.subtle.active{background:#edf2f7;color:#234667}
 .subtle .ui-icon{width:17px;height:17px}
 .subtle svg{width:17px;height:17px}

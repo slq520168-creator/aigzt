@@ -156,7 +156,7 @@ function openMenu(){
  // The composer must release the iOS keyboard before the independent drawer opens.
  const focused=document.activeElement;
  if(focused?.closest?.("#composerArea")&&focused.matches?.("input,textarea,[contenteditable]")){focused.blur();syncMobileHeight()}
- if(!$("attachMenu").hidden||!$("toolTray").hidden)hideAttachMenu();
+ if(!$("attachMenu").hidden)hideAttachMenu();
  $("shell").classList.add("menu-open");
  $("sideShade").hidden=false;
  $("menuBtn").setAttribute("aria-expanded","true");
@@ -1063,7 +1063,7 @@ async function openFiles(){
  show("filesDialog");closeMenu();
  try{
   const d=await api("/api/files");if(S.user?.id!==owner||request!==uploadedFilesRequest)return;
-  renderUploadedFiles(d.files||[],box);rememberRecentAttachments(d.files||[],owner);
+  renderUploadedFiles(d.files||[],box);
  }catch(e){if(S.user?.id===owner&&request===uploadedFilesRequest&&!uploadedFilesSignature)box.replaceChildren(node("div","hint",humanError(e)))}
 }
 const CHAT_TEXT_SIZE_KEY="aigzt:chat-text-size";
@@ -3308,7 +3308,7 @@ function syncMobileHeight(){
 
 function restoreChatInputMode(){
  S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false");
- setComposerMode("text");hideAttachMenu();$("toolTray").hidden=true;$("toolsAction").setAttribute("aria-expanded","false");
+ setComposerMode("text");hideAttachMenu();
 }
 function setComposerMode(mode){
  mode=mode==="image"?"image":"text";S.composerMode=mode;
@@ -3416,7 +3416,7 @@ async function uploadSelected(files){
    const d=await r.json().catch(()=>null);
    if(!r.ok||!d?.ok)throw Error(d?.error||"HTTP "+r.status);
    if(!current())break;
-   S.attachments.push(d);rememberRecentAttachments([d],owner);renderAttachments();
+   S.attachments.push(d);renderAttachments();
   }catch(e){if(current())flashError("上传失败："+humanError(e))}
  }
  }finally{S.uploading=false;$("attachButton").disabled=false}
@@ -4942,7 +4942,7 @@ function wire(){
  $("domesticProviderList");initDomesticProviderLinks();
 
  $("groqQuick").addEventListener("click",()=>{hide("modelDialog");openKeyPanel("groq","modelDialog")});
- $("imageQuick").addEventListener("click",()=>{hide("modelDialog");setComposerMode("image");$("toolTray").hidden=true;$("prompt").focus()});
+ $("imageQuick").addEventListener("click",()=>{hide("modelDialog");setComposerMode("image");$("prompt").focus()});
  $("navFiles").addEventListener("click",()=>void openFiles());
  $("navKeys").addEventListener("click",()=>{closeMenu();openKeyPanel()});
  $("groqConnect").addEventListener("click",()=>void openSettings(true));
@@ -5012,9 +5012,7 @@ function wire(){
   // Leave native label's default activation untouched until the OS picker opens.
   $(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}});
  }
- $("toolsAction").addEventListener("click",()=>{const tray=$("toolTray");tray.hidden=!tray.hidden;$("toolsAction").setAttribute("aria-expanded",String(!tray.hidden))});
  for(const id of ["attachmentInput","cameraInput","photosInput"]){$(id).addEventListener("change",e=>{hideAttachMenu();void uploadSelected(Array.from(e.target.files||[]));e.target.value=""})}
- $("publicSearchMode").addEventListener("click",()=>{if(S.busy)return;restoreChatInputMode();const input=$("prompt");if(!input.value.startsWith("联网查询："))input.value="联网查询："+input.value;settlePromptSize();input.focus({preventScroll:true})});
  $("imageMode").addEventListener("click",()=>{
   hideAttachMenu();setComposerMode(S.composerMode==="image"?"text":"image");
   $("prompt").focus({preventScroll:true});
@@ -5089,37 +5087,8 @@ function wire(){
  wireDictation();wireReplyLevel();wireChatScrollArrows();
 }
 
-// Only previously uploaded images belonging to this account; iOS PWA cannot enumerate the system photo library.
-const recentAttachmentKey=owner=>"aigzt:recent-uploaded-images:v1:"+owner;
-function recentAttachmentRecord(f){
- if(!f||typeof f.id!=="string"||!/^[0-9a-f-]{36}$/i.test(f.id)||f.url!=="/api/files/"+f.id||!String(f.type||"").startsWith("image/"))return null;
- return {id:f.id,url:f.url,name:String(f.name||"照片").slice(0,100),type:f.type,size:Number(f.size)||0,uploadedAt:f.uploadedAt||0};
-}
-function readRecentAttachments(owner){
- if(!owner)return [];const saved=readModelPref(recentAttachmentKey(owner));
- return (Array.isArray(saved)?saved:[]).map(recentAttachmentRecord).filter(Boolean).slice(0,8);
-}
-function rememberRecentAttachments(files,owner){
- if(!owner||S.user?.id!==owner)return;
- const records=new Map();for(const f of [...files,...readRecentAttachments(owner)]){const item=recentAttachmentRecord(f);if(item&&!records.has(item.id))records.set(item.id,item)}
- writeModelPref(recentAttachmentKey(owner),[...records.values()].slice(0,8));
-}
-function renderRecentAttachments(){
- const section=$("recentAttachmentPhotos"),grid=$("recentAttachmentGrid"),owner=S.user?.id;
- grid.replaceChildren();const files=readRecentAttachments(owner);section.hidden=!files.length;
- for(const item of files){
-  const b=node("button");b.type="button";b.title=item.name;b.setAttribute("aria-label","添加已上传图片："+item.name);
-  const img=node("img");img.alt=item.name;img.loading="lazy";img.decoding="async";
-  img.addEventListener("error",()=>{b.remove();if(!grid.children.length)section.hidden=true},{once:true});
-  b.append(img);img.src=item.url;
-  b.onclick=()=>{if(S.user?.id!==owner||S.uploading)return;if(S.attachments.some(x=>x.id===item.id)){hideAttachMenu();return}if(S.attachments.length>=4){flashError("一次最多添加4个附件");return}S.attachments.push(item);renderAttachments();hideAttachMenu()};
-  grid.append(b);
- }
-}
-function showAttachMenu(){closeReplyLevel();$("prompt").blur();renderRecentAttachments();$("attachMenu").hidden=false;$("attachButton").setAttribute("aria-expanded","true");syncMobileHeight()}
-
-function hideAttachMenu(){$("attachMenu").hidden=true;$("recentAttachmentGrid").replaceChildren();$("recentAttachmentPhotos").hidden=true;$("toolTray").hidden=true;$("attachButton").setAttribute("aria-expanded","false");$("toolsAction").setAttribute("aria-expanded","false");syncMobileHeight()}
-
+function showAttachMenu(){closeReplyLevel();$("prompt").blur();$("attachMenu").hidden=false;$("attachButton").setAttribute("aria-expanded","true");syncMobileHeight()}
+function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttribute("aria-expanded","false");syncMobileHeight()}
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());let enabled=true;try{enabled=localStorage.getItem("aigzt:rainbow")!=="0"}catch{}
  applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();resizePrompt();
