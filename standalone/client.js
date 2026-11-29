@@ -300,7 +300,7 @@ async function refreshAvatar(){
 }
 
 /* Tool connections never alter the current model, credentials or chat routing. */
-const TOOL_CONNECTOR_CATALOG=[{"id":"github","name":"GitHub","host":"github.com","group":"代码与基础设施","desc":"授权仓库目录","label":"读取仓库","url":"https://github.com/settings/personal-access-tokens/new","help":"仅授权所需仓库，Metadata / Contents 只读。"},{"id":"cloudflare","name":"Cloudflare","host":"developers.cloudflare.com","group":"代码与基础设施","desc":"授权账户目录","label":"读取账户","url":"https://dash.cloudflare.com/profile/api-tokens","help":"选择所需账户及 Account Settings: Read 权限。"},{"id":"supabase","name":"Supabase","host":"supabase.com","group":"代码与基础设施","desc":"授权项目目录","label":"读取项目","url":"https://supabase.com/dashboard/account/tokens","help":"使用 Management API Access Token，不是数据库密码或 service_role Key。"},{"id":"drive","name":"Google Drive","host":"drive.google.com","group":"文件与办公","desc":"文件名称与类型","label":"读取文件目录","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，仅选 https://www.googleapis.com/auth/drive.metadata.readonly。"},{"id":"gmail","name":"Gmail","host":"mail.google.com","group":"文件与办公","desc":"邮箱标签","label":"读取标签","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，选择 https://www.googleapis.com/auth/gmail.readonly，不读取邮件正文。"},{"id":"notion","name":"Notion","host":"www.notion.so","group":"文件与办公","desc":"授权页面目录","label":"读取页面","url":"https://www.notion.so/my-integrations","help":"创建只读 Internal Integration，并将需要的页面共享给它。"}];
+const TOOL_CONNECTOR_CATALOG=[{"id":"github","name":"GitHub","host":"github.com","group":"代码与基础设施","desc":"授权仓库与代码","label":"读取仓库","url":"https://github.com/settings/personal-access-tokens/new","help":"仅选择所需仓库。检查：Contents Read；修复提交：Contents Read and write。提交前展示真实修改并确认。"},{"id":"cloudflare","name":"Cloudflare","host":"developers.cloudflare.com","group":"代码与基础设施","desc":"授权账户目录","label":"读取账户","url":"https://dash.cloudflare.com/profile/api-tokens","help":"选择所需账户及 Account Settings: Read 权限。"},{"id":"supabase","name":"Supabase","host":"supabase.com","group":"代码与基础设施","desc":"授权项目目录","label":"读取项目","url":"https://supabase.com/dashboard/account/tokens","help":"使用 Management API Access Token，不是数据库密码或 service_role Key。"},{"id":"drive","name":"Google Drive","host":"drive.google.com","group":"文件与办公","desc":"文件名称与类型","label":"读取文件目录","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，仅选 https://www.googleapis.com/auth/drive.metadata.readonly。"},{"id":"gmail","name":"Gmail","host":"mail.google.com","group":"文件与办公","desc":"邮箱标签","label":"读取标签","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，选择 https://www.googleapis.com/auth/gmail.readonly，不读取邮件正文。"},{"id":"notion","name":"Notion","host":"www.notion.so","group":"文件与办公","desc":"授权页面目录","label":"读取页面","url":"https://www.notion.so/my-integrations","help":"创建只读 Internal Integration，并将需要的页面共享给它。"}];
 let toolConnectorOwner=null,toolConnectorRecords={},toolConnectorFlight=null,toolConnectorEpoch=0,toolConnectorSelected=null,toolConnectorRows=[],toolConnectorBusy=false,toolConnectorRepo="";
 function validToolConnectorRepo(x){return typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(x)}
 function restoreToolConnectorRepo(){try{const v=localStorage.getItem("imai:connector-repo:"+toolConnectorOwner)||"";toolConnectorRepo=validToolConnectorRepo(v)?v:""}catch{toolConnectorRepo=""}}
@@ -340,7 +340,7 @@ function renderToolConnectorList(){
 function updateToolConnectorDetail(){
  const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===toolConnectorSelected);if(!c)return;
  const rec=toolConnectorRecords[c.id],live=toolConnectorLive(rec);
- $("connectorTitle").textContent=c.name;$("connectorHelp").textContent=c.help+(c.id==="github"?" · Issue 查询需 Issues: Read。选定仓库后直接在聊天中输入检查或统计指令。":"");$("connectorRepoChoice").hidden=c.id!=="github"||!toolConnectorRepo;$("connectorRepoChoice").textContent=toolConnectorRepo?"当前仓库："+toolConnectorRepo:"";
+ $("connectorTitle").textContent=c.name;$("connectorHelp").textContent=c.help+(c.id==="github"?" · Issue 查询需 Issues: Read。选择仓库后在聊天中直接输入分析、修复或统计指令。更换权限需重新连接。":"");$("connectorRepoChoice").hidden=c.id!=="github"||!toolConnectorRepo;$("connectorRepoChoice").textContent=toolConnectorRepo?"当前仓库："+toolConnectorRepo:"";
  $("connectorOfficial").href=c.url;$("connectorForm").hidden=!!live;
  $("connectorConnectedActions").hidden=!rec;
  $("connectorRead").textContent=c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
@@ -544,8 +544,9 @@ function refreshKeyPanel(){
  provider==="sensetime"?"使用 TokenPlan 的 API Key，模型是否可调用以该账号目录和权限为准。":
  VIDEO_ONLY_PROVIDERS.has(provider)?"专用于视频生成。密钥加密保存，只有点击生成并授权额度才会发起可能收费的请求。":
  provider==="qwen"?"请选择新加坡地区的密钥。":
- provider==="novai"?"聚合多个模型。API 使用 us.novaiapi.com/v1，免费模型可能变化。":
+ provider==="novai"?"使用 Nova 官方主、备用 API 自动验证。免费模型以账号实际返回为准。":
  provider==="novai_pro"?"部分 Flash 模型限额免费；其他模型可能收费。":
+ provider==="openai"?"支持 GPT-6 Luna（gpt-6-luna）。官方 API 按量收费；账户专属免费奖励须在 OpenAI Data Controls 核实，不会加入平台免费自动模式。":
  provider==="openrouter"?"可用官方账号授权，或创建 API Key。":"登录服务商账号创建 API Key，再返回粘贴。";
  $("personalKey").value="";
  $("personalKey").placeholder=rec?"••••••••••":"API Key";
@@ -3920,6 +3921,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const isFreeMessage=submittedMode==="text"&&requestProvider==="free";
  const isImageMessage=submittedMode==="image";
  const attached=S.attachments.slice();
+ const repoTask= !retryContext&&submittedMode==="text"&&!attached.length&&toolConnectorOwner===S.user?.id&&toolConnectorLive(toolConnectorRecords.github)&&toolConnectorRecords.github.enabled&&validToolConnectorRepo(toolConnectorRepo)&&!/(?:怎么|如何|怎样|教我|教程|示例|how to|tutorial|example)/i.test(prompt)&&/(?:分析|审核|审计|排查|检查代码|检查问题|修复|修改|创建|新增|删除|移除|写入|提交代码|review|analy[sz]e|modify|write|create|delete)/i.test(prompt)&&(/(?:仓库|github|检查代码|修复代码|修改代码|代码审核|代码审计)/i.test(prompt)||submittedCode);
+ const repoModelConsent=retryContext?.payload?.repoModelConsent===true||(repoTask&&confirm("允许将当前所选仓库 "+toolConnectorRepo+" 的相关代码发送给当前模型分析？修复会先生成精确方案，不会自动提交。"));
+ if(repoTask&&!repoModelConsent)return;
  const sentBody=prompt+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const sentRow=retryContext?.sentRow||appendMessage("user",sentBody);$("prompt").value="";S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
@@ -3972,7 +3976,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,...(toolConnectorOwner===S.user?.id&&toolConnectorLive(toolConnectorRecords.github)&&toolConnectorRecords.github.enabled&&validToolConnectorRepo(toolConnectorRepo)?{connectorRepo:toolConnectorRepo}:{}),allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,...(toolConnectorOwner===S.user?.id&&toolConnectorLive(toolConnectorRecords.github)&&toolConnectorRecords.github.enabled&&validToolConnectorRepo(toolConnectorRepo)?{connectorRepo:toolConnectorRepo,repoModelConsent}:{}),allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined};result=await apiChatStream(submittedPayload,onDelta);}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
