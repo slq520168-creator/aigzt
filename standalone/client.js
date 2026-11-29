@@ -301,7 +301,11 @@ async function refreshAvatar(){
 
 /* Tool connections never alter the current model, credentials or chat routing. */
 const TOOL_CONNECTOR_CATALOG=[{"id":"github","name":"GitHub","host":"github.com","group":"代码与基础设施","desc":"授权仓库目录","label":"读取仓库","url":"https://github.com/settings/personal-access-tokens/new","help":"仅授权所需仓库，Metadata / Contents 只读。"},{"id":"cloudflare","name":"Cloudflare","host":"developers.cloudflare.com","group":"代码与基础设施","desc":"授权账户目录","label":"读取账户","url":"https://dash.cloudflare.com/profile/api-tokens","help":"选择所需账户及 Account Settings: Read 权限。"},{"id":"supabase","name":"Supabase","host":"supabase.com","group":"代码与基础设施","desc":"授权项目目录","label":"读取项目","url":"https://supabase.com/dashboard/account/tokens","help":"使用 Management API Access Token，不是数据库密码或 service_role Key。"},{"id":"drive","name":"Google Drive","host":"drive.google.com","group":"文件与办公","desc":"文件名称与类型","label":"读取文件目录","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，仅选 https://www.googleapis.com/auth/drive.metadata.readonly。"},{"id":"gmail","name":"Gmail","host":"mail.google.com","group":"文件与办公","desc":"邮箱标签","label":"读取标签","url":"https://developers.google.com/oauthplayground","help":"正式账号授权尚未配置。临时 OAuth Access Token，选择 https://www.googleapis.com/auth/gmail.readonly，不读取邮件正文。"},{"id":"notion","name":"Notion","host":"www.notion.so","group":"文件与办公","desc":"授权页面目录","label":"读取页面","url":"https://www.notion.so/my-integrations","help":"创建只读 Internal Integration，并将需要的页面共享给它。"}];
-let toolConnectorOwner=null,toolConnectorRecords={},toolConnectorFlight=null,toolConnectorEpoch=0,toolConnectorSelected=null,toolConnectorRows=[],toolConnectorBusy=false;
+let toolConnectorOwner=null,toolConnectorRecords={},toolConnectorFlight=null,toolConnectorEpoch=0,toolConnectorSelected=null,toolConnectorRows=[],toolConnectorBusy=false,toolConnectorRepo="";
+function validToolConnectorRepo(x){return typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(x)}
+function restoreToolConnectorRepo(){try{const v=localStorage.getItem("imai:connector-repo:"+toolConnectorOwner)||"";toolConnectorRepo=validToolConnectorRepo(v)?v:""}catch{toolConnectorRepo=""}}
+function storeToolConnectorRepo(repo){toolConnectorRepo=validToolConnectorRepo(repo)?repo:"";try{if(toolConnectorOwner){const key="imai:connector-repo:"+toolConnectorOwner;if(toolConnectorRepo)localStorage.setItem(key,toolConnectorRepo);else localStorage.removeItem(key)}}catch{}}
+
 // Local copies of the Supabase and Notion brand marks from Simple Icons, not remote favicons.
 const LOCAL_CONNECTOR_MARKS={"supabase":"data:image/svg+xml,%3Csvg%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ctitle%3ESupabase%3C%2Ftitle%3E%3Cpath%20fill%3D%22%233ECF8E%22%20d%3D%22M11.9%201.036c-.015-.986-1.26-1.41-1.874-.637L.764%2012.05C-.33%2013.427.65%2015.455%202.409%2015.455h9.579l.113%207.51c.014.985%201.259%201.408%201.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z%22%2F%3E%3C%2Fsvg%3E","notion":"data:image/svg+xml,%3Csvg%20role%3D%22img%22%20viewBox%3D%220%200%2024%2024%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ctitle%3ENotion%3C%2Ftitle%3E%3Cpath%20fill%3D%22%23111111%22%20d%3D%22M4.459%204.208c.746.606%201.026.56%202.428.466l13.215-.793c.28%200%20.047-.28-.046-.326L17.86%201.968c-.42-.326-.981-.7-2.055-.607L3.01%202.295c-.466.046-.56.28-.374.466zm.793%203.08v13.904c0%20.747.373%201.027%201.214.98l14.523-.84c.841-.046.935-.56.935-1.167V6.354c0-.606-.233-.933-.748-.887l-15.177.887c-.56.047-.747.327-.747.933zm14.337.745c.093.42%200%20.84-.42.888l-.7.14v10.264c-.608.327-1.168.514-1.635.514-.748%200-.935-.234-1.495-.933l-4.577-7.186v6.952L12.21%2019s0%20.84-1.168.84l-3.222.186c-.093-.186%200-.653.327-.746l.84-.233V9.854L7.822%209.76c-.094-.42.14-1.026.793-1.073l3.456-.233%204.764%207.279v-6.44l-1.215-.139c-.093-.514.28-.887.747-.933zM1.936%201.035l13.31-.98c1.634-.14%202.055-.047%203.082.7l4.249%202.986c.7.513.934.653.934%201.213v16.378c0%201.026-.373%201.634-1.68%201.726l-15.458.934c-.98.047-1.448-.093-1.962-.747l-3.129-4.06c-.56-.747-.793-1.306-.793-1.96V2.667c0-.839.374-1.54%201.447-1.632z%22%2F%3E%3C%2Fsvg%3E"};
 function connectorLogo(c){const img=node("img","connector-logo");img.src=LOCAL_CONNECTOR_MARKS[c.id]||"/tool-icons/v1/"+c.host;img.alt=c.name;img.width=28;img.height=28;img.decoding="async";return img}
@@ -310,12 +314,12 @@ function renderComposerConnectors(){
  const box=$("composerConnectors");if(!box)return;box.replaceChildren();
  const active=TOOL_CONNECTOR_CATALOG.filter(c=>toolConnectorLive(toolConnectorRecords[c.id])&&toolConnectorRecords[c.id].enabled);
  if(!active.length){const b=node("button","connector-open");b.type="button";b.setAttribute("aria-label","连接器");b.title="连接器";b.append(iconSlot("plug"));renderIcons(b);b.onclick=()=>void openToolConnectors();box.append(b);return}
- for(const c of active.slice(0,6)){const b=node("button","connector-mark");b.type="button";b.title=c.name;b.setAttribute("aria-label",c.name+" 连接器");b.append(connectorLogo(c));b.onclick=()=>void openToolConnectors(c.id);box.append(b)}
+ for(const c of active.slice(0,6)){const b=node("button","connector-mark");b.type="button";b.title=c.name+(c.id==="github"&&toolConnectorRepo?" · "+toolConnectorRepo:"");b.setAttribute("aria-label",b.title+" 连接器");b.append(connectorLogo(c));b.onclick=()=>void openToolConnectors(c.id);box.append(b)}
 }
 function syncToolConnectorOwner(){
  const owner=S.user?.id||null;
  if(owner===toolConnectorOwner)return;
- toolConnectorOwner=owner;++toolConnectorEpoch;toolConnectorFlight=null;toolConnectorRecords={};toolConnectorSelected=null;toolConnectorRows=[];toolConnectorBusy=false;
+ toolConnectorOwner=owner;toolConnectorRepo="";if(owner)restoreToolConnectorRepo();++toolConnectorEpoch;toolConnectorFlight=null;toolConnectorRecords={};toolConnectorSelected=null;toolConnectorRows=[];toolConnectorBusy=false;
  $("connectorToken").value="";$("connectorDetail").hidden=true;$("connectorResults").replaceChildren();$("connectorStatus").textContent="";$("connectorDetailStatus").textContent="";
  if($("connectorDialog").open)hide("connectorDialog");
  renderComposerConnectors();if(owner)void loadToolConnectors();
@@ -336,7 +340,7 @@ function renderToolConnectorList(){
 function updateToolConnectorDetail(){
  const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===toolConnectorSelected);if(!c)return;
  const rec=toolConnectorRecords[c.id],live=toolConnectorLive(rec);
- $("connectorTitle").textContent=c.name;$("connectorHelp").textContent=c.help;
+ $("connectorTitle").textContent=c.name;$("connectorHelp").textContent=c.help+(c.id==="github"?" · Issue 查询需 Issues: Read。选定仓库后直接在聊天中输入检查或统计指令。":"");$("connectorRepoChoice").hidden=c.id!=="github"||!toolConnectorRepo;$("connectorRepoChoice").textContent=toolConnectorRepo?"当前仓库："+toolConnectorRepo:"";
  $("connectorOfficial").href=c.url;$("connectorForm").hidden=!!live;
  $("connectorConnectedActions").hidden=!rec;
  $("connectorRead").textContent=c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
@@ -360,7 +364,7 @@ async function openToolConnectors(id=null){
  if($("connectorDialog").open&&toolConnectorSelected)updateToolConnectorDetail();
 }
 function renderToolConnectorResults(items){
- toolConnectorRows=items;const root=$("connectorResults");root.replaceChildren();$("connectorInsert").hidden=!items.length;
+ toolConnectorRows=items;const root=$("connectorResults");root.replaceChildren();$("connectorInsert").hidden=!items.length;$("connectorSelectRepo").hidden=toolConnectorSelected!=="github"||!items.length;
  for(const item of items){const row=node("label","connector-result-row"),check=node("input");check.type="checkbox";check.checked=false;check.dataset.itemId=item.id;const info=node("span","connector-info");info.append(node("strong","",item.name),node("small","",item.detail||item.id));row.append(check,info);root.append(row)}
 }
 async function connectorOperation(action,extra={}){
@@ -370,7 +374,7 @@ async function connectorOperation(action,extra={}){
   if(epoch!==toolConnectorEpoch||owner!==S.user?.id)return;
   if(action==="connect")$("connectorToken").value="";
   if(result.connection)toolConnectorRecords[id]=result.connection;
-  if(action==="disconnect")delete toolConnectorRecords[id];
+  if(action==="disconnect"){delete toolConnectorRecords[id];if(id==="github")storeToolConnectorRepo("")}
   if(action==="connect"||action==="read"){renderToolConnectorResults(result.items||[]);$("connectorDetailStatus").textContent="已验证 · 本次读取 "+(result.items||[]).length+" 条（最多20条）"}
   else {renderToolConnectorResults([]);$("connectorDetailStatus").textContent=action==="disconnect"?"已解除本站授权":extra.enabled?"已启用":"已停用"}
   renderComposerConnectors();renderToolConnectorList();
@@ -384,6 +388,12 @@ function wireToolConnectors(){
  $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));
  $("connectorToggle").addEventListener("click",()=>void connectorOperation("toggle",{enabled:!toolConnectorRecords[toolConnectorSelected]?.enabled}));
  $("connectorDisconnect").addEventListener("click",()=>{if(confirm("解除本站保存的授权？原服务商 Token 不会被撤销。"))void connectorOperation("disconnect")});
+ $("connectorSelectRepo").addEventListener("click",()=>{
+  if(toolConnectorSelected!=="github"||!S.user||S.user.id!==toolConnectorOwner)return;
+  const ids=[...$("connectorResults").querySelectorAll("input:checked")].map(x=>x.dataset.itemId);
+  if(ids.length!==1||!validToolConnectorRepo(ids[0])||!toolConnectorRows.some(x=>x.id===ids[0])){$("connectorDetailStatus").textContent="请选择一个仓库";return}
+  storeToolConnectorRepo(ids[0]);renderComposerConnectors();hide("connectorDialog");$("prompt").focus({preventScroll:true});
+ });
  $("connectorInsert").addEventListener("click",()=>{
   if(S.busy||!S.user||S.user.id!==toolConnectorOwner)return;
   const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===toolConnectorSelected),ids=new Set([...$("connectorResults").querySelectorAll("input:checked")].map(x=>x.dataset.itemId));
@@ -3962,7 +3972,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,...(toolConnectorOwner===S.user?.id&&toolConnectorLive(toolConnectorRecords.github)&&toolConnectorRecords.github.enabled&&validToolConnectorRepo(toolConnectorRepo)?{connectorRepo:toolConnectorRepo}:{}),allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined};result=await apiChatStream(submittedPayload,onDelta);}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
