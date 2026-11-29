@@ -1516,3 +1516,5 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .work-mode-status{font-size:11px;color:#a34e36;padding:4px 5px;overflow-wrap:anywhere}
 .work-mode-status[hidden]{display:none}
 .work-approve{display:block;margin-top:8px;font-size:12px}
+
+#workRepoLabel{font:inherit;color:inherit;border:0;background:transparent;padding:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}

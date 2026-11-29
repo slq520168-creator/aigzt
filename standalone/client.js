@@ -361,15 +361,15 @@ function updateToolConnectorDetail(){
  $("githubReadChoice").disabled=toolConnectorBusy;$("githubWriteChoice").disabled=toolConnectorBusy;
  $("githubReadToken").hidden=choice!=="read";$("githubWriteToken").hidden=choice!=="write";
  $("githubPermissionNote").textContent=choice==="write"?"Contents: Read and write；Issues: Read-only。":"Contents: Read-only；Issues: Read-only。";
- $("connectorResults").hidden=editing;
+ $("connectorResults").hidden=false;
  $("connectorTokenLabel").textContent=github?"GitHub Token（Fine-grained）":"授权令牌";
  $("connectorToken").placeholder=github?"粘贴 github_pat_…":"粘贴 Token";
- $("githubRebind").hidden=!github||!rec;$("githubRebind").disabled=toolConnectorBusy;
+ $("githubRebind").hidden=!github||!rec;$("githubRebind").disabled=toolConnectorBusy;$("githubRebind").textContent=editing&&live?"取消更换":"更换 Token";
  $("connectorOfficial").href=c.url;form.hidden=github?(!editing||!choice):!!live;
- $("connectorConnectedActions").hidden=!rec||editing;
- $("connectorRead").textContent=c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
+ $("connectorConnectedActions").hidden=!rec;
+ $("connectorRead").textContent=github?"更换仓库":c.label;$("connectorRead").disabled=toolConnectorBusy||!live||!rec.enabled;
  $("connectorToggle").textContent=rec?.enabled?"停用":"启用";$("connectorToggle").disabled=toolConnectorBusy||!live;
- $("connectorDisconnect").disabled=toolConnectorBusy;$("githubMoreRepos").hidden=editing||!github||!toolConnectorRows.length||!githubRepoHasMore;$("githubMoreRepos").disabled=toolConnectorBusy;$("connectorSave").disabled=toolConnectorBusy;$("connectorToken").disabled=toolConnectorBusy;
+ $("connectorDisconnect").disabled=toolConnectorBusy;$("githubMoreRepos").hidden=!github||!toolConnectorRows.length||!githubRepoHasMore;$("githubMoreRepos").disabled=toolConnectorBusy;$("connectorSave").disabled=toolConnectorBusy;$("connectorToken").disabled=toolConnectorBusy;
 }
 function closeToolConnectorDetail(){
  toolConnectorSelected=null;delete $("connectorForm").dataset.rebind;delete $("connectorForm").dataset.githubChoice;$("connectorToken").value="";$("connectorDetail").hidden=true;$("connectorCatalogPanel").hidden=false;$("connectorPageTitle").textContent="连接器";$("connectorDetailStatus").textContent="";renderToolConnectorResults([]);
@@ -378,6 +378,7 @@ function closeToolConnectorDetail(){
 function selectToolConnector(id){
  if(toolConnectorBusy)return;const c=TOOL_CONNECTOR_CATALOG.find(x=>x.id===id);if(!c)return;
  toolConnectorSelected=id;toolConnectorRows=[];githubRepoPage=1;githubRepoHasMore=false;delete $("connectorForm").dataset.rebind;delete $("connectorForm").dataset.githubChoice;$("connectorToken").value="";$("connectorDetailStatus").textContent="";$("connectorCatalogPanel").hidden=true;$("connectorDetail").hidden=false;$("connectorPageTitle").textContent=c.name;$("connectorIdentityLogo").replaceChildren(connectorLogo(c));renderToolConnectorResults([]);updateToolConnectorDetail();$("connectorDialog").querySelector(".page-content").scrollTop=0;
+ if(id==="github"&&toolConnectorLive(toolConnectorRecords.github)&&toolConnectorRecords.github.enabled)void connectorOperation("read");
 }
 async function openToolConnectors(id=null){
  hideAttachMenu();closeReplyLevel();
@@ -421,10 +422,11 @@ async function connectorOperation(action,extra={}){
 function wireToolConnectors(){
  renderComposerConnectors();
  $("connectorAction").addEventListener("click",()=>void openToolConnectors());
+ $("workRepoLabel").addEventListener("click",()=>void openToolConnectors("github"));
  $("connectorSearch").addEventListener("input",renderToolConnectorList);
  $("connectorForm").addEventListener("submit",e=>{e.preventDefault();const token=$("connectorToken").value.trim();if(token)void connectorOperation("connect",{token})});
  $("connectorRead").addEventListener("click",()=>void connectorOperation("read"));
- $("githubRebind").addEventListener("click",()=>{if(toolConnectorBusy||toolConnectorSelected!=="github")return;const f=$("connectorForm");f.dataset.rebind="1";delete f.dataset.githubChoice;$("connectorToken").value="";$("connectorDetailStatus").textContent="";updateToolConnectorDetail();$("githubMoreRepos").hidden=true});
+ $("githubRebind").addEventListener("click",()=>{if(toolConnectorBusy||toolConnectorSelected!=="github")return;const f=$("connectorForm");if(f.dataset.rebind==="1")delete f.dataset.rebind;else f.dataset.rebind="1";delete f.dataset.githubChoice;$("connectorToken").value="";$("connectorDetailStatus").textContent="";updateToolConnectorDetail()});
  for(const [id,choice] of [["githubReadChoice","read"],["githubWriteChoice","write"]])$(id).addEventListener("click",()=>{if(toolConnectorBusy||toolConnectorSelected!=="github")return;$("connectorForm").dataset.githubChoice=choice;updateToolConnectorDetail()});
  $("connectorToggle").addEventListener("click",()=>void connectorOperation("toggle",{enabled:!toolConnectorRecords[toolConnectorSelected]?.enabled}));
  $("connectorDisconnect").addEventListener("click",()=>{if(confirm("解除本站保存的授权？原服务商 Token 不会被撤销。"))void connectorOperation("disconnect")});
