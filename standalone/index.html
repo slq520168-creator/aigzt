@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement;if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(rainbow)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=606-compact-composer"><script src="/app.js?v=606-compact-composer" defer></script>
+ <link rel="stylesheet" href="/style.css?v=607-compact-reply-control"><script src="/app.js?v=607-compact-reply-control" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -113,7 +113,7 @@
        <button type="button" class="plus-tool icon-btn" id="attachButton" aria-label="添加附件或工具" aria-expanded="false" aria-controls="attachMenu"><span class="ui-icon" data-icon="plus" aria-hidden="true"></span></button>
        <div class="composer-connectors" id="composerConnectors" role="group" aria-label="已启用的连接器" hidden></div>
        <span class="composer-action-spacer" aria-hidden="true"></span>
-       <button type="button" class="reply-level-trigger" id="replyLevelTrigger" data-level="standard" aria-label="回复长度：标准" aria-expanded="false" aria-controls="replyLevelMenu" title="回复长度：标准"><svg class="reply-depth-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="3" y="15" width="4" height="6" rx="1.4"/><rect x="10" y="9" width="4" height="12" rx="1.4"/><rect x="17" y="3" width="4" height="18" rx="1.4"/></svg></button>
+       <button type="button" class="reply-level-trigger" id="replyLevelTrigger" data-level="standard" aria-label="回复长度：标准" aria-expanded="false" aria-controls="replyLevelMenu" title="回复长度：标准"><span class="ui-icon" data-icon="sliders-horizontal" aria-hidden="true"></span></button>
        <button type="button" class="icon-btn" id="voiceInput" aria-label="语音转文字" aria-pressed="false" title="语音转文字，点击开始或结束录音"><span class="ui-icon" data-icon="mic" aria-hidden="true"></span></button>
        <button type="submit" class="send" id="sendBtn" aria-label="发送消息"><span class="ui-icon" data-icon="arrow-up" aria-hidden="true"></span></button>
       </div>
