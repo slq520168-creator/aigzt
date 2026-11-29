@@ -1442,7 +1442,7 @@ async function pollImageJob(bubble,id,manual){
    delete bubble.dataset.imageTask;
    if(r.cancelled){showImageStopped(bubble);return}
    if(r.retired){delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");bubble.closest(".message")?.remove();return}
-   if(r.failed){showImageRetry(bubble);return}
+   if(r.failed){showImageRetry(bubble);if(r.error&&bubble.closest(".message")?.dataset.usedModel==="Qwen-Image-Edit-2511")bubble.prepend(node("p","",String(r.error)));return}
    const img=blob instanceof Blob?localImageElement(blob):node("img","chat-generated-image");
    img.alt="生成图片";img.loading="eager";bubble.dataset.imageFinalizing=id;
    img.onload=()=>{
@@ -1554,7 +1554,7 @@ function normalizePromptSections(lines,imageContext=false){
    let j=i;const quoted=[];
    while(j<lines.length&&/^\s*>/.test(lines[j])){quoted.push(lines[j].replace(/^\s*>\s?/,""));j++}
    const value=quoted.join("\n").trim();
-   if(!negativeLine(value)&&pastedImagePrompt(value)){wrap(value,false,true);i=j-1;continue}
+   if(imageContext&&!negativeLine(value)&&pastedImagePrompt(value)){wrap(value,false,true);i=j-1;continue}
   }
   if(label){
    const body=label.body?[label.body]:[];let j=i+1;
@@ -1587,8 +1587,8 @@ function normalizePromptSections(lines,imageContext=false){
    i=end;continue;
   }
   // Unlabelled natural-language image descriptions with an adjacent generation parameter.
-  if(looksLikeImagePrompt(lines[i])&&(/^\s*(?:参数|parameters?|--ar\b)/i.test(lines[i+1]||"")||/--ar\s+\d+:\d+/i.test(lines[i]))){wrap(lines[i],false,true);continue}
-  if(!label&&pastedImagePrompt(lines[i])&&!negativeLine(lines[i])){wrap(lines[i],false,true);continue}
+  if(imageContext&&looksLikeImagePrompt(lines[i])&&(/^\s*(?:参数|parameters?|--ar\b)/i.test(lines[i+1]||"")||/--ar\s+\d+:\d+/i.test(lines[i]))){wrap(lines[i],false,true);continue}
+  // Only explicit prompt sections/fences should become actionable cards. Ordinary analysis stays Markdown.
   out.push(lines[i]);
  }
  return out;
@@ -2546,11 +2546,20 @@ function messageDraft(content,send=false,mode="text",continueFrom=null){
  return true;
 }
 function retiredImageMessage(row){
+ if(row?.dataset.usedModel==="Qwen-Image-Edit-2511")return false;
  return Boolean(row?.dataset.mediaFormat)||row?.dataset.messageKind==="video"||/图生图/.test(String(row?.dataset.usedModel||""))||/^(?:图生图失败|图生图排队超时|图生图已下线)/.test(String(row?.textContent||"").trim())||/\[文件：参考图\]\(\/api\/files\//.test(messageQuestion(row));
 }
 function retryImageMessage(row){
  if(S.busy||S.freeToolsMode||!row?.isConnected||retiredImageMessage(row))return;
  const original=messageQuestion(row);
+ if(row.dataset.usedModel==="Qwen-Image-Edit-2511"){
+  const refs=Array.from(original.matchAll(/\[文件：([^\]\n]+)\]\((\/api\/files\/([0-9a-f-]{36}))\)/gi)).map(m=>({name:m[1],url:m[2],id:m[3],type:"image/jpeg"}));
+  const text=original.replace(/\n?\[文件：[^\]\n]+\]\(\/api\/files\/[0-9a-f-]{36}\)/gi,"").trim();
+  if(!refs.length||!text){flashError("原参考图不存在，请重新上传");return}
+  if(S.attachments.length&&!confirm("替换当前未发送的附件？"))return;
+  if(messageDraft(text,false,"image")){S.attachments=refs;renderAttachments();void sendMessage()}
+  return;
+ }
  if(/\[文件：/.test(original))return;
  if(messageDraft(original,false,"image"))void sendMessage();
 }
@@ -2559,6 +2568,7 @@ function retryMessage(row){
  const text=messageQuestion(row);
  if(!text){flashError("找不到当前回复对应的问题");return}
  const image=row.dataset.messageKind==="image"||!!row.querySelector("img.chat-generated-image");
+ if(image&&row.dataset.usedModel==="Qwen-Image-Edit-2511"){retryImageMessage(row);return}
  messageDraft(text,true,image?"image":"text");
 }
 /* File content is created on this device; image bytes are not stored online. */
@@ -2846,7 +2856,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   else if(!row.querySelector(":scope > .avatar-ai"))row.prepend(makeAssistantPortrait());
   if(model==="GIF动图")row.dataset.mediaFormat="gif";else if(model==="贴纸")row.dataset.mediaFormat="sticker";
   const pending=String(content||"").match(/^\[\[aigzt:image-job:([0-9a-f-]{36})\]\]$/i);
-  if(pending){row.dataset.messageKind="image";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
+  if(pending){row.dataset.messageKind="image";row.dataset.usedModel=typeof model==="string"?model:"";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
   const picture=String(content||"").match(/^!\[生成图片\]\((\/api\/files\/[0-9a-f-]{36})\)$/);
   if(picture){row.dataset.messageKind="image";void restoreDeviceMedia(bubble,messageId,"image",picture[1])}
   const videoPending=String(content||"").match(/^\[\[aigzt:video-job:([0-9a-f-]{36})\]\]$/i);
@@ -3745,8 +3755,19 @@ async function continueTextReply(row,original,button){
  }finally{S.busy=false;button.disabled=false;$("sendBtn").disabled=false}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
+function referenceEditRequest(value){
+ const p=String(value||"").trim();
+ if(!p||imagePromptDiscussion(p)||/(?:不要|不用|无需|别|禁止|先别|不需要)(?:再|直接|实际)?\s*(?:修改|编辑|重绘|生成|换|改|作图|画图)|\b(?:don't|do not|no need to)\s+(?:edit|modify|generate|change|replace)\b/i.test(p))return false;
+ if(/(?:提示词|prompts?)\s*(?:[。！!？?]|$)/i.test(p)&&!/(?:直接|用|按照|根据).{0,20}(?:生成|作图|画图)/.test(p))return false;
+ return isDirectImageRequest(p)||/^(?:(?:请|麻烦|帮我|给我|请你|你|直接|现在|再|继续)\s*){0,5}(?:图生图|重绘|改图|修图|编辑(?:这|原|图片|照片|参考图)|修改(?:这|原|图片|照片|参考图)|把.{1,35}(?:换|改|变|去掉|移除|加上|删除|替换)|(?:换|改|变)(?:成|为|个|一下|服装|衣服|裙子|背景|发型|风格|姿势|颜色|构图|光线)|去掉|移除|删除|添加|增加|美化|高清修复|按照.{0,25}(?:生成|重绘|作图)|根据.{0,25}(?:生成|重绘|作图)|(?:背景|服装|衣服|裙子|发型|风格|姿势|颜色|构图|光线).{0,15}(?:换|改|变|调整))/.test(p)||/^(?:please\s+)?(?:edit|modify|change|replace|remove|add|restyle|redraw|recreate|transform|make\s+(?:this|the))\b/i.test(p);
+}
 function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
- if(code||continueFrom||attachments.length)return {mode:"text"};
+ if(code||continueFrom)return {mode:"text"};
+ if(attachments.length){
+  const images=attachments.every(a=>a.type?.startsWith("image/"));
+  if(images&&String(prompt||"").trim()&&(mode==="image"&&!imagePromptDiscussion(prompt)||provider==="free"&&referenceEditRequest(prompt)))return {mode:"image",reference:true};
+  return {mode:"text"};
+ }
  if(mode==="image")return {mode:"image"};
  if(isDirectVideoRequest(prompt))return {mode:"text"};
  if(isDirectImageRequest(prompt)||(provider==="free"&&automaticImagePrompt(prompt)))return {mode:"image"};
@@ -3848,7 +3869,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,...(attached.length?{imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
