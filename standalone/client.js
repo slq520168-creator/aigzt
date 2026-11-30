@@ -143,13 +143,33 @@ function goBack(){
  if(S.freeToolsMode){returnWorkspace();return}
  openMenu();
 }
+function desktopLayout(){return window.matchMedia("(min-width:901px)").matches}
+function sidebarIsVisible(){return desktopLayout()?!$("shell").classList.contains("desktop-sidebar-collapsed"):$("shell").classList.contains("menu-open")}
+function syncSidebarButton(){
+ const visible=sidebarIsVisible(),button=$("menuBtn");
+ button.setAttribute("aria-expanded",String(visible));
+ button.setAttribute("aria-label",visible?"收起侧栏":"打开侧栏");
+ button.title=visible?"收起侧栏":"打开侧栏";
+}
+function toggleSidebar(){
+ if(desktopLayout()){
+  if(historyActionAnchor)closeHistoryActions();
+  $("shell").classList.toggle("desktop-sidebar-collapsed");
+  syncSidebarButton();return;
+ }
+ if(sidebarIsVisible())closeMenu();else openMenu();
+}
 function closeMenu(){
  if(historyActionAnchor)closeHistoryActions();
  $("shell").classList.remove("menu-open");
  $("sideShade").hidden=true;
- $("menuBtn").setAttribute("aria-expanded","false");
+ syncSidebarButton();
 }
 function openMenu(){
+ if(desktopLayout()){
+  $("shell").classList.remove("desktop-sidebar-collapsed","menu-open");
+  $("sideShade").hidden=true;syncSidebarButton();return;
+ }
  if($("shell").classList.contains("menu-open"))return;
  closeMessageMore();
  // The composer must release the iOS keyboard before the independent drawer opens.
@@ -158,7 +178,7 @@ function openMenu(){
  if(!$("attachMenu").hidden)hideAttachMenu();
  $("shell").classList.add("menu-open");
  $("sideShade").hidden=false;
- $("menuBtn").setAttribute("aria-expanded","true");
+ syncSidebarButton();
 }
 function wireDrawerGestures(){
  let gesture=null;
@@ -754,7 +774,7 @@ function renderHistory(){
 }
 async function fetchChats(){
  const seq=++chatFetchSerial,scope=chatHistoryScope(),sameScope=historyScope===scope;
- const targetCount=sameScope&&$("shell").classList.contains("menu-open")?Math.max(100,S.chats.length):100;
+ const targetCount=sameScope&&sidebarIsVisible()?Math.max(100,S.chats.length):100;
  historyLoading=true;historyNextCursor=null;
  if(!S.user){historyScope=scope;historyLoading=false;S.chats=[];renderHistory();return}
  try{
@@ -777,7 +797,7 @@ async function fetchChats(){
 async function loadOlderHistory(){
  const scope=chatHistoryScope(),seq=chatFetchSerial,cursor=historyNextCursor,box=$("sidebarChatScroll");
 
- if(!S.user||historyLoading||!cursor||historyScope!==scope||!$("shell").classList.contains("menu-open")||box.scrollHeight-box.clientHeight-box.scrollTop>120)return;
+ if(!S.user||historyLoading||!cursor||historyScope!==scope||!sidebarIsVisible()||box.scrollHeight-box.clientHeight-box.scrollTop>120)return;
  historyLoading=true;
  try{
 
@@ -808,7 +828,7 @@ function historyMenuPosition(anchor,drawer,menuHeight,viewportHeight){
 function positionHistoryActions(){
  const anchor=historyActionAnchor,dialog=$("actionsDialog");
  if(!anchor||!dialog.open)return;
- if(!anchor.isConnected||!$("shell").classList.contains("menu-open")){closeHistoryActions();return}
+ if(!anchor.isConnected||!sidebarIsVisible()){closeHistoryActions();return}
  const a=anchor.getBoundingClientRect(),d=$("sidebar").getBoundingClientRect(),scroller=$("sidebarChatScroll").getBoundingClientRect();
  if(a.bottom<=scroller.top||a.top>=scroller.bottom){closeHistoryActions();return}
  const height=window.visualViewport?.height||window.innerHeight;
@@ -4811,7 +4831,12 @@ function wire(){
  window.addEventListener("resize",refreshUserMessageFolds,{passive:true});
  window.addEventListener("hashchange",restoreWorkspaceRoute);
  window.addEventListener("popstate",restoreWorkspaceRoute);
- $("menuBtn").addEventListener("click",openMenu);
+ $("menuBtn").addEventListener("click",toggleSidebar);
+ const sidebarBreakpoint=window.matchMedia("(min-width:901px)");
+ syncSidebarButton();
+ const syncSidebarViewport=()=>{closeMenu();syncSidebarButton()};
+ if(sidebarBreakpoint.addEventListener)sidebarBreakpoint.addEventListener("change",syncSidebarViewport);
+ else sidebarBreakpoint.addListener?.(syncSidebarViewport);
  $("sideShade").addEventListener("click",closeMenu);
  $("navChat").addEventListener("click",()=>{S.activeProjectId=null;S.archivedView=false;newChat();void fetchChats()});
  $("navFreeTools").addEventListener("click",()=>enterWorkspace("tools"));

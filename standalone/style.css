@@ -1155,8 +1155,21 @@ html,body{min-width:0;max-width:100%;height:100%;overflow:hidden}
 .saved-connection-panel small{font-size:12px;color:#648579}
 .saved-connection-panel .primary{margin-top:5px}
 @media(min-width:901px){
- .composer-area{padding-bottom:10px}
- .main .welcome h1{font-size:30px}
+ /* Desktop uses the same sidebar and conversation, in a two-column shell. */
+ .shell>.sidebar{position:relative;inset:auto;flex:0 0 280px;width:280px;max-width:280px;height:100%;min-height:0;transform:none;transition:none;will-change:auto;box-shadow:none;border-radius:0;background:#f7f9fc}
+ .shell.desktop-sidebar-collapsed>.sidebar{display:none}
+ .shell>.side-shade:not([hidden]){display:none}
+ .shell>.main{flex:1 1 0;width:0;min-width:0}
+ .shell>.main .messages{max-width:920px;width:100%;padding:56px 28px 28px}
+ .shell>.main .composer-area{max-width:920px;width:100%;padding:6px 28px 14px}
+ .shell>.main .welcome h1{font-size:32px}
+ .shell>.main .page-actions{left:16px;right:16px;top:8px}
+ .shell>.main .home-ai-brands{grid-template-columns:repeat(8,minmax(0,1fr));width:min(100%,560px);column-gap:14px;row-gap:14px;margin-bottom:clamp(42px,12vh,110px)}
+ .shell>.main .free-tools-results{width:100%;max-width:1360px;padding:14px 24px 32px}
+ .shell>.main .free-tools-list{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+ #modelDialog[open] .model-list{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+ #modelDialog[open] #modelScroll{width:100%;max-width:1680px;margin-inline:auto}
+ @media(prefers-reduced-motion:reduce){.shell>.sidebar{transition:none}}
 }
 @media(max-width:900px){
  .shell{width:100%;max-width:100%;height:var(--aigzt-visible-height,100dvh)}
