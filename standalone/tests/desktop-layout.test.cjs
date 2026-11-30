@@ -17,12 +17,32 @@ test("desktop sidebar remains docked on normal navigation and toggles explicitly
  f.toggleSidebar();assert.equal(f.sidebarIsVisible(),false);assert.equal(shade.hidden,true);
 });
 test("desktop layout and history use one sidebar",()=>{
- assert.match(s,/\.shell>\.sidebar\{position:relative;inset:auto;flex:0 0 280px/);
- assert.match(s,/\.shell\.desktop-sidebar-collapsed>\.sidebar\{display:none\}/);
+ assert.match(s,/\.shell>\.sidebar\{position:relative;inset:auto;flex:0 0 clamp\(220px/);
+ assert.match(s,/\.shell\.desktop-sidebar-collapsed>\.sidebar,\.shell\.desktop-sidebar-collapsed>\.desktop-sidebar-resize\{display:none\}/);
  assert.match(s,/\.shell>\.main \.messages\{max-width:920px/);
  assert.match(c,/historyScope!==scope\|\|!sidebarIsVisible\(\)/);
  assert.match(c,/!anchor\.isConnected\|\|!sidebarIsVisible\(\)/);
  assert.match(h,/id="menuBtn"[^>]*aria-controls="sidebar"/);
  assert.equal((h.match(/id="sidebar"/g)||[]).length,1);
  assert.doesNotThrow(()=>new Function(c));
+});
+
+test("sidebar bounds preserve the chat area at narrow desktop widths",()=>{
+ const f=new Function(c.slice(c.indexOf("function desktopSidebarWidth("),c.indexOf("function wireDesktopResize("))+";return desktopSidebarWidth")();
+ assert.equal(f(999,1440),420);
+ assert.equal(f(420,901),361);
+ assert.equal(f(100,1440),220);
+ assert.equal(f(NaN,1440),260);
+ assert.match(h,/id="desktopSidebarResize"[^>]*role="separator"/);
+ assert.match(c,/handle\.addEventListener\("pointermove"/);
+ assert.match(c,/handle\.addEventListener\("pointercancel"/);
+ assert.match(c,/handle\.addEventListener\("keydown"/);
+});
+test("desktop home and browser zoom use responsive layout without duplicate components",()=>{
+ assert.doesNotMatch(h,/maximum-scale=1|user-scalable=no/);
+ assert.match(s,/\.shell>\.main>\.conversation\.empty-chat:not\(\[hidden\]\)\{flex:0 0 auto/);
+ assert.match(s,/\.home-ai-brands\{order:2;grid-template-columns:repeat\(auto-fit/);
+ assert.match(s,/\.composer\{order:1;/);
+ assert.match(s,/grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,320px\),1fr\)\)/);
+ assert.equal((h.match(/id="chatForm"/g)||[]).length,1);
 });

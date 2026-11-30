@@ -180,6 +180,59 @@ function openMenu(){
  $("sideShade").hidden=false;
  syncSidebarButton();
 }
+const DESKTOP_SIDEBAR_WIDTH_KEY="aigzt:desktop-sidebar-width";
+function desktopSidebarWidth(value,viewportWidth){
+ const maximum=Math.max(220,Math.min(420,viewportWidth-540));
+ return Math.max(220,Math.min(maximum,Math.round(Number(value)||260)));
+}
+function wireDesktopResize(){
+ const handle=$("desktopSidebarResize"),shell=$("shell"),sidebar=$("sidebar");
+ if(!handle)return;
+ let preferred=260,drag=null;
+ try{preferred=Number(localStorage.getItem(DESKTOP_SIDEBAR_WIDTH_KEY))||260}catch{}
+ preferred=Math.max(220,Math.min(420,Math.round(preferred)));
+ function apply(value,remember=false){
+  const width=desktopSidebarWidth(value,window.innerWidth);
+  shell.style.setProperty("--desktop-sidebar-width",width+"px");
+  handle.setAttribute("aria-valuenow",String(width));
+  handle.setAttribute("aria-valuemax",String(desktopSidebarWidth(420,window.innerWidth)));
+  handle.setAttribute("aria-valuetext",width+" 像素");
+  if(remember){preferred=width;try{localStorage.setItem(DESKTOP_SIDEBAR_WIDTH_KEY,String(width))}catch{}}
+  return width;
+ }
+ function finish(event,remember){
+  if(!drag||event.pointerId!==drag.id)return;
+  const current=sidebar.getBoundingClientRect().width;
+  drag=null;shell.classList.remove("desktop-sidebar-resizing");
+  if(remember)apply(current,true);else apply(preferred);
+  if(handle.hasPointerCapture?.(event.pointerId))handle.releasePointerCapture(event.pointerId);
+ }
+ handle.addEventListener("pointerdown",event=>{
+  if(!desktopLayout()||!sidebarIsVisible()||event.button!==0)return;
+  if(historyActionAnchor)closeHistoryActions();
+  drag={id:event.pointerId,x:event.clientX,width:sidebar.getBoundingClientRect().width};
+  handle.setPointerCapture(event.pointerId);shell.classList.add("desktop-sidebar-resizing");event.preventDefault();
+ });
+ handle.addEventListener("pointermove",event=>{
+  if(drag&&drag.id===event.pointerId)apply(drag.width+event.clientX-drag.x);
+ });
+ handle.addEventListener("pointerup",event=>finish(event,true));
+ handle.addEventListener("pointercancel",event=>finish(event,false));
+ handle.addEventListener("lostpointercapture",event=>finish(event,false));
+ handle.addEventListener("keydown",event=>{
+  if(!desktopLayout()||!sidebarIsVisible())return;
+  const width=sidebar.getBoundingClientRect().width;
+  const value={ArrowLeft:width-16,ArrowRight:width+16,Home:220,End:420}[event.key];
+  if(value===undefined)return;
+  event.preventDefault();apply(value,true);
+ });
+ handle.addEventListener("dblclick",()=>apply(260,true));
+ window.addEventListener("resize",()=>{
+  if(drag&&!desktopLayout()){drag=null;shell.classList.remove("desktop-sidebar-resizing")}
+  if(!drag&&desktopLayout())apply(preferred);
+ },{passive:true});
+ if(desktopLayout())apply(preferred);
+}
 function wireDrawerGestures(){
  let gesture=null;
  const isMobile=()=>window.matchMedia("(max-width:900px)").matches;
@@ -4815,6 +4868,7 @@ function wireChatScrollArrows(){
 function wire(){
  syncInstalledPwaLayout();
  wireDrawerGestures();
+ wireDesktopResize();
  for(const button of $("homeAiBrands").querySelectorAll("button[data-brand]"))button.addEventListener("click",()=>openHomeBrand(button.dataset.brand));
  $("sidebarChatScroll").addEventListener("scroll",()=>{positionHistoryActions();void loadOlderHistory()},{passive:true});
  window.addEventListener("resize",positionHistoryActions,{passive:true});
