@@ -434,7 +434,7 @@ function refreshKeyPanel(){
  renderProviderPicker();
  const a=$("providerKeyLink");a.href=site.url;a.textContent="获取";a.title=site.name;
  $("providerHelp").textContent=provider==="yandex"?"使用 AI Studio 创建的密钥与同一文件夹 ID。需要有效计费账户；本站不自动开通付费。":
- provider==="replicate"?"使用个人 API Token；连接不消耗算力。作图可能收费，需授权个人额度。":
+ provider==="replicate"?"复制官方 r8_ 开头的40字符 Token；连接只验证账户，不生成图片。作图可能收费，需授权个人额度。":
  provider==="gigachat"?"填写 GigaChat 项目的授权密钥（默认个人版 PERS；企业版可加 B2B: 前缀）。本站按需兑换短期令牌。":
  provider==="iflytek"?"使用官方 HTTP API Password；模型目录可能不支持，请按控制台填写实际模型 ID（例如 generalv3.5），未实测不会显示已验证。":
  provider==="sensetime"?"使用 TokenPlan 的 API Key，模型是否可调用以该账号目录和权限为准。":
@@ -445,7 +445,7 @@ function refreshKeyPanel(){
  provider==="openai"?"支持 GPT-6 Luna（gpt-6-luna）。官方 API 按量收费；账户专属免费奖励须在 OpenAI Data Controls 核实，不会加入平台免费自动模式。":
  provider==="openrouter"?"可用官方账号授权，或创建 API Key。":"登录服务商账号创建 API Key，再返回粘贴。";
  $("personalKey").value="";
- $("personalKey").placeholder=rec?"••••••••••":"API Key";
+ $("personalKey").placeholder=rec?"••••••••••":provider==="replicate"?"r8_…":"API Key";
  syncChatConnectButton();
  $("savedConnectionPanel").hidden=!rec;
  $("useSavedKey").hidden=!rec;
