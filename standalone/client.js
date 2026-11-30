@@ -582,7 +582,7 @@ function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
 function personalFreeChoice(provider,model){return provider!=="free"&&!!provider&&!!model&&(isFreeModel(provider,model)||PERSONAL_FREE_CHOICES.has(provider+"\0"+model))}
 function modeStorageKey(owner){return chatModelStorageKey(owner)+":mode"}
-function saveModeIdentity(){if(S.user?.id)writeModelPref(modeStorageKey(S.user.id),{mode:selectedChatMode,provider:S.provider,model:S.model})}
+function saveModeIdentity(){if(S.user?.id){writeModelPref(modeStorageKey(S.user.id),{mode:selectedChatMode,provider:S.provider,model:S.model});if(S.provider&&S.model&&selectedChatMode!=="auto")writeModelPref(modeStorageKey(S.user.id)+":"+selectedChatMode,{provider:S.provider,model:S.model,title:S.modelTitle})}}
 
 const modelPrefSync={owner:null,loaded:false,loading:null,attemptedAt:0,revision:{chat:0},serial:0,versions:{chat:0},queue:Promise.resolve()};
 function modelPrefLocalKey(owner,mode){return chatModelStorageKey(owner)}
@@ -621,7 +621,7 @@ function rememberChatModelSelection(){
  const pref={provider:S.provider,model:S.model,title:S.modelTitle};
  freeModeChoosing=false;
  if(S.provider==="free"){selectedChatMode="auto";if(S.model!=="free:auto"){setFreeDefault(false);pref.model=S.model;pref.title=S.modelTitle}}
- else if(S.provider&&S.model){if(selectedChatMode!=="free"||!personalFreeChoice(S.provider,S.model))selectedChatMode="personal";writeModelPref(chatModelStorageKey(S.user.id)+":manual",pref)}
+ else if(S.provider&&S.model){selectedChatMode=personalFreeChoice(S.provider,S.model)?"free":"personal";writeModelPref(chatModelStorageKey(S.user.id)+":manual",pref)}
  saveModeIdentity();if(!S.provider||!S.model)return;
  try{localStorage.setItem(chatModelStorageKey(S.user.id),JSON.stringify(pref))}catch{}
  enqueueModelPref("chat",pref);
@@ -671,7 +671,7 @@ function restoreChatModelSelection(){
    typeof saved.title==="string"&&saved.title.length<=240){
   S.provider=saved.provider;
   S.model=saved.provider==="free"?"free:auto":saved.model;
-  selectedChatMode=S.provider==="free"?"auto":localMode?.mode==="free"&&localMode.provider===S.provider&&localMode.model===S.model&&personalFreeChoice(S.provider,S.model)?"free":"personal";
+  selectedChatMode=S.provider==="free"?"auto":personalFreeChoice(S.provider,S.model)?"free":"personal";
   S.modelTitle=saved.provider==="free"&&S.model==="free:auto"?"免费自动":saved.title;
   // Respect saved consent only after connections have loaded; login requests may finish in either order.
   S.allowPaid=S.connectionsLoaded===true&&Boolean(S.savedProviders[S.provider]?.consent);
@@ -3071,7 +3071,8 @@ function modeModelAllowed(provider,model){
 }
 function modeCandidate(mode){
  ensureModelHistory();
- const allowed=(provider,model)=>modeModelAllowed(provider,model)&&(mode!=="free"||personalFreeChoice(provider,model));
+ const allowed=(provider,model)=>modeModelAllowed(provider,model)&&(mode==="free"?personalFreeChoice(provider,model):!personalFreeChoice(provider,model));
+ const chosen=readModelPref(modeStorageKey(S.user?.id||"")+":"+mode);if(chosen&&allowed(chosen.provider,chosen.model))return chosen;
  const last=readModelPref(chatModelStorageKey(S.user?.id||"")+":success:"+mode);
  if(last&&allowed(last.provider,last.model)&&modelHealth(last.provider,last.model).success)return last;
  const history=pickModeModel(mode,modelHistoryRecords,allowed,personalFreeChoice);
@@ -3129,22 +3130,42 @@ function chatSelectedName(){
  const raw=String(S.modelTitle||S.model||"").trim(),label=raw.startsWith(S.provider+" · ")?raw.slice(S.provider.length+3):raw;
  return providerRouteLabel(S.provider)+" · "+providerLabel(S.provider)+" · "+(label||S.model);
 }
+function compactModelName(title,id,provider){
+ const clean=v=>String(v||"").trim().replace(/^free:or\//,"").replace(/^[^/]+\//,"").replace(/^\[free\]\s*/i,"").replace(/:free$/i,"");
+ let label=String(title||id||"").trim().replace(/^([^·]+)\s*·\s*/,"").replace(/^\[free\]\s*/i,"").replace(/^(?:Google|OpenAI|Anthropic|Meta|Alibaba|Microsoft|Mistral AI|DeepSeek|Qwen)\s*:\s*/i,"");
+ if(label.includes("/"))label=clean(label);
+ label=label.replace(/\s*\((?:free|preview|experimental)\)\s*/ig," ").replace(/\s+(?:Instruct|Instruction Tuned|Preview|Experimental|Chat Model|Free Tier)\b/ig,"").replace(/\s+/g," ").trim();
+ if(label.length>28){const short=clean(id).replace(/[-_]20\d{2}[-_]\d{2}[-_]\d{2}$/,"").replace(/[-_](?:instruct|preview|experimental)$/i,"").replace(/[-_]/g," ");if(short&&short.length<label.length)label=short;}
+ return label||clean(id)||"选择模型";
+}
+function closeQuickModels(){const menu=$("composerQuickModels"),trigger=$("composerModelName");if(menu)menu.hidden=true;if(trigger)trigger.setAttribute("aria-expanded","false")}
+function renderQuickModels(){
+ const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
+ const scope=selectedChatMode;menu.replaceChildren();
+ const rows=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope&&modeModelAllowed(modelRoute(m),m.id));
+ if(S.provider&&S.model&&scope!=="auto"&&modeModelAllowed(S.provider,S.model)&&!rows.some(m=>modelRoute(m)===S.provider&&m.id===S.model))rows.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
+ const seen=new Set(),unique=rows.filter(m=>{const k=modelRoute(m)+"\0"+m.id;if(seen.has(k))return false;seen.add(k);return true});
+ unique.sort((a,b)=>Number(modelIsSelected(b))-Number(modelIsSelected(a))||modelHealth(modelRoute(b),b.id).last-modelHealth(modelRoute(a),a.id).last||String(a.name||a.id).localeCompare(String(b.name||b.id)));
+ if(!unique.length){menu.append(node("p","quick-model-empty","当前模式暂无已连接可选模型，请通过模型图标连接服务商"));return}
+ for(const m of unique){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(providerLogo(modelRoute(m)),label,node("span","composer-mode-mark",selected?"✓":""));button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});menu.append(button)}
+}
 function updateComposerModel(){
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel");
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
- const active=selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").replace(/^free:or\//,"").replace(new RegExp("^"+String(S.provider||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+" · "),"");
- name.textContent=active;name.title=active;
- name.hidden=!active;
+ const active=selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
+ name.textContent=active?compactModelName(active,S.model,S.provider):"选择模型";name.title=active||"选择模型";
+ name.hidden=selectedChatMode==="auto";
  $("composerCurrentMode").textContent=chatModeLabel();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
+ if(name.hidden)closeQuickModels();else renderQuickModels();
 }
 function updateModelTitle(){
  updateComposerModel();refreshChatModeUI();
 }
 function setModel(row){
- if(row.provider==="replicate"){chooseReplicateImage();return}
  if(row.type==="video"||retiredVideoModel(row.provider,row.id)||catalogModeRestriction(row))return;
+ if(row.provider==="replicate"){chooseReplicateImage();return}
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
  if(unavailableChatModel(route,row.id)){flashError("此模型当前不可调用，请选择其他模型");return}
  if(row.type!=="text"&&!(row.type==="image"&&row.availableWith==="openrouter-key"&&row.outputImages)){
@@ -3160,7 +3181,7 @@ function setModel(row){
  if(via==="free"){switchChatMode("auto");hide("modelDialog");return}
  modeSwitchSerial++;
  if(composerCatalogMode==="free"&&!personalFreeChoice(via,row.id))return;
- selectedChatMode=(composerCatalogMode==="free"||selectedChatMode==="free"&&personalFreeChoice(via,row.id))?"free":"personal";
+ selectedChatMode=personalFreeChoice(via,row.id)?"free":"personal";
  S.provider=via;S.model=row.id;S.modelTitle=row.name||row.id;
  S.allowPaid=Boolean(S.savedProviders[via]?.consent);S.selectedFree=isFreeModel(via,S.model);
  rememberChatModelSelection();
@@ -4272,9 +4293,10 @@ function allModels(){
  return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id));
 }
 function hasFreeAccess(m){return m.free===true||m.freeTier===true}
-function catalogModeRestriction(m){if(m.provider==="replicate"&&m.type==="image")return "";const route=modelRoute(m);if(composerCatalogMode==="auto"&&route!=="free")return personalFreeChoice(route,m.id)?"自由模式":"个人模式";if((composerCatalogMode==="free"||composerCatalogMode==="personal")&&route==="free")return "自动模式";if(composerCatalogMode==="free"&&!personalFreeChoice(route,m.id))return "个人模式";return ""}
+function modelCatalogScope(m){const route=modelRoute(m);return route==="free"?"auto":personalFreeChoice(route,m.id)?"free":"personal"}
+function catalogModeRestriction(m){const mode=modelCatalogScope(m);return mode===(composerCatalogMode||selectedChatMode)?"":mode==="auto"?"自动模式":mode==="free"?"自由模式":"个人模式"}
 function modelMatches(m,favoriteRank=null){
- if(m.type==="video"||retiredVideoModel(m.provider,m.id))return false;
+ if(m.type==="video"||retiredVideoModel(m.provider,m.id)||catalogModeRestriction(m))return false;
  const route=modelRoute(m);
  const query=S.query.trim().toLowerCase();
  const owner=domesticGroupFor(m),russian=russianGroupFor(m);const t=(m.name+" "+m.id+" "+m.provider+" "+(m.author||"")+" "+(m.description||"")+" "+(owner?.name||"")+" "+(russian?russian.name+" 俄罗斯":"")).toLowerCase();
@@ -4302,6 +4324,7 @@ function modelMatches(m,favoriteRank=null){
  if(S.filter==="free"&&!hasFreeAccess(m))return false;
  if(S.filter==="text"&&m.type!=="text")return false;
  if(S.filter==="image"&&m.type!=="image"&&!m.outputImages)return false;
+ if(S.filter==="reasoning"&&!modelSkills(m).includes("推理"))return false;
  
  if(S.filter==="code"&&!/cod(e|er|ing)|deepseek|qwen|gpt|claude|gemini|glm|devstral|starcoder/i.test(t))return false;
  return true;
@@ -4316,14 +4339,16 @@ function modelSkills(item){const skills=[];if(item.type==="text")skills.push("�
 function modelDetail(item,via,price,rank,verified,saved,blocked){const root=$("modelDetailContent");root.replaceChildren();const heading=node("div","model-detail-heading");heading.append(providerLogo(via),node("strong","",item.name||item.id));root.append(heading);const fields=[["模型 ID",item.sharedModel||item.id],["服务商",providerLabel(via)],["接入方式",providerRouteLabel(via)],["额度属性",price],["连接状态",via==="free"?"平台线路":verified?"已连接":saved?"待验证":"未连接"],["支持能力",modelSkills(item).join(" · ")||"待核实"],["上下文长度",item.contextLength??item.context_length??item.context??"未提供"],["最大输出",item.maxOutputTokens??item.max_completion_tokens??"未提供"],["输入价格",item.inputPrice??"未提供"],["输出价格",item.outputPrice??"未提供"],["历史状态",blocked?"不可用":rank.health.recentFailure?"近期异常":rank.health.last?"已成功使用":"未记录"],["能力评级",rank.tier.label||"未提供"]];for(const [label,value] of fields){const row=node("div","model-detail-field");row.append(node("span","",label),node("span","",String(value)));root.append(row)}root.append(node("p","small-note","额度、上下文及价格以服务商实际返回为准；未提供的数据不估算。编程指文本代码辅助，不代表能够执行代码。"));if(KEY_SITES[via]){const link=node("a","compact-get","官方密钥入口");link.href=KEY_SITES[via].url;link.target="_blank";link.rel="noopener noreferrer";root.append(link)}show("modelDetailDialog")}
 function renderModels(){
  refreshChatModeUI();
- const models=allModels();ensureModelHistory();
+ const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);ensureModelHistory();
+ $("modelExtra").hidden=scope==="auto";$("bindProviderQuick").hidden=scope==="auto";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope==="auto";
+ $("modelSourceSelect").hidden=scope==="auto";
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
  const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]');if(favoriteChip)favoriteChip.textContent="收藏 "+savedFavorites.length+"/40";
  if(S.source==="favorites"){const known=new Set(models.map(modelFavoriteKey));for(const entry of savedFavorites){if(!known.has(entry.key)&&entry.model?.id&&entry.model?.provider&&!retiredVideoModel(entry.model.provider,entry.model.id)){models.push({...entry.model,unlisted:true,favoriteMissing:true});known.add(entry.key)}}}
  const history=Object.entries(modelHistoryRecords).filter(([,v])=>v.success).sort((a,b)=>b[1].success-a[1].success).slice(0,40);
- const recentChip=$("sourceChips").querySelector('[data-source="recent"]');if(recentChip)recentChip.textContent="常用成功"+(history.length?" "+history.length:"");
+ const recentChip=$("sourceChips").querySelector('[data-source="recent"]');if(recentChip)recentChip.textContent="常用";
  if(S.source==="recent"){const known=new Set(models.map(m=>modelHistoryKey(modelRoute(m),m.id)));for(const [key] of history){const [provider,id]=key.split("\0");if(!provider||!id||known.has(key)||retiredVideoModel(provider,id))continue;models.push({id,name:id,provider,type:"text",free:provider==="free",unlisted:true});known.add(key)}}
- renderChinaBrands(models);
+ if(scope==="auto")$("modelRegionLinks").hidden=true;else renderChinaBrands(models.filter(m=>!catalogModeRestriction(m)));
  let visible=models.filter(m=>modelMatches(m,favoriteRank)&&(!freeModeChoosing||m.id!=="free:auto"));
  if(S.source==="favorites"){const seen=new Set();visible=visible.filter(m=>{const k=modelFavoriteKey(m);if(seen.has(k))return false;seen.add(k);return true})}
  if(S.provider&&S.model&&S.provider!=="free"&&!visible.some(modelIsSelected)){
@@ -4333,12 +4358,13 @@ function renderModels(){
  // The current selection always leads matching results, followed by successful routes and capability.
  const ranks=new Map(visible.map(m=>[m,modelOrdering(m)]));
  visible.sort((a,b)=>{if(S.source==="favorites")return favoriteRank.get(modelFavoriteKey(a))-favoriteRank.get(modelFavoriteKey(b));const x=ranks.get(a),y=ranks.get(b);return Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||(S.source==="recent"?y.health.last-x.health.last:0)||Number(modelIsSelected(b))-Number(modelIsSelected(a))||x.group-y.group||y.tier.score-x.tier.score||y.health.last-x.health.last||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||Number(providerRoute(modelRoute(b))==="official")-Number(providerRoute(modelRoute(a))==="official")||a.id.localeCompare(b.id)});
+ const unique=new Set();visible=visible.filter(m=>{const key=modelRoute(m)+"\0"+m.id;if(unique.has(key))return false;unique.add(key);return true});
  const count=visible.length,shown=visible.slice(0,(S.modelPage+1)*60);
  const sharedCount=visible.filter(m=>m.free===true&&(m.provider==="free"||m.builtinVideo)).length,personalFree=visible.filter(m=>m.freeTier===true||(m.free===true&&m.provider!=="free"&&!m.builtinVideo)).length;
- $("modelCount").textContent=count+" 个模型"+(S.source==="favorites"?" · "+savedFavorites.length+"/40":"");
+ $("modelCount").textContent=count+" 个";$("modelCount").title=chatModeLabel()+" · 当前筛选模型数量";
  const retry=$("modelCatalogRetry");retry.hidden=!catalogError;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
  $("moreModels").hidden=count<=shown.length;
- const list=$("modelList"),viewKey=[S.source,S.filter,S.query].join("|");
+ const list=$("modelList"),viewKey=[scope,S.source,S.filter,S.query].join("|");
  const signature=viewKey+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
  const dialog=$("modelScroll"),previousTop=list.dataset.viewKey===viewKey?dialog.scrollTop:0;
@@ -4355,12 +4381,14 @@ function renderModels(){
   const skills=modelSkills(item);if(skills.length)line.append(node("span","model-compact-skills"," · "+skills.join(" · ")));
   const detail=node("button","model-detail-link","详情");detail.type="button";detail.addEventListener("click",()=>modelDetail(item,via,priceLabel,rank,verified,saved,blocked));line.append(detail);
   info.append(title,line);
+  const autoPool=scope==="auto"&&item.type==="text"&&item.id!=="free:auto";
   const actionable=["text","image"].includes(item.type),restriction=catalogModeRestriction(item);
   const button=node("button","model-action",blocked?"不可用":!actionable?"暂不支持":selected?"✓ 已选定":restriction|| (via==="replicate"?(verified&&saved?.consent?"使用":"连接"):item.type!=="text"?"使用":via==="free"||verified?"选择":"连接"));
-  button.disabled=!!blocked||!actionable||selected||!!restriction||!!item.favoriteMissing&&!connected(via);
+  button.disabled=!!blocked||!actionable||selected||!!restriction||autoPool||!!item.favoriteMissing&&!connected(via);
+  if(autoPool&&!blocked){button.textContent="自动调度";button.title="由自动模式统一调度，不单独锁定"}
   if(restriction)button.title="请在顶部切换至"+restriction;
   if(item.favoriteMissing&&!connected(via))button.textContent="待目录确认";
-  if(actionable&&!blocked&&!restriction&&(!item.favoriteMissing||connected(via)))button.addEventListener("click",()=>setModel(item));
+  if(actionable&&!blocked&&!restriction&&!autoPool&&(!item.favoriteMissing||connected(via)))button.addEventListener("click",()=>setModel(item));
   row.append(info,favoriteButton("models",modelFavoriteEntry(item),renderModels,favoriteRank.has(modelFavoriteKey(item))),button);list.append(row);
  }
  dialog.scrollTop=previousTop;
@@ -4386,7 +4414,9 @@ async function loadConnectedDomesticCatalogs(){
  }
 }
 function activateSource(name){
+ if((composerCatalogMode||selectedChatMode)==="auto"&&!["all","favorites","recent"].includes(name))name="all";
  S.source=name;S.modelPage=0;S.filter=name==="free"?"free":"all";$("modelFilter").value=S.filter;
+ const source=$("modelSourceSelect");if(source)source.value=[...source.options].some(o=>o.value===name)?name:"";
  for(const el of els("#sourceChips .chip"))el.classList.toggle("active",el.dataset.source===name);
  renderModels();
  if(name==="family:china"||name.startsWith("family:cn:"))void loadConnectedDomesticCatalogs();
@@ -4396,15 +4426,9 @@ function activateSource(name){
  else if(S.savedProviders[name])void refreshConnectedModelCatalog(name);
 }
 function refreshSourceChips(){
- const container=$("sourceChips");
- initDomesticProviderLinks();
- for(const [p,items] of Object.entries(S.connected)){
-  if(VIDEO_ONLY_PROVIDERS.has(p))continue;
-  if(container.querySelector('[data-source="'+p+'"]'))continue;
-  const btn=node("button","chip",p+" · "+items.length);
-  btn.dataset.source=p;btn.addEventListener("click",()=>activateSource(p));
-  container.append(btn);
- }
+ initDomesticProviderLinks();const group=$("connectedModelSources");if(!group)return;group.replaceChildren();
+ for(const [p,items] of Object.entries(S.connected)){if(VIDEO_ONLY_PROVIDERS.has(p))continue;const option=node("option","",providerLabel(p));option.value=p;group.append(option)}
+ const source=$("modelSourceSelect");if(source)source.value=[...source.options].some(o=>o.value===S.source)?S.source:"";
 }
 const HOME_BRAND_ROUTES=Object.freeze({
  openai:{provider:"openai",family:"gpt"}, "claude-color":{provider:"claude",family:"claude"},
@@ -4415,7 +4439,7 @@ const HOME_BRAND_ROUTES=Object.freeze({
 let pendingHomeBrand=null,homeBrandBinding=null;
 function openHomeBrandModels(route){
  S.query="";S.source="family:"+route.family;S.filter="all";S.modelPage=0;
- openModels(true);activateSource(S.source);
+ const mode=allModels().some(m=>modelRoute(m)===route.provider&&modelCatalogScope(m)==="personal")?"personal":"free";switchChatMode(mode);openModels(true,mode);activateSource(S.source);
  for(const p of [route.provider,route.alternate].filter(Boolean))if(S.savedProviders[p]?.verified)void refreshConnectedModelCatalog(p);
  $("sourceChips").querySelector('[data-source="'+S.source+'"]')?.scrollIntoView({block:"nearest",inline:"nearest"});
 }
@@ -4428,9 +4452,10 @@ function openHomeBrand(brand){
  if(route.family==="llama"&&S.connectionsLoaded)$("keyStatus").textContent="Meta Llama 通过 OpenRouter 接入；绑定后选择 Llama 模型。";
 }
 function openModels(preserveFilter=false,modeScope=null){
- composerCatalogMode=modeScope;
+ composerCatalogMode=modeScope||selectedChatMode;
  restorePublicCatalog();
- if(!preserveFilter){S.source="all";S.filter="all";S.query=""}
+ if(!preserveFilter||composerCatalogMode==="auto"&&!["all","favorites","recent"].includes(S.source)){S.source="all";S.filter="all";S.query=""}
+ if($("modelSourceSelect"))$("modelSourceSelect").value=[...$("modelSourceSelect").options].some(o=>o.value===S.source)?S.source:"";
  $("modelSearch").value=S.query;$("modelFilter").value=S.filter;
  for(const el of els("#sourceChips .chip"))el.classList.toggle("active",el.dataset.source===S.source);
  S.modelPage=0;$("chatModeMenu").open=false;show("modelDialog");void loadCatalog();renderModels();void syncCatalogFavorites("models");$("modelScroll").scrollTop=0;$("sourceChips").scrollLeft=0;void loadModelHistory();
@@ -4986,19 +5011,21 @@ function wire(){
   updateComposerModel();
   $("prompt").focus({preventScroll:true});
  });
- for(const [id,mode] of [["chatAutoChoice","auto"],["chatBoundChoice","free"],["chatPersonalChoice","personal"]])$(id).addEventListener("click",()=>{$("chatModeMenu").open=false;switchChatMode(mode);composerCatalogMode=mode;renderModels()});
+ for(const [id,mode] of [["chatAutoChoice","auto"],["chatBoundChoice","free"],["chatPersonalChoice","personal"]])$(id).addEventListener("click",()=>{if(S.busy)return;composerCatalogMode=mode;switchChatMode(mode);S.query="";$("modelSearch").value="";activateSource("all");$("modelScroll").scrollTop=0});
  $("modelCatalogRetry").addEventListener("click",()=>{void loadCatalog(true)});
  $("modelDialog").addEventListener("click",e=>{const menu=$("chatModeMenu");if(menu.open&&!menu.contains(e.target))menu.open=false});
  const composerModeMenu=$("composerModeMenu"),composerSwitch=$("composerSwitchModel");
  const closeComposerMode=()=>{composerModeMenu.hidden=true;composerSwitch.setAttribute("aria-expanded","false")};
- composerSwitch.addEventListener("click",()=>{hideAttachMenu();closeReplyLevel();composerModeMenu.hidden=!composerModeMenu.hidden;composerSwitch.setAttribute("aria-expanded",String(!composerModeMenu.hidden));refreshChatModeUI()});
- $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeComposerMode();hideAttachMenu();closeReplyLevel();openModels(false,selectedChatMode)});
+ composerSwitch.addEventListener("click",()=>{if(S.busy)return;closeQuickModels();hideAttachMenu();closeReplyLevel();composerModeMenu.hidden=!composerModeMenu.hidden;composerSwitch.setAttribute("aria-expanded",String(!composerModeMenu.hidden));refreshChatModeUI()});
+ $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeComposerMode();hideAttachMenu();closeReplyLevel();openModels(false,selectedChatMode)});
  for(const b of composerModeMenu.querySelectorAll("[data-chat-mode]"))b.addEventListener("click",()=>{
   if(S.busy){closeComposerMode();return}
-  const choice=b.dataset.chatMode;closeComposerMode();switchChatMode(choice);
+  const choice=b.dataset.chatMode;closeComposerMode();closeQuickModels();composerCatalogMode=choice;switchChatMode(choice);
  });
  document.addEventListener("click",e=>{if(!composerModeMenu.hidden&&!composerModeMenu.contains(e.target)&&!composerSwitch.contains(e.target))closeComposerMode()});
- document.addEventListener("keydown",e=>{if(e.key==="Escape")closeComposerMode()});
+ $("composerModelName").addEventListener("click",()=>{if(S.busy)return;closeComposerMode();hideAttachMenu();closeReplyLevel();const menu=$("composerQuickModels");if(!menu.hidden){closeQuickModels();return}menu.hidden=false;$("composerModelName").setAttribute("aria-expanded","true");restorePublicCatalog();renderQuickModels();void loadCatalog().then(renderQuickModels)});
+ document.addEventListener("click",e=>{if(!$("composerQuickModels").hidden&&!$("composerQuickModels").contains(e.target)&&!$("composerModelName").contains(e.target))closeQuickModels()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposerMode();closeQuickModels()}});
  $("chatForm").addEventListener("submit",e=>{e.preventDefault();hideAttachMenu();void sendMessage()});
  $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendMessage()}});
  $("prompt").addEventListener("input",settlePromptSize);
@@ -5036,6 +5063,7 @@ function wire(){
  $("modelSearch").addEventListener("input",e=>{S.query=e.target.value;S.modelPage=0;renderModels()});
  $("modelFilter").addEventListener("change",e=>{S.filter=e.target.value;S.modelPage=0;renderModels()});
  for(const btn of els("#sourceChips .chip"))btn.addEventListener("click",()=>activateSource(btn.dataset.source));
+ $("modelSourceSelect").addEventListener("change",e=>activateSource(e.target.value||"all"));
  $("moreModels").addEventListener("click",()=>{S.modelPage++;renderModels()});
  $("createButton").addEventListener("click",()=>void generateMedia());
  $("drawCancel").addEventListener("click",stopDrawBatch);
