@@ -1629,6 +1629,9 @@ function isDirectVideoRequest(value){
 // Distinguish a pasted visual prompt from requests to discuss or write prompts.
 function imagePromptDiscussion(value){
  const s=String(value||"").trim().replace(/^[\s*#>]+/,"");
+// Resource discovery is a text task even when the subject is image generation.
+ if(/^(?:(?:请|麻烦|帮我|请你|你|给我)\s*){0,4}(?:推荐|比较|对比|查找|寻找|介绍|请问|有哪些|哪[个款家]|哪种|find\b|recommend\b|compare\b|which\b|where\b)/i.test(s))return true;
+ if(/^(?:AI\s*)?(?:作图|画图|绘图|生图|文生图|图生图|生成图片|图片生成|图像生成).{0,80}(?:网站|平台|工具|软件|模型|服务|应用|程序|项目|API|接口)(?:的?(?:推荐|排行|排名|比较|对比|价格|费用|额度|速度|地址|链接|入口|下载|教程|使用方法|有哪些|哪个好|哪家好|哪个快|是什么|怎么用|如何用|在哪里|有吗|吗))?[\s。！!？?]*$/i.test(s))return true;
  return /^(?:(?:请|麻烦|帮我|请你|你|给我)\s*){0,4}(?:不要|不用|无需|禁止|先别|不需要|只写|仅写|如何|怎么|为什么|能不能|是否|什么是|分析|识别|检查|解释|评价|翻译|总结|润色|优化|修改提示词|改写|转换提示词|写(?!实)|编写|提供|给出|整理|列出|查询|搜索|教我|请问|tell me\b|explain\b|analy[sz]e\b|translate\b|rewrite\b|improve\b|review\b|describe\b|what\b|why\b|how\b|do not\b|don't\b|write\s+(?:an?\s+)?(?:image\s+)?prompt)/i.test(s)||
  /(?:只|仅)(?:写|生成|输出|提供|给出).{0,20}提示词|(?:写|提供|输出|整理|设计|生成|编写|给出|制作|优化).{0,24}(?:提示词|prompts?)\s*(?:[。！!？?]|$)|(?:不|别)(?:要)?(?:直接)?(?:生成|制作|画)(?:任何)?(?:图片|图像|照片|图)/i.test(s)&&!/^(?:根据|按照|使用|用|using|based on).{0,45}(?:提示词|prompt).{0,35}(?:生成|绘制|画|作图|generate|create)/i.test(s);
 }
@@ -1683,7 +1686,7 @@ function automaticImagePrompt(value){
 function isDirectImageRequest(value){
  const s=String(value||"").trim();
  if(!s||imagePromptDiscussion(s))return false;
- if(/(?:写|生成|输出|提供).{0,20}(?:代码|网页|网站|功能|按钮|指令|视频|文章|故事)/.test(s))return false;
+ if(/(?:写|生成|输出|提供).{0,20}(?:代码|网页|网站|功能|按钮|指令|视频|文章|故事)/.test(s)&&!/^(?:(?:请|帮我|给我|直接)\s*){0,4}(?:生成|制作|绘制|设计)(?:一张|一幅|一组|一套)[^，。！？\n]{0,40}(?:图片|图像|照片|海报|插画|头像|壁纸|效果图)[。！!]*$/.test(s))return false;
  if(/(?:画图|作图|绘图|生成图片).{0,6}(?:提示词|prompts?)\s*$/i.test(s))return false;
  return /^(?:(?:请|麻烦|帮我|给我|直接|现在|再|继续|请你|为我|你|来)\s*){0,5}(?:画(?!面|质|风|笔|册|法)(?:一张|一幅|一只|个|出|一下)?|绘制|作图(?!功能|模式|提示词|按钮|设置)|(?:生成|制作|创建|设计)(?:一张|一幅|一组|一套|一个)?[^，。！？\n]{0,25}?(?:图片|图像|照片|写真|海报|插画|头像|壁纸|人物图|效果图))/.test(s)||
  /^(?:根据|按照|使用|用)(?:以下|下面|这[个段套])?提示词.{0,20}(?:生成|绘制|画|作图)/.test(s)||
