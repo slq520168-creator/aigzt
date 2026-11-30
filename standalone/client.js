@@ -407,7 +407,7 @@ function brandMark(src,name,site=false){
  return mark
 }
 function compactBrand(domain,name){return brandMark(domain?"https://www.google.com/s2/favicons?domain="+encodeURIComponent(domain)+"&sz=64":"",name)}
-function providerLogo(p){if(["free","auto","freepool"].includes(p))return brandMark(SITE_BRAND_ICON,"IM",true);return compactBrand(PROVIDER_BRAND_DOMAINS[p],providerLabel(p))}
+function providerLogo(p){if(p==="replicate")return brandMark("https://replicate.com/favicon.ico","Replicate");if(["free","auto","freepool"].includes(p))return brandMark(SITE_BRAND_ICON,"IM",true);return compactBrand(PROVIDER_BRAND_DOMAINS[p],providerLabel(p))}
 function skillIconMark(icon){const mark=node("span","provider-brand-mark skill-icon-mark");mark.setAttribute("aria-hidden","true");mark.append(iconSlot(icon));return mark}
 function renderProviderPicker(){
  const select=$("keyProvider"),picker=$("providerPicker"),summary=$("providerPickerSummary"),list=$("providerPickerList"),p=select.value;
@@ -3178,9 +3178,10 @@ function restoreChatInputMode(){
 }
 let selectedImageProvider="free";
 function chooseReplicateImage(){
+ hide("modelDialog");
  if(!S.user){show("authDialog");return}
- if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate");return}
- setComposerMode("image");selectedImageProvider="replicate";$("prompt").placeholder="ComfyUI · 个人额度 · 描述想画的内容…";$("prompt").focus({preventScroll:true});
+ if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate","modelDialog");return}
+ setComposerMode("image");selectedImageProvider="replicate";$("prompt").focus({preventScroll:true});
 }
 function setComposerMode(mode){
  selectedImageProvider="free";
@@ -3810,8 +3811,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
  
  if(S.busy||chatOpenLoading)return;
- if(!S.model&&!forceFreeOnce&&!retryContext?.payload)return;
- if(freeModeChoosing&&!forceFreeOnce&&!retryContext?.payload){openModels();return}
+ if(!S.model&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image")return;
+ if(freeModeChoosing&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
  const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
@@ -4187,7 +4188,7 @@ function allModels(){
  const index=new Map(),key=m=>m.provider+"\0"+m.id;
  const shared=S.sharedFreeModels||[],sharedIds=new Set(shared.map(m=>m.sharedModel));
  const remote=S.remoteModels.filter(m=>!sharedIds.has(m.id)||Boolean(S.savedProviders?.openrouter));
- for(const m of [...S.freeModels,...shared,...remote,...S.freeTierModels])if(!index.has(key(m)))index.set(key(m),m);
+ for(const m of [...S.freeModels,...shared,...remote,...S.freeTierModels,{provider:"replicate",id:"comfyui/any-comfyui-workflow",name:"ComfyUI · Replicate",type:"image",free:false,ownKey:true,requiresPersonalKey:true}])if(!index.has(key(m)))index.set(key(m),m);
  for(const [provider,items] of Object.entries(S.connected)){
   for(const x of items){
    if(!x.id)continue;const k=provider+"\0"+x.id,old=index.get(k);
@@ -4198,7 +4199,7 @@ function allModels(){
  return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id));
 }
 function hasFreeAccess(m){return m.free===true||m.freeTier===true}
-function catalogModeRestriction(m){const route=modelRoute(m);if(composerCatalogMode==="auto"&&route!=="free")return personalFreeChoice(route,m.id)?"自由模式":"个人模式";if((composerCatalogMode==="free"||composerCatalogMode==="personal")&&route==="free")return "自动模式";if(composerCatalogMode==="free"&&!personalFreeChoice(route,m.id))return "个人模式";return ""}
+function catalogModeRestriction(m){if(m.provider==="replicate"&&m.type==="image")return "";const route=modelRoute(m);if(composerCatalogMode==="auto"&&route!=="free")return personalFreeChoice(route,m.id)?"自由模式":"个人模式";if((composerCatalogMode==="free"||composerCatalogMode==="personal")&&route==="free")return "自动模式";if(composerCatalogMode==="free"&&!personalFreeChoice(route,m.id))return "个人模式";return ""}
 function modelMatches(m,favoriteRank=null){
  if(m.type==="video"||retiredVideoModel(m.provider,m.id))return false;
  const route=modelRoute(m);
@@ -4233,6 +4234,7 @@ function modelMatches(m,favoriteRank=null){
  return true;
 }
 function modelIsSelected(m){
+ if(m.provider==="replicate")return S.composerMode==="image"&&selectedImageProvider==="replicate";
  const via=m.availableWith==="openrouter-key"?"openrouter":m.provider;
  if(m.type==="video")return false;
  return !freeModeChoosing&&S.composerMode==="text"&&(m.type==="text"||m.outputImages)&&S.provider===via&&S.model===m.id;
@@ -4281,7 +4283,7 @@ function renderModels(){
   const detail=node("button","model-detail-link","详情");detail.type="button";detail.addEventListener("click",()=>modelDetail(item,via,priceLabel,rank,verified,saved,blocked));line.append(detail);
   info.append(title,line);
   const actionable=["text","image"].includes(item.type),restriction=catalogModeRestriction(item);
-  const button=node("button","model-action",blocked?"不可用":!actionable?"暂不支持":selected?"✓ 已选定":restriction|| (item.type!=="text"?"使用":via==="free"||verified?"选择":"连接"));
+  const button=node("button","model-action",blocked?"不可用":!actionable?"暂不支持":selected?"✓ 已选定":restriction|| (via==="replicate"?(verified&&saved?.consent?"使用":"连接"):item.type!=="text"?"使用":via==="free"||verified?"选择":"连接"));
   button.disabled=!!blocked||!actionable||selected||!!restriction||!!item.favoriteMissing&&!connected(via);
   if(restriction)button.title="请在顶部切换至"+restriction;
   if(item.favoriteMissing&&!connected(via))button.textContent="待目录确认";
@@ -4891,7 +4893,6 @@ function wire(){
   $(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}});
  }
  for(const id of ["attachmentInput","cameraInput","photosInput"]){$(id).addEventListener("change",e=>{hideAttachMenu();void uploadSelected(Array.from(e.target.files||[]));e.target.value=""})}
- $("replicateImageMode").addEventListener("click",()=>{hideAttachMenu();chooseReplicateImage()});
  $("imageMode").addEventListener("click",()=>{
   hideAttachMenu();setComposerMode(S.composerMode==="image"?"text":"image");
   $("prompt").focus({preventScroll:true});
