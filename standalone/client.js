@@ -342,6 +342,7 @@ async function uploadAvatar(file){
 }
 
 const KEY_SITES={
+ replicate:{url:"https://replicate.com/account/api-tokens",name:"获取 Replicate API Token"},
  openrouter:{url:"https://openrouter.ai/settings/keys",name:"获取 OpenRouter 密钥"},
  groq:{url:"https://console.groq.com/keys",name:"获取 Groq 密钥"},
  cerebras:{url:"https://cloud.cerebras.ai/platform",name:"打开 Cerebras 密钥控制台"},
@@ -391,8 +392,8 @@ function refreshManualFieldLink(){
 const VIDEO_ONLY_PROVIDERS=new Set(["runway","luma","vidu","freetext","freewan","freeloop"]);
 const RETIRED_VIDEO_MODEL_IDS=new Set(["wan2.2-ti2v","wan2.2-i2v-fast","wan2.2-firstlast","grok-imagine-video-1.5","gen4.5","veo3.1_fast","seedance2_fast","ray-2","ray-flash-2","viduq3-turbo","viduq3-pro","viduq2"]);
 const retiredVideoModel=(provider,id)=>VIDEO_ONLY_PROVIDERS.has(provider)||RETIRED_VIDEO_MODEL_IDS.has(String(id||"").split("/").pop());
-const THIRD_PARTY_PROVIDERS=new Set(["openrouter","groq","cerebras","novai","novai_pro","siliconflow"]);
-const PROVIDER_BRAND_DOMAINS={freetext:"ltx.studio",LTX:"ltx.studio",freewan:"wan.video",freeloop:"wan.video",manus:"manus.im",jules:"google.com",sai:"simular.ai",kilo:"kilo.ai",opencode:"opencode.ai",openai:"openai.com",claude:"anthropic.com",gemini:"google.com",grok:"x.ai",deepseek:"deepseek.com",qwen:"qwen.ai",zhipu:"bigmodel.cn",kimi:"kimi.com",minimax:"minimax.io",doubao:"doubao.com",qianfan:"baidu.com",hunyuan:"tencent.com",stepfun:"stepfun.com",xiaomi:"mi.com",longcat:"longcat.chat",baichuan:"baichuan-ai.com",iflytek:"xfyun.cn",sensetime:"sensetime.com",yandex:"yandex.com",gigachat:"giga.chat",runway:"runwayml.com",luma:"lumalabs.ai",vidu:"vidu.com",openrouter:"openrouter.ai",groq:"groq.com",cerebras:"cerebras.ai",novai:"novai.su",novai_pro:"aiapi-pro.com",siliconflow:"siliconflow.cn"};
+const THIRD_PARTY_PROVIDERS=new Set(["replicate","openrouter","groq","cerebras","novai","novai_pro","siliconflow"]);
+const PROVIDER_BRAND_DOMAINS={replicate:"replicate.com",freetext:"ltx.studio",LTX:"ltx.studio",freewan:"wan.video",freeloop:"wan.video",manus:"manus.im",jules:"google.com",sai:"simular.ai",kilo:"kilo.ai",opencode:"opencode.ai",openai:"openai.com",claude:"anthropic.com",gemini:"google.com",grok:"x.ai",deepseek:"deepseek.com",qwen:"qwen.ai",zhipu:"bigmodel.cn",kimi:"kimi.com",minimax:"minimax.io",doubao:"doubao.com",qianfan:"baidu.com",hunyuan:"tencent.com",stepfun:"stepfun.com",xiaomi:"mi.com",longcat:"longcat.chat",baichuan:"baichuan-ai.com",iflytek:"xfyun.cn",sensetime:"sensetime.com",yandex:"yandex.com",gigachat:"giga.chat",runway:"runwayml.com",luma:"lumalabs.ai",vidu:"vidu.com",openrouter:"openrouter.ai",groq:"groq.com",cerebras:"cerebras.ai",novai:"novai.su",novai_pro:"aiapi-pro.com",siliconflow:"siliconflow.cn"};
 const providerRoute=p=>p==="free"||["freetext","freewan","freeloop"].includes(p)?"free":THIRD_PARTY_PROVIDERS.has(p)?"third":Object.hasOwn(KEY_SITES,p)?"official":"unknown";
 const providerRouteLabel=p=>({official:"官方直连",third:"第三方",free:"免费线路",unknown:"其他线路"})[providerRoute(p)];
 const modelRoute=m=>m.availableWith==="openrouter-key"?"openrouter":m.provider;
@@ -433,6 +434,7 @@ function refreshKeyPanel(){
  renderProviderPicker();
  const a=$("providerKeyLink");a.href=site.url;a.textContent="获取";a.title=site.name;
  $("providerHelp").textContent=provider==="yandex"?"使用 AI Studio 创建的密钥与同一文件夹 ID。需要有效计费账户；本站不自动开通付费。":
+ provider==="replicate"?"使用个人 API Token；连接不消耗算力。作图可能收费，需授权个人额度。":
  provider==="gigachat"?"填写 GigaChat 项目的授权密钥（默认个人版 PERS；企业版可加 B2B: 前缀）。本站按需兑换短期令牌。":
  provider==="iflytek"?"使用官方 HTTP API Password；模型目录可能不支持，请按控制台填写实际模型 ID（例如 generalv3.5），未实测不会显示已验证。":
  provider==="sensetime"?"使用 TokenPlan 的 API Key，模型是否可调用以该账号目录和权限为准。":
@@ -450,7 +452,7 @@ function refreshKeyPanel(){
  $("disconnectProvider").hidden=!rec;
  if(!$("personalKey").value)$("keyAdvanced").open=!rec;
  $("keyAdvancedSummary").textContent=rec?"更换 API Key（不需要时无需展开）":"首次连接 · 输入 API Key";
- $("manualModelWrap").hidden=provider==="openrouter"||provider==="gemini"||VIDEO_ONLY_PROVIDERS.has(provider);
+ $("manualModelWrap").hidden=provider==="replicate"||provider==="openrouter"||provider==="gemini"||VIDEO_ONLY_PROVIDERS.has(provider);
  const manualInput=$("manualModel"),manualWrap=$("manualModelWrap");
  if(manualInput.dataset.provider!==provider){
   manualInput.dataset.provider=provider;manualInput.value=provider==="yandex"?(String(rec?.model||"").match(/^gpt:\/\/([^/]+)\//)?.[1]||""):"";
@@ -474,7 +476,7 @@ async function fetchConnections(){
   if(String(S.user?.id||"")!==owner||connectionsFlight!==flight)return false;
   for(const item of result.connections||[]){
    saved[item.provider]={model:item.model||"",consent:!!item.consent,verified:!!item.verified,updatedAt:item.updatedAt};
-   if(item.model&&!S.connected[item.provider])S.connected[item.provider]=[{id:item.model,name:item.model,type:/(?:^|[\/_-])whisper(?:$|[\/_-])/i.test(item.model)?"audio":"text"}];
+   if(item.model&&!S.connected[item.provider])S.connected[item.provider]=[{id:item.model,name:item.model,type:item.provider==="replicate"?"image":/(?:^|[\/_-])whisper(?:$|[\/_-])/i.test(item.model)?"audio":"text"}];
   }
   S.savedProviders=saved;S.connectionsLoaded=true;refreshSourceChips();
   S.allowPaid=Boolean(S.savedProviders[S.provider]?.consent);
@@ -616,6 +618,7 @@ async function useSavedConnection(){
  const button=$("useSavedKey");button.disabled=true;
  try{
   if(VIDEO_ONLY_PROVIDERS.has(provider)){hide("keyDialog");return}
+  if(provider==="replicate"){hide("keyDialog");chooseReplicateImage();return}
   let model=S.provider===provider&&S.model?S.model:entry.model;
   if(provider==="openai"){
    const catalog=await api("/api/connections/openai/models",{});
@@ -1455,7 +1458,7 @@ async function pollImageJob(bubble,id,manual){
    delete bubble.dataset.imageTask;
    if(r.cancelled){showImageStopped(bubble);return}
    if(r.retired){delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");bubble.closest(".message")?.remove();return}
-   if(r.failed){showImageRetry(bubble);if(r.error&&bubble.closest(".message")?.dataset.usedModel==="Qwen-Image-Edit-2511")bubble.prepend(node("p","",String(r.error)));return}
+   if(r.failed){showImageRetry(bubble);if(r.error&&["Qwen-Image-Edit-2511","ComfyUI · Replicate"].includes(bubble.closest(".message")?.dataset.usedModel))bubble.prepend(node("p","",String(r.error)));return}
    const img=blob instanceof Blob?localImageElement(blob):node("img","chat-generated-image");
    img.alt="生成图片";img.loading="eager";bubble.dataset.imageFinalizing=id;
    img.onload=()=>{
@@ -2989,7 +2992,7 @@ function pickModeModel(mode,records,allowed,freeChoice=()=>false){
  return candidates.sort((a,b)=>b.at-a.at)[0]||null;
 }
 function modeModelAllowed(provider,model){
- if(!provider||provider==="free"||!model||!connected(provider)||retiredVideoModel(provider,model)||unavailableChatModel(provider,model))return false;
+ if(!provider||provider==="free"||provider==="replicate"||!model||!connected(provider)||retiredVideoModel(provider,model)||unavailableChatModel(provider,model))return false;
  const known=allModels().find(m=>modelRoute(m)===provider&&m.id===model);
  return !known||known.type==="text";
 }
@@ -3067,6 +3070,7 @@ function updateModelTitle(){
  updateComposerModel();refreshChatModeUI();
 }
 function setModel(row){
+ if(row.provider==="replicate"){chooseReplicateImage();return}
  if(row.type==="video"||retiredVideoModel(row.provider,row.id)||catalogModeRestriction(row))return;
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
  if(unavailableChatModel(route,row.id)){flashError("此模型当前不可调用，请选择其他模型");return}
@@ -3172,7 +3176,14 @@ function restoreChatInputMode(){
  S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false");
  setComposerMode("text");hideAttachMenu();
 }
+let selectedImageProvider="free";
+function chooseReplicateImage(){
+ if(!S.user){show("authDialog");return}
+ if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate");return}
+ setComposerMode("image");selectedImageProvider="replicate";$("prompt").placeholder="ComfyUI · 个人额度 · 描述想画的内容…";$("prompt").focus({preventScroll:true});
+}
 function setComposerMode(mode){
+ selectedImageProvider="free";
  mode=mode==="image"?"image":"text";S.composerMode=mode;
  
  if(mode!=="text"&&S.code){S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false")}
@@ -3805,6 +3816,12 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
  const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  const submittedMode=turn.mode;
+ const imageProvider=retryContext?.payload?.imageProvider||selectedImageProvider;
+ if(submittedMode==="image"&&imageProvider==="replicate"){
+  if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate");return}
+  if(S.attachments.length){flashError("ComfyUI 当前仅支持文生图，请使用普通作图处理参考图");return}
+  if(!window.confirm("使用 Replicate 个人额度生成一张图片？可能产生费用。"))return;
+ }
  const requestId=retryContext?.requestId||crypto.randomUUID();
  let submittedPayload=null;
  ++chatOpenEpoch;
@@ -3891,7 +3908,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,...(attached.length?{imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(attached.length?{imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
@@ -4726,6 +4743,7 @@ async function verifyKey(event){
    else $("keyStatus").textContent=data.warning||"密钥已保存，模型目录待验证";
    return;
   }
+  if(p==="replicate"){refreshSourceChips();refreshKeyPanel();$("keyStatus").textContent=rec.verified?"已验证账户 · 作图入口使用个人额度":"待验证";return}
   if(rec.model&&!retiredVideoModel(p,rec.model)){
    S.provider=p;S.model=rec.model;
    S.modelTitle=p+" · "+(S.connected[p].find(m=>m.id===rec.model)?.name||rec.model);
@@ -4873,6 +4891,7 @@ function wire(){
   $(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}});
  }
  for(const id of ["attachmentInput","cameraInput","photosInput"]){$(id).addEventListener("change",e=>{hideAttachMenu();void uploadSelected(Array.from(e.target.files||[]));e.target.value=""})}
+ $("replicateImageMode").addEventListener("click",()=>{hideAttachMenu();chooseReplicateImage()});
  $("imageMode").addEventListener("click",()=>{
   hideAttachMenu();setComposerMode(S.composerMode==="image"?"text":"image");
   $("prompt").focus({preventScroll:true});
