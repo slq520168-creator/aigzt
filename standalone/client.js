@@ -3362,8 +3362,8 @@ async function uploadSelected(files){
    if(!current())break;
    const selected=heic?await normalizeImageAttachment(file):file;
    if(!current())break;
-   const archive=/\.(xlsx|zip)$/i.test(selected.name||"");const max=archive?16000000:8000000;
-    if(!selected.size||selected.size>max){flashError((!selected.size?"空文件：":`单文件最大${archive?16:8}MB：`)+file.name);continue}
+   const max=24000000;
+    if(!selected.size||selected.size>max){flashError((!selected.size?"空文件：":"单文件最大24MB：")+file.name);continue}
    const body=new FormData();body.append("file",selected);
    const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
    const d=await r.json().catch(()=>null);
