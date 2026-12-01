@@ -2816,6 +2816,13 @@ function closeOutsideMessageMore(event){
 function closeMessageMore(){
  if(activeMessageMore)setMessageMoreOpen(activeMessageMore,false);
 }
+async function fullUserMessageText(row,fallback){
+ if(typeof row._longInputText==="string")return row._longInputText;
+ const source=row.dataset.sourceText||fallback,match=String(source||"").match(/\n\[超长消息预览，原文已完整保存\]\n\[文件：长消息原文\.txt\]\((\/api\/files\/[0-9a-f-]{36})\)/i);
+ if(!match)return source;
+ const owner=S.user?.id,r=await fetch(match[1],{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw Error("完整长消息读取失败");
+ const value=await r.text();if(owner!==S.user?.id)throw Error("账号已切换");return value;
+}
 function appendMessageCopy(row,content){
  if(!row?.classList?.contains("message"))return;
  if(messageReader?.row===row)stopMessageReader();
@@ -2825,8 +2832,8 @@ function appendMessageCopy(row,content){
  if(row.dataset.messageKind==="video")return;
  if(!text.trim()&&!image)return;
  const user=row.classList.contains("user"),bar=node("div","message-copy-bar");
- if(!image)bar.append(messageTool("copy","复制",b=>copyMessageText(text,b)));
- if(user)bar.append(messageTool("square-pen","编辑消息",()=>messageDraft(row.dataset.sourceText||text)));
+ if(!image)bar.append(messageTool("copy","复制",async b=>{try{await copyMessageText(user?await fullUserMessageText(row,text):text,b)}catch(e){flashError(humanError(e))}}));
+ if(user)bar.append(messageTool("square-pen","编辑消息",async()=>{try{messageDraft(await fullUserMessageText(row,text))}catch(e){flashError(humanError(e))}}));
  const translatable=messageTranslationSource(row,user?row.dataset.sourceText||text:text);
  if(translatable){
   const toggle=messageTool("languages","翻译",b=>toggleMessageTranslation(row,translatable,b));
@@ -2836,8 +2843,8 @@ function appendMessageCopy(row,content){
   toggle.setAttribute("aria-pressed",String(open));
   bar.append(toggle);
  }
- bar.append(messageTool("share","分享",b=>messageShare(row,text,b)));
- bar.append(messageTool("download","下载",()=>messageDownload(row,text)));
+ bar.append(messageTool("share","分享",async b=>{try{await messageShare(row,user?await fullUserMessageText(row,text):text,b)}catch(e){flashError(humanError(e))}}));
+ bar.append(messageTool("download","下载",async()=>{try{messageDownload(row,user?await fullUserMessageText(row,text):text)}catch(e){flashError(humanError(e))}}));
  if(!image&&row.dataset.messageId){
   const bm=messageTool("bookmark",row.dataset.saved==="1"?"取消收藏":"保存消息",b=>messageSetAction(row,"bookmark",row.dataset.saved!=="1",b));
   bm.dataset.action="bookmark";bm.classList.toggle("is-active",row.dataset.saved==="1");bar.append(bm);
@@ -3880,7 +3887,7 @@ async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000){
 async function apiChatStream(payload,onDelta){
  const controller=new AbortController();let reader=null;const owner=S.user?.id;
  const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
- const largePersonal=payload.chatMode==="personal"&&new TextEncoder().encode(payload.message||"").byteLength>128*1024;
+ const largePersonal=payload.chatMode==="personal"&&(new TextEncoder().encode(payload.message||"").byteLength>128*1024||payload.attachments?.length>0||!!payload.chatId);
  const deadline=setTimeout(()=>controller.abort(),extended||payload.deepWork||largePersonal?210000:90000);
  try{
   const resp=await fetch("/api/chat/stream",{method:"POST",headers:{"content-type":"application/json",accept:"text/event-stream"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(payload),signal:controller.signal});
@@ -3904,7 +3911,7 @@ async function apiChatStream(payload,onDelta){
   }
   throw Object.assign(Error("回复流提前结束"),{code:"STREAM_DISCONNECTED"});
  }catch(e){
-  if(payload.deepWork&&(controller.signal.aborted||e?.name==="TypeError"||e?.code==="STREAM_DISCONNECTED"||e?.code==="REQUEST_PENDING"||/Load failed|Failed to fetch|network connection was lost/i.test(String(e?.message||"")))){
+  if((payload.deepWork||largePersonal)&&(controller.signal.aborted||e?.name==="TypeError"||e?.code==="STREAM_DISCONNECTED"||e?.code==="REQUEST_PENDING"||/Load failed|Failed to fetch|network connection was lost/i.test(String(e?.message||"")))){
    clearTimeout(deadline);if(reader){void reader.cancel().catch(()=>{});reader=null}
    return await recoverChatReceipt(payload,owner);
   }
@@ -4033,7 +4040,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const sentBody=prompt+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const longPersonal=submittedMode==="text"&&requestChatMode==="personal"&&!agentTurn&&new TextEncoder().encode(sentBody).byteLength>128*1024;
  const displayBody=longPersonal?sentBody.slice(0,2000)+"\n\n[超长消息发送中，原文不会截断]":sentBody;
- const sentRow=retryContext?.sentRow||appendMessage("user",displayBody);$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
+ const sentRow=retryContext?.sentRow||appendMessage("user",displayBody);if(longPersonal)sentRow._longInputText=sentBody;$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
  if(submittedMode!=="text"||(submittedCode&&requestProvider==="free"))restoreChatInputMode();
  
@@ -4109,7 +4116,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     if(result.freeFallback===true&&!result.incomplete)recordModelOutcome("free","free:auto",true);
    }
    // Keep the selected preference; the actual reply model is recorded below.
-   if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;if(result.userMessageBody)appendMessage("user",result.userMessageBody,null,sentRow,false,result.userMessageId);appendMessageCopy(sentRow,result.userMessageBody||sentBody)}
+   if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;if(result.userMessageBody){delete sentRow._longInputText;appendMessage("user",result.userMessageBody,null,sentRow,false,result.userMessageId)}appendMessageCopy(sentRow,result.userMessageBody||displayBody)}
    appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);
      if(result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId);
      if(result.images?.length){void cacheReplyImages(mediaOwner,result.assistantMessageId,result.images).catch(()=>false).then(saved=>{if(!saved&&loading.isConnected&&S.user?.id===mediaOwner&&loading.dataset.messageId===result.assistantMessageId)mediaCacheWarning(loading.querySelector(".bubble"))})}
@@ -4125,7 +4132,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }catch(e){
    if(S.user?.id!==mediaOwner||!loading.isConnected)return;
    if(isImageMessage&&imageStopRequested){showImageStopped(loadingBubble,"已停止等待，服务器状态未确认");return}
-   if(e?.savedTurn?.chatId&&e.savedTurn.userMessageId){S.chatId=e.savedTurn.chatId;sentRow.dataset.messageId=e.savedTurn.userMessageId;if(e.savedTurn.userMessageBody)appendMessage("user",e.savedTurn.userMessageBody,null,sentRow,false,e.savedTurn.userMessageId);appendMessageCopy(sentRow,e.savedTurn.userMessageBody||sentBody);void fetchChats()}
+   if(e?.savedTurn?.chatId&&e.savedTurn.userMessageId){S.chatId=e.savedTurn.chatId;sentRow.dataset.messageId=e.savedTurn.userMessageId;if(e.savedTurn.userMessageBody){delete sentRow._longInputText;appendMessage("user",e.savedTurn.userMessageBody,null,sentRow,false,e.savedTurn.userMessageId)}appendMessageCopy(sentRow,e.savedTurn.userMessageBody||displayBody);void fetchChats()}
    if(submittedMode==="text"&&["MODEL_RETIRED","MODEL_UNAVAILABLE","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","AUTH","ACCESS","UPSTREAM_NETWORK","UPSTREAM_EMPTY","FREE_FALLBACK_FAILED"].includes(e?.code))recordModelOutcome(requestProvider,requestModel,false,e.code);
    if(submittedMode==="text"&&requestProvider!=="free"&&["MODEL_RETIRED","MODEL_UNAVAILABLE"].includes(e?.code)){
     unavailableChatModels.set(chatModelKey(requestProvider,requestModel),{code:e.code,at:Date.now()});

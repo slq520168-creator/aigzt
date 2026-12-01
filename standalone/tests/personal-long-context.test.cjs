@@ -18,11 +18,19 @@ test("long original is isolated by owner and compact preview is safe for D1",asy
  assert.equal(helper.longPromptStored({...row,id:"22222222-2222-2222-2222-222222222222"}),false);
 });
 test("actual current input is preserved and both chat endpoints share the request policy",()=>{
- assert.match(w,/kind==="chat"\?await parseChatRequest\(req.clone\(\)\)/);
+ assert.match(w,/kind==="chat"\?await parseChatRequest\(req\)/);
  assert.match(w,/current.body=message;current.fullContext=true/);
  assert.match(w,/i===newest\|\|m.fullContext===true\?body/);
  assert.match(w,/initialHistorySize\+190000/);
  assert.match(c,/result.userMessageBody/);
  assert.doesNotThrow(()=>new Function(w.replace("export default {","return {")));
  assert.doesNotThrow(()=>new Function(c));
+});
+test("long-message SSE and large text attachment share the same bounded personal path",()=>{
+ assert.match(w,/userMessageBody:result.userMessageBody/);
+ assert.match(w,/attachmentText\(entry,textLimit\)/);
+ assert.match(w,/longPersonal&&inputBytes>PERSONAL_CHAT_REQUEST_BYTES/);
+ assert.match(w,/largePrompt&&await readLongChatPrompt\(env,user,last\)!==message/);
+ assert.match(c,/fullUserMessageText/);
+ assert.match(c,/payload.deepWork\|\|largePersonal/);
 });
