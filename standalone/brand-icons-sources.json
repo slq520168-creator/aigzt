@@ -1,0 +1,132 @@
+{
+  "description": "Bundled brand marks from upstream icon collections. Trademarks belong to their owners.",
+  "sources": {
+    "github.com": {
+      "repository": "primer/octicons",
+      "path": "icons/mark-github-24.svg"
+    },
+    "supabase.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/supabase.svg"
+    },
+    "developers.cloudflare.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/cloudflare.svg"
+    },
+    "manus": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/manus.svg"
+    },
+    "openrouter": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/openrouter.svg"
+    },
+    "groq": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/groq.svg"
+    },
+    "replicate": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/replicate.svg"
+    },
+    "zhipu": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/zhipu-color.svg"
+    },
+    "minimax": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/minimax-color.svg"
+    },
+    "doubao": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/doubao-color.svg"
+    },
+    "qianfan": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/wenxin-color.svg"
+    },
+    "hunyuan": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/hunyuan-color.svg"
+    },
+    "stepfun": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/stepfun-color.svg"
+    },
+    "xiaomi": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/xiaomimimo.svg"
+    },
+    "siliconflow": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/siliconcloud-color.svg"
+    },
+    "mistral": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/mistral-color.svg"
+    },
+    "cohere": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/cohere-color.svg"
+    },
+    "nvidia": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/nvidia-color.svg"
+    },
+    "huggingface": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/huggingface-color.svg"
+    },
+    "perplexity": {
+      "repository": "lobehub/lobe-icons",
+      "path": "packages/static-svg/icons/perplexity-color.svg"
+    },
+    "drive.google.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/googledrive.svg"
+    },
+    "mail.google.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/gmail.svg"
+    },
+    "www.notion.so": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/notion.svg"
+    },
+    "gitlab.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/gitlab.svg"
+    },
+    "figma.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/figma.svg"
+    },
+    "calendar.google.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/googlecalendar.svg"
+    },
+    "docs.google.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/googledocs.svg"
+    },
+    "sheets.google.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/googlesheets.svg"
+    },
+    "vercel.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/vercel.svg"
+    },
+    "railway.com": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/railway.svg"
+    },
+    "telegram.org": {
+      "repository": "simple-icons/simple-icons",
+      "path": "icons/telegram.svg"
+    }
+  },
+  "unavailable": [
+    "slack.com"
+  ]
+}
