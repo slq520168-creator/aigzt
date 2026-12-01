@@ -131,6 +131,7 @@ function backDialog(id){
  if(id==="authDialog")pendingHomeBrand=null;
  if(id==="keyDialog")homeBrandBinding=null;
  if(id==="actionsDialog"){closeHistoryActions();return}
+ if(id==="chatToolsPanel"){closeChatToolsPanel();return}
  const parent=id==="keyDialog"?keyBackPage:id==="filesDialog"?filesBackPage:null;
  if(id==="filesDialog")filesBackPage=null;
  if(id==="keyDialog")keyBackPage=null;
@@ -5047,7 +5048,7 @@ function wire(){
  
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
  $("chatToolsClose").addEventListener("click",closeChatToolsPanel);
- document.addEventListener("click",e=>{if(chatTools.panel&&!$("chatToolsPanel").contains(e.target)&&!$("chatRepoButton").contains(e.target)&&!$("chatConnectorButton").contains(e.target))closeChatToolsPanel()});
+ $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
  $("attachButton").addEventListener("click",()=>{if($("attachMenu").hidden){showAttachMenu()}else hideAttachMenu()});
  // Native <label for=file-input> activation is a real iPhone user gesture.
  for(const id of ["cameraAction","photosAction","filesAction"]){
@@ -5144,7 +5145,7 @@ function deepWorkSelected(){return selectedChatMode==="personal"&&S.provider==="
 const chatTools={links:[],linkIds:[],owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,loaded:{repo:false,connector:false},flights:{},busy:false};
 function chatToolVisibility(mode,composer,workspace,logged,hasModel,agent){
  const manual=logged&&!workspace&&composer==="text"&&["free","personal"].includes(mode);
- return {repo:manual&&(hasModel||agent),connector:manual&&mode==="personal"};
+ return {repo:manual&&(mode==="personal"||hasModel||agent),connector:manual&&mode==="personal"};
 }
 function chatToolVisible(panel){
  const manualModel=!!S.model&&S.provider!=="free"&&S.provider!=="replicate"&&connected(S.provider);
@@ -5152,7 +5153,7 @@ function chatToolVisible(panel){
  return !!chatToolVisibility(selectedChatMode,S.composerMode,S.freeToolsMode,!!S.user,manualModel,agent)[panel];
 }
 function closeChatToolsPanel(){
- chatTools.panel="";const el=$("chatToolsPanel");if(el)el.hidden=true;
+ chatTools.panel="";const el=$("chatToolsPanel");if(el?.open)el.close();
  for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false");
 }
 function syncChatToolsOwner(){
@@ -5203,7 +5204,7 @@ async function openChatTools(panel){
  syncChatToolsOwner();if(chatTools.panel===panel){closeChatToolsPanel();syncMobileHeight();return}
  hideAttachMenu();closeReplyLevel();$("prompt").blur();chatTools.panel=panel;
  $("chatToolsTitle").textContent=panel==="repo"?"仓库":"连接器";
- $("chatToolsPanel").hidden=false;
+ show("chatToolsPanel");
  $("chatRepoButton").setAttribute("aria-expanded",String(panel==="repo"));$("chatConnectorButton").setAttribute("aria-expanded",String(panel==="connector"));
  toolNotice(chatTools.loaded[panel]?"":"读取中…");renderChatTools();syncMobileHeight();
  await refreshChatToolList(panel,true);
@@ -5253,7 +5254,9 @@ function renderDeepTools(root){
 function renderChatTools(){
  const t=chatTools,root=$("chatToolsBody");if(!t.panel)return;root.replaceChildren();
  if(t.panel==="repo"){
-  if(!t.repos.length)root.append(node("p","small-note",t.loaded.repo?"暂无已连接仓库":"正在读取仓库…"));
+  if(t.repos.length)root.append(node("h3","chat-tool-section-title","已连接仓库 · "+t.repos.length));
+  else root.append(node("p","small-note",t.loaded.repo?"暂无已连接仓库":"读取已保存仓库…"));
+  if(!t.loaded.repo&&!t.flights.repo)root.append(toolButton("重新读取已保存仓库",()=>void refreshChatToolList("repo",true)));
   for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{
    t.repoId=t.repoId===r.id?"":r.id;t.repositoryConsent=false;t.repoFiles="";syncChatToolsBadge();renderChatTools();
   },"folder-plus");
@@ -5266,12 +5269,12 @@ function renderChatTools(){
    }
    root.append(toolButton("断开所选仓库",()=>{if(confirm("断开仓库授权？不会删除 GitHub 仓库。"))void chatToolMutation("/api/work/repos/delete",{id:t.repoId})}));
   }
-  const more=node("details","chat-tool-add");more.append(node("summary","","添加仓库"));
+  const more=node("details","chat-tool-add");more.open=t.loaded.repo&&!t.repos.length;more.append(node("summary","","添加仓库"));
   const url=toolInput("url","https://github.com/owner/repo"),branch=toolInput("text","默认分支"),token=toolInput("password","GitHub Token");
-  const form=node("form","chat-tool-form");form.append(toolLabel("仓库地址",url),toolLabel("分支",branch),toolLabel("个人授权 Token",token));
-  const link=node("a","","获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";
+  const form=node("form","chat-tool-form");form.append(node("p","small-note","已连接的仓库直接选择，不需要重新授权。公开仓库读取可不填 Token。"),toolLabel("仓库地址",url),toolLabel("分支（不填则自动识别）",branch),toolLabel("个人授权 Token（按需填写）",token));
+  const link=node("a","","私有仓库授权：获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";
   const save=node("button","outline full","验证并连接");save.type="submit";form.append(link,save);
-  form.addEventListener("submit",e=>{e.preventDefault();if(!url.value.trim())return toolNotice("请输入仓库链接");save.disabled=true;void chatToolMutation("/api/work/repos/connect",{url:url.value.trim(),branch:branch.value.trim(),token:token.value.trim()}).finally(()=>{save.disabled=false})});more.append(form);root.append(more);
+  form.addEventListener("submit",e=>{e.preventDefault();if(!url.value.trim())return toolNotice("请输入仓库链接");save.disabled=true;void chatToolMutation("/api/work/repos/connect",{url:url.value.trim(),branch:branch.value.trim(),token:token.value.trim()}).finally(()=>{token.value="";save.disabled=false})});more.append(form);root.append(more);
  }else{
   renderDeepTools(root);
   if(t.manusConnected){

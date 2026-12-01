@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(rainbow&&!dark)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=660-image-format"><script src="/app.js?v=660-image-format" defer></script>
+ <link rel="stylesheet" href="/style.css?v=661-personal-fullscreen"><script src="/app.js?v=661-personal-fullscreen" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -90,10 +90,6 @@
     </div>
     <button type="button" id="codeToggle" aria-pressed="false" hidden></button>
     <div id="chatReadPlayer" class="chat-read-player" role="group" aria-label="回复朗读" hidden><span id="chatReadStatus" role="status" aria-live="polite">准备朗读</span><button type="button" id="chatReadToggle" aria-label="暂停朗读">暂停</button><button type="button" id="chatReadStop" aria-label="停止朗读"><span class="ui-icon" data-icon="x" aria-hidden="true"></span></button></div>
-    <section id="chatToolsPanel" class="chat-tools-panel" role="group" aria-label="仓库和连接器" hidden>
-     <div class="chat-tools-heading"><strong id="chatToolsTitle">仓库</strong><button type="button" class="icon-btn" id="chatToolsClose" aria-label="关闭"><span class="ui-icon" data-icon="x" aria-hidden="true"></span></button></div>
-     <div id="chatToolsBody" class="chat-tools-body"></div><p id="chatToolsStatus" role="status"></p>
-    </section>
     <form class="composer" id="chatForm">
     <div class="reply-level-menu" id="replyLevelMenu" role="group" aria-label="回复长度" hidden>
      <button type="button" data-reply-level="short" aria-pressed="false">简短<span class="reply-level-mark" aria-hidden="true">✓</span></button>
@@ -132,6 +128,11 @@
  </div>
 
 
+ <dialog id="chatToolsPanel" class="modal workspace-view chat-tools-panel" aria-labelledby="chatToolsTitle">
+  <div class="page-heading chat-tools-heading"><button type="button" class="page-back close-modal" id="chatToolsClose" aria-label="返回聊天"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2 id="chatToolsTitle">仓库</h2></div>
+  <p id="chatToolsStatus" role="status" aria-live="polite"></p>
+  <div id="chatToolsBody" class="chat-tools-body"></div>
+ </dialog>
  <dialog id="actionsDialog" class="modal small-dialog context-popover" aria-label="会话操作">
   <div class="page-heading"><button class="close-modal page-back" data-close="actionsDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>聊天操作</h2></div>
   <div class="action-list" id="chatActionList"></div>
