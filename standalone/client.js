@@ -1506,7 +1506,7 @@ async function cancelChatImageJob(bubble,id){
 }
 function renderImageJob(bubble,id){
  bubble.dataset.imageTask=id;
- const mediaLabel="作图中";
+ const mediaLabel=bubble.closest(".message")?.dataset.usedModel==="Qwen-Image-Edit-2511"?"图生图中":"作图中";
  const label=node("span","image-job-label",mediaLabel+" 1秒");
  bubble.dataset.imageStart=String(Date.now());
  showChatImageWaiting(bubble,label,()=>void cancelChatImageJob(bubble,id));
@@ -2663,7 +2663,7 @@ function retryImageMessage(row){
   const text=original.replace(/\n?\[文件：[^\]\n]+\]\(\/api\/files\/[0-9a-f-]{36}\)/gi,"").trim();
   if(!refs.length||!text){flashError("原参考图不存在，请重新上传");return}
   if(S.attachments.length&&!confirm("替换当前未发送的附件？"))return;
-  if(messageDraft(text,false,"image")){S.attachments=refs;renderAttachments();void sendMessage()}
+  if(messageDraft(text,false,"image-edit")){S.attachments=refs;renderAttachments();void sendMessage()}
   return;
  }
  if(/\[文件：/.test(original))return;
@@ -3124,11 +3124,12 @@ function switchChatMode(mode){
  })();
 }
 function chatModeLabel(){return selectedChatMode==="auto"?"自动模式":selectedChatMode==="free"?"自由模式":"个人模式"}
+function composerDisplayMode(){return S.imageEditRequired?"图生图":S.composerMode==="image"?"作图":chatModeLabel()}
 function refreshChatModeUI(){
  const current=$("chatModeCurrent"),auto=$("chatAutoChoice"),mark=$("chatAutoMark"),manual=$("chatBoundChoice"),manualMark=$("chatBoundMark"),personal=$("chatPersonalChoice"),personalMark=$("chatPersonalMark");
  if(!current||!auto||!mark||!manual||!manualMark)return;
  const selected=chatModeLabel()==="自动模式";current.textContent=chatModeLabel();current.title=freeModeChoosing?"请选择模型":chatSelectedName();
- if($("composerCurrentMode"))$("composerCurrentMode").textContent=chatModeLabel();
+ if($("composerCurrentMode"))$("composerCurrentMode").textContent=composerDisplayMode();
  for(const b of $("composerModeMenu")?.querySelectorAll("[data-chat-mode]")||[]){const active=b.dataset.chatMode===(selected?"auto":chatModeLabel()==="个人模式"?"personal":"free");b.setAttribute("aria-pressed",String(active));b.classList.toggle("selected",active);const mark=b.querySelector(".composer-mode-mark");if(mark)mark.textContent=active?"✓":"";}
  auto.classList.toggle("selected",selected);auto.setAttribute("aria-pressed",String(selected));mark.textContent=selected?"✓":"";
  const free=selectedChatMode==="free",own=selectedChatMode==="personal";
@@ -3169,8 +3170,8 @@ function updateComposerModel(){
  line.hidden=S.freeToolsMode;
  const active=selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
  name.textContent=active?compactModelName(active,S.model,S.provider):"选择模型";name.title=active||"选择模型";
- name.hidden=selectedChatMode==="auto";
- $("composerCurrentMode").textContent=chatModeLabel();
+ name.hidden=selectedChatMode==="auto"||S.composerMode==="image";
+ $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
  if(name.hidden)closeQuickModels();else renderQuickModels();
 }
@@ -3293,12 +3294,16 @@ function chooseReplicateImage(){
 }
 function setComposerMode(mode){
  selectedImageProvider="free";
- mode=mode==="image"?"image":"text";S.composerMode=mode;
+ S.imageEditRequired=mode==="image-edit";
+ mode=mode==="image"||S.imageEditRequired?"image":"text";S.composerMode=mode;
  
  if(mode!=="text"&&S.code){S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false")}
- $("imageMode").classList.toggle("active",mode==="image");
- $("imageMode").setAttribute("aria-pressed",String(mode==="image"));
- $("prompt").placeholder=mode==="image"?"描述想画的内容…":S.code?"描述编程任务…":"向 AI 提问…";
+ const editMode=S.imageEditRequired;
+ $("imageMode").classList.toggle("active",mode==="image"&&!editMode);
+ $("imageMode").setAttribute("aria-pressed",String(mode==="image"&&!editMode));
+ $("imageEditMode").classList.toggle("active",editMode);
+ $("imageEditMode").setAttribute("aria-pressed",String(editMode));
+ $("prompt").placeholder=editMode?"上传参考图，描述要修改的内容…":mode==="image"?"描述想画的内容…":S.code?"描述编程任务…":"向 AI 提问…";
  resizePrompt();updateComposerModel();
 }
 function renderAttachments(){
@@ -3919,11 +3924,15 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
  
  if(S.busy||chatOpenLoading)return;
+ if(S.imageEditRequired&&!retryContext?.payload&&!forceText&&voiceTurn===null){
+  if(!S.attachments.length||!S.attachments.every(a=>/^image\/(jpeg|png|webp)$/i.test(a.type||""))){flashError("请先上传 JPG、PNG 或 WebP 参考图（最多4张）");return}
+  if(!$("prompt").value.trim()){flashError("请输入要修改的内容");return}
+ }
  if(!S.model&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image")return;
  if(freeModeChoosing&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
- const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
+ const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:S.imageEditRequired?{mode:"image",reference:true}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  const submittedMode=turn.mode;
  const imageProvider=retryContext?.payload?.imageProvider||selectedImageProvider;
  if(submittedMode==="image"&&imageProvider==="replicate"){
@@ -3974,7 +3983,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   let receivedStreamingText=false,streamedContent="";
  const loadingBubble=loading.querySelector(".bubble");const status=node("span","thinking-status");
  const nativeAnalysis=submittedMode==="text"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf");
- const waitLabel=node("span","",isImageMessage?"作图中 1秒":nativeAnalysis?"正在识别附件…":"正在思考");
+ const waitLabel=node("span","",isImageMessage?(attached.length?"图生图中 1秒":"作图中 1秒"):nativeAnalysis?"正在识别附件…":"正在思考");
  const dots=node("span","thinking-dots");
  for(let i=0;i<3;i++)dots.append(node("i"));
  dots.setAttribute("aria-hidden","true");status.append(dots,waitLabel);
@@ -3986,7 +3995,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const startedAt=Date.now();
  const imageTimer=isImageMessage?window.setInterval(()=>{
   if(!loading.isConnected||imageStopRequested){window.clearInterval(imageTimer);return}
-  waitLabel.textContent="正在创建您的图片 · "+Math.max(1,Math.floor((Date.now()-startedAt)/1000)+1)+"秒";
+  waitLabel.textContent=(attached.length?"图生图中 · ":"正在创建您的图片 · ")+Math.max(1,Math.floor((Date.now()-startedAt)/1000)+1)+"秒";
  },1000):null;
  S.busy=true;$("sendBtn").disabled=true;
  try{
@@ -5015,7 +5024,13 @@ function wire(){
  }
  for(const id of ["attachmentInput","cameraInput","photosInput"]){$(id).addEventListener("change",e=>{hideAttachMenu();void uploadSelected(Array.from(e.target.files||[]));e.target.value=""})}
  $("imageMode").addEventListener("click",()=>{
-  hideAttachMenu();setComposerMode(S.composerMode==="image"?"text":"image");
+  hideAttachMenu();setComposerMode(S.composerMode==="image"&&!S.imageEditRequired?"text":"image");
+  $("prompt").focus({preventScroll:true});
+ });
+ $("imageEditMode").addEventListener("click",()=>{
+  if(S.busy)return;
+  hideAttachMenu();setComposerMode(S.imageEditRequired?"text":"image-edit");
+  if(S.imageEditRequired&&!S.attachments.length){$("photosInput").click();return}
   $("prompt").focus({preventScroll:true});
  });
  $("codeToggle").addEventListener("click",()=>{
@@ -5037,7 +5052,7 @@ function wire(){
  $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeComposerMode();hideAttachMenu();closeReplyLevel();openModels(false,selectedChatMode)});
  for(const b of composerModeMenu.querySelectorAll("[data-chat-mode]"))b.addEventListener("click",()=>{
   if(S.busy){closeComposerMode();return}
-  const choice=b.dataset.chatMode;closeComposerMode();closeQuickModels();composerCatalogMode=choice;switchChatMode(choice);
+  const choice=b.dataset.chatMode;closeComposerMode();closeQuickModels();if(S.composerMode!=="text")restoreChatInputMode();composerCatalogMode=choice;switchChatMode(choice);
  });
  document.addEventListener("click",e=>{if(!composerModeMenu.hidden&&!composerModeMenu.contains(e.target)&&!composerSwitch.contains(e.target))closeComposerMode()});
  $("composerModelName").addEventListener("click",()=>{if(S.busy)return;closeComposerMode();hideAttachMenu();closeReplyLevel();const menu=$("composerQuickModels");if(!menu.hidden){closeQuickModels();return}menu.hidden=false;$("composerModelName").setAttribute("aria-expanded","true");restorePublicCatalog();renderQuickModels();void loadCatalog().then(renderQuickModels)});
