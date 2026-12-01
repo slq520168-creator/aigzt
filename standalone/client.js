@@ -3880,7 +3880,8 @@ async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000){
 async function apiChatStream(payload,onDelta){
  const controller=new AbortController();let reader=null;const owner=S.user?.id;
  const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
- const deadline=setTimeout(()=>controller.abort(),extended||payload.deepWork?210000:90000);
+ const largePersonal=payload.chatMode==="personal"&&new TextEncoder().encode(payload.message||"").byteLength>128*1024;
+ const deadline=setTimeout(()=>controller.abort(),extended||payload.deepWork||largePersonal?210000:90000);
  try{
   const resp=await fetch("/api/chat/stream",{method:"POST",headers:{"content-type":"application/json",accept:"text/event-stream"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(payload),signal:controller.signal});
   if(!resp.ok){const data=await resp.json().catch(()=>null);throw Object.assign(Error(data?.error||"请求失败 HTTP "+resp.status),{code:data?.code||null})}
@@ -4030,7 +4031,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const isImageMessage=submittedMode==="image";
  const attached=S.attachments.slice();
  const sentBody=prompt+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
- const sentRow=retryContext?.sentRow||appendMessage("user",sentBody);$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
+ const longPersonal=submittedMode==="text"&&requestChatMode==="personal"&&!agentTurn&&new TextEncoder().encode(sentBody).byteLength>128*1024;
+ const displayBody=longPersonal?sentBody.slice(0,2000)+"\n\n[超长消息发送中，原文不会截断]":sentBody;
+ const sentRow=retryContext?.sentRow||appendMessage("user",displayBody);$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
  if(submittedMode!=="text"||(submittedCode&&requestProvider==="free"))restoreChatInputMode();
  
@@ -4106,7 +4109,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     if(result.freeFallback===true&&!result.incomplete)recordModelOutcome("free","free:auto",true);
    }
    // Keep the selected preference; the actual reply model is recorded below.
-   if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;appendMessageCopy(sentRow,sentBody)}
+   if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;if(result.userMessageBody)appendMessage("user",result.userMessageBody,null,sentRow,false,result.userMessageId);appendMessageCopy(sentRow,result.userMessageBody||sentBody)}
    appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);
      if(result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId);
      if(result.images?.length){void cacheReplyImages(mediaOwner,result.assistantMessageId,result.images).catch(()=>false).then(saved=>{if(!saved&&loading.isConnected&&S.user?.id===mediaOwner&&loading.dataset.messageId===result.assistantMessageId)mediaCacheWarning(loading.querySelector(".bubble"))})}
@@ -4122,7 +4125,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }catch(e){
    if(S.user?.id!==mediaOwner||!loading.isConnected)return;
    if(isImageMessage&&imageStopRequested){showImageStopped(loadingBubble,"已停止等待，服务器状态未确认");return}
-   if(e?.savedTurn?.chatId&&e.savedTurn.userMessageId){S.chatId=e.savedTurn.chatId;sentRow.dataset.messageId=e.savedTurn.userMessageId;appendMessageCopy(sentRow,sentBody);void fetchChats()}
+   if(e?.savedTurn?.chatId&&e.savedTurn.userMessageId){S.chatId=e.savedTurn.chatId;sentRow.dataset.messageId=e.savedTurn.userMessageId;if(e.savedTurn.userMessageBody)appendMessage("user",e.savedTurn.userMessageBody,null,sentRow,false,e.savedTurn.userMessageId);appendMessageCopy(sentRow,e.savedTurn.userMessageBody||sentBody);void fetchChats()}
    if(submittedMode==="text"&&["MODEL_RETIRED","MODEL_UNAVAILABLE","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","AUTH","ACCESS","UPSTREAM_NETWORK","UPSTREAM_EMPTY","FREE_FALLBACK_FAILED"].includes(e?.code))recordModelOutcome(requestProvider,requestModel,false,e.code);
    if(submittedMode==="text"&&requestProvider!=="free"&&["MODEL_RETIRED","MODEL_UNAVAILABLE"].includes(e?.code)){
     unavailableChatModels.set(chatModelKey(requestProvider,requestModel),{code:e.code,at:Date.now()});
