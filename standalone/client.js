@@ -483,6 +483,14 @@ function brandMark(src,name,site=false){
  return mark
 }
 function compactBrand(domain,name){return brandMark(domain?"/tool-icons/v1/"+encodeURIComponent(domain):"",name)}
+// Reuse first-party icons from the same-origin official-site icon cache.
+const CONNECTOR_BRANDS=Object.freeze({"github":"github.com","gitlab":"gitlab.com","supabase":"supabase.com","cloudflare":"developers.cloudflare.com","google drive":"drive.google.com","gmail":"mail.google.com","google calendar":"calendar.google.com","google docs":"docs.google.com","google sheets":"sheets.google.com","notion":"www.notion.so","slack":"slack.com","linear":"linear.app","figma":"figma.com","dropbox":"dropbox.com","vercel":"vercel.com","railway":"railway.com","discord":"discord.com","telegram":"telegram.org","microsoft":"microsoft.com","onedrive":"onedrive.live.com","canva":"canva.com","salesforce":"salesforce.com","hubspot":"hubspot.com","stripe":"stripe.com","airtable":"airtable.com","asana":"asana.com","trello":"trello.com","zoom":"zoom.us","shopify":"shopify.com","monday":"monday.com","atlassian":"atlassian.com","jira":"atlassian.com","google contacts":"contacts.google.com","wps":"wps.com"});
+function connectorBrand(name){const n=String(name||"").trim().toLowerCase().replace(/[_-]+/g," ");const key=Object.keys(CONNECTOR_BRANDS).sort((a,b)=>b.length-a.length).find(k=>n===k||n.startsWith(k+" ")||n.startsWith(k+"."));return key?compactBrand(CONNECTOR_BRANDS[key],name):skillIconMark("plug")}
+function githubBrand(){return compactBrand("github.com","GitHub")}
+function deepLinkBrand(kind){return kind==="supabase"?compactBrand("supabase.com","Supabase"):compactBrand("developers.cloudflare.com","Cloudflare")}
+function brandHeading(label,mark){const heading=node("span","brand-inline-heading");heading.append(mark,node("span","",label));return heading}
+function setBrandSlot(el,mark,key){if(!el||el.dataset.brandKey===key)return;el.dataset.brandKey=key;el.replaceChildren(mark)}
+function syncRepoBrand(){const b=$("chatRepoButton");if(!b||b.dataset.brandKey==="github")return;b.dataset.brandKey="github";b.firstElementChild.replaceWith(githubBrand())}
 const LOCAL_BRANDS={openai:"openai",claude:"claude-color",gemini:"gemini-color",grok:"grok",deepseek:"deepseek-color",qwen:"qwen-color",kimi:"kimi-color",meta:"metaai-color"};
 function providerLogo(p){if(["free","auto","freepool"].includes(p))return brandMark(SITE_BRAND_ICON,"IM",true);
  const source=LOCAL_BRANDS[p]&&document.querySelector('#homeAiBrands [data-brand="'+LOCAL_BRANDS[p]+'"] svg');
@@ -3150,7 +3158,10 @@ function updateComposerModel(){
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
  const active=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
- name.textContent=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";name.title=active||"选择模型";
+ const label=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";name.textContent=label;name.title=active||"选择模型";
+ const catalog=$("composerModelCatalog"),brand=chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand({provider:S.provider,id:S.model,name:active}):"free";
+ if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,providerLogo(brand),brand)}
+ syncRepoBrand();
  name.hidden=selectedChatMode==="auto"||S.composerMode==="image";
  $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
@@ -4297,7 +4308,7 @@ function renderChinaBrands(models){
   for(let i=0;i<groups.length;i++){
    const g=groups[i],count=counts[i],selected=S.source==="family:ru:"+g.id;
    const b=node("button","model-provider-card"+(selected?" selected":""));b.type="button";
-   b.append(node("strong","",g.name),node("small","",count?count+" 个匹配模型":S.savedProviders[g.id]?.verified?"读取已连接模型":"连接官方服务商 · 尚未接入"));
+   b.append(brandHeading(g.name,providerLogo(g.id)),node("small","",count?count+" 个匹配模型":S.savedProviders[g.id]?.verified?"读取已连接模型":"连接官方服务商 · 尚未接入"));
    b.addEventListener("click",()=>{if(russian&&count)activateSource("family:ru:"+g.id);else if(S.savedProviders[g.id]?.verified){void refreshConnectedModelCatalog(g.id);if(russian)activateSource("family:ru:"+g.id)}else{hide("modelDialog");openKeyPanel(g.id,"modelDialog")}});
    target.append(b);
   }
@@ -4312,7 +4323,7 @@ function renderChinaBrands(models){
   const count=counts.get(group.id)||0,selected=S.source==="family:cn:"+group.id;
   const button=node("button","model-provider-card"+(selected?" selected":""));
   button.type="button";button.setAttribute("aria-pressed",String(selected));
-  button.append(node("strong","",group.name),node("small","",count?count+" 个真实目录模型":group.api?"连接官方 API":"暂无公开模型"));
+  button.append(brandHeading(group.name,providerLogo(group.api||group.id)),node("small","",count?count+" 个真实目录模型":group.api?"连接官方 API":"暂无公开模型"));
   if(count)button.addEventListener("click",()=>activateSource("family:cn:"+group.id));
   else if(group.api)button.addEventListener("click",()=>{hide("modelDialog");openKeyPanel(group.api,"modelDialog")});
   else button.disabled=true;
@@ -5203,7 +5214,7 @@ async function openChatTools(panel){
  if(S.busy||!chatToolVisible(panel))return;
  syncChatToolsOwner();if(chatTools.panel===panel){closeChatToolsPanel();syncMobileHeight();return}
  hideAttachMenu();closeReplyLevel();$("prompt").blur();chatTools.panel=panel;
- $("chatToolsTitle").textContent=panel==="repo"?"仓库":"连接器";
+ $("chatToolsTitle").replaceChildren(brandHeading(panel==="repo"?"仓库":"连接器",panel==="repo"?githubBrand():skillIconMark("plug")));
  show("chatToolsPanel");
  $("chatRepoButton").setAttribute("aria-expanded",String(panel==="repo"));$("chatConnectorButton").setAttribute("aria-expanded",String(panel==="connector"));
  toolNotice(chatTools.loaded[panel]?"":"读取中…");renderChatTools();syncMobileHeight();
@@ -5223,7 +5234,7 @@ async function chatToolMutation(path,body){
 }
 function chatToolChoice(root,label,selected,fn,icon){
  const b=node("button","chat-tool-choice");b.type="button";b.setAttribute("aria-pressed",String(selected));
- b.append(iconSlot(icon),node("span","chat-tool-choice-name",label),node("span","chat-tool-check",selected?"✓":""));
+ b.append(typeof icon==="string"?skillIconMark(icon):icon,node("span","chat-tool-choice-name",label),node("span","chat-tool-check",selected?"✓":""));
  b.addEventListener("click",fn);root.append(b);renderIcons(b);
 }
 
@@ -5234,20 +5245,21 @@ function renderDeepTools(root){
   if(!saved){closeChatToolsPanel();openKeyPanel("deepseek");return}
   if(!ready){closeChatToolsPanel();switchChatMode("personal");openModels(false,"personal");activateSource("deepseek");void refreshConnectedModelCatalog("deepseek");return}
   renderChatTools();syncChatToolsBadge();
- },"briefcase");
+ },providerLogo("deepseek"));
  if(!ready)return;
  for(const x of t.links){
   chatToolChoice(root,DEEP_KINDS[x.kind]+" · "+x.scope,t.linkIds.includes(x.id),()=>{
    if(t.linkIds.includes(x.id))t.linkIds=t.linkIds.filter(id=>id!==x.id);else{if(t.linkIds.length>=6){toolNotice("每轮最多选择6个连接器");return}t.linkIds.push(x.id)}
    t.agent="";syncChatToolsBadge();renderChatTools();
-  },"plug");
+  },deepLinkBrand(x.kind));
  }
  if(t.linkIds.length)root.append(toolButton("断开已选 DeepSeek 连接器",async()=>{if(!confirm("断开所选连接器？不会删除外部资源。"))return;for(const id of [...t.linkIds])await chatToolMutation("/api/chat/deep-links/delete",{owner:t.owner,id})}));
- const more=node("details","chat-tool-add");more.append(node("summary","","添加数据库 / 部署连接器"));
+ const more=node("details","chat-tool-add");const summary=node("summary");summary.append(brandHeading("添加数据库 / 部署连接器",skillIconMark("plug")));more.append(summary);
  const kind=node("select");for(const [id,label] of Object.entries(DEEP_KINDS)){const o=node("option","",label);o.value=id;kind.append(o)}
+ const serviceMark=deepLinkBrand(kind.value),serviceLabel=toolLabel("服务商",kind);serviceLabel.firstElementChild.replaceWith(brandHeading("服务商",serviceMark));
  const scope=toolInput("text","Supabase 项目 Ref"),key=toolInput("password","个人 Access Token"),form=node("form","chat-tool-form");
- kind.addEventListener("change",()=>{scope.placeholder=kind.value==="supabase"?"Supabase 项目 Ref":kind.value==="d1"?"Account ID / 数据库 ID":kind.value==="worker"?"Account ID / Worker 名":"Account ID / Pages 项目名"});
- const save=node("button","outline full","验证并连接");save.type="submit";form.append(toolLabel("服务商",kind),toolLabel("资源编号",scope),toolLabel("个人授权 Token",key),save);
+ kind.addEventListener("change",()=>{serviceLabel.firstElementChild.replaceWith(brandHeading("服务商",deepLinkBrand(kind.value)));scope.placeholder=kind.value==="supabase"?"Supabase 项目 Ref":kind.value==="d1"?"Account ID / 数据库 ID":kind.value==="worker"?"Account ID / Worker 名":"Account ID / Pages 项目名"});
+ const save=node("button","outline full","验证并连接");save.type="submit";form.append(serviceLabel,toolLabel("资源编号",scope),toolLabel("个人授权 Token",key),save);
  form.addEventListener("submit",e=>{e.preventDefault();if(!scope.value.trim()||!key.value.trim()){toolNotice("填写资源编号和个人授权 Token");return}save.disabled=true;void chatToolMutation("/api/chat/deep-links/connect",{owner:t.owner,kind:kind.value,scope:scope.value.trim().replace(/\s+/g,""),key:key.value.trim()}).finally(()=>{key.value="";save.disabled=false})});more.append(form);root.append(more);
 }
 
@@ -5259,7 +5271,7 @@ function renderChatTools(){
   if(!t.loaded.repo&&!t.flights.repo)root.append(toolButton("重新读取已保存仓库",()=>void refreshChatToolList("repo",true)));
   for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{
    t.repoId=t.repoId===r.id?"":r.id;t.repositoryConsent=false;t.repoFiles="";syncChatToolsBadge();renderChatTools();
-  },"folder-plus");
+  },githubBrand());
   if(t.repoId){
    if(t.agent!=="manus"){
     const paths=node("textarea");paths.rows=2;paths.placeholder="可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
@@ -5269,7 +5281,7 @@ function renderChatTools(){
    }
    root.append(toolButton("断开所选仓库",()=>{if(confirm("断开仓库授权？不会删除 GitHub 仓库。"))void chatToolMutation("/api/work/repos/delete",{id:t.repoId})}));
   }
-  const more=node("details","chat-tool-add");more.open=t.loaded.repo&&!t.repos.length;more.append(node("summary","","添加仓库"));
+  const more=node("details","chat-tool-add");more.open=t.loaded.repo&&!t.repos.length;const summary=node("summary");summary.append(brandHeading("添加仓库",githubBrand()));more.append(summary);
   const url=toolInput("url","https://github.com/owner/repo"),branch=toolInput("text","默认分支"),token=toolInput("password","GitHub Token");
   const form=node("form","chat-tool-form");form.append(node("p","small-note","已连接的仓库直接选择，不需要重新授权。公开仓库读取可不填 Token。"),toolLabel("仓库地址",url),toolLabel("分支（不填则自动识别）",branch),toolLabel("个人授权 Token（按需填写）",token));
   const link=node("a","","私有仓库授权：获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";
@@ -5280,16 +5292,16 @@ function renderChatTools(){
   if(t.manusConnected){
    chatToolChoice(root,"Manus Lite · 个人 Agent",t.agent==="manus",()=>{
     t.agent=t.agent==="manus"?"":"manus";t.repositoryConsent=false;if(!t.agent)t.ids=[];updateModelTitle();syncChatToolsBadge();renderChatTools();
-   },"briefcase");
+   },providerLogo("manus"));
    if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")root.append(toolButton("开始新任务（不续接当前任务）",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
    if(!t.connectors.length)root.append(node("p","small-note","暂无官方授权连接器"));
    for(const x of t.connectors)chatToolChoice(root,x.name,t.ids.includes(x.id),()=>{
     if(t.ids.includes(x.id))t.ids=t.ids.filter(v=>v!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.repositoryConsent=false}
     updateModelTitle();syncChatToolsBadge();renderChatTools();
-   },"plug");
+   },connectorBrand(x.name));
    root.append(toolButton("刷新授权",()=>void refreshChatToolList("connector",true)),toolButton("断开 Manus",()=>{if(confirm("断开此个人连接？历史任务保留。"))void chatToolMutation("/api/work/disconnect",{provider:"manus"})}));
   }
-  const more=node("details","chat-tool-add");more.open=!t.manusConnected;more.append(node("summary","",t.manusConnected?"更新个人连接":"添加个人 Agent"));
+  const more=node("details","chat-tool-add");more.open=!t.manusConnected;const summary=node("summary");summary.append(brandHeading(t.manusConnected?"更新 Manus 连接":"连接 Manus",providerLogo("manus")));more.append(summary);
   const key=toolInput("password","Manus API Key"),form=node("form","chat-tool-form"),save=node("button","outline full","验证并连接");save.type="submit";
   const link=node("a","","Manus 官方授权设置");link.href="https://manus.im";link.target="_blank";link.rel="noopener noreferrer";
   form.append(toolLabel("Manus API Key",key),link,save);form.addEventListener("submit",e=>{e.preventDefault();if(!key.value.trim())return toolNotice("请输入个人 API Key");save.disabled=true;void chatToolMutation("/api/work/connect",{provider:"manus",credential:key.value.trim()}).finally(()=>{save.disabled=false})});more.append(form);root.append(more);

@@ -1524,7 +1524,13 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .chat-tools-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 2px max(18px,env(safe-area-inset-bottom))}
 .chat-tool-section-title{font-size:15px;margin:8px 0 0}
 .chat-tool-choice{display:flex;align-items:center;gap:12px;min-height:56px;text-align:left;width:100%;padding:12px 4px;border-bottom:1px solid var(--appearance-line,#e6e9ed);color:inherit;box-sizing:border-box}
-.chat-tool-choice .ui-icon{flex:none;width:22px;height:22px}
+.chat-tool-choice>.provider-brand-mark{flex:0 0 32px;width:32px;height:32px;min-width:32px;min-height:32px}
+.chat-tool-choice .ui-icon{flex:none;width:20px;height:20px}
+.brand-inline-heading{display:inline-flex;align-items:center;gap:8px;min-width:0;font-weight:600}
+.brand-inline-heading>.provider-brand-mark{flex:none}
+.model-provider-card .brand-inline-heading{justify-content:flex-start;text-align:left}
+.composer-model-catalog>.provider-brand-mark,.composer-connection>.provider-brand-mark{width:22px;height:22px;min-width:22px;min-height:22px;flex:0 0 22px;border:0;background:transparent}
+.chat-tool-add>summary>.brand-inline-heading{vertical-align:middle}
 .chat-tool-choice-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px}
 .chat-tool-check{flex:0 0 24px;text-align:center;font-size:18px;color:#3478f6}
 .chat-tool-add{border-top:1px solid var(--appearance-line,#e6e9ed);padding-top:8px}
