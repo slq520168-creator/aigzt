@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(rainbow&&!dark)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=647-fixed-inputs"><script src="/app.js?v=647-fixed-inputs" defer></script>
+ <link rel="stylesheet" href="/style.css?v=648-excel-attachments"><script src="/app.js?v=648-excel-attachments" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -119,7 +119,7 @@
     </form>
     <input id="cameraInput" class="native-media-file-input" type="file" accept="image/*" capture="environment" aria-label="拍照上传">
     <input id="photosInput" class="native-media-file-input" type="file" accept="image/*,.heic,.heif" multiple aria-label="选择照片上传">
-    <input id="attachmentInput" class="native-media-file-input" type="file" multiple accept="image/*,.heic,.heif,.pdf,.txt,.md,.csv,.html,.htm,.json,.xml,.css,.js,.jsx,.ts,.tsx,.sql,.py" aria-label="选择文件上传">
+    <input id="attachmentInput" class="native-media-file-input" type="file" multiple accept="image/*,.heic,.heif,.pdf,.xlsx,.zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/zip,application/x-zip-compressed,.txt,.md,.csv,.html,.htm,.json,.xml,.css,.js,.jsx,.ts,.tsx,.sql,.py" aria-label="选择文件上传">
    </div>
   </main>
  </div>
