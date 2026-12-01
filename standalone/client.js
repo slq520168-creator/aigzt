@@ -3884,7 +3884,25 @@ async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000){
  throw Object.assign(Error(last==="pending"?"原任务仍在处理，已保留请求编号":"连接中断，原任务结果未确认"),{code:last==="pending"?"REQUEST_PENDING":"REQUEST_UNCERTAIN"});
 }
 /* Streaming transport; only upstream emitted tokens are shown incrementally. */
-async function apiChatStream(payload,onDelta){
+// Actual server events and elapsed time, not estimated percentages or model thoughts.
+function chatActivityLabel(event){
+ const stages={send:"正在发送消息",received:"服务器正在接收消息",prepare:"正在处理消息",attachments:"正在读取附件","save-input":"正在保存消息原文",context:"正在准备上下文",model:"模型正在处理请求",tool:"正在执行授权工具",output:"正在生成回复","save-reply":"正在保存回复",recover:"连接中断，正在核对原请求"};
+ let label=stages[event.stage]||"正在处理";
+ if(event.stage==="attachments"&&event.index>0&&event.total>0)label+=" "+event.index+"/"+event.total;
+ if((event.stage==="model"||event.stage==="tool")&&event.round>0)label+=" · 第 "+event.round+" 轮";
+ return label;
+}
+function createChatActivity(row,initial="send"){
+ const root=node("div","chat-live-activity"),dot=node("span","chat-live-pulse"),label=node("span","chat-live-label"),clock=node("span","chat-live-clock"),notice=node("span","chat-live-notice");
+ dot.setAttribute("aria-hidden","true");label.setAttribute("role","status");label.setAttribute("aria-live","polite");
+ root.append(dot,label,clock,notice);row.querySelector(":scope > .chat-live-activity")?.remove();row.append(root);
+ let stage={stage:initial},start=Date.now(),lastPacket=start,closed=false;
+ function render(){if(closed)return;if(!row.isConnected){stop();return;}const now=Date.now(),elapsed=Math.floor((now-start)/1000);clock.textContent=elapsed<60?elapsed+" 秒":Math.floor(elapsed/60)+" 分 "+elapsed%60+" 秒";const value=chatActivityLabel(stage);if(label.textContent!==value)label.textContent=value;const quiet=now-lastPacket>15000&&stage.stage!=="recover";notice.textContent=quiet?"等待连接响应":"";notice.hidden=!quiet;root.dataset.stage=stage.stage;}
+ function event(value){if(closed)return;lastPacket=Date.now();if(value?.stage&&value.stage!=="heartbeat"){stage=value;render();}}
+ function stop(){if(closed)return;closed=true;clearInterval(timer);root.remove();}
+ const timer=setInterval(render,1000);render();return {event,stop};
+}
+async function apiChatStream(payload,onDelta,onActivity=null){
  const controller=new AbortController();let reader=null;const owner=S.user?.id;
  const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
  const largePersonal=payload.chatMode==="personal"&&(new TextEncoder().encode(payload.message||"").byteLength>128*1024||payload.attachments?.length>0||!!payload.chatId);
@@ -3899,9 +3917,10 @@ async function apiChatStream(payload,onDelta){
    buffer+=decoder.decode(value,{stream:true});if(buffer.length>8500000)throw Error("回复流格式异常");
    let end;while((end=buffer.indexOf("\n\n"))>=0){
     const packet=buffer.slice(0,end);buffer=buffer.slice(end+2);
-    const data=packet.split("\n").find(line=>line.startsWith("data:"));if(!data)continue;
+    const data=packet.split("\n").find(line=>line.startsWith("data:"));if(!data){if(packet.startsWith(":"))onActivity?.({stage:"heartbeat"});continue;}
     let event;try{event=JSON.parse(data.slice(5).trim())}catch{continue}
-    if(event.type==="delta"&&typeof event.text==="string")onDelta(event.text);
+    if(event.type==="delta"&&typeof event.text==="string"){onActivity?.({stage:"output"});onDelta(event.text);}
+    else if(event.type==="activity")onActivity?.(event);
     else if(event.type==="error")throw Object.assign(Error(event.error||"回复中断"),{code:event.code||null,upstreamStatus:event.upstreamStatus||null,savedTurn:event.savedTurn||null});
     else if(event.type==="done"){
      if(!event.chatId||typeof event.reply!=="string")throw Object.assign(Error("回复中断，未收到完整结果"),{code:"STREAM_DISCONNECTED"});
@@ -3913,7 +3932,7 @@ async function apiChatStream(payload,onDelta){
  }catch(e){
   if((payload.deepWork||largePersonal)&&(controller.signal.aborted||e?.name==="TypeError"||e?.code==="STREAM_DISCONNECTED"||e?.code==="REQUEST_PENDING"||/Load failed|Failed to fetch|network connection was lost/i.test(String(e?.message||"")))){
    clearTimeout(deadline);if(reader){void reader.cancel().catch(()=>{});reader=null}
-   return await recoverChatReceipt(payload,owner);
+   onActivity?.({stage:"recover"});return await recoverChatReceipt(payload,owner);
   }
   if(controller.signal.aborted)throw Object.assign(Error("回复等待超时，原消息已保留，请重试"),{code:"UPSTREAM_NETWORK"});
   if(e?.name==="TypeError"||/Load failed|Failed to fetch/i.test(String(e?.message||"")))throw Object.assign(Error("网络连接中断，原消息已保留"),{code:"UPSTREAM_NETWORK"});
@@ -3934,11 +3953,11 @@ async function continueTextReply(row,original,button){
  const chatId=S.chatId,provider=S.provider,model=S.model;
  if(provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){openKeyPanel(provider);return}
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
- const bubble=row.querySelector(".bubble"),status=node("span","message-send-pending","正在继续生成…");
- bubble.append(status);let tail="";
+ const bubble=row.querySelector(".bubble"),status=node("span","message-send-pending");
+ const activity=createChatActivity(row);let tail="";
  try{
   const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid});
-  const result=await apiChatStream(payload,token=>{tail+=token});
+  const result=await apiChatStream(payload,token=>{tail+=token},activity.event);
   if(!row.isConnected||S.chatId!==chatId)return;
   if(result.assistantMessageId!==row.dataset.messageId)throw Error("续写消息编号不一致");
   delete row._continuationPayload;
@@ -3953,7 +3972,7 @@ async function continueTextReply(row,original,button){
    if(saved){delete row._continuationPayload;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
    else {if(e?.code==="REQUEST_RETRYABLE")delete row._continuationPayload;flashError("续写未完成，原回复已保留");if(tail.trim()){const notice=node("div","message-send-pending","收到的续写未确认保存");notice.append(messageTool("copy","复制未保存内容",b=>copyMessageText(tail,b)));bubble.append(notice)}}
   }
- }finally{S.busy=false;button.disabled=false;$("sendBtn").disabled=false}
+ }finally{activity.stop();S.busy=false;button.disabled=false;$("sendBtn").disabled=false}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function referenceEditRequest(value){
@@ -4058,7 +4077,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  dots.setAttribute("aria-hidden","true");status.append(dots,waitLabel);
  let imageStopRequested=false;
  if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,()=>{imageStopRequested=true;showImageStopped(loadingBubble,"正在停止作图…")});
- else loadingBubble.replaceChildren(status);
+ else loadingBubble.replaceChildren();
+ const activity=isImageMessage?null:createChatActivity(loading);
  const textReading=submittedMode==="text"&&!(requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages));
  const releaseReadingSpace=textReading&&!retryContext?positionNewTextReply(loading,sentRow,$("conversation")):null;
  const startedAt=Date.now();
@@ -4091,7 +4111,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:chatTools.linkIds.slice()}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:chatTools.linkIds.slice()}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta,event=>{if(S.user?.id!==mediaOwner||!loading.isConnected)return;activity?.event(event);if(event.stage==="context"&&event.userMessageId){sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
@@ -4189,7 +4209,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   bubble.append(status);if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
- finally{S.busy=false;$("sendBtn").disabled=false;if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
+ finally{activity?.stop();S.busy=false;$("sendBtn").disabled=false;if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
 }
 // Keep confirmed failures scoped to the current account, provider and exact model.
 const unavailableChatModels=new Map();
