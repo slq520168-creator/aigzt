@@ -17,3 +17,6 @@ Cloudflare Worker：aigzt-standalone；独立 D1 与 R2，禁止复用 IM、YOUX
 - 图片下载限制固定来源主机，不跟随重定向；图片提交复用 RATE 绑定，未新增每日收费或每日次数限制。
 - HTML 保持 no-store；JS/CSS 使用版本化 URL 缓存。每次静态内容变化必须同步更新 ASSET_VERSION 与 HTML 引用。
 - 本地构建：`node standalone/build.mjs`。部署仍使用现有独立 Worker 和原绑定。
+
+## 5.133 统一聊天连接器
+原聊天输入框增加仓库与连接器入口。GitHub 仓库代码按真实提交和选定行段读取；Manus 使用个人 Key、真实已授权 connector.list，任务状态保存在原聊天中。普通模型不执行数据库、部署或仓库写入；Manus 具体能力受官方连接器授权与任务结果约束。独立 /work 页面继续下线。未确认的任务禁止自动重试。
