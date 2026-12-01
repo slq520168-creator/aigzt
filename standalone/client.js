@@ -3897,6 +3897,15 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(deepTurn&&!retryContext?.payload&&!confirm("使用 DeepSeek 个人余额执行工具任务？只读取所选资源，修改及部署须确认。"))return;
  if(/^确认执行\s+[a-f0-9-]{36}$/i.test(prompt)&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请选中原授权仓库或连接器并使用 DeepSeek 个人模型");return}
  const submittedMode=agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
+ const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
+ const deepImages=deepNative&&S.attachments.some(a=>a.type?.startsWith("image/"));
+ if(deepNative&&S.attachments.some(a=>a.type==="application/pdf")){flashError("DeepSeek 当前不支持原生 PDF，请选择支持 PDF 的模型；附件已保留");return}
+ let visionSwitch=false;
+ if(deepImages&&!deepVisionModel(retryContext?.payload?.model||S.model)){
+  if(retryContext?.payload){flashError("原请求的 DeepSeek Pro 不支持图片。请使用 Flash 重新发送，原附件仍保留");return}
+  if(!confirm("DeepSeek Pro 不支持图片。本轮使用支持图片的 DeepSeek Flash，并消耗同一账户的个人额度？默认模型仍保留 Pro。"))return;
+  visionSwitch=true;
+ }
  const imageProvider=retryContext?.payload?.imageProvider||selectedImageProvider;
  if(submittedMode==="image"&&imageProvider==="replicate"){
   if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate");return}
@@ -3909,7 +3918,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(!S.user){show("authDialog");return}
  if(submittedMode==="image"&&!prompt){flashError("请输入图片生成描述");return}
  // Request routing is independent of the selected model preference.
- let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=retryContext?.payload?.model||S.model;
+ let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
  if(submittedMode==="text"&&!agentTurn&&S.provider!=="free"&&!forceFreeOnce&&!retryContext?.payload){
   if(requestChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return;
@@ -3946,7 +3955,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   let receivedStreamingText=false,streamedContent="";
  const loadingBubble=loading.querySelector(".bubble");const status=node("span","thinking-status");
  const nativeAnalysis=submittedMode==="text"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf");
- const waitLabel=node("span","",agentTurn?"正在提交 Manus 任务…":isImageMessage?"作图中 1秒":nativeAnalysis?"正在识别附件…":"正在思考");
+ const waitLabel=node("span","",agentTurn?"正在提交 Manus 任务…":isImageMessage?"作图中 1秒":deepImages?"DeepSeek Flash 正在识别图片…":deepTurn?"DeepSeek 正在执行工具任务…":nativeAnalysis?"正在识别附件…":"正在思考");
  const dots=node("span","thinking-dots");
  for(let i=0;i<3;i++)dots.append(node("i"));
  dots.setAttribute("aria-hidden","true");status.append(dots,waitLabel);
@@ -4005,7 +4014,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    S.chatId=result.chatId;
    if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}
    if(submittedMode==="text"&&!submittedPayload?.agent){
-    if(!result.incomplete&&(result.primarySucceeded===true||(!result.freeFallback&&result.primarySucceeded===undefined))){recordModelOutcome(requestProvider,requestProvider==="free"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf")?"free:auto":requestModel,true);unavailableChatModels.delete(chatModelKey(requestProvider,requestModel));if(S.user?.id&&["free","personal"].includes(requestChatMode))writeModelPref(chatModelStorageKey(S.user.id)+":success:"+requestChatMode,{provider:requestProvider,model:requestModel})}
+    if(!result.incomplete&&(result.primarySucceeded===true||(!result.freeFallback&&result.primarySucceeded===undefined))){recordModelOutcome(requestProvider,requestProvider==="free"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf")?"free:auto":requestModel,true);unavailableChatModels.delete(chatModelKey(requestProvider,requestModel));if(!visionSwitch&&S.user?.id&&["free","personal"].includes(requestChatMode))writeModelPref(chatModelStorageKey(S.user.id)+":success:"+requestChatMode,{provider:requestProvider,model:requestModel})}
     else if(result.primaryFailure)recordModelOutcome(requestProvider,requestModel,false,result.primaryFailure);
     if(result.freeFallback===true&&!result.incomplete)recordModelOutcome("free","free:auto",true);
    }
@@ -4053,7 +4062,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=["REQUEST_PENDING","REQUEST_RETRYABLE","SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","CAPACITY"].includes(e?.code);
-  const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":automaticTurn?(nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留"):transient?"消息已保留":humanError(e);
+  const cause=humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
+ const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":(automaticTurn||transient)?cause+" · "+retained:cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
   if(submittedMode==="text"&&!submittedPayload?.deepWork&&requestProvider!=="free"&&e?.code==="REQUEST_RETRYABLE"){
     const alternate=messageTool("layers","手动使用免费自动重试",()=>{
@@ -5085,6 +5095,7 @@ function wire(){
 
 const DEEP_MODELS=new Set(["deepseek-flash","deepseek-v4-pro","deepseek-v4-flash","deepseek-v4-flash-vision-exp","deepseek-chat","deepseek-reasoner"]);
 const DEEP_KINDS={supabase:"Supabase",pages:"Cloudflare Pages",worker:"Cloudflare Workers",d1:"Cloudflare D1"};
+function deepVisionModel(model){return ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(String(model||"").toLowerCase())}
 function deepWorkSelected(){return selectedChatMode==="personal"&&S.provider==="deepseek"&&DEEP_MODELS.has(S.model)&&S.savedProviders.deepseek?.verified===true&&chatTools.agent!=="manus"}
 const chatTools={links:[],linkIds:[],owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,loaded:{repo:false,connector:false},flights:{},busy:false};
 function chatToolVisibility(mode,composer,workspace,logged,hasModel,agent){

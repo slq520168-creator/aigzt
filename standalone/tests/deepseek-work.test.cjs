@@ -16,5 +16,5 @@ test("DeepSeek personal mode and execution protocol",()=>{
  assert.match(w,/tool_call_id:t.id/);assert.match(w,/reasoning_content:msg.reasoning_content/);
  assert.match(w,/database\/query\/read-only/);assert.match(w,/state='executing' WHERE user_id=\? AND id=\? AND state='pending'/);
  assert.match(c,/renderDeepTools\(root\)/);assert.match(c,/deepWork:\{consent:true,links:/);
- assert.match(h,/658-deepseek-work/);assert.doesNotThrow(()=>new Function(c));assert.doesNotThrow(()=>new Function(w.replace("export default {","return {")));
+ assert.ok(h.includes(w.match(/const ASSET_VERSION="([^"]+)"/)[1]));assert.doesNotThrow(()=>new Function(c));assert.doesNotThrow(()=>new Function(w.replace("export default {","return {")));
 });
