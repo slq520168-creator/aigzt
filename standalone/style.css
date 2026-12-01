@@ -1513,10 +1513,25 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .appearance-options{margin-bottom:8px}
 
 /* Shared composer, account-scoped connector selectors and inline agent result. */
-.composer-actions>.composer-connection{position:relative;color:var(--appearance-muted,#536873);background:transparent}.composer-actions>.composer-connection.active{color:var(--appearance-blue,#2875a6)}.composer-connection>small{position:absolute;right:0;top:-2px;font-size:9px;line-height:12px;min-width:12px;text-align:center;border-radius:8px;background:var(--appearance-surface,#fff);color:inherit}.chat-tools-body,.chat-tool-form{display:flex;flex-direction:column;gap:10px;min-width:0}.chat-tools-body{max-height:65dvh;overflow:auto}.chat-tool-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px}.chat-tool-field:has(input[type=checkbox]){flex-direction:row;align-items:center;justify-content:space-between}.chat-tool-field input,.chat-tool-field select,.chat-tool-field textarea{min-width:0;max-width:100%;box-sizing:border-box;font-size:16px}.chat-tool-field textarea{resize:none}.chat-agent-result{white-space:pre-wrap;overflow-wrap:anywhere}.chat-agent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.chat-agent-actions>button{width:auto!important;flex:0 1 auto}.chat-agent-actions>[hidden],.composer-connection>[hidden],.composer-actions>.composer-connection[hidden]{display:none!important}
-.chat-tool-options{display:flex;flex-direction:column;gap:2px;min-width:0}
-.chat-tool-option{display:flex;align-items:center;gap:8px;min-height:36px;width:100%;text-align:left;padding:5px 2px;color:inherit;border-radius:8px}
-.chat-tool-option>.ui-icon{width:17px;height:17px;flex:none}
-.chat-tool-option-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
-.chat-tool-tick{font-size:12px;color:var(--appearance-blue,#2875a6);width:15px;text-align:center;flex:none}
-.chat-tool-option[aria-pressed=true]{background:var(--appearance-soft,#f1f4f6)}
+.composer-actions>.composer-connection{position:relative;color:var(--appearance-muted,#536873);background:transparent}
+.composer-actions>.composer-connection.active{color:var(--appearance-blue,#2875a6)}
+.composer-actions>.composer-connection[hidden],.composer-connection>[hidden],.chat-tools-panel[hidden],.chat-tools-panel [hidden]{display:none!important}
+.composer-connection>small{position:absolute;right:0;top:-2px;font-size:9px;line-height:13px;min-width:13px;padding:0 2px;text-align:center;border-radius:8px;background:#3478f6;color:#fff;pointer-events:none;box-sizing:border-box}
+.chat-tools-panel{width:100%;max-height:min(42dvh,340px);min-width:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:0 4px 6px;border-bottom:1px solid var(--appearance-line,#e6e9ed)}
+.chat-tools-heading{display:flex;align-items:center;justify-content:space-between;min-height:32px;font-size:14px}
+.chat-tools-heading .icon-btn{width:30px;height:30px}
+.chat-tools-body,.chat-tool-form{display:flex;flex-direction:column;gap:6px;min-width:0}
+.chat-tool-choice{display:flex;align-items:center;gap:8px;min-height:34px;text-align:left;width:100%;padding:4px 2px;color:inherit;box-sizing:border-box}
+.chat-tool-choice .ui-icon{flex:none;width:18px;height:18px}
+.chat-tool-choice-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.chat-tool-check{flex:0 0 16px;text-align:center;font-size:12px;color:#3478f6}
+.chat-tool-add>summary{font-size:13px;cursor:pointer;padding:6px 2px}
+.chat-tool-field{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px}
+.chat-tool-field:has(input[type=checkbox]){flex-direction:row;align-items:center;justify-content:space-between}
+.chat-tool-field input,.chat-tool-field select,.chat-tool-field textarea{min-width:0;max-width:100%;box-sizing:border-box;font-size:16px}
+.chat-tool-field textarea{resize:none}
+#chatToolsStatus{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
+.chat-agent-result{white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-agent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chat-agent-actions>button{width:auto!important;flex:0 1 auto}
+.chat-agent-actions>[hidden]{display:none!important}
