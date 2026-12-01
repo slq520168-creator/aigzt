@@ -2998,6 +2998,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
 }
 let chatOpenEpoch=0,chatOpenLoading=false;
 function newChat(keepDrawer=false){
+ chatTools.taskId="";chatTools.taskChatId=null;
  ++chatOpenEpoch;chatOpenLoading=false;
  stopDictation(true);
  closeMessageMore();
@@ -3030,7 +3031,7 @@ async function loadChat(id){
  try{
   const v=await api("/api/chats/"+id,undefined,12000);
   if(epoch!==chatOpenEpoch||S.user?.id!==owner||S.busy)return;
-  S.chatId=id;restoreChatInputMode();$("messageList").replaceChildren();hideWelcome();
+  S.chatId=id;chatTools.taskId="";chatTools.taskChatId=null;for(const m of v.messages){const t=String(m.body||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(m.role==="assistant"&&t){chatTools.taskId=t[1];chatTools.taskChatId=id}}restoreChatInputMode();$("messageList").replaceChildren();hideWelcome();
   for(const m of v.messages){let incomplete=false;try{incomplete=Boolean(JSON.parse(m.usage_json||"null")?.incomplete)}catch{}appendMessage(m.role,m.body,m.model,null,incomplete,m.id,Boolean(m.saved),m.feedback,m.usage_json,m.created_at)}
   // Existing project chats stay in the normal history; do not filter new chats into old projects.
   S.activeProjectId=null;
@@ -3169,6 +3170,7 @@ function setModel(row){
  setComposerMode("text");freeModeChoosing=false;chatModelPreferenceReady=true;
  // Models returned by the OpenRouter catalog must use OpenRouter authentication, not the model author's API.
  const via=row.availableWith==="openrouter-key"?"openrouter":row.provider;
+ chatTools.agent="";chatTools.ids=[];syncChatToolsBadge();
  if(via==="free"){switchChatMode("auto");hide("modelDialog");return}
  modeSwitchSerial++;
  if(composerCatalogMode==="free"&&!personalFreeChoice(via,row.id))return;
@@ -3876,9 +3878,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  syncChatToolsOwner();
  const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&selectedChatMode==="personal"&&chatTools.agent==="manus";
  if(!S.model&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image")return;
- if(freeModeChoosing&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
+ if(freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
- if(agentTurn&&!retryContext?.payload){if(S.attachments.length){flashError("Manus 聊天任务暂不接收附件，已保留附件");return}if(!confirm("使用个人 Manus 执行此任务？可能消耗个人积分。仅启用已勾选的连接器。"))return;}
+ if(agentTurn&&!retryContext?.payload){if(S.attachments.length){flashError("Manus 聊天任务暂不接收附件，已保留附件");return}if(!confirm((chatTools.taskId&&chatTools.taskChatId===S.chatId?"续接当前 Manus 任务":"使用个人 Manus 执行新任务")+"？可能消耗个人积分，仅启用已勾选的连接器。"))return;}
  if(chatTools.repoId&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
  if(!forceText&&voiceTurn===null&&((retryContext?.payload?.mode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length))||(S.attachments.some(a=>a.type?.startsWith("image/"))&&referenceEditRequest(prompt)))){flashError("图生图请使用免费工具；当前参考图和草稿已保留");return}
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
@@ -3972,7 +3974,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(chatTools.repoId?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice()}: {})};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(chatTools.repoId?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta);}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
@@ -3990,6 +3992,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");updateAssistantText(loadingBubble,result.reply,true)}
   if(loading.isConnected&&S.user?.id===mediaOwner){
    S.chatId=result.chatId;
+   if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}
    if(submittedMode==="text"&&!submittedPayload?.agent){
     if(!result.incomplete&&(result.primarySucceeded===true||(!result.freeFallback&&result.primarySucceeded===undefined))){recordModelOutcome(requestProvider,requestProvider==="free"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf")?"free:auto":requestModel,true);unavailableChatModels.delete(chatModelKey(requestProvider,requestModel));if(S.user?.id&&["free","personal"].includes(requestChatMode))writeModelPref(chatModelStorageKey(S.user.id)+":success:"+requestChatMode,{provider:requestProvider,model:requestModel})}
     else if(result.primaryFailure)recordModelOutcome(requestProvider,requestModel,false,result.primaryFailure);
@@ -5067,10 +5070,10 @@ function wire(){
 }
 
 
-const chatTools={owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0};
+const chatTools={owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null};
 function syncChatToolsOwner(){
  const owner=S.user?.id||null;if(chatTools.owner===owner)return;
- Object.assign(chatTools,{owner,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],epoch:chatTools.epoch+1});syncChatToolsBadge();
+ Object.assign(chatTools,{owner,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,epoch:chatTools.epoch+1});syncChatToolsBadge();
 }
 function syncChatToolsBadge(){
  for(const [id,count,active] of [["chatRepo",chatTools.repos.length,!!chatTools.repoId],["chatConnector",chatTools.ids.length,chatTools.agent==="manus"]]){
@@ -5126,6 +5129,7 @@ function renderChatTools(){
    const active=toolInput("checkbox","");active.checked=chatTools.agent==="manus";
    active.addEventListener("change",()=>{chatTools.agent=active.checked?"manus":"";if(active.checked){switchChatMode("personal");}else chatTools.ids=[];updateModelTitle();syncChatToolsBadge()});
    root.append(toolLabel("使用 Manus 执行聊天任务（可能消耗个人积分）",active));
+   if(chatTools.taskId&&chatTools.taskChatId===S.chatId)root.append(toolButton("开始新任务（不续接当前任务）",()=>{chatTools.taskId="";chatTools.taskChatId=null;renderChatTools()}));
    if(!chatTools.connectors.length)root.append(node("p","small-note","暂无可用连接器。先在 Manus 官方授权，再重新读取。"));
    for(const x of chatTools.connectors){const box=toolInput("checkbox","");box.checked=chatTools.ids.includes(x.id);box.addEventListener("change",()=>{chatTools.ids=box.checked?[...new Set([...chatTools.ids,x.id])]:chatTools.ids.filter(v=>v!==x.id);syncChatToolsBadge()});root.append(toolLabel(x.name,box))}
    root.append(toolButton("刷新已授权连接器",()=>void openChatTools("connector")),toolButton("断开 Manus",()=>{if(confirm("断开此个人连接？历史任务保留。"))void chatToolMutation("/api/work/disconnect",{provider:"manus"})}));
@@ -5141,9 +5145,10 @@ function renderChatAgentTask(bubble,id){
  const refresh=toolButton("刷新进度",()=>void load(true));
  const stop=toolButton("停止任务",()=>{if(task?.remote_id&&confirm("停止该 Manus 任务？"))void actStop()});stop.hidden=true;
  const official=node("a","","官方任务");official.target="_blank";official.rel="noopener noreferrer";official.hidden=true;
- actions.append(refresh,stop,official);bubble.replaceChildren(status,result,actions);
+ const resume=toolButton("续接此任务",()=>{if(!S.user||!task?.remote_id)return;chatTools.taskId=id;chatTools.taskChatId=S.chatId;chatTools.agent="manus";switchChatMode("personal");updateModelTitle();syncChatToolsBadge();$("prompt").focus({preventScroll:true})});resume.hidden=true;
+ actions.append(refresh,stop,resume,official);bubble.replaceChildren(status,result,actions);
  function display(t){
-  task=t;status.textContent="Manus · "+String(t.state||"状态未知");result.textContent=String(t.result||"");stop.hidden=!t.remote_id||/^(?:stopped|completed|failed|cancelled|停止|已完成)/i.test(t.state||"");
+  task=t;resume.hidden=!t.remote_id;status.textContent="Manus · "+String(t.state||"状态未知");result.textContent=String(t.result||"");stop.hidden=!t.remote_id||/^(?:stopped|completed|failed|cancelled|停止|已完成)/i.test(t.state||"");
   if(t.url&&/^https:\/\/manus\.im\/app\//.test(t.url)){official.href=t.url;official.hidden=false}
  }
  async function load(remote){
