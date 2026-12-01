@@ -112,7 +112,7 @@ function iconButton(icon,text,onClick){
 }
 
 const drawerPageOrder=[];
-let keyBackPage=null;
+let keyBackPage=null,filesBackPage=null;
 function show(id){
  const el=$(id);if(!el||el.open)return;
  if(el.classList.contains("workspace-view")||el.classList.contains("context-popover")){el.show();closeMenu();}
@@ -131,7 +131,8 @@ function backDialog(id){
  if(id==="authDialog")pendingHomeBrand=null;
  if(id==="keyDialog")homeBrandBinding=null;
  if(id==="actionsDialog"){closeHistoryActions();return}
- const parent=id==="keyDialog"?keyBackPage:null;
+ const parent=id==="keyDialog"?keyBackPage:id==="filesDialog"?filesBackPage:null;
+ if(id==="filesDialog")filesBackPage=null;
  if(id==="keyDialog")keyBackPage=null;
  hide(id);
  if(parent)show(parent);
@@ -970,7 +971,7 @@ function queueChatSearch(immediate=false){
  if(immediate)void run();else chatSearchTimer=setTimeout(run,350);
 }
 function searchChats(e){e.preventDefault();if(!chatSearchComposing)queueChatSearch(true)}
-let uploadedFilesOwner=null,uploadedFilesSignature="",uploadedFilesRequest=0;
+let uploadedFilesOwner=null,uploadedFilesSignature="",uploadedFilesRequest=0,uploadedFileItems=[],uploadedFileCursor="";
 function uploadedFileKind(f){
  const type=String(f.type||"").toLowerCase(),name=String(f.name||"").toLowerCase();
  if(type.startsWith("image/")||/\.(png|jpe?g|webp|gif|avif|heic|heif)$/.test(name))return "image";
@@ -982,8 +983,8 @@ function renderUploadedFiles(files,box){
  if(signature===uploadedFilesSignature&&box.children.length)return;
  const fragment=document.createDocumentFragment();
  for(const f of files){
-  const a=node("a","file-link uploaded-file"),kind=uploadedFileKind(f);
-  a.href=f.url;a.target="_blank";a.rel="noopener noreferrer";
+  const a=node("button","file-link uploaded-file"),kind=uploadedFileKind(f);
+  a.type="button";a.addEventListener("click",()=>ivOpenFile(f,a));
   const media=node("span","uploaded-file-media");const glyph=iconSlot(kind);media.append(glyph);renderIcons(media);
   if(kind==="image"){
    const img=node("img");img.alt="";img.loading="lazy";img.decoding="async";
@@ -994,20 +995,26 @@ function renderUploadedFiles(files,box){
   const info=node("span","uploaded-file-info");const title=node("strong","",f.name||"附件");const stamp=new Date(f.uploadedAt||NaN);
   const time=node("time","uploaded-file-time",Number.isFinite(stamp.getTime())?new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(stamp):"上传时间未记录");
   if(Number.isFinite(stamp.getTime()))time.dateTime=stamp.toISOString();
-  info.append(title,time);a.append(media,info);fragment.append(a);
+  info.append(title,node("span","uploaded-file-time",formatUploadedSize(f.size)+" · "+(kind==="image"?"图片":kind==="video"?"视频":String(f.name||"").split(".").pop().toUpperCase())),time);a.append(media,info);fragment.append(a);
  }
  if(!files.length)fragment.append(node("div","hint","尚无已上传文件"));
  box.replaceChildren(fragment);uploadedFilesSignature=signature;
 }
-async function openFiles(){
+function formatUploadedSize(n){n=Number(n)||0;return n>=1000000?(n/1000000).toFixed(2)+" MB":n>=1000?(n/1000).toFixed(1)+" KB":n+" B"}
+async function openFiles(more=false,fromSettings=false){
  if(!S.user){show("authDialog");return}
- const owner=S.user.id,box=$("savedFiles"),request=++uploadedFilesRequest;
- if(uploadedFilesOwner!==owner){uploadedFilesOwner=owner;uploadedFilesSignature="";box.replaceChildren(node("div","hint","读取文件中…"))}
- show("filesDialog");closeMenu();
+ const owner=S.user.id,box=$("savedFiles"),request=++uploadedFilesRequest,button=$("filesMore");
+ if(fromSettings){filesBackPage="settingsDialog";hide("settingsDialog")}
+ if(!more){uploadedFileItems=[];uploadedFileCursor="";uploadedFilesSignature="";uploadedFilesOwner=owner;box.replaceChildren(node("div","hint","读取文件中…"))}
+ if(more&&!uploadedFileCursor)return;
+ show("filesDialog");closeMenu();button.disabled=true;
  try{
-  const d=await api("/api/files");if(S.user?.id!==owner||request!==uploadedFilesRequest)return;
-  renderUploadedFiles(d.files||[],box);
- }catch(e){if(S.user?.id===owner&&request===uploadedFilesRequest&&!uploadedFilesSignature)box.replaceChildren(node("div","hint",humanError(e)))}
+  const d=await api("/api/files"+(more?"?cursor="+encodeURIComponent(uploadedFileCursor):""));if(S.user?.id!==owner||request!==uploadedFilesRequest)return;
+  const items=new Map(uploadedFileItems.map(f=>[f.id,f]));for(const f of d.files||[])items.set(f.id,f);
+  uploadedFileItems=[...items.values()].sort((a,b)=>String(b.uploadedAt||"").localeCompare(String(a.uploadedAt||"")));
+  uploadedFileCursor=d.nextCursor||"";renderUploadedFiles(uploadedFileItems,box);button.hidden=!uploadedFileCursor;
+ }catch(e){if(S.user?.id===owner&&request===uploadedFilesRequest){if(!uploadedFileItems.length)box.replaceChildren(node("div","hint",humanError(e)));else flashError(humanError(e))}}
+ finally{if(request===uploadedFilesRequest)button.disabled=false}
 }
 const CHAT_TEXT_SIZE_KEY="aigzt:chat-text-size";
 const CHAT_TEXT_SIZES=Object.freeze({small:"12px",normal:"14px",large:"18px"});
@@ -1053,6 +1060,7 @@ async function persistPrefs(){
  if(!S.user)return;
  await api("/api/preferences",{memoryEnabled:S.memoryEnabled,theme:S.currentTheme});
 }
+let settingsStateOwner=null;
 async function openSettings(expandUsage=false){
  if(!S.user&&expandUsage){show("authDialog");return}
  const dialog=$("settingsDialog");dialog.toggleAttribute("data-appearance-guest",!S.user);
@@ -1061,9 +1069,7 @@ async function openSettings(expandUsage=false){
  $("settingsEmail").textContent=S.user.email;
  syncChatTextSizeSettings();
  showDeviceMediaSettings();
- for(const item of $("settingsDialog").querySelectorAll(".settings-entry,.settings-about"))item.open=false;
- $("settingsDialog").querySelector(".settings-scroll").scrollTop=0;
- $("savedMessagesList").hidden=true;
+ if(settingsStateOwner!==S.user.id){settingsStateOwner=S.user.id;for(const item of $("settingsDialog").querySelectorAll("details.settings-entry,.settings-about"))item.open=false;$("settingsDialog").querySelector(".settings-scroll").scrollTop=0;$("savedMessagesList").hidden=true;}
  $("settingsExportChat").disabled=!S.chatId;
  if(expandUsage){$("settingsUsage").open=true;void loadUsageOverview()}
  $("settingsDictationLang").value=settingsDictationLanguage();
@@ -1107,121 +1113,62 @@ function usagePercent(pool){
  if(Number.isFinite(pool.referencePercent))return {percent:pool.referencePercent,label:"已知消耗 / 参考额度",reference:true};
  return {percent:null,label:"总体额度待核实",reference:false};
 }
-function usageModeBar(title,mode,total,pool){
- const section=node("section","usage-mode"),head=node("div","usage-mode-head");
- const p=usagePercent(pool),shared=mode==="auto";
- head.append(node("strong","",title),node("span","usage-mode-count",p.percent===null?"—%":p.percent.toLocaleString("zh-CN",{maximumFractionDigits:1})+"%"+(p.reference?" 参考":"")));
- section.append(head);
- const track=node("div","usage-progress"+(p.percent===null?" unknown":p.reference?" reference":""));
- track.setAttribute("role","progressbar");track.setAttribute("aria-label",title+" "+p.label);
- if(p.percent!==null){
-  const fill=node("span","usage-progress-fill");fill.style.width=Math.max(0,Math.min(100,p.percent))+"%";
-  track.append(fill);track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");track.setAttribute("aria-valuenow",String(p.percent));
-  if(p.reference)track.setAttribute("aria-valuetext",p.percent.toFixed(1)+"% 已知消耗占参考额度，其他用量未知");
- }else track.setAttribute("aria-valuetext",p.label);
- section.append(track);
- const foot=node("div","usage-mode-foot");
- foot.append(node("span","","本人今日 "+usageNum(total.requests)+" 次"));
- if(p.reference)foot.append(node("span","","参考 "+usageNum(pool.referenceTotal)+" 次 · 用量未齐"));
- else if(p.percent!==null)foot.append(node("span","",(shared?"共享剩余 ":"剩余 ")+usageNum(pool.remaining)+"/"+usageNum(pool.total)));
- else foot.append(node("span","",p.label));
- section.append(foot);return section;
+function usageModeBar(title,mode,total,all){
+ const section=node("section","usage-mode"),head=node("div","usage-mode-head");head.append(node("strong","",title),node("span","usage-mode-count",usageNum(total.requests)+" 次"));section.append(head);
+ const track=node("div","usage-progress"),fill=node("span","usage-progress-fill");fill.style.width=(all.requests?100*total.requests/all.requests:0)+"%";track.append(fill);section.append(track);
+ const foot=node("div","usage-mode-foot");foot.append(node("span","","成功 "+usageNum(total.succeeded)+" · 失败 "+usageNum(total.failed)),node("span","","Tokens "+usageToken(total.total_tokens,total.reported,total.requests)));section.append(foot);return section
 }
 function usageModelRows(d){
- const models=new Map();
- function add(provider,model,name,record){
-  provider=provider||"unknown";model=String(model||"未确定").replace(/^free:or\//,"");
-  const key=JSON.stringify([provider,model]);
-  if(!models.has(key))models.set(key,{provider,model,name:name||model,requests:0});
-  const item=models.get(key);if(name)item.name=name;
-  if(record)item.requests+=Number(record.requests)||0;
- }
- for(const m of [...(d.automaticModels||d.sharedModels||[]),...(!d.catalogComplete?(S.sharedFreeModels||[]).map(m=>({provider:"openrouter",model:m.sharedModel||m.id,name:m.name})):[])])if(m.model)add(m.provider,m.model,m.name);
- for(const m of d.personalFreeModels||[])if(m.connected)add(m.provider,m.model,m.name);
- for(const q of d.quotas||[])if(q.selectedModel&&q.selectedModel!=="openrouter/free")add(q.provider,q.selectedModel,q.selectedModel==="auto"?usageProviderName(q.provider)+" · 自动":null);
- for(const r of d.rows||[]){
-  const provider=r.actual_provider||(r.provider==="free"?(String(r.model).startsWith("free:or/")?"openrouter":"unknown"):r.provider);
-  add(provider,r.actual_model||r.model,null,r);
- }
- return [...models.values()].sort((a,b)=>b.requests-a.requests||a.name.localeCompare(b.name,"zh-CN")).map(m=>[m.name+(m.name.startsWith(usageProviderName(m.provider))?"":" · "+usageProviderName(m.provider)),usageNum(m.requests)+" 次"]);
+ const models=new Map();for(const r of d.rows||[]){if(!["auto","shared","free","personal"].includes(r.mode)||!r.requests)continue;const p=r.actual_provider||r.provider,m=r.actual_model||r.model,key=JSON.stringify([p,m]);if(!models.has(key))models.set(key,{p,m,rows:[]});models.get(key).rows.push(r)}
+ return [...models.values()].map(x=>({...x,t:usageSum(x.rows)})).sort((a,b)=>b.t.requests-a.t.requests).map(x=>[x.m+" · "+usageProviderName(x.p),usageNum(x.t.requests),usageToken(x.t.total_tokens,x.t.reported,x.t.requests)])
 }
-function compactQuotaTable(items,providerKey){const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),head=node("thead"),tr=node("tr");for(const label of ["服务商","总量","已用","剩余"])tr.append(node("th","",label));head.append(tr);table.append(head);const body=node("tbody");for(const q of items){const provider=q[providerKey],valid=(q.snapshots||[]).filter(s=>!s.stale).flatMap(s=>(s.fields||[]).filter(f=>/每日请求/.test(f.label)&&(!f.resetAt||f.resetAt>Date.now())&&Number.isFinite(f.limit)&&Number.isFinite(f.remaining)).map(f=>({s,f})));const unique=valid.length===1?valid[0]:valid.find(x=>x.s.model==="account");const row=node("tr"),label=node("td"),btn=node("button","quota-provider-link");btn.type="button";btn.append(providerLogo(provider),node("span","",providerLabel(provider)));label.append(btn);row.append(label);for(const n of unique&&!q.sharesSitePool?[unique.f.limit,unique.f.limit-unique.f.remaining,unique.f.remaining]:[null,null,null])row.append(node("td","",n===null?"—":usageNum(n)));body.append(row);const detail=node("tr","quota-detail-row"),cell=node("td");cell.colSpan=4;detail.hidden=true;btn.setAttribute("aria-expanded","false");btn.onclick=()=>{detail.hidden=!detail.hidden;btn.setAttribute("aria-expanded",String(!detail.hidden))};if(q.sharesSitePool)cell.append(node("p","small-note","与平台共用额度，不重复统计"));if(!q.snapshots?.length)cell.append(node("p","small-note","服务商未提供额度"));for(const snap of q.snapshots||[]){cell.append(node("p","small-note",(snap.model||"账号")+" · "+new Date(snap.at).toLocaleString()+(snap.stale?" · 上次记录":"")));if(snap.fields?.length)cell.append(usageTable(["项目","总量","已用","剩余","重置"],snap.fields.map(f=>[f.label,usageNum(f.limit),usageNum(f.limit-f.remaining),usageNum(f.remaining),f.resetAt?new Date(f.resetAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}):"—"])));if(snap.source==="key")cell.append(node("p","small-note","今日 Key 消耗："+usageNum(snap.dailyCredit)+" · 支出上限："+usageNum(snap.creditLimit)+" · 剩余支出限额："+usageNum(snap.creditRemaining)))}detail.append(cell);body.append(detail)}table.append(body);wrap.append(table);return wrap}
+function compactQuotaTable(items,kind,rows){
+ const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),head=node("thead"),tr=node("tr");
+ for(const label of ["服务商","调用","Tokens","额度剩余"])tr.append(node("th","",label));head.append(tr);table.append(head);const body=node("tbody");
+ for(const q of items){const p=q.provider,used=q.used||usageSum([]),valid=(q.snapshots||[]).filter(x=>!x.stale).flatMap(x=>(x.fields||[]).filter(f=>/每日请求/.test(f.label)&&(!f.resetAt||f.resetAt>Date.now())&&Number.isFinite(f.limit)&&Number.isFinite(f.remaining)).map(f=>({x,f}))),unique=valid.length===1?valid[0]:valid.find(x=>x.x.model==="account");
+  const row=node("tr"),label=node("td"),btn=node("button","quota-provider-link");btn.type="button";btn.append(providerLogo(p),node("span","",providerLabel(p)));label.append(btn);row.append(label,node("td","",usageNum(used.requests)),node("td","",usageToken(used.total_tokens,used.reported,used.requests)),node("td","",unique&&!q.sharesSitePool?usageNum(unique.f.remaining):"—"));body.append(row);
+  const detail=node("tr","quota-detail-row"),cell=node("td");cell.colSpan=4;detail.hidden=true;btn.setAttribute("aria-expanded","false");btn.onclick=()=>{detail.hidden=!detail.hidden;btn.setAttribute("aria-expanded",String(!detail.hidden))};
+  if(q.sharesSitePool)cell.append(node("p","small-note","共用平台额度"));if(!q.snapshots?.length)cell.append(node("p","small-note","账户额度未提供"));
+  for(const snap of q.snapshots||[]){cell.append(node("p","small-note",(snap.model||"账号")+" · "+new Date(snap.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+(snap.stale?" · 上次记录":"")));if(snap.fields?.length)cell.append(usageTable(["额度项目","总量","已用","剩余"],snap.fields.map(f=>[f.label,usageNum(f.limit),usageNum(f.limit-f.remaining),usageNum(f.remaining)])))}
+  const mr=rows.filter(r=>(r.actual_provider||r.provider)===p);if(mr.length)cell.append(usageTable(["模型","调用","Tokens"],mr.map(r=>[r.actual_model||r.model,usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));
+  detail.append(cell);body.append(detail)
+ }table.append(body);wrap.append(table);return wrap
+}
+function usageProviderGroups(d,kind){
+ const modes=kind==="shared"?["auto","shared"]:["free","personal"],rows=(d.rows||[]).filter(r=>modes.includes(r.mode)),map=new Map((d.quotas||[]).filter(q=>q.kind===kind).map(q=>[q.provider,{...q}]));
+ for(const r of rows){const p=r.actual_provider||r.provider;if(!map.has(p))map.set(p,{provider:p,kind,snapshots:[],historical:true})}
+ const all=[...map.values()].map(q=>({...q,used:usageSum(rows.filter(r=>(r.actual_provider||r.provider)===q.provider))})).sort((a,b)=>b.used.requests-a.used.requests);
+ return {rows,used:all.filter(q=>q.used.requests>0),unused:all.filter(q=>!q.used.requests&&!q.historical)}
+}
 function renderUsageOverview(d){
- const root=$("settingsUsageResults"),fragment=document.createDocumentFragment();
- const rows=Array.isArray(d.rows)?d.rows:[],pools=d.pools||{};
- fragment.append(usageModeBar("自动模式","auto",usageSum(rows.filter(r=>r.mode==="auto"||r.mode==="shared")),pools.shared));
- fragment.append(usageModeBar("自由模式","free",usageSum(rows.filter(r=>r.mode==="free")),pools.free));
- fragment.append(usageModeBar("个人模式","personal",usageSum(rows.filter(r=>r.mode==="personal")),pools.personal));
- const automaticCount=new Set([...(d.automaticModels||d.sharedModels||[]),...(!d.catalogComplete?(S.sharedFreeModels||[]).map(m=>({provider:"openrouter",model:m.sharedModel||String(m.id||"").replace(/^free:or\//,"")})):[])].filter(m=>m.model).map(m=>m.provider+"|"+m.model)).size;
- const modelHeading=node("div","usage-mode-head usage-title");modelHeading.append(node("strong","","模型用量"),node("span","usage-mode-count",(d.catalogComplete?"":"已知 ")+"免费自动线路 "+automaticCount+" 项"));fragment.append(modelHeading);
- const list=usageModelRows(d),details=node("details","compact-model-manage");details.append(node("summary","","模型用量详情"));if(list.length)details.append(usageTable(["模型名称","今日用量"],list));else details.append(node("p","small-note","暂无模型统计"));fragment.append(details);for(const [kind,title] of [["shared","平台免费额度"],["personal","个人 API 额度"]]){fragment.append(node("h3","usage-title",title),compactQuotaTable((d.quotas||[]).filter(q=>q.kind===kind),"provider"))}
- root.replaceChildren(fragment);
- renderUsageDetails(d);
+ const root=$("settingsUsageResults"),fragment=document.createDocumentFragment(),rows=(d.rows||[]).filter(r=>["auto","shared","free","personal"].includes(r.mode)),all=usageSum(rows);
+ fragment.append(node("h3","usage-title","聊天使用量 · "+usageNum(all.requests)+" 次"));
+ for(const [title,mode,keys] of [["自动模式","auto",["auto","shared"]],["自由模式","free",["free"]],["个人模式","personal",["personal"]]])fragment.append(usageModeBar(title,mode,usageSum(rows.filter(r=>keys.includes(r.mode))),all));
+ const list=usageModelRows(d);if(list.length){const detail=node("details","compact-model-manage");detail.open=true;detail.append(node("summary","","已使用模型 · "+list.length),usageTable(["模型","调用","Tokens"],list));fragment.append(detail)}
+ for(const [kind,title] of [["shared","平台使用量"],["personal","个人 API 使用量"]]){const groups=usageProviderGroups(d,kind);fragment.append(node("h3","usage-title",title));if(groups.used.length)fragment.append(compactQuotaTable(groups.used,kind,groups.rows));else fragment.append(node("p","small-note","本期暂无已记录调用"));if(groups.unused.length){const folded=node("details","compact-model-manage");folded.append(node("summary","","其他已连接线路 ("+groups.unused.length+")"),compactQuotaTable(groups.unused,kind,groups.rows));fragment.append(folded)}}
+ const audio=(d.rows||[]).filter(r=>["voice-asr","voice-tts"].includes(r.mode));fragment.append(node("h3","usage-title","语音与图片"));
+ fragment.append(usageTable(["项目","已记录用量"],[["语音识别成功请求",usageNum(usageSum(audio.filter(r=>r.mode==="voice-asr")).succeeded)],["语音生成成功请求",usageNum(usageSum(audio.filter(r=>r.mode==="voice-tts")).succeeded)],["免费作图成功任务",d.imageUsage?usageNum(Number(d.imageUsage.succeeded)||0):"未提供"]]));
+ if(d.legacyRows?.length){const old=node("details","compact-model-manage");old.append(node("summary","","历史 UTC 用量（独立口径）"),usageTable(["UTC 日期","调用","Tokens"],d.legacyRows.map(r=>[r.day,usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));fragment.append(old)}
+ root.replaceChildren(fragment);renderUsageDetails(d)
 }
 function renderUsageDetails(d){
- const root=$("settingsUsageDetails");root.replaceChildren();
- root.append(node("p","settings-hint","自动模式使用平台共享免费额度；自由模式使用用户绑定的免费模型；个人模式使用本人授权的模型。自由与个人模式可能共用同一服务商账号，额度不可相加。旧版误归入个人模式的记录无法可靠拆分，保留历史分类。仅汇总已核实且未过恢复时间的每日请求额度。"));
- if(d.pools?.shared){
-  const p=d.pools.shared;
-  root.append(node("p","settings-hint","共享已知 "+p.known+" 个额度池 · 未知 "+p.unknown+" 个；个人已知 "+d.pools.personal.known+" 个 · 未知 "+d.pools.personal.unknown+" 个。额度为上次实测，不保证此刻可用。"));
-  if(p.referenceEntries?.length)root.append(node("p","settings-hint","参考值：Groq GPT-OSS 20B 官方免费方案每日 1,000 次；参考总量 "+usageNum(p.referenceTotal)+" 次。参考百分比只计算已测额度池消耗占参考总量的比例，Groq 实际使用量和其他线路总额度未知，不是实际整体使用率。官方来源：https://console.groq.com/docs/rate-limits"));
-  const same=(d.quotas||[]).filter(q=>q.sharesSitePool);if(same.length)root.append(node("p","settings-hint",same.map(q=>usageProviderName(q.provider)).join("、")+" 与本站使用同一密钥，不另算个人额度。"));
- }
- root.append(node("p","settings-hint","本站统计目前覆盖聊天请求；图片及语音等其他计量单位不混入请求额度。"));
-
- const rows=Array.isArray(d.rows)?d.rows:[],all=usageSum(rows);
- const modeRows=[["自动模式（含旧共享）",rows.filter(r=>r.mode==="auto"||r.mode==="shared")],["自由模式",rows.filter(r=>r.mode==="free")],["个人模式（含旧未区分记录）",rows.filter(r=>r.mode==="personal")],["合计",rows]];
- root.append(node("h3","usage-title","今日聊天使用量"),usageTable(["模式","请求","成功/失败","Tokens"],modeRows.map(([label,list])=>{const t=usageSum(list);return [label,usageNum(t.requests),usageNum(t.succeeded)+"/"+usageNum(t.failed),usageToken(t.total_tokens,t.reported,t.requests)]})));
- root.append(node("p","settings-hint","输入 "+usageToken(all.input_tokens,all.reported,all.requests)+" · 输出 "+usageToken(all.output_tokens,all.reported,all.requests)+" · 已报告 "+usageNum(all.reported)+"/"+usageNum(all.requests)+" 次。本站不设统一每日聊天上限，实际可用量取决于服务商。"));
- if(d.historical?.reported>0)root.append(node("p","settings-hint","今日未分类历史：已保存 "+usageNum(d.historical.reported)+" 条回复，已报告 "+usageNum(d.historical.total_tokens)+" Tokens（不重复计入新统计；旧记录不能可靠区分自动与自由模式）。"));
- const groups=new Map();
- for(const r of rows){const key=JSON.stringify([r.mode,r.actual_provider||r.provider,r.actual_model||r.model]);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r)}
- root.append(node("h3","usage-title","模型与服务商明细"));
- if(groups.size)root.append(usageTable(["模式 / 服务商 / 模型","请求","Tokens"],[...groups.entries()].map(([key,list])=>{const [mode,provider,model]=JSON.parse(key),t=usageSum(list);return [(mode==="auto"?"自动":mode==="shared"?"旧共享":mode==="free"?"自由":"个人")+" · "+usageProviderName(provider)+" · "+model,usageNum(t.requests),usageToken(t.total_tokens,t.reported,t.requests)]})));
- else root.append(node("p","settings-hint","今日尚无新版统计记录。"));
- for(const [kind,title] of [["shared","自动模式及共享免费线路额度"],["personal","个人 API 额度"]]){
-  root.append(node("h3","usage-title",title));
-  const items=(d.quotas||[]).filter(x=>x.kind===kind);
-  if(!items.length){root.append(node("p","settings-hint",kind==="personal"?"暂无已连接个人服务商":"暂无共享线路"));continue}
-  for(const q of items){
-   const box=node("section","usage-provider");
-   box.append(node("strong","usage-provider-title",usageProviderName(q.provider)));
-   const providerRows=rows.filter(r=>(kind==="personal"?["personal","free"].includes(r.mode):["auto","shared"].includes(r.mode))&&(r.actual_provider||r.provider)===q.provider),used=usageSum(providerRows);
-   box.append(node("p","settings-hint","本人今日本站请求 "+usageNum(used.requests)+" 次 · Tokens "+usageToken(used.total_tokens,used.reported,used.requests)));
-   if(!q.snapshots?.length){
-    box.append(node("p","settings-hint",(q.selectedModel?q.selectedModel+" · ":"")+(q.sharesSitePool?"共用本站额度":q.unavailable?"额度暂时无法读取":"总额度及剩余额度未提供；已使用量见上方")));
-   }else for(const snap of q.snapshots){
-    const current=Date.now(),age=Number(snap.at)||0;
-    box.append(node("p","usage-observed",(snap.model==="account"?"账号额度":snap.model)+" · "+(age?new Date(age).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}):"未知时间")+(snap.stale?" · 读取失败，保留上次":" · 上次实测")));
-    if(snap.fields?.length)box.append(usageTable(["额度项目","总量","上次已用","上次剩余"],snap.fields.map(f=>[f.label+(f.resetAt&&f.resetAt<=current?"（已过恢复时间）":""),usageNum(f.limit),usageNum(f.limit-f.remaining),usageNum(f.remaining)])));
-    else box.append(node("p","settings-hint","服务商未返回可核实的请求总量与剩余。"));
-    const resets=(snap.fields||[]).filter(f=>f.resetAt).map(f=>f.label+"："+new Date(f.resetAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false})+(f.resetAt<=current?"（等待新数据）":""));
-    if(resets.length)box.append(node("p","settings-hint","恢复时间："+resets.join("；")));
-    if(q.provider==="groq")box.append(node("p","settings-hint","每日 Token 总额度及剩余需以 Groq 账号页面为准，响应头未提供。"));
-    if(snap.source==="key"){
-     const credits=[];if(snap.dailyCredit!==null&&snap.dailyCredit!==undefined)credits.push("今日 Key 消耗 $"+usageNum(snap.dailyCredit));
-     if(snap.creditLimit!==null&&snap.creditLimit!==undefined)credits.push("Key 支出上限 $"+usageNum(snap.creditLimit));
-     if(snap.creditRemaining!==null&&snap.creditRemaining!==undefined)credits.push("Key 剩余支出限额 $"+usageNum(snap.creditRemaining));
-     if(credits.length)box.append(node("p","settings-hint",credits.join(" · ")+"（不是充值余额）"));
-    }
-   }
-   root.append(box);
-  }
- }
- $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"});
+ const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","聊天、语音和作图分别统计。北京时间统计仅覆盖新版记录；历史 UTC 汇总单独保留，不与新记录相加。系统本机语音不计入云端用量。服务商账户额度为最近核实值，不等于本站调用量。共享额度不可相加为个人余额。"));
+ if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
+ $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"})
 }
+let usageRange="today";
 async function loadUsageOverview(force=false){
  const owner=S.user?.id;if(!owner||!$("settingsUsage").open)return;
  const target=$("settingsQuotaSummary"),button=$("settingsUsageRefresh");
  if(usageOverviewCache?.owner!==owner){usageOverviewCache=null;$("settingsUsageResults").replaceChildren();$("settingsUsageDetails").replaceChildren();$("settingsUsageExplanation").hidden=true;$("settingsUsageExplain").setAttribute("aria-expanded","false")}
- if(!force&&usageOverviewCache&&Date.now()-usageOverviewCache.at<30000&&usageOverviewCache.data.day===new Date().toISOString().slice(0,10)){renderUsageOverview(usageOverviewCache.data);return}
- if(usageOverviewFlight?.owner===owner)return usageOverviewFlight.job;
- const flight={owner,job:null};usageOverviewFlight=flight;button.disabled=true;target.textContent="正在读取真实用量…";
+ if(!force&&usageOverviewCache&&Date.now()-usageOverviewCache.at<30000&&usageOverviewCache.data.day===new Date(Date.now()+28800000).toISOString().slice(0,10)&&usageOverviewCache.data.range===usageRange){renderUsageOverview(usageOverviewCache.data);return}
+ if(usageOverviewFlight?.owner===owner&&usageOverviewFlight.range===usageRange)return usageOverviewFlight.job;
+ const flight={owner,range:usageRange,job:null};usageOverviewFlight=flight;button.disabled=true;target.textContent="正在读取真实用量…";
  flight.job=(async()=>{try{
-  const d=await api("/api/usage/overview",undefined,15000);
+  const d=await api("/api/usage/overview?range="+encodeURIComponent(flight.range),undefined,15000);
   if(S.user?.id!==owner||usageOverviewFlight!==flight)return;
   usageOverviewCache={owner,at:Date.now(),data:d};renderUsageOverview(d);
- }catch(e){if(S.user?.id===owner&&usageOverviewFlight===flight){if(usageOverviewCache)renderUsageOverview(usageOverviewCache.data);target.textContent="读取失败"+(usageOverviewCache?"，保留上次数据":"")+"，可刷新重试"}}
+ }catch(e){if(S.user?.id===owner&&usageOverviewFlight===flight){if(usageOverviewCache?.data.range===flight.range)renderUsageOverview(usageOverviewCache.data);else $("settingsUsageResults").replaceChildren();target.textContent="读取失败，可刷新重试"}}
  finally{if(usageOverviewFlight===flight){usageOverviewFlight=null;button.disabled=false}}})();
  return flight.job;
 }
@@ -4504,26 +4451,42 @@ function openKeyPanel(provider,backPage=null){
 }
 
 
-const iv={items:[],i:0,scale:1,x:0,y:0,touch:null,lastTap:null,lastTouchEnd:0,origin:null};
-function ivTransform(){$("ivImage").style.transform="translate("+iv.x+"px,"+iv.y+"px) scale("+iv.scale+")"}
+const iv={items:[],i:0,scale:1,x:0,y:0,touch:null,lastTap:null,lastTouchEnd:0,origin:null,objectUrl:null,request:null,epoch:0};
+function ivTransform(){const im=$("ivImage"),stage=$("ivStage"),fit=Math.min(stage.clientWidth/Math.max(1,im.naturalWidth),stage.clientHeight/Math.max(1,im.naturalHeight));const maxX=Math.max(0,(im.naturalWidth*fit*iv.scale-stage.clientWidth)/2),maxY=Math.max(0,(im.naturalHeight*fit*iv.scale-stage.clientHeight)/2);iv.x=Math.max(-maxX,Math.min(maxX,iv.x));iv.y=Math.max(-maxY,Math.min(maxY,iv.y));im.style.transform="translate("+iv.x+"px,"+iv.y+"px) scale("+iv.scale+")"}
 function ivReset(){iv.scale=1;iv.x=0;iv.y=0;ivTransform()}
 function ivClose(){
  if($("imageViewer").hidden)return;
  $("imageViewer").hidden=true;document.documentElement.classList.remove("image-viewing");document.body.classList.remove("image-viewing");
- $("ivImage").removeAttribute("src");$("ivThumbs").replaceChildren();iv.items=[];iv.touch=null;iv.lastTap=null;
+ ivReleaseDocument();$("ivImage").removeAttribute("src");$("ivThumbs").replaceChildren();iv.items=[];iv.touch=null;iv.lastTap=null;
  iv.origin?.focus?.({preventScroll:true});iv.origin=null;
 }
 function ivShow(i){
  if(!iv.items.length)return;
  iv.i=(i+iv.items.length)%iv.items.length;
- const it=iv.items[iv.i];$("ivImage").src=it.src;$("ivImage").alt=it.alt||"图片预览";
+ const it=iv.items[iv.i];ivReleaseDocument();$("ivName").textContent=it.alt||"图片";$("ivDownload").href=it.src;$("ivDownload").download=it.alt||"图片";$("ivImage").hidden=it.kind!=="image"&&!!it.kind;$("ivStage").dataset.kind=$("ivImage").hidden?"document":"image";$("ivDocument").hidden=!$("ivImage").hidden;if($("ivImage").hidden){$("ivImage").removeAttribute("src");void ivLoadDocument(it)}else{$("ivImage").src=it.src;$("ivImage").alt=it.alt||"图片预览"}
  $("ivCounter").textContent=(iv.i+1)+" / "+iv.items.length;ivReset();$("ivThumbs").replaceChildren();
  for(const [k,item] of iv.items.entries()){
   const b=node("button","iv-thumb"+(k===iv.i?" active":""));b.type="button";b.setAttribute("aria-label","第 "+(k+1)+" 张图片");
-  const t=node("img");t.src=item.src;t.alt="";t.loading="lazy";b.append(t);
+  if(!item.kind||item.kind==="image"){const t=node("img");t.src=item.src;t.alt="";t.loading="lazy";b.append(t)}else{b.append(iconSlot(item.kind));renderIcons(b)}
   b.addEventListener("click",()=>ivShow(k));$("ivThumbs").append(b);
-  if(k===iv.i)requestAnimationFrame(()=>{if(b.isConnected)b.scrollIntoView({block:"nearest",inline:"nearest"})});
+  if(k===iv.i)requestAnimationFrame(()=>{if(b.isConnected){const strip=$("ivThumbs");strip.scrollLeft=Math.max(0,b.offsetLeft-strip.offsetLeft-(strip.clientWidth-b.clientWidth)/2)}});
  }
+}
+function ivReleaseDocument(){iv.epoch++;iv.request?.abort();iv.request=null;const doc=$("ivDocument");doc.querySelectorAll("video").forEach(v=>{v.pause();v.removeAttribute("src");v.load()});doc.replaceChildren();if(iv.objectUrl){URL.revokeObjectURL(iv.objectUrl);iv.objectUrl=null}}
+async function ivLoadDocument(it){
+ const doc=$("ivDocument"),epoch=iv.epoch,ctrl=new AbortController();iv.request=ctrl;doc.replaceChildren(node("p","","正在读取文件…"));
+ try{
+  const type=String(it.type||""),isPdf=type==="application/pdf"||/\.pdf$/i.test(it.alt),video=it.kind==="video";
+  if(video||isPdf){const r=await fetch(it.src,{credentials:"same-origin",signal:ctrl.signal});if(!r.ok)throw Error("文件读取失败");const blob=await r.blob();if(epoch!==iv.epoch)return;
+   iv.objectUrl=URL.createObjectURL(new Blob([blob],{type:isPdf?"application/pdf":type||"video/mp4"}));
+   const el=document.createElement(video?"video":"iframe");if(video){el.controls=true;el.playsInline=true;el.preload="metadata"}else{el.title=it.alt||"PDF";el.setAttribute("sandbox","");el.setAttribute("referrerpolicy","no-referrer")}el.src=iv.objectUrl;doc.replaceChildren(el);return}
+  const r=await fetch(it.src+"?preview=1",{credentials:"same-origin",signal:ctrl.signal}),data=await r.json();if(epoch!==iv.epoch)return;
+  if(!r.ok||!data.ok)throw Error(data.error||"此格式请下载查看");doc.replaceChildren(node("pre","",data.text||"空文件"));if(data.truncated)doc.append(node("p","","预览已截取，下载原文件查看完整内容"));
+ }catch(e){if(epoch===iv.epoch&&e.name!=="AbortError")doc.replaceChildren(node("p","",e.message||"此文件请下载查看"))}
+}
+function ivOpenFile(file,origin){
+ const kind=uploadedFileKind(file),items=kind==="image"?uploadedFileItems.filter(f=>uploadedFileKind(f)==="image"):[file];
+ iv.items=items.map(f=>({src:f.url,alt:f.name||"附件",type:f.type,kind:uploadedFileKind(f)}));iv.origin=origin;iv.lastTap=null;$("imageViewer").hidden=false;document.documentElement.classList.add("image-viewing");document.body.classList.add("image-viewing");ivShow(Math.max(0,items.findIndex(f=>f.id===file.id)));$("imageViewer").focus({preventScroll:true})
 }
 function isPreviewableImage(img){
  if(!img||!img.src||!img.getClientRects().length)return false;
@@ -4541,7 +4504,7 @@ function ivOpen(img){
  $("imageViewer").hidden=false;document.documentElement.classList.add("image-viewing");document.body.classList.add("image-viewing");
  ivShow(found.indexOf(img));$("imageViewer").focus({preventScroll:true});
 }
-function ivZoom(){if(iv.scale>1)ivReset();else{iv.scale=2.7;iv.x=0;iv.y=0;ivTransform()}}
+function ivZoom(){if($("ivStage").dataset.kind==="document")return;if(iv.scale>1)ivReset();else{iv.scale=2.7;iv.x=0;iv.y=0;ivTransform()}}
 function ivDistance(a,b){return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
 function wireImageViewer(){
  document.addEventListener("click",e=>{
@@ -4561,8 +4524,9 @@ function wireImageViewer(){
  const stage=$("ivStage");
  stage.addEventListener("dblclick",e=>{e.preventDefault();if(Date.now()-iv.lastTouchEnd>550)ivZoom()});
  stage.addEventListener("touchstart",e=>{
+  if(stage.dataset.kind==="document")return;
   if(e.touches.length===2){iv.touch={pinch:true,d:ivDistance(e.touches[0],e.touches[1]),s:iv.scale};iv.lastTap=null}
-  else if(e.touches.length===1){const t=e.touches[0];if(iv.scale===1&&t.clientX<=24){iv.touch=null;return}iv.touch={x:t.clientX,y:t.clientY,lx:t.clientX,ly:t.clientY,moved:false,pinch:false}}
+  else if(e.touches.length===1){const t=e.touches[0];if(iv.scale===1&&t.clientX<=16){iv.touch=null;return}iv.touch={x:t.clientX,y:t.clientY,lx:t.clientX,ly:t.clientY,moved:false,pinch:false}}
  },{passive:false});
  stage.addEventListener("touchmove",e=>{
   const s=iv.touch;if(!s)return;
@@ -4961,17 +4925,8 @@ function wire(){
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
  $("settingsBtn").addEventListener("click",()=>void openSettings());
  $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)void loadModelInstruction()});
- for(const radio of els('input[name="chatTextSize"]')){
-  radio.addEventListener("change",()=>{if(radio.checked){previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}});
- }
- $("chatTextSizeSave").addEventListener("click",()=>{
-  const selected=$('settingsTextSize').querySelector('input[name="chatTextSize"]:checked')?.value||"normal";
-  if(!Object.hasOwn(CHAT_TEXT_SIZES,selected))return;
-  try{localStorage.setItem(CHAT_TEXT_SIZE_KEY,selected)}
-  catch{$("chatTextSizeStatus").textContent="保存失败，请检查浏览器存储权限";return;}
-  applyChatTextSize(selected);
-  $("chatTextSizeStatus").textContent="已保存，聊天文字大小已应用";
- });
+ for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
+ for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
  $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open)void loadUsageOverview()});
  $("settingsUsageRefresh").addEventListener("click",()=>void loadUsageOverview(true));
  $("settingsUsageExplain").addEventListener("click",()=>{const panel=$("settingsUsageExplanation"),button=$("settingsUsageExplain");panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden))});
@@ -4981,7 +4936,7 @@ function wire(){
   try{localStorage.setItem("aigzt:dictation-language",lang)}catch{flashError("语音语言设置未保存，请检查浏览器权限")}
  });
  $("settingsOpenConnections").addEventListener("click",()=>{hide("settingsDialog");openKeyPanel(undefined,"settingsDialog")});
- $("settingsOpenFiles").addEventListener("click",()=>{hide("settingsDialog");void openFiles()});
+ $("settingsOpenFiles").addEventListener("click",()=>void openFiles(false,true));$("filesMore").addEventListener("click",()=>void openFiles(true));
  $("settingsOpenCoding").addEventListener("click",()=>{
   if($("prompt").value.trim()&&!confirm("进入编程助手会替换当前未发送的草稿，继续吗？"))return;
   hide("settingsDialog");startCoding();
