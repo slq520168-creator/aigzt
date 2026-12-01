@@ -1103,14 +1103,14 @@ function updateTokenSettingsSummary(){
   if(Number.isSafeInteger(u.input)&&u.input>=0)input+=u.input;
   if(Number.isSafeInteger(u.output)&&u.output>=0)output+=u.output;
  }
- target.textContent=reported?"当前已加载聊天 · "+reported+" 条已报告用量 · 输入 "+input.toLocaleString()+" · 输出 "+output.toLocaleString()+" · 合计 "+total.toLocaleString()+" tokens":"当前聊天暂无服务商返回的 Token 统计";
+ target.textContent=reported?"当前已加载聊天 · "+reported+" 条已报告用量（可能仅部分请求返回 Tokens） · 输入 "+input.toLocaleString()+" · 输出 "+output.toLocaleString()+" · 合计 "+total.toLocaleString()+" tokens":"当前聊天暂无服务商返回的 Token 统计";
 }
 let usageOverviewCache=null,usageOverviewFlight=null;
 function usageNum(n){return typeof n==="number"&&Number.isFinite(n)?n.toLocaleString("zh-CN"):"未提供"}
 function usageSum(rows){
  return rows.reduce((v,r)=>{for(const k of ["requests","succeeded","failed","reported","input_tokens","output_tokens","total_tokens"])v[k]+=(Number(r[k])||0);return v},{requests:0,succeeded:0,failed:0,reported:0,input_tokens:0,output_tokens:0,total_tokens:0});
 }
-function usageToken(n,reported,requests){return reported||!requests?usageNum(n):"未报告"}
+function usageToken(n,reported,requests){return reported?usageNum(n)+(reported<requests?"（部分）":""):requests?"未报告":usageNum(n)}
 function usageTable(headers,rows){
  const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),thead=node("thead"),tr=node("tr");
  for(const x of headers)tr.append(node("th","",String(x)));
@@ -1121,14 +1121,15 @@ function usageTable(headers,rows){
 }
 function usageProviderName(p){return p?providerLabel(p):"未确定"}
 function usagePercent(pool){
+ const clamp=n=>Number.isFinite(n)?Math.min(100,Math.max(0,n)):null;
  if(!pool||!pool.known||!Number.isFinite(pool.total)||pool.total<=0)return {percent:null,label:"额度待核实",reference:false};
- if(!pool.unknown)return {percent:100*pool.used/pool.total,label:"已用",reference:false};
- if(Number.isFinite(pool.referencePercent))return {percent:pool.referencePercent,label:"已知消耗 / 参考额度",reference:true};
+ if(!pool.unknown){const percent=clamp(100*pool.used/pool.total);return {percent,label:percent===null?"额度待核实":"已用",reference:false};}
+ if(Number.isFinite(pool.referencePercent))return {percent:clamp(pool.referencePercent),label:"已知消耗 / 参考额度",reference:true};
  return {percent:null,label:"总体额度待核实",reference:false};
 }
 function usageModeBar(title,mode,total,all){
  const section=node("section","usage-mode"),head=node("div","usage-mode-head");head.append(node("strong","",title),node("span","usage-mode-count",usageNum(total.requests)+" 次"));section.append(head);
- const track=node("div","usage-progress"),fill=node("span","usage-progress-fill");fill.style.width=(all.requests?100*total.requests/all.requests:0)+"%";track.append(fill);section.append(track);
+ const track=node("div","usage-progress"),fill=node("span","usage-progress-fill");const share=all.requests>0?100*total.requests/all.requests:0;fill.style.width=(Number.isFinite(share)?Math.min(100,Math.max(0,share)):0)+"%";track.append(fill);section.append(track);
  const foot=node("div","usage-mode-foot");foot.append(node("span","","成功 "+usageNum(total.succeeded)+" · 失败 "+usageNum(total.failed)),node("span","","Tokens "+usageToken(total.total_tokens,total.reported,total.requests)));section.append(foot);return section
 }
 function usageModelRows(d){
@@ -1138,11 +1139,11 @@ function usageModelRows(d){
 function compactQuotaTable(items,kind,rows){
  const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),head=node("thead"),tr=node("tr");
  for(const label of ["服务商","调用","Tokens","额度剩余"])tr.append(node("th","",label));head.append(tr);table.append(head);const body=node("tbody");
- for(const q of items){const p=q.provider,used=q.used||usageSum([]),valid=(q.snapshots||[]).filter(x=>!x.stale).flatMap(x=>(x.fields||[]).filter(f=>/每日请求/.test(f.label)&&(!f.resetAt||f.resetAt>Date.now())&&Number.isFinite(f.limit)&&Number.isFinite(f.remaining)).map(f=>({x,f}))),unique=valid.length===1?valid[0]:valid.find(x=>x.x.model==="account");
-  const row=node("tr"),label=node("td"),btn=node("button","quota-provider-link");btn.type="button";btn.append(providerLogo(p),node("span","",providerLabel(p)));label.append(btn);row.append(label,node("td","",usageNum(used.requests)),node("td","",usageToken(used.total_tokens,used.reported,used.requests)),node("td","",unique&&!q.sharesSitePool?usageNum(unique.f.remaining):"—"));body.append(row);
+ for(const q of items){const p=q.provider,used=q.used||usageSum([]),now=Date.now(),quota=q.dailyQuota,valid=quota&&Number.isFinite(quota.validUntil)&&quota.validUntil>now&&quota.at<=now&&!q.sharesSitePool;
+  const row=node("tr"),label=node("td"),btn=node("button","quota-provider-link");btn.type="button";btn.append(providerLogo(p),node("span","",providerLabel(p)));label.append(btn);row.append(label,node("td","",usageNum(used.requests)),node("td","",usageToken(used.total_tokens,used.reported,used.requests)),node("td","",valid?usageNum(quota.remaining):q.sharesSitePool?"共用":"未提供"));body.append(row);
   const detail=node("tr","quota-detail-row"),cell=node("td");cell.colSpan=4;detail.hidden=true;btn.setAttribute("aria-expanded","false");btn.onclick=()=>{detail.hidden=!detail.hidden;btn.setAttribute("aria-expanded",String(!detail.hidden))};
-  if(q.sharesSitePool)cell.append(node("p","small-note","共用平台额度"));if(!q.snapshots?.length)cell.append(node("p","small-note","账户额度未提供"));
-  for(const snap of q.snapshots||[]){cell.append(node("p","small-note",(snap.model||"账号")+" · "+new Date(snap.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+(snap.stale?" · 上次记录":"")));if(snap.fields?.length)cell.append(usageTable(["额度项目","总量","已用","剩余"],snap.fields.map(f=>[f.label,usageNum(f.limit),usageNum(f.limit-f.remaining),usageNum(f.remaining)])))}
+  if(q.sharesSitePool)cell.append(node("p","small-note","共用平台额度"));else if(!valid)cell.append(node("p","small-note","有效每日额度未提供；下方快照仅供核对。"));
+  for(const snap of q.snapshots||[]){cell.append(node("p","small-note",(snap.model||"账号")+" · "+new Date(snap.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"})+(snap.stale||!Number.isFinite(snap.at)||snap.at>Date.now()||snap.fields?.some(f=>!Number.isFinite(f.resetAt)||f.resetAt<=Date.now())?" · 历史快照（非当前余额）":"")));if(snap.fields?.length)cell.append(usageTable(["额度项目","总量","已用","剩余"],snap.fields.map(f=>[f.label,usageNum(f.limit),usageNum(f.limit-f.remaining),usageNum(f.remaining)])))}
   const mr=rows.filter(r=>(r.actual_provider||r.provider)===p);if(mr.length)cell.append(usageTable(["模型","调用","Tokens"],mr.map(r=>[r.actual_model||r.model,usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));
   detail.append(cell);body.append(detail)
  }table.append(body);wrap.append(table);return wrap
@@ -1155,7 +1156,7 @@ function usageProviderGroups(d,kind){
 }
 function renderUsageOverview(d){
  const root=$("settingsUsageResults"),fragment=document.createDocumentFragment(),rows=(d.rows||[]).filter(r=>["auto","shared","free","personal"].includes(r.mode)),all=usageSum(rows);
- fragment.append(node("h3","usage-title","聊天使用量 · "+usageNum(all.requests)+" 次"));
+ fragment.append(node("h3","usage-title","聊天模型调用 · "+usageNum(all.requests)+" 次"),node("p","small-note","已保存用户消息 "+usageNum(d.savedUserMessages)+" 条 · 成功 "+usageNum(all.succeeded)+" · 失败 "+usageNum(all.failed)));
  for(const [title,mode,keys] of [["自动模式","auto",["auto","shared"]],["自由模式","free",["free"]],["个人模式","personal",["personal"]]])fragment.append(usageModeBar(title,mode,usageSum(rows.filter(r=>keys.includes(r.mode))),all));
  const list=usageModelRows(d);if(list.length){const detail=node("details","compact-model-manage");detail.open=true;detail.append(node("summary","","已使用模型 · "+list.length),usageTable(["模型","调用","Tokens"],list));fragment.append(detail)}
  for(const [kind,title] of [["shared","平台使用量"],["personal","个人 API 使用量"]]){const groups=usageProviderGroups(d,kind);fragment.append(node("h3","usage-title",title));if(groups.used.length)fragment.append(compactQuotaTable(groups.used,kind,groups.rows));else fragment.append(node("p","small-note","本期暂无已记录调用"));if(groups.unused.length){const folded=node("details","compact-model-manage");folded.append(node("summary","","其他已连接线路 ("+groups.unused.length+")"),compactQuotaTable(groups.unused,kind,groups.rows));fragment.append(folded)}}
@@ -1165,8 +1166,8 @@ function renderUsageOverview(d){
  root.replaceChildren(fragment);renderUsageDetails(d)
 }
 function renderUsageDetails(d){
- const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","聊天、语音和作图分别统计。北京时间统计仅覆盖新版记录；历史 UTC 汇总单独保留，不与新记录相加。系统本机语音不计入云端用量。服务商账户额度为最近核实值，不等于本站调用量。共享额度不可相加为个人余额。"));
- if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
+ const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","模型调用按已记录的请求次数统计，单条消息可触发多次调用；已保存用户消息单独统计（含聊天内其他消息类型）。聊天、语音和作图分别统计。北京时间统计仅覆盖新版记录；历史 UTC 汇总单独保留，不与新记录相加。系统本机语音不计入云端用量。服务商账户额度为最近核实值，不等于本站调用量。共享额度不可相加为个人余额。"));
+ if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史或未成功写入日表的回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
  $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"})
 }
 let usageRange="today";
@@ -3935,7 +3936,7 @@ async function continueTextReply(row,original,button){
   delete row._continuationPayload;
   status.remove();delete row.dataset.usage;
   appendMessage("assistant",result.reply,result.usedModel||result.model||null,row,Boolean(result.incomplete),result.assistantMessageId,row.dataset.saved==="1",Number(row.dataset.feedback)||0,result.usage||null,result.createdAt);
-  setPortraitState(row,"finished");void fetchChats();
+  setPortraitState(row,"finished");usageOverviewCache=null;void fetchChats();
  }catch(e){
   status.remove();
   if(row.isConnected&&S.chatId===chatId){
