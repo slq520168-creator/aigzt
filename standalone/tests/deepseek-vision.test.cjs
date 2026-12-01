@@ -12,6 +12,6 @@ test("DeepSeek vision capability is precise and both routes transmit native imag
  assert.match(w,/deepAgent\(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan\?\.parts\|\|\[\]\)/);
  assert.match(c,/requestModel=visionSwitch\?"deepseek-flash"/);
  assert.match(c,/cause\+" · "\+retained/);
- assert.match(h,/659-deepseek-vision/);
+ assert.ok(h.includes(w.match(/const ASSET_VERSION="([^"]+)"/)[1]));
  assert.doesNotThrow(()=>new Function(c));assert.doesNotThrow(()=>new Function(w.replace("export default {","return {")));
 });

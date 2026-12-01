@@ -3286,53 +3286,101 @@ function renderAttachments(){
 
  }
 }
-/* Keep iOS HEIC conversion for ordinary image attachments. */
+function attachmentImageEncoding(a){
+ if(!a||a.length<12)return "";
+ const ascii=(s,e)=>String.fromCharCode(...a.subarray(s,e));
+ if(a[0]===137&&ascii(1,4)==="PNG"&&a[4]===13&&a[5]===10&&a[6]===26&&a[7]===10)return "image/png";
+ if(a[0]===255&&a[1]===216&&a[2]===255)return "image/jpeg";
+ if(ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP")return "image/webp";
+ if(/^GIF8[79]a$/.test(ascii(0,6)))return "image/gif";
+ if(ascii(4,8)==="ftyp"){
+  const brands=[ascii(8,12)];for(let i=16;i+4<=Math.min(a.length,64);i+=4)brands.push(ascii(i,i+4));
+  if(brands.some(x=>x==="avif"||x==="avis"))return "image/avif";
+  if(brands.some(x=>["heic","heix","hevc","hevx","heim","heis","hevm","hevs"].includes(x)))return "image/heic";
+  if(brands.some(x=>x==="mif1"||x==="msf1"))return "image/heif";
+ }
+ if(ascii(0,2)==="BM")return "image/bmp";
+ if((ascii(0,2)==="II"&&a[2]===42&&a[3]===0)||(ascii(0,2)==="MM"&&a[2]===0&&a[3]===42))return "image/tiff";
+ return "";
+}
+function nativeAttachmentImage(type){return ["image/jpeg","image/png","image/webp"].includes(type)}
+function attachmentImageName(name,type){
+ const ext={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[type];
+ if(!ext)return name;
+ const current=String(name||"").match(/\.([^.]+)$/)?.[1]?.toLowerCase();
+ if(current===ext||type==="image/jpeg"&&current==="jpeg")return name;
+ return (String(name||"image").replace(/\.[^.]+$/,"")||"image")+"."+ext;
+}
+
+
 async function normalizeImageAttachment(file){
- const type=String(file.type||"").toLowerCase();
- const supported=["image/jpeg","image/png","image/webp"].includes(type);
- const heic=["image/heic","image/heif"].includes(type)||/\.(heic|heif)$/i.test(file.name||"");
- if(!supported&&!heic)return file;
- // Small native JPG/PNG/WebP files do not need browser conversion at all.
- if(supported&&file.size<=1450000)return file;
- let bitmap=null,preview=null,objectUrl="";
+ const actual=attachmentImageEncoding(new Uint8Array(await file.slice(0,64).arrayBuffer()));
+ const type=String(file.type||"").toLowerCase(),imageName=/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i.test(file.name||"");
+ if(!actual&&!type.startsWith("image/")&&!imageName)return file;
+ if(nativeAttachmentImage(actual)){
+  const name=attachmentImageName(file.name,actual);
+  if(type===actual&&name===file.name)return file;
+  return new File([file],name,{type:actual,lastModified:file.lastModified});
+ }
+ // Browser decodes unsupported photo encodings, then generates a standard JPEG.
+ // Original bytes stay on the user's device and existing R2 objects are never replaced.
+ let bitmap=null,preview=null,url="";
+ const input=actual&&actual!==type?new Blob([file],{type:actual}):file;
  try{
-  if(typeof createImageBitmap==="function"){
-   try{bitmap=await createImageBitmap(file)}catch{}
-  }
+  if(typeof createImageBitmap==="function"){try{bitmap=await createImageBitmap(input)}catch{}}
   if(!bitmap){
-   objectUrl=URL.createObjectURL(file);
+   url=URL.createObjectURL(input);
    preview=await new Promise((resolve,reject)=>{
-    const img=new Image();
-    img.onload=()=>resolve(img);
-    img.onerror=()=>reject(Error("参考图片无法读取，请选择 JPG 或 PNG 图片"));
-    img.src=objectUrl;
+    const img=new Image();const timer=setTimeout(()=>{img.onload=null;img.onerror=null;reject(Error("图片解码超时"))},15000);
+    img.onload=()=>{clearTimeout(timer);resolve(img)};
+    img.onerror=()=>{clearTimeout(timer);reject(Error("当前设备无法解码 "+(actual||type||"此图片")+"，原图未修改"))};
+    img.src=url;
    });
   }
-  const source=bitmap||preview,width=source.width||source.naturalWidth,height=source.height||source.naturalHeight;
-  if(!width||!height)throw Error("参考图片尺寸无效");
+  const source=bitmap||preview,width=bitmap?bitmap.width:preview.naturalWidth,height=bitmap?bitmap.height:preview.naturalHeight;
+  if(!width||!height)throw Error("图片尺寸无效");
   const canvas=document.createElement("canvas");
-  const encode=(maxSide,mime,quality)=>new Promise((resolve,reject)=>{
+  const encode=async(maxSide,quality)=>{
    const scale=Math.min(1,maxSide/Math.max(width,height));
-   canvas.width=Math.max(1,Math.round(width*scale));
-   canvas.height=Math.max(1,Math.round(height*scale));
-   const ctx=canvas.getContext("2d");
-   if(!ctx)return reject(Error("浏览器无法处理参考图片"));
-   ctx.drawImage(source,0,0,canvas.width,canvas.height);
-   canvas.toBlob(blob=>blob&&["image/webp","image/jpeg","image/png"].includes(blob.type)?
-    resolve(blob):reject(Error("图片编码失败，请换一张图片")),mime,quality);
-  });
-  let blob=await encode(768,"image/webp",.76);
-  // A PNG result is Safari's normal unsupported-WebP fallback, not a failure.
-  if(blob.size>1450000)blob=await encode(640,"image/jpeg",.7);
-  if(blob.size>1450000)blob=await encode(448,"image/png",1);
-  if(blob.size>1500000)throw Error("参考图片过大，请换一张较小的图片");
-  const ext=blob.type==="image/webp"?"webp":blob.type==="image/png"?"png":"jpg";
-  const base=String(file.name||"reference").replace(/\.[^.]+$/,"")||"reference";
-  return new File([blob],base+"."+ext,{type:blob.type});
- }finally{
-  bitmap?.close?.();
-  if(objectUrl)URL.revokeObjectURL(objectUrl);
+   canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+   const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("浏览器无法处理图片");
+   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,0,0,canvas.width,canvas.height);
+   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("图片转换失败")),"image/jpeg",quality));
+   if(attachmentImageEncoding(new Uint8Array(await blob.slice(0,64).arrayBuffer()))!=="image/jpeg")throw Error("图片转换未返回有效 JPEG");
+   return blob;
+  };
+  let blob=await encode(2048,.9);
+  if(blob.size>2000000)blob=await encode(1600,.86);
+  if(blob.size>2000000)blob=await encode(1280,.8);
+  if(blob.size>8000000)throw Error("转换后的图片仍超过分析容量");
+  return new File([blob],attachmentImageName(file.name,"image/jpeg"),{type:"image/jpeg"});
+ }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
+}
+async function uploadChatAttachment(file){
+ const selected=await normalizeImageAttachment(file);
+ if(!selected.size||selected.size>24000000)throw Error((!selected.size?"空文件：":"单文件最大24MB：")+file.name);
+ const body=new FormData();body.append("file",selected);
+ const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
+ const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||"HTTP "+r.status);
+ return d;
+}
+async function repairSavedImageAttachments(items,owner){
+ const result=[];
+ for(const item of items){
+  if(S.user?.id!==owner)throw Error("账户已切换");
+  if(!item.type?.startsWith("image/")){result.push(item);continue}
+  if(!/^\/api\/files\/[0-9a-f-]{36}$/i.test(item.url||""))throw Error("原图路径无效");
+  const r=await fetch(item.url,{credentials:"same-origin",cache:"no-store"});
+  if(!r.ok)throw Error("原图读取失败");
+  const blob=await r.blob(),file=new File([blob],item.name,{type:blob.type||item.type});
+  const actual=attachmentImageEncoding(new Uint8Array(await file.slice(0,64).arrayBuffer()));
+  // Valid original bytes need no re-upload, even if legacy MIME metadata was wrong.
+  if(nativeAttachmentImage(actual)){result.push(item);continue}
+  const normalized=await normalizeImageAttachment(file);
+  if(S.user?.id!==owner)throw Error("账户已切换");
+  result.push(await uploadChatAttachment(normalized));
  }
+ return result;
 }
 
 async function uploadSelected(files){
@@ -3345,17 +3393,8 @@ async function uploadSelected(files){
  try{
  for(const file of files){
   try{
-   const heic=/^image\/hei[cf]$/i.test(file.type||"")||/\.(heic|heif)$/i.test(file.name||"");
-   
    if(!current())break;
-   const selected=heic?await normalizeImageAttachment(file):file;
-   if(!current())break;
-   const max=24000000;
-    if(!selected.size||selected.size>max){flashError((!selected.size?"空文件：":"单文件最大24MB：")+file.name);continue}
-   const body=new FormData();body.append("file",selected);
-   const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
-   const d=await r.json().catch(()=>null);
-   if(!r.ok||!d?.ok)throw Error(d?.error||"HTTP "+r.status);
+   const d=await uploadChatAttachment(file);
    if(!current())break;
    S.attachments.push(d);renderAttachments();
   }catch(e){if(current())flashError("上传失败："+humanError(e))}
@@ -4051,14 +4090,19 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    updateAssistantText(bubble,streamedContent,true);
    appendMessageCopy(loading,streamedContent);
   }else bubble.replaceChildren();
-  const retry=messageTool("refresh-cw",automaticTurn?"继续":isImageMessage?"重新作图":"重试",()=>{
+  const retry=messageTool("refresh-cw",automaticTurn?"继续":isImageMessage?"重新作图":"重试",async()=>{
    if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
    const input=$("prompt");
    if((input.value.trim()||S.attachments.length)&&!confirm("重新发送会替换当前未发送的草稿和附件，继续吗？"))return;
    if(isImageMessage)setComposerMode("image");
    else{restoreChatInputMode();if(submittedCode){S.code=true;$("codeToggle").classList.add("active");$("codeToggle").setAttribute("aria-pressed","true");setComposerMode("text")}}
-   input.value=prompt;S.attachments=attached.slice();renderAttachments();
-   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:e?.code==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:submittedPayload});
+   const needsConversion=e?.code==="REQUEST_RETRYABLE"&&/图片编码需要转换|图片实际格式无效/.test(humanError(e));
+   let retryAttachments=attached.slice(),retryPayload=submittedPayload;
+   if(needsConversion){
+    S.uploading=true;retry.disabled=true;try{retryAttachments=await repairSavedImageAttachments(attached,mediaOwner);if(S.user?.id!==mediaOwner||!sentRow.isConnected)return;retryPayload={...submittedPayload,attachments:retryAttachments.map(x=>x.id)}}catch(err){flashError(humanError(err));return}finally{S.uploading=false;retry.disabled=false}
+   }
+   input.value=prompt;S.attachments=retryAttachments;renderAttachments();
+   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:e?.code==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload});
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=["REQUEST_PENDING","REQUEST_RETRYABLE","SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","CAPACITY"].includes(e?.code);
