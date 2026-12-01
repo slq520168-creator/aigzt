@@ -3858,9 +3858,26 @@ function restoreWorkspaceRoute(){
  }finally{restoringWorkspace=false}
 }
 
+/* Recover the original paid request without issuing another model invocation. */
+async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000){
+ if(!payload.requestId||!owner||S.user?.id!==owner)throw Object.assign(Error("原请求状态未确认"),{code:"REQUEST_UNCERTAIN"});
+ let last="missing",recovery=null;
+ for(let attempt=0;attempt<6&&Date.now()<deadline;attempt++){
+  if(S.user?.id!==owner)throw Object.assign(Error("账号已切换，停止查询"),{code:"REQUEST_UNCERTAIN"});
+  if(attempt)await new Promise(resolve=>setTimeout(resolve,Math.min(3000*attempt,10000)));
+  if(S.user?.id!==owner)throw Object.assign(Error("账号已切换，停止查询"),{code:"REQUEST_UNCERTAIN"});
+  try{recovery=await api("/api/chat/receipt/"+encodeURIComponent(payload.requestId),undefined,Math.min(7000,Math.max(1000,deadline-Date.now())))}catch{continue}
+  if(S.user?.id!==owner)throw Object.assign(Error("账号已切换，停止查询"),{code:"REQUEST_UNCERTAIN"});
+  last=recovery.state;
+  if(last==="complete"&&recovery.result?.chatId&&typeof recovery.result.reply==="string")return recovery.result;
+  if(last==="retryable")throw Object.assign(Error("原请求未完成，可手动继续"),{code:recovery.savedTurn?"SAVED_RETRYABLE":"REQUEST_RETRYABLE",savedTurn:recovery.savedTurn||null});
+  if(last==="uncertain"||last==="unavailable")break;
+ }
+ throw Object.assign(Error(last==="pending"?"原任务仍在处理，已保留请求编号":"连接中断，原任务结果未确认"),{code:last==="pending"?"REQUEST_PENDING":"REQUEST_UNCERTAIN"});
+}
 /* Streaming transport; only upstream emitted tokens are shown incrementally. */
 async function apiChatStream(payload,onDelta){
- const controller=new AbortController();let reader=null;
+ const controller=new AbortController();let reader=null;const owner=S.user?.id;
  const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
  const deadline=setTimeout(()=>controller.abort(),extended||payload.deepWork?210000:90000);
  try{
@@ -3878,13 +3895,21 @@ async function apiChatStream(payload,onDelta){
     if(event.type==="delta"&&typeof event.text==="string")onDelta(event.text);
     else if(event.type==="error")throw Object.assign(Error(event.error||"回复中断"),{code:event.code||null,upstreamStatus:event.upstreamStatus||null,savedTurn:event.savedTurn||null});
     else if(event.type==="done"){
-     if(!event.chatId||typeof event.reply!=="string")throw Error("回复中断，未收到完整结果");
+     if(!event.chatId||typeof event.reply!=="string")throw Object.assign(Error("回复中断，未收到完整结果"),{code:"STREAM_DISCONNECTED"});
      return event;
     }
    }
   }
-  throw Error("回复中断，未收到完整结果");
- }catch(e){if(controller.signal.aborted)throw Object.assign(Error("回复等待超时，原消息已保留，请重试"),{code:"UPSTREAM_NETWORK"});throw e}
+  throw Object.assign(Error("回复流提前结束"),{code:"STREAM_DISCONNECTED"});
+ }catch(e){
+  if(payload.deepWork&&(controller.signal.aborted||e?.name==="TypeError"||e?.code==="STREAM_DISCONNECTED"||e?.code==="REQUEST_PENDING"||/Load failed|Failed to fetch|network connection was lost/i.test(String(e?.message||"")))){
+   clearTimeout(deadline);if(reader){void reader.cancel().catch(()=>{});reader=null}
+   return await recoverChatReceipt(payload,owner);
+  }
+  if(controller.signal.aborted)throw Object.assign(Error("回复等待超时，原消息已保留，请重试"),{code:"UPSTREAM_NETWORK"});
+  if(e?.name==="TypeError"||/Load failed|Failed to fetch/i.test(String(e?.message||"")))throw Object.assign(Error("网络连接中断，原消息已保留"),{code:"UPSTREAM_NETWORK"});
+  throw e
+ }
  finally{clearTimeout(deadline);if(reader)void reader.cancel().catch(()=>{})}
 }
 // One user click, one continuation request; retain the original row and draft.
@@ -4118,6 +4143,16 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if((input.value.trim()||S.attachments.length)&&!confirm("重新发送会替换当前未发送的草稿和附件，继续吗？"))return;
    if(isImageMessage)setComposerMode("image");
    else{restoreChatInputMode();if(submittedCode){S.code=true;$("codeToggle").classList.add("active");$("codeToggle").setAttribute("aria-pressed","true");setComposerMode("text")}}
+   if(submittedPayload?.deepWork&&["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)){
+    S.busy=true;retry.disabled=true;$("sendBtn").disabled=true;
+    try{const result=await recoverChatReceipt(submittedPayload,mediaOwner);
+     if(S.user?.id!==mediaOwner||!sentRow.isConnected||!loading.isConnected)return;
+     S.chatId=result.chatId;if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;appendMessageCopy(sentRow,sentBody)}
+     appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);setPortraitState(loading,"finished");void fetchChats();usageOverviewCache=null;
+    }catch(err){if(S.user?.id===mediaOwner&&sentRow.isConnected){status.firstElementChild.textContent=humanError(err);if(["REQUEST_RETRYABLE","SAVED_RETRYABLE"].includes(err?.code)){e=err;retry.lastElementChild.textContent="重试"}}}
+    finally{if(S.user?.id===mediaOwner){S.busy=false;retry.disabled=false;$("sendBtn").disabled=false}}
+    return;
+   }
    const needsConversion=e?.code==="REQUEST_RETRYABLE"&&/图片编码需要转换|图片实际格式无效/.test(humanError(e));
    let retryAttachments=attached.slice(),retryPayload=submittedPayload;
    if(needsConversion){
