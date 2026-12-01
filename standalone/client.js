@@ -3665,7 +3665,8 @@ function freeToolCategoryArt(item){
 function freeToolLogoSources(item){
  let u=null;try{u=item.url?new URL(item.url):null}catch{}
  if(!u)return [SITE_BRAND_ICON];
- const host=u.hostname,provider=Object.keys(PROVIDER_BRAND_DOMAINS).find(p=>PROVIDER_BRAND_DOMAINS[p]===host||PROVIDER_BRAND_DOMAINS[p]===host.replace(/^www\./,"")),local=bundledBrandURL(host)||bundledBrandURL(host.replace(/^www\./,""))||bundledBrandURL(provider);return [local,"/tool-icons/v1/"+encodeURIComponent(host)].filter(Boolean);
+ if(FREE_TOOL_CATEGORY_ONLY_HOSTS.has(u.hostname))return [];
+ return ["/tool-icons/v1/"+encodeURIComponent(u.hostname)];
 }
 function loadFreeToolLogo(url){
  return new Promise(resolve=>{
