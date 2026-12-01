@@ -4001,12 +4001,15 @@ async function apiChatStream(payload,onDelta,onActivity=null){
 // One user click, one continuation request; retain the original row and draft.
 async function continueTextReply(row,original,button){
  if(S.busy||chatOpenLoading||S.freeToolsMode||!S.chatId||!row.dataset.messageId)return;
- // Tool tasks must resume through the authorized tool route, never the ordinary text continuation endpoint.
- if(String(original||"").includes("实际工具记录")){
-  if(!deepWorkSelected()||(!chatTools.repoId&&!chatTools.linkIds.length)){flashError("请先选择原任务的仓库或连接器及 DeepSeek 模型");return}
+ // Resume only the original saved task using its authorized resources.
+ let task=null;try{task=JSON.parse(row.dataset.usage||"null")?.deepTask||null}catch{}
+ const isToolTask=!!task||String(original||"").includes("实际工具记录");
+ if(isToolTask){
+  if(!task?.scope){flashError("旧工具回复没有任务绑定，请在正确仓库中明确发起新任务");return}
+  const scope=task.scope,selectedLinks=[...chatTools.linkIds].sort();
+  if(!deepWorkSelected()||S.model!==scope.model||(chatTools.repoId||"")!==(scope.repo?.id||"")||JSON.stringify(selectedLinks)!==JSON.stringify(scope.links.map(x=>x.id).sort())){flashError("请切回原任务的仓库、连接器及 DeepSeek 模型后继续");return}
   if(chatTools.repoId&&!chatTools.repositoryConsent){flashError("请在仓库入口确认读取授权，再继续工具任务");return}
   if($("prompt").value.trim()){flashError("输入框已有草稿，请发送或清空后再继续任务");return}
-  $("prompt").value="继续上一轮工具任务，沿用已确认的证据，从中断处继续实际执行，不重复读取已确认内容。";saveNormalDraft();void sendMessage();return;
  }
  const chatId=S.chatId,provider=S.provider,model=S.model;
  if(provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){openKeyPanel(provider);return}
@@ -4014,7 +4017,7 @@ async function continueTextReply(row,original,button){
  const bubble=row.querySelector(".bubble"),status=node("span","message-send-pending");
  const activity=createChatActivity(row);let tail="";
  try{
-  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid});
+  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid,...(isToolTask?{deepWork:{consent:true,links:[...chatTools.linkIds]},...(chatTools.repoId?{repositoryId:chatTools.repoId,repositoryConsent:true}:{})}:{})});
   const result=await apiChatStream(payload,token=>{tail+=token},activity.event);
   if(!row.isConnected||S.chatId!==chatId)return;
   if(result.assistantMessageId!==row.dataset.messageId)throw Error("续写消息编号不一致");

@@ -18,3 +18,23 @@ test("DeepSeek personal mode and execution protocol",()=>{
  assert.match(c,/renderDeepTools\(root\)/);assert.match(c,/deepWork:\{consent:true,links:/);
  assert.ok(h.includes(w.match(/const ASSET_VERSION="([^"]+)"/)[1]));assert.doesNotThrow(()=>new Function(c));assert.doesNotThrow(()=>new Function(w.replace("export default {","return {")));
 });
+
+test("DeepSeek work scope isolates independent requests and binds explicit continuations",()=>{
+ const block=w.slice(w.indexOf("/* DeepSeek work tools in the existing chat;"),w.indexOf("async function chat(req,env,user"));
+ const api=new Function("workError","chatOutputBudget",block+";return {deepTaskScope,deepTaskMatches,deepTaskHistory,deepToolOutputBudget};")(m=>Error(m),(_p,_m,l)=>l==="long"?65536:4096);
+ const a={repo:{id:"a",full_name:"owner/aigzt",branch:"main",updated_at:1},links:[]},b={repo:{id:"b",full_name:"owner/canyin",branch:"main",updated_at:1},links:[]};
+ const task={scope:api.deepTaskScope(a,"deepseek-flash")};
+ assert.ok(api.deepTaskMatches(task,a,"deepseek-flash"));
+ assert.ok(!api.deepTaskMatches(task,b,"deepseek-flash"));
+ assert.ok(!api.deepTaskMatches(task,{...a,repo:{...a.repo,updated_at:2}},"deepseek-flash"));
+ assert.ok(!api.deepTaskMatches(task,a,"deepseek-v4-pro"));
+ assert.deepEqual(api.deepTaskHistory("检查餐饮仓库"),[{role:"user",body:"检查餐饮仓库",fullContext:true}]);
+ assert.deepEqual(api.deepTaskHistory("继续","原任务","原回复").map(x=>x.body),["原任务","原回复","继续"]);
+ assert.equal(api.deepToolOutputBudget("deepseek-flash","long"),32768);
+ assert.equal(api.deepToolOutputBudget("deepseek-flash","standard"),8192);
+ assert.ok(w.includes("if(!deepCtx&&preference?.memory_enabled!==0)"));
+ assert.ok(w.includes("deepTaskMatches(originalDeepTask,deepCtx,model)"));
+ assert.ok(c.includes("continueFrom:row.dataset.messageId"));
+ assert.ok(c.includes("deepWork:{consent:true,links:[...chatTools.linkIds]}"));
+ assert.ok(!c.includes('$("prompt").value="继续上一轮工具任务'));
+});
