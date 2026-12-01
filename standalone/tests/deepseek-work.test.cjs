@@ -38,3 +38,17 @@ test("DeepSeek work scope isolates independent requests and binds explicit conti
  assert.ok(c.includes("deepWork:{consent:true,links:[...chatTools.linkIds]}"));
  assert.ok(!c.includes('$("prompt").value="继续上一轮工具任务'));
 });
+
+test("DeepSeek review pagination handles long lines and checkpoint evidence",()=>{
+ const block=w.slice(w.indexOf("/* DeepSeek work tools in the existing chat;"),w.indexOf("async function chat(req,env,user"));
+ const api=new Function("workError","workSensitive",block+";return {deepReadPage,deepSearchPage,deepCheckpointEntries,deepTextCandidate,deepDefs};")(m=>Error(m),()=>false);
+ const lines=["a".repeat(70000),"second"],first=api.deepReadPage(lines,1,2),second=api.deepReadPage(lines,first.next.start,first.next.end,first.next.column);
+ assert.equal(first.next.start,1);assert.ok(second.next.column>first.next.column);
+ const hits=api.deepSearchPage(Array(35).fill("find this"),"find",0);assert.equal(hits.hits.length,24);assert.equal(hits.nextOffset,24);
+ assert.equal(api.deepSearchPage(Array(35).fill("find this"),"find",24).hits.length,11);
+ assert.ok(api.deepTextCandidate("supabase/migrations/example.sql"));
+ assert.deepEqual(api.deepCheckpointEntries(new Map([["repo_read:test","data"],["database_query:test","private result"]])),[["repo_read:test","data"]]);
+ assert.ok(api.deepDefs({repo:{},links:[]}).find(x=>x.function.name==="repo_search").function.parameters.properties.offset);
+ assert.ok(w.includes('completedReads=new Map(ctx.resumeReads||[])'));assert.ok(w.includes('failedReads.has(readKey)'));
+ assert.ok(w.includes('DEEP_REVIEW_FILE_BYTES=8*1024*1024'));assert.ok(w.includes('maxRounds=30,maxCalls=96'));
+});

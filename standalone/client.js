@@ -3964,7 +3964,7 @@ async function apiChatStream(payload,onDelta,onActivity=null){
  const controller=new AbortController();let reader=null;const owner=S.user?.id;
  const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
  const largePersonal=payload.chatMode==="personal"&&(new TextEncoder().encode(payload.message||"").byteLength>128*1024||payload.attachments?.length>0||!!payload.chatId);
- const deadline=setTimeout(()=>controller.abort(),extended||payload.deepWork||largePersonal?210000:90000);
+ const deadline=setTimeout(()=>controller.abort(),payload.deepWork?375000:extended||payload.deepWork||largePersonal?210000:90000);
  try{
   const resp=await fetch("/api/chat/stream",{method:"POST",headers:{"content-type":"application/json",accept:"text/event-stream"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(payload),signal:controller.signal});
   if(!resp.ok){const data=await resp.json().catch(()=>null);throw Object.assign(Error(data?.error||"请求失败 HTTP "+resp.status),{code:data?.code||null})}
