@@ -1444,7 +1444,7 @@ async function readAloudAudio(req,env,user){
  }
  if(body.provider==="xiaomi"){
   const {key,consent}=await keyForProvider(env,user,"xiaomi");if(!consent)return fail("请先授权个人 MiMo 语音额度",403);
-  let r;try{r=await fetch("https://api.xiaomimimo.com/v1/chat/completions",{method:"POST",redirect:"manual",headers:{"content-type":"application/json","api-key":key},body:JSON.stringify({model:"mimo-v2.5-tts",messages:[{role:"assistant",content:text}],audio:{format:"wav",voice:/[\u3400-\u9fff]/.test(text)?"冰糖":"Mia"},stream:false}),signal:AbortSignal.timeout(30000)})}catch{return fail("MiMo 语音生成连接失败",502)}
+  let r;try{r=await fetch("https://api.xiaomimimo.com/v1/chat/completions",{method:"POST",redirect:"manual",headers:{"content-type":"application/json","api-key":key},body:JSON.stringify({model:"mimo-v2.5-tts",messages:[{role:"assistant",content:text}],audio:{format:"wav",voice:["mimo_default","冰糖","茉莉","苏打","白桦","Mia","Chloe","Milo","Dean"].includes(body.voice)?body.voice:"mimo_default"},stream:false}),signal:AbortSignal.timeout(30000)})}catch{return fail("MiMo 语音生成连接失败",502)}
   if(!r.ok)return fail("MiMo 语音服务 HTTP "+r.status,r.status===429?429:502);
   const out=await r.json().catch(()=>null),data=out?.choices?.[0]?.message?.audio?.data;
   if(typeof data!=="string"||!data||data.length>12000000)return fail("MiMo 未返回有效语音",502);

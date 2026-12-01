@@ -4,7 +4,7 @@ test('one speaker control with real audio and no extra control panel',()=>{
  assert.match(js,/messageTool\("volume-2","朗读回复",b=>startMessageReader\(row,text,b\)\)/);
  const reader=js.slice(js.indexOf('let messageReader=null;'),js.indexOf('function voiceReleaseMic(){'));
  assert.doesNotMatch(reader,/node\("div","message-reader"/);
- assert.match(reader,/ctx\.decodeAudioData\(bytes\)/);assert.match(reader,/source\.connect\(ctx\.destination\)/);assert.match(reader,/source\.start\(\)/);
+ assert.match(reader,/ctx\.decodeAudioData\(bytes\)/);assert.match(reader,/voiceConnectOutput\(ctx,source,buffer\)/);assert.match(reader,/source\.start\(\)/);
  assert.match(reader,/p\.context\.resume\(\)/);assert.match(reader,/old\.context\.suspend\(\)/);assert.match(reader,/old\.context\.resume\(\)/);
  assert.match(reader,/p\.abort\?\.abort\(\)/);assert.doesNotThrow(()=>new Function(js));
 });
@@ -15,6 +15,6 @@ test('real signal validation rejects silent or empty decoded audio',()=>{
 });
 test('cloud audio requires explicit consent and authenticates saved MiMo key',()=>{
  assert.match(w,/if\(body.confirmed!==true\)return fail/);assert.match(w,/keyForProvider\(env,user,"xiaomi"\)/);
- assert.match(w,/content-type":"audio\/wav"/);assert.match(js,/confirm\("使用已连接的 MiMo/);
+ assert.match(w,/content-type":"audio\/wav"/);assert.match(js,/voiceCloudAllowed\(provider\)/);assert.match(js,/mimoVoiceAllowed\(\)/);
  const fn=new Function(w.slice(w.indexOf('function speechWav('),w.indexOf('async function readAloudAudio('))+';return speechWav')();const bytes=fn(new Uint8Array([0,0,1,0]));assert.equal(Buffer.from(bytes.subarray(0,4)).toString(),'RIFF');assert.equal(new DataView(bytes.buffer).getUint32(40,true),4);
 });
