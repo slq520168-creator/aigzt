@@ -11,6 +11,9 @@ for(const [marker,file] of [["__HTML__","index.html"],["__CSS__","style.css"],["
  if(source.split(marker).length!==2)throw new Error("Unexpected build placeholder: "+marker);
  source=source.replace(marker,()=>JSON.stringify(values[file]));
 }
+const boot=values["index.html"].match(/<script>([\s\S]*?)<\/script>/);
+if(!boot||source.split("__BOOT_HASH__").length!==2)throw new Error("Theme boot integrity marker missing");
+source=source.replace("__BOOT_HASH__",createHash("sha256").update(boot[1]).digest("base64"));
 await mkdir(dirname(output),{recursive:true});
 await writeFile(output,source,"utf8");
 console.log(createHash("sha256").update(source).digest("hex")+"  "+output);

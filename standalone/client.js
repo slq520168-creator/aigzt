@@ -1022,19 +1022,33 @@ function syncChatTextSizeSettings(){
  previewChatTextSize(size);
  $("chatTextSizeStatus").textContent="";
 }
+const appearanceMedia=window.matchMedia("(prefers-color-scheme: dark)");
+function normalizeAppearance(mode){return ["light","dark","system"].includes(mode)?mode:"light"}
+function storedAppearance(){try{return normalizeAppearance(localStorage.getItem("aigzt:appearance"))}catch{return "light"}}
+function syncAppearance(){
+ const root=document.documentElement,mode=normalizeAppearance(root.dataset.appearance||storedAppearance()),dark=mode==="dark"||(mode==="system"&&appearanceMedia.matches);
+ root.dataset.appearance=mode;root.dataset.theme=dark?"dark":"light";
+ document.querySelector('meta[name="theme-color"]')?.setAttribute("content",dark?"#151a21":"#ffffff");
+ document.body.classList.toggle("rainbow-enabled",!dark&&S.currentTheme==="rainbow");
+ const rainbow=$("settingRainbow");rainbow.checked=S.currentTheme==="rainbow";rainbow.disabled=dark;
+ for(const radio of document.querySelectorAll('input[name="appearanceMode"]'))radio.checked=radio.value===mode;
+}
+function setAppearance(mode){mode=normalizeAppearance(mode);try{localStorage.setItem("aigzt:appearance",mode)}catch{}document.documentElement.dataset.appearance=mode;syncAppearance()}
 function applyTheme(mode){
- S.currentTheme=mode;const enabled=mode==="rainbow";
- document.body.classList.toggle("rainbow-enabled",enabled);
- $("settingRainbow").checked=enabled;
- try{localStorage.setItem("aigzt:rainbow",enabled?"1":"0")}catch{}
+ S.currentTheme=mode==="plain"?"plain":"rainbow";
+ try{localStorage.setItem("aigzt:rainbow",S.currentTheme==="rainbow"?"1":"0")}catch{}
+ syncAppearance();
 }
 async function persistPrefs(){
  if(!S.user)return;
  await api("/api/preferences",{memoryEnabled:S.memoryEnabled,theme:S.currentTheme});
 }
 async function openSettings(expandUsage=false){
- if(!S.user){show("authDialog");return}
- show("settingsDialog");closeMenu();$("settingsEmail").textContent=S.user.email;
+ if(!S.user&&expandUsage){show("authDialog");return}
+ const dialog=$("settingsDialog");dialog.toggleAttribute("data-appearance-guest",!S.user);
+ show("settingsDialog");closeMenu();syncAppearance();
+ if(!S.user){for(const item of dialog.querySelectorAll(".settings-entry,.settings-about"))item.open=false;$("settingsAppearance").open=true;dialog.querySelector(".settings-scroll").scrollTop=0;return}
+ $("settingsEmail").textContent=S.user.email;
  syncChatTextSizeSettings();
  showDeviceMediaSettings();
  for(const item of $("settingsDialog").querySelectorAll(".settings-entry,.settings-about"))item.open=false;
@@ -4973,7 +4987,7 @@ function wire(){
  for(const id of ["avatarInput","avatarQuickInput"]){$(id).addEventListener("change",e=>{
   const file=e.target.files?.[0];e.target.value="";
   if(!file)return;
-  if(S.user&&!$("settingsDialog").open){$("settingsEmail").textContent=S.user.email;show("settingsDialog")}
+  if(S.user&&!$("settingsDialog").open){$("settingsDialog").removeAttribute("data-appearance-guest");$("settingsEmail").textContent=S.user.email;show("settingsDialog")}
   void uploadAvatar(file);
  })}
  $("settingsLogout").addEventListener("click",()=>{hide("settingsDialog");void account(true)});
@@ -4985,6 +4999,9 @@ function wire(){
  $("searchDialog").addEventListener("close",()=>{clearTimeout(chatSearchTimer);++chatSearchSerial;chatSearchComposing=false});
  $("memoryForm").addEventListener("submit",e=>void saveNote(e));
  $("settingMemory").addEventListener("change",e=>{S.memoryEnabled=e.target.checked;void persistPrefs().catch(err=>flashError(humanError(err)))});
+ for(const radio of document.querySelectorAll('input[name="appearanceMode"]'))radio.addEventListener("change",e=>{if(e.target.checked)setAppearance(e.target.value)});
+ if(appearanceMedia.addEventListener)appearanceMedia.addEventListener("change",syncAppearance);else appearanceMedia.addListener(syncAppearance);
+ window.addEventListener("storage",e=>{if(e.key==="aigzt:appearance"){document.documentElement.dataset.appearance=storedAppearance();syncAppearance()}});
  $("settingRainbow").addEventListener("change",e=>{applyTheme(e.target.checked?"rainbow":"plain");void persistPrefs().catch(err=>flashError(humanError(err)))});
  $("archivedChats").addEventListener("click",()=>void listArchived());
  $("modelInstructionSave").addEventListener("click",()=>void saveModelInstruction());
@@ -5078,7 +5095,7 @@ function showAttachMenu(){closeReplyLevel();$("prompt").blur();$("attachMenu").h
 function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttribute("aria-expanded","false");syncMobileHeight()}
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());let enabled=true;try{enabled=localStorage.getItem("aigzt:rainbow")!=="0"}catch{}
- applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();resizePrompt();
+ document.documentElement.dataset.appearance=storedAppearance();applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();resizePrompt();
  syncWorkspaceRoute("");showWelcome();updateModelTitle();
  restorePublicCatalog();void loadCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()});
