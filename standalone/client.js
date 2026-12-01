@@ -3889,6 +3889,13 @@ async function apiChatStream(payload,onDelta){
 // One user click, one continuation request; retain the original row and draft.
 async function continueTextReply(row,original,button){
  if(S.busy||chatOpenLoading||S.freeToolsMode||!S.chatId||!row.dataset.messageId)return;
+ // Tool tasks must resume through the authorized tool route, never the ordinary text continuation endpoint.
+ if(String(original||"").includes("实际工具记录")){
+  if(!deepWorkSelected()||(!chatTools.repoId&&!chatTools.linkIds.length)){flashError("请先选择原任务的仓库或连接器及 DeepSeek 模型");return}
+  if(chatTools.repoId&&!chatTools.repositoryConsent){flashError("请在仓库入口确认读取授权，再继续工具任务");return}
+  if($("prompt").value.trim()){flashError("输入框已有草稿，请发送或清空后再继续任务");return}
+  $("prompt").value="继续上一轮工具任务，沿用已确认的证据，从中断处继续实际执行，不重复读取已确认内容。";saveNormalDraft();void sendMessage();return;
+ }
  const chatId=S.chatId,provider=S.provider,model=S.model;
  if(provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){openKeyPanel(provider);return}
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
@@ -5176,6 +5183,8 @@ function syncChatToolsOwner(){
  $("chatToolsBody")?.replaceChildren();toolNotice("");syncChatToolsBadge();
 }
 function syncChatToolsBadge(){
+ const label=$("chatActiveRepository"),repo=chatToolVisible("repo")?chatTools.repos.find(r=>r.id===chatTools.repoId):null;
+ if(label){label.hidden=!repo;label.textContent=repo?repo.full_name+" · "+repo.branch:"";label.title=label.textContent;}
  for(const [id,panel,count,active] of [["chatRepo","repo",chatTools.repos.length,!!chatTools.repoId],["chatConnector","connector",chatTools.connectors.length,chatTools.agent==="manus"]]){
   const b=$(id+"Button"),n=$(id+"Count");if(!b||!n)continue;
   const visible=chatToolVisible(panel),deep=panel==="connector"&&deepWorkSelected(),actualCount=deep?chatTools.links.length:count,actualActive=deep?chatTools.linkIds.length>0:active;b.hidden=!visible;n.hidden=!visible||!actualCount;n.textContent=actualCount?String(actualCount):"";b.setAttribute("aria-pressed",String(visible&&actualActive));b.classList.toggle("active",visible&&actualActive);
