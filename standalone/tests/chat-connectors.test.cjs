@@ -3,3 +3,6 @@ test("one composer, authorized tools, retired work screen",()=>{assert.match(h,/
 test("asset versions match",()=>{const v=w.match(/const ASSET_VERSION="([^"]+)"/)[1];assert.ok(h.includes("/app.js?v="+v));assert.ok(h.includes("/style.css?v="+v))});
 
 test("Manus follow-up keeps the original chat and remote task and requires a valid link",()=>{assert.match(w,/SELECT id FROM messages WHERE chat_id=\? AND user_id=\? AND role='assistant' AND body=\?/);assert.match(w,/task\.sendMessage/);assert.match(w,/clear_connectors:!ids.length/);assert.match(c,/agentTaskId:chatTools.taskId/);assert.match(c,/开始新任务（不续接当前任务）/)});
+
+
+test("automatic mode has no repository or connector exposure; installed counts and selection checks",()=>{assert.match(h,/id="chatRepoButton"[^>]* hidden/);assert.match(h,/id="chatConnectorButton"[^>]* hidden/);assert.match(c,/repoTurn&&requestChatMode!=="auto"/);assert.match(c,/chatTools.connectors.length,chatTools.agent/);assert.match(c,/chat-tool-tick/);assert.match(w,/自动模式不开放仓库和连接器/);assert.match(w,/此模式不开放仓库读取/);const css=read("style.css");assert.match(css,/composer-connection\[hidden\]/)});

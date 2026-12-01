@@ -3151,6 +3151,7 @@ function updateComposerModel(){
  $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
  if(name.hidden)closeQuickModels();else renderQuickModels();
+ syncChatToolsOwner();syncChatToolsBadge();void primeChatToolCounts();
 }
 function updateModelTitle(){
  updateComposerModel();refreshChatModeUI();
@@ -3876,12 +3877,13 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  
  if(S.busy||chatOpenLoading)return;
  syncChatToolsOwner();
- const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&selectedChatMode==="personal"&&chatTools.agent==="manus";
+ const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&chatToolAccess().connector&&chatTools.agent==="manus";
+ const repoTurn=!forceFreeOnce&&voiceTurn===null&&!forceText&&chatToolAccess().repo&&!!chatTools.repoId;
  if(!S.model&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image")return;
  if(freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
  if(agentTurn&&!retryContext?.payload){if(S.attachments.length){flashError("Manus 聊天任务暂不接收附件，已保留附件");return}if(!confirm((chatTools.taskId&&chatTools.taskChatId===S.chatId?"续接当前 Manus 任务":"使用个人 Manus 执行新任务")+"？可能消耗个人积分，仅启用已勾选的连接器。"))return;}
- if(chatTools.repoId&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
+ if(repoTurn&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
  if(!forceText&&voiceTurn===null&&((retryContext?.payload?.mode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length))||(S.attachments.some(a=>a.type?.startsWith("image/"))&&referenceEditRequest(prompt)))){flashError("图生图请使用免费工具；当前参考图和草稿已保留");return}
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
  const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
@@ -3974,7 +3976,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(chatTools.repoId?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(repoTurn&&requestChatMode!=="auto"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta);}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
@@ -5070,30 +5072,61 @@ function wire(){
 }
 
 
-const chatTools={owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null};
+const chatTools={owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,repoLoaded:false,connectorLoaded:false,repoFlight:false,connectorFlight:false};
+function chatToolAccess(mode=selectedChatMode,composer=S.composerMode,provider=S.provider,model=S.model,agent=chatTools.agent){
+ const text=composer==="text"&&!S.freeToolsMode,manual=mode==="personal"||mode==="free";
+ const canRead=!!model&&!!provider&&provider!=="free"&&provider!=="replicate"&&connected(provider);
+ return {repo:text&&manual&&(canRead||mode==="personal"),connector:text&&mode==="personal"};
+}
+async function primeChatToolCounts(){
+ const owner=S.user?.id;if(!owner||chatTools.owner!==owner)return;
+ const allowed=chatToolAccess();
+ const epoch=chatTools.epoch;
+ const jobs=[];
+ if(allowed.repo&&!chatTools.repoLoaded&&!chatTools.repoFlight){
+  chatTools.repoFlight=true;
+  jobs.push(api("/api/work/repos",undefined,12000).then(d=>{
+   if(chatTools.owner!==owner||chatTools.epoch!==epoch)return;
+   chatTools.repos=d.repos||[];chatTools.repoLoaded=true;
+  }).catch(()=>{}).finally(()=>{if(chatTools.owner===owner){chatTools.repoFlight=false;syncChatToolsBadge()}}));
+ }
+ if(allowed.connector&&!chatTools.connectorLoaded&&!chatTools.connectorFlight){
+  chatTools.connectorFlight=true;
+  jobs.push(api("/api/chat/connectors",undefined,20000).then(d=>{
+   if(chatTools.owner!==owner||chatTools.epoch!==epoch)return;
+   chatTools.manusConnected=d.manusConnected===true;chatTools.connectors=d.connectors||[];chatTools.connectorLoaded=true;
+   chatTools.ids=chatTools.ids.filter(id=>chatTools.connectors.some(x=>x.id===id));
+   if(!chatTools.manusConnected)chatTools.agent="";
+  }).catch(()=>{}).finally(()=>{if(chatTools.owner===owner){chatTools.connectorFlight=false;syncChatToolsBadge()}}));
+ }
+ await Promise.all(jobs);
+}
 function syncChatToolsOwner(){
  const owner=S.user?.id||null;if(chatTools.owner===owner)return;
- Object.assign(chatTools,{owner,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,epoch:chatTools.epoch+1});syncChatToolsBadge();
+ Object.assign(chatTools,{owner,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,repoLoaded:false,connectorLoaded:false,repoFlight:false,connectorFlight:false,epoch:chatTools.epoch+1});syncChatToolsBadge();
 }
 function syncChatToolsBadge(){
- for(const [id,count,active] of [["chatRepo",chatTools.repos.length,!!chatTools.repoId],["chatConnector",chatTools.ids.length,chatTools.agent==="manus"]]){
-  const b=$(id+"Button"),n=$(id+"Count");if(!b||!n)continue;n.hidden=!count;n.textContent=count?String(count):"";b.setAttribute("aria-pressed",String(active));b.classList.toggle("active",active);
+ const allowed=chatToolAccess();
+ for(const [id,count,active,visible] of [["chatRepo",chatTools.repos.length,!!chatTools.repoId,allowed.repo],["chatConnector",chatTools.connectors.length,chatTools.agent==="manus",allowed.connector]]){
+  const b=$(id+"Button"),n=$(id+"Count");if(!b||!n)continue;b.hidden=!visible;n.hidden=!visible||!count;n.textContent=visible&&count?String(count):"";b.setAttribute("aria-pressed",String(visible&&active));b.classList.toggle("active",visible&&active);
  }
+ if(chatTools.panel&&!allowed[chatTools.panel]&&$("chatToolsDialog")?.open)hide("chatToolsDialog");
 }
 function toolButton(label,fn){const b=node("button","outline full",label);b.type="button";b.addEventListener("click",fn);return b}
 function toolLabel(label,input){const row=node("label","chat-tool-field");row.append(node("span","",label),input);return row}
 function toolInput(type,placeholder){const el=node("input");el.type=type;el.placeholder=placeholder;el.autocomplete="off";return el}
 function toolNotice(text){$("chatToolsStatus").textContent=text||""}
 async function openChatTools(panel){
+ if(!chatToolAccess()[panel]||S.busy)return;
  if(!S.user){show("authDialog");return}
  syncChatToolsOwner();chatTools.panel=panel;const epoch=++chatTools.epoch,owner=chatTools.owner;
- $("chatToolsTitle").textContent=panel==="repo"?"仓库":"连接器 · 个人模式";
+ $("chatToolsTitle").textContent=panel==="repo"?"仓库":"连接器";
  $("chatToolsBody").replaceChildren();toolNotice("读取中…");show("chatToolsDialog");
  try{
   const d=await api(panel==="repo"?"/api/work/repos":"/api/chat/connectors",undefined,20000);
   if(epoch!==chatTools.epoch||owner!==S.user?.id)return;
-  if(panel==="repo"){chatTools.repos=d.repos||[];if(!chatTools.repos.some(x=>x.id===chatTools.repoId)){chatTools.repoId="";chatTools.repositoryConsent=false}}
-  else{chatTools.manusConnected=d.manusConnected===true;chatTools.connectors=d.connectors||[];chatTools.ids=chatTools.ids.filter(id=>chatTools.connectors.some(x=>x.id===id));if(!chatTools.manusConnected)chatTools.agent=""}
+  if(panel==="repo"){chatTools.repos=d.repos||[];chatTools.repoLoaded=true;if(!chatTools.repos.some(x=>x.id===chatTools.repoId)){chatTools.repoId="";chatTools.repositoryConsent=false}}
+  else{chatTools.manusConnected=d.manusConnected===true;chatTools.connectors=d.connectors||[];chatTools.connectorLoaded=true;chatTools.ids=chatTools.ids.filter(id=>chatTools.connectors.some(x=>x.id===id));if(!chatTools.manusConnected)chatTools.agent=""}
   toolNotice("");renderChatTools();syncChatToolsBadge();
  }catch(e){if(epoch===chatTools.epoch&&owner===S.user?.id){toolNotice(humanError(e));renderChatTools()}}
 }
@@ -5105,15 +5138,21 @@ async function chatToolMutation(path,body){
 function renderChatTools(){
  const root=$("chatToolsBody");root.replaceChildren();
  if(chatTools.panel==="repo"){
-  const select=node("select");select.append(new Option("不使用仓库",""));
-  for(const r of chatTools.repos)select.append(new Option(r.full_name+" · "+r.branch,r.id));
-  select.value=chatTools.repoId;
-  const paths=node("textarea");paths.rows=3;paths.placeholder="可选：每行一个路径或路径:起始行-结束行";paths.value=chatTools.repoFiles;
-  const consent=toolInput("checkbox","");consent.checked=chatTools.repositoryConsent;
-  select.addEventListener("change",()=>{chatTools.repoId=select.value;chatTools.repositoryConsent=false;consent.checked=false;syncChatToolsBadge()});
-  paths.addEventListener("input",()=>{chatTools.repoFiles=paths.value});
-  consent.addEventListener("change",()=>{chatTools.repositoryConsent=consent.checked});
-  root.append(toolLabel("本轮仓库",select),toolLabel("指定文件 / 行段（不填则读取目录及消息中明确提到的路径）",paths),toolLabel("允许发送所选仓库代码给本轮模型",consent));
+  const list=node("div","chat-tool-options");
+  if(!chatTools.repos.length)list.append(node("p","small-note","尚未连接仓库"));
+  for(const r of chatTools.repos){
+   const item=node("button","chat-tool-option");item.type="button";const active=r.id===chatTools.repoId;
+   item.setAttribute("aria-pressed",String(active));item.append(iconSlot("folder-plus"),node("span","chat-tool-option-name",r.full_name+" · "+r.branch),node("span","chat-tool-tick",active?"✓":""));
+   item.addEventListener("click",()=>{chatTools.repoId=active?"":r.id;chatTools.repositoryConsent=false;chatTools.repoFiles="";syncChatToolsBadge();renderChatTools()});list.append(item);
+  }
+  root.append(list);renderIcons(list);
+  if(chatTools.repoId&&chatTools.agent!=="manus"){
+   const paths=node("textarea");paths.rows=2;paths.placeholder="可选：文件路径或 路径:起始行-结束行";paths.value=chatTools.repoFiles;
+   const consent=toolInput("checkbox","");consent.checked=chatTools.repositoryConsent;
+   paths.addEventListener("input",()=>{chatTools.repoFiles=paths.value});
+   consent.addEventListener("change",()=>{chatTools.repositoryConsent=consent.checked});
+   root.append(toolLabel("指定文件 / 行段",paths),toolLabel("允许本轮模型读取所选仓库",consent));
+  }
   if(chatTools.repoId)root.append(toolButton("移除所选仓库连接",()=>{if(confirm("移除此仓库授权？"))void chatToolMutation("/api/work/repos/delete",{id:chatTools.repoId})}));
   const url=toolInput("url","https://github.com/owner/repo"),branch=toolInput("text","默认分支"),token=toolInput("password","私有仓库需要授权 Token");
   const form=node("form","chat-tool-form");form.append(toolLabel("GitHub 仓库",url),toolLabel("分支",branch),toolLabel("GitHub Token（加密保存）",token));
@@ -5131,7 +5170,9 @@ function renderChatTools(){
    root.append(toolLabel("使用 Manus 执行聊天任务（可能消耗个人积分）",active));
    if(chatTools.taskId&&chatTools.taskChatId===S.chatId)root.append(toolButton("开始新任务（不续接当前任务）",()=>{chatTools.taskId="";chatTools.taskChatId=null;renderChatTools()}));
    if(!chatTools.connectors.length)root.append(node("p","small-note","暂无可用连接器。先在 Manus 官方授权，再重新读取。"));
-   for(const x of chatTools.connectors){const box=toolInput("checkbox","");box.checked=chatTools.ids.includes(x.id);box.addEventListener("change",()=>{chatTools.ids=box.checked?[...new Set([...chatTools.ids,x.id])]:chatTools.ids.filter(v=>v!==x.id);syncChatToolsBadge()});root.append(toolLabel(x.name,box))}
+   const list=node("div","chat-tool-options");
+   for(const x of chatTools.connectors){const item=node("button","chat-tool-option");item.type="button";const selected=chatTools.ids.includes(x.id);item.setAttribute("aria-pressed",String(selected));item.append(iconSlot("plug"),node("span","chat-tool-option-name",x.name),node("span","chat-tool-tick",selected?"✓":""));item.addEventListener("click",()=>{chatTools.ids=selected?chatTools.ids.filter(v=>v!==x.id):[...new Set([...chatTools.ids,x.id])];syncChatToolsBadge();renderChatTools()});list.append(item)}
+   root.append(list);renderIcons(list);
    root.append(toolButton("刷新已授权连接器",()=>void openChatTools("connector")),toolButton("断开 Manus",()=>{if(confirm("断开此个人连接？历史任务保留。"))void chatToolMutation("/api/work/disconnect",{provider:"manus"})}));
   }
   root.append(node("p","small-note","普通模型不会取得数据库或部署写权限。Manus 仅能使用本轮选择、官方已授权的连接器。"));
