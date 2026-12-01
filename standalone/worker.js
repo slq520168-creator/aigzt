@@ -362,7 +362,7 @@ async function modelUsageOverview(env,user,range="today"){
   dbGet(env.DB,"SELECT started_at FROM usage_tracking_meta WHERE id=1"),
   env.DB.prepare("SELECT provider,iv,ciphertext,model_id FROM user_api_keys WHERE user_id=? ORDER BY provider").bind(user.id).all(),
   dbGet(env.DB,"SELECT COUNT(*) AS reported,COALESCE(SUM(json_extract(usage_json,'$.input')),0) AS input_tokens,COALESCE(SUM(json_extract(usage_json,'$.output')),0) AS output_tokens,COALESCE(SUM(json_extract(usage_json,'$.total')),0) AS total_tokens FROM messages WHERE user_id=? AND role='assistant' AND created_at>=? AND created_at<? AND CASE WHEN json_valid(usage_json) THEN typeof(json_extract(usage_json,'$.total'))='integer' AND COALESCE(json_extract(usage_json,'$.dailyTracked'),0)<>1 ELSE 0 END",user.id,dayStart,win.end),
-  env.DB.prepare("SELECT day,SUM(requests) AS requests,SUM(total_tokens) AS total_tokens,SUM(reported) AS reported FROM daily_model_usage WHERE user_id=? AND day BETWEEN ? AND ? GROUP BY day ORDER BY day DESC").bind(user.id,utcUsageDay(win.start),utcUsageDay(win.end-1)).all(),
+  env.DB.prepare("SELECT day,mode,provider,actual_provider,SUM(requests) AS requests,SUM(total_tokens) AS total_tokens,SUM(reported) AS reported FROM daily_model_usage WHERE user_id=? AND day BETWEEN ? AND ? GROUP BY day,mode,provider,actual_provider ORDER BY day DESC,requests DESC").bind(user.id,utcUsageDay(win.start),utcUsageDay(win.end-1)).all(),
   dbGet(env.DB,"SELECT COUNT(*) AS jobs,COALESCE(SUM(CASE WHEN status='complete' THEN 1 ELSE 0 END),0) AS succeeded FROM image_jobs WHERE user_id=? AND charged_day='image-unmetered' AND created_at>=? AND created_at<?",user.id,win.start,win.end).catch(()=>null)
  ]);
  const quotas=[],sharedKeys=new Map(freeSources(env).filter(r=>r.key).map(r=>[r.id,r.key]));
@@ -395,12 +395,7 @@ async function modelUsageOverview(env,user,range="today"){
  await Promise.all(quotaJobs);
  const at=Date.now();
  const pools={shared:dailyRequestPool(quotas,"shared",at),personal:dailyRequestPool(quotas,"personal",at),free:dailyRequestPool(quotas.filter(q=>q.kind==="personal"&&isPersonalFreeChoice(q.provider,q.selectedModel)),"personal",at)};
- let sharedModels=[],catalogComplete=false;
- try{const catalog=await listModels(env,true);catalogComplete=Array.isArray(catalog.models)&&catalog.models.length>0;sharedModels=(catalog.sharedFreeModels||[]).filter(m=>m.shared===true&&m.free===true&&m.type==="text").map(m=>({provider:"openrouter",model:m.sharedModel,name:m.name}));}catch{}
- // Every configured automatic route is represented, but the OpenRouter router is not an extra model.
- const automaticModels=[...sharedModels,...routes.filter(r=>r.id!=="openrouter").map(r=>({provider:r.id,model:r.model,name:r.id==="groq"?"GPT-OSS 20B":r.name+" 自动线路"}))];
- const personalFreeModels=PERSONAL_FREE_TIER_MODELS.map(m=>({provider:m.provider,model:m.id,name:m.name,connected:(keys.results||[]).some(k=>k.provider===m.provider)}));
- return {ok:true,day,range,window:{start:win.start,end:win.end},legacyRows:legacy.results||[],imageUsage:images,at,startedAt:Number(meta?.started_at)||now,rows:daily.results||[],historical,quotas,pools,sharedModels,automaticModels,catalogComplete,personalFreeModels,siteDailyLimit:null};
+ return {ok:true,day,range,window:{start:win.start,end:win.end},legacyRows:legacy.results||[],imageUsage:images,at,startedAt:Number(meta?.started_at)||now,rows:daily.results||[],historical,quotas,pools,siteDailyLimit:null};
 }
 
 function groqModelCapacity(model){

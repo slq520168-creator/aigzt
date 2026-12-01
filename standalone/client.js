@@ -1148,7 +1148,7 @@ function renderUsageOverview(d){
  for(const [kind,title] of [["shared","平台使用量"],["personal","个人 API 使用量"]]){const groups=usageProviderGroups(d,kind);fragment.append(node("h3","usage-title",title));if(groups.used.length)fragment.append(compactQuotaTable(groups.used,kind,groups.rows));else fragment.append(node("p","small-note","本期暂无已记录调用"));if(groups.unused.length){const folded=node("details","compact-model-manage");folded.append(node("summary","","其他已连接线路 ("+groups.unused.length+")"),compactQuotaTable(groups.unused,kind,groups.rows));fragment.append(folded)}}
  const audio=(d.rows||[]).filter(r=>["voice-asr","voice-tts"].includes(r.mode));fragment.append(node("h3","usage-title","语音与图片"));
  fragment.append(usageTable(["项目","已记录用量"],[["语音识别成功请求",usageNum(usageSum(audio.filter(r=>r.mode==="voice-asr")).succeeded)],["语音生成成功请求",usageNum(usageSum(audio.filter(r=>r.mode==="voice-tts")).succeeded)],["免费作图成功任务",d.imageUsage?usageNum(Number(d.imageUsage.succeeded)||0):"未提供"]]));
- if(d.legacyRows?.length){const old=node("details","compact-model-manage");old.append(node("summary","","历史 UTC 用量（独立口径）"),usageTable(["UTC 日期","调用","Tokens"],d.legacyRows.map(r=>[r.day,usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));fragment.append(old)}
+ if(d.legacyRows?.length){const old=node("details","compact-model-manage");old.open=!all.requests;old.append(node("summary","","历史 UTC 用量（独立口径）"),usageTable(["UTC 日期 / 模式 / 服务商","调用","Tokens"],d.legacyRows.map(r=>[r.day+" · "+({auto:"自动",shared:"共享",free:"自由",personal:"个人"}[r.mode]||r.mode)+" · "+usageProviderName(r.actual_provider||r.provider),usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));fragment.append(old)}
  root.replaceChildren(fragment);renderUsageDetails(d)
 }
 function renderUsageDetails(d){
@@ -1163,7 +1163,7 @@ async function loadUsageOverview(force=false){
  if(usageOverviewCache?.owner!==owner){usageOverviewCache=null;$("settingsUsageResults").replaceChildren();$("settingsUsageDetails").replaceChildren();$("settingsUsageExplanation").hidden=true;$("settingsUsageExplain").setAttribute("aria-expanded","false")}
  if(!force&&usageOverviewCache&&Date.now()-usageOverviewCache.at<30000&&usageOverviewCache.data.day===new Date(Date.now()+28800000).toISOString().slice(0,10)&&usageOverviewCache.data.range===usageRange){renderUsageOverview(usageOverviewCache.data);return}
  if(usageOverviewFlight?.owner===owner&&usageOverviewFlight.range===usageRange)return usageOverviewFlight.job;
- const flight={owner,range:usageRange,job:null};usageOverviewFlight=flight;button.disabled=true;target.textContent="正在读取真实用量…";
+ const flight={owner,range:usageRange,job:null};usageOverviewFlight=flight;button.disabled=true;if(usageOverviewCache?.data.range!==flight.range)$("settingsUsageResults").replaceChildren();target.textContent="读取中…";
  flight.job=(async()=>{try{
   const d=await api("/api/usage/overview?range="+encodeURIComponent(flight.range),undefined,15000);
   if(S.user?.id!==owner||usageOverviewFlight!==flight)return;
@@ -4800,7 +4800,7 @@ function toggleAuth(){
 async function account(){
  if(!S.user){show("authDialog");return}
  if(!confirm("确定退出当前 IMAI 账号？聊天记录会保存在你的云端。"))return;
- try{await api("/api/logout",{});stopDrawBatch();$("drawResults").replaceChildren();$("drawPrevious").replaceChildren();$("drawPreviousSection").hidden=true;$("drawElapsed").hidden=true;$("drawElapsed").textContent="00:00";$("createStatus").textContent="";uploadedFilesOwner=null;uploadedFilesSignature="";++uploadedFilesRequest;$("savedFiles").replaceChildren();++accountFetchEpoch;connectionsFlight=null;S.user=null;S.quota=null;S.chats=[];S.chatId=null;S.keys={};S.connected={};S.savedProviders={};S.connectionsLoaded=false;S.connectionsLoading=false;S.freeToolsMode=false;S.freeToolsCategory="全部";restoredChatModelOwner=null;activateModelPrefOwner(null);setFreeDefault(false);S.projects=[];S.activeProjectId=null;S.notes=[];newChat();setAuthUI();renderHistory()}
+ try{await api("/api/logout",{});stopDrawBatch();$("drawResults").replaceChildren();$("drawPrevious").replaceChildren();$("drawPreviousSection").hidden=true;$("drawElapsed").hidden=true;$("drawElapsed").textContent="00:00";$("createStatus").textContent="";uploadedFilesOwner=null;uploadedFilesSignature="";uploadedFileItems=[];uploadedFileCursor="";filesBackPage=null;ivClose();++uploadedFilesRequest;$("savedFiles").replaceChildren();$("filesMore").hidden=true;++accountFetchEpoch;connectionsFlight=null;S.user=null;S.quota=null;S.chats=[];S.chatId=null;S.keys={};S.connected={};S.savedProviders={};S.connectionsLoaded=false;S.connectionsLoading=false;S.freeToolsMode=false;S.freeToolsCategory="全部";restoredChatModelOwner=null;activateModelPrefOwner(null);setFreeDefault(false);S.projects=[];S.activeProjectId=null;S.notes=[];newChat();setAuthUI();renderHistory()}
  catch(e){flashError("退出失败："+humanError(e))}
 }
 async function verifyKey(event){
