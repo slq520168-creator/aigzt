@@ -107,7 +107,7 @@ function longPromptPreview(message,id){return message.slice(0,2000)+"\n\n[超长
 function longPromptStored(row){return row?.role==="user"&&typeof row.id==="string"&&/^[a-f0-9-]{36}$/i.test(row.id)&&String(row.body||"").includes("\n\n[超长消息预览，原文已完整保存]\n"+longPromptFileLink(row.id))}
 async function saveLongChatPrompt(env,user,id,message){
  if(!env.MEDIA)throw Object.assign(Error("长消息存储暂不可用，原文未提交"),{status:503});
- await env.MEDIA.put(user.id+"/"+id,message,{httpMetadata:{contentType:"text/plain; charset=utf-8"},customMetadata:{name:"长消息原文.txt",kind:"long-chat-prompt"}});
+ await env.MEDIA.put(user.id+"/"+id,message,{httpMetadata:{contentType:"text/plain"},customMetadata:{name:"长消息原文.txt",kind:"long-chat-prompt"}});
 }
 async function readLongChatPrompt(env,user,row){
  if(!longPromptStored(row))return null;

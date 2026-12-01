@@ -32,7 +32,7 @@ test("memory switch retains current, project and ordinary cross-chat context",()
 });
 test("chat transport is bounded by UTF-8 bytes",()=>{
  assert.match(worker,/const CHAT_REQUEST_BYTES=256\*1024/);
- assert.match(worker,/parseJSON\(req,CHAT_REQUEST_BYTES\)/);
+ assert.match(worker,/parseChatRequest\(req\)/);assert.match(worker,/size>CHAT_REQUEST_BYTES&&!personalLongChat\(body\)/);assert.match(worker,/size>PERSONAL_CHAT_REQUEST_BYTES/);
  assert.match(worker,/parseJSON\(req,maxBytes=64000\)/);
  assert.match(worker,/new TextEncoder\(\).encode\(text\).byteLength>maxBytes/);
 });
@@ -46,7 +46,7 @@ test("continuation is explicit and updates the existing assistant message",()=>{
  assert.match(client,/text\.length<480000/);
  assert.match(worker,/continuation\.body\.length>=CHAT_CONTINUATION_CHARS/);
  assert.match(client,/continueFrom:row\.dataset\.messageId/);
- assert.match(worker,/const messageId=continuation\?null:crypto\.randomUUID\(\)/);
+ assert.match(worker,/const messageId=continuation\?null:\(saved\?\.userMessageId\|\|crypto\.randomUUID\(\)\)/);
  assert.match(worker,/UPDATE messages SET body=\?,model=\?,usage_json=\? WHERE id=\? AND chat_id=\? AND user_id=\? AND body=\?/);
  assert.doesNotMatch(worker,/const tail=await freeChatAnswer\(env,follow/);
  assert.match(client,/JSON\.parse\(m\.usage_json/);
