@@ -752,7 +752,7 @@ async function fetchMe(){
   const v=await api("/api/me",undefined,8000);if(epoch!==accountFetchEpoch)return;
   const old=String(S.user?.id||""),owner=String(v.user?.id||"");
   if(old!==owner){++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
-  S.user=v.user;S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();if(owner){void fetchChats()}}setAuthUI();
+  S.user=v.user;S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;S.voiceMeloConfigured=v.voiceMeloConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();if(owner){void fetchChats()}}setAuthUI();
   restoreChatModelSelection();chatModelPreferenceReady=true;updateModelTitle();void loadModelHistory();
   if(owner){void hydrateModelPreferences(owner);if(!S.connectionsLoaded)void fetchConnections();if($("modelDialog").open)void syncCatalogFavorites("models");if(S.freeToolsMode)void syncCatalogFavorites("tools")}
  }catch(e){if(epoch!==accountFetchEpoch)return;chatModelPreferenceReady=true;updateModelTitle();flashError("账号状态读取失败："+humanError(e))}
@@ -2056,9 +2056,21 @@ function wireReplyLevel(){
 let dictationRecognition=null,dictationCapture=null,preferNativeVoice=false;
 const voiceRoutes={asr:"auto",tts:"device"};
 function mimoVoiceAllowed(){return S.savedProviders.xiaomi?.verified===true&&!!S.savedProviders.xiaomi?.consent}
-function voiceRouteLoad(){try{const v=JSON.parse(localStorage.getItem("aigzt:voice-routes:v1")||"{}");voiceRoutes.asr=["auto","device","xiaomi"].includes(v.asr)?v.asr:"auto";voiceRoutes.tts=v.tts==="xiaomi"?"xiaomi":"device"}catch{}}
+function voiceRouteLoad(){try{const v=JSON.parse(localStorage.getItem("aigzt:voice-routes:v1")||"{}");voiceRoutes.asr=["auto","device","xiaomi"].includes(v.asr)?v.asr:"auto";voiceRoutes.tts=["xiaomi","melo"].includes(v.tts)?v.tts:"device"}catch{}}
 function voiceRouteSave(){try{localStorage.setItem("aigzt:voice-routes:v1",JSON.stringify(voiceRoutes))}catch{}}
-function syncVoiceRoutes(){for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]]){const el=$(id);if(el)el.value=voiceRoutes[key]}}
+function syncVoiceRoutes(){for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]]){const el=$(id);if(el){if(key==="tts"){const m=el.querySelector('option[value="melo"]');if(m){m.disabled=S.voiceMeloConfigured!==true;m.textContent=m.disabled?"MeloTTS（待启用）":"MeloTTS（平台限额）"}}el.value=voiceRoutes[key]}}
+ const local=voiceRoutes.tts==="device";$("voiceDeviceLabel").hidden=!local;$("voiceVolumeLabel").hidden=local}
+function voiceCloudAllowed(provider){return provider==="xiaomi"?mimoVoiceAllowed():provider==="melo"&&S.voiceMeloConfigured===true}
+function voiceSelectedCloud(){return voiceCloudAllowed(voiceRoutes.tts)?voiceRoutes.tts:""}
+function voicePlaybackSession(){try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch{}}
+function voiceCaptureSession(){try{if(navigator.audioSession)navigator.audioSession.type="play-and-record"}catch{}}
+function voiceNormalizedGain(buffer,boost=1.5){
+ let peak=0,sum=0,n=0;for(let ch=0;ch<buffer.numberOfChannels;ch++){const data=buffer.getChannelData(ch);for(let i=0;i<data.length;i++){const a=Math.abs(data[i]);if(!Number.isFinite(a))continue;peak=Math.max(peak,a);sum+=a*a;n++}}
+ if(!n||peak<0.0005)return 0;const rms=Math.sqrt(sum/n);
+ return Math.min(12,0.96/peak,Math.max(1,0.15*boost/Math.max(rms,0.0001)));
+}
+function voiceConnectOutput(ctx,source,buffer){const scale=voiceNormalizedGain(buffer,voiceSession.volume||1.5);if(!scale)throw Error("语音音频为空或静音");const gain=ctx.createGain();gain.gain.value=scale;source.connect(gain);gain.connect(ctx.destination);return gain}
+
 function selectMiMoVoice(kind){if(!mimoVoiceAllowed()){hide("modelDialog");openKeyPanel("xiaomi","modelDialog");$("keyStatus").textContent="请确认个人语音服务及额度授权";return}
  voiceRouteLoad();voiceRoutes[kind]="xiaomi";voiceRouteSave();hide("modelDialog");voiceOpen(false);$("voiceDialog").querySelector(".voice-options").open=true}
 function useRecordedVoice(){if(voiceRoutes.asr==="device")return false;if(voiceRoutes.asr==="xiaomi")return mimoVoiceAllowed()&&voiceRecordSupported();return voiceRecordSupported()&&!preferNativeVoice&&S.voiceTranscriptionConfigured===true}
@@ -2148,10 +2160,10 @@ function wireDictation(){
  $("voiceInput").addEventListener("click",startDictation);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopDictation(true)});
 }
-const voiceSession={active:false,opening:false,pending:false,listening:false,reading:false,resumePending:false,recognition:null,token:0,turn:0,button:null,voice:"",lang:"zh-CN",rate:1,lastReply:"",utterance:null,primer:null,primed:false,watchdog:null,recorder:null,stream:null,recordTimer:null,request:null,context:null,analyser:null,source:null,frame:null,sessionChat:null};
+const voiceSession={active:false,opening:false,pending:false,listening:false,reading:false,resumePending:false,recognition:null,token:0,turn:0,button:null,voice:"",lang:"zh-CN",rate:1,volume:1.5,lastReply:"",utterance:null,primer:null,primed:false,watchdog:null,recorder:null,stream:null,recordTimer:null,request:null,context:null,analyser:null,source:null,frame:null,sessionChat:null};
 function sayStatus(t){$("voiceStatus").textContent=t;const phase=voiceSession.reading?"speaking":voiceSession.listening?"listening":voiceSession.pending||voiceSession.request?"thinking":"idle";$("voiceDialog").dataset.voicePhase=phase}
 function voiceTranscript(role,text){
- const entry=node("div","voice-transcript-entry");entry.append(node("strong","",role==="user"?"你":"IMAI"),node("p","",text));$("voiceTranscript").append(entry);$("voiceTranscript").scrollTop=$("voiceTranscript").scrollHeight;
+ const entry=node("div","voice-transcript-entry"),body=node("div","voice-transcript-body");if(role==="user")body.append(node("p","",text));else renderAssistantText(body,text);entry.append(node("strong","",role==="user"?"你":"IMAI"),body);$("voiceTranscript").append(entry);$("voiceTranscript").scrollTop=$("voiceTranscript").scrollHeight;
 }
 function voiceSilenceStep(state,rms,now){
  if(rms>=0.018){if(!state.speechSince)state.speechSince=now;state.lastLoud=now;if(now-state.speechSince>=160)state.heard=true}
@@ -2183,13 +2195,13 @@ function voiceWatchSilence(stream,recorder,turn){
  };voiceSession.frame=requestAnimationFrame(check);return true;
  }catch{try{voiceSession.source?.disconnect()}catch{}voiceSession.source=null;voiceSession.analyser=null;return false}
 }
-function voiceSave(){try{localStorage.setItem("aigzt:voice:v1",JSON.stringify({voice:voiceSession.voice,lang:voiceSession.lang,rate:voiceSession.rate}))}catch{}}
-function voiceLoad(){try{const x=JSON.parse(localStorage.getItem("aigzt:voice:v1")||"null");if(x){if(typeof x.voice==="string")voiceSession.voice=x.voice;if(["zh-CN","zh-TW","en-US","ja-JP"].includes(x.lang))voiceSession.lang=x.lang;if([0.85,1,1.15,1.3].includes(Number(x.rate)))voiceSession.rate=Number(x.rate)}}catch{}}
+function voiceSave(){try{localStorage.setItem("aigzt:voice:v1",JSON.stringify({voice:voiceSession.voice,lang:voiceSession.lang,rate:voiceSession.rate,volume:voiceSession.volume}))}catch{}}
+function voiceLoad(){try{const x=JSON.parse(localStorage.getItem("aigzt:voice:v1")||"null");if(x){if(typeof x.voice==="string")voiceSession.voice=x.voice;if(["zh-CN","zh-TW","en-US","ja-JP"].includes(x.lang))voiceSession.lang=x.lang;if([0.85,1,1.15,1.3].includes(Number(x.rate)))voiceSession.rate=Number(x.rate);if([1,1.5,2].includes(Number(x.volume)))voiceSession.volume=Number(x.volume)}}catch{}}
 function voiceChoices(){
  if(!window.speechSynthesis)return;
  const sel=$("voiceSelect"),voices=window.speechSynthesis.getVoices();
  sel.replaceChildren(new Option("系统默认声音",""));
- for(const v of voices)sel.add(new Option(v.name+" ("+v.lang+")",v.voiceURI));
+ for(const v of [...voices].sort((a,b)=>Number(b.lang.split("-")[0]===voiceSession.lang.split("-")[0])-Number(a.lang.split("-")[0]===voiceSession.lang.split("-")[0])||Number(b.localService)-Number(a.localService)))sel.add(new Option(v.name+" ("+v.lang+")",v.voiceURI));
  sel.value=voices.some(v=>v.voiceURI===voiceSession.voice)?voiceSession.voice:"";
 }
 function voicePlaybackButton(b,playing){
@@ -2234,7 +2246,7 @@ function voiceLanguage(text){
 }
 function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
  stopMessageReader();
- if(voiceRoutes.tts==="xiaomi"){if(!mimoVoiceAllowed())return false;return voiceCloudSpeak(value,button,continueAfter,onComplete)}
+ if(voiceRoutes.tts!=="device"){if(!voiceSelectedCloud())return false;return voiceCloudSpeak(value,button,continueAfter,onComplete)}
  const synth=window.speechSynthesis,t=speechContent(value);
  if(!synth||typeof window.SpeechSynthesisUtterance!=="function"||!t)return false;
  voiceCancel();const token=voiceSession.token,lang=voiceLanguage(t),voices=synth.getVoices();
@@ -2276,16 +2288,16 @@ function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
 }
 
 function voiceCloudSpeak(value,button,continueAfter,onComplete){
- const chunks=voiceChunks(speechContent(value));if(!chunks.length)return false;
- voiceCancel();voiceAudioContext();const ctx=voiceSession.context;if(!ctx)return false;
+ const provider=voiceSelectedCloud(),chunks=readerCloudChunks(speechContent(value));if(!provider||!chunks.length)return false;
+ voiceCancel();voicePlaybackSession();voiceAudioContext();const ctx=voiceSession.context;if(!ctx)return false;
  const token=voiceSession.token;voiceSession.reading=true;voiceSession.button=button;voicePlaybackButton(button,true);
  const ctrl=new AbortController();voiceSession.cloudAbort=ctrl;
  void (async()=>{try{for(const part of chunks){if(token!==voiceSession.token)return;
-  sayStatus("正在生成语音…");const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:"xiaomi",text:part,confirmed:true}),signal:ctrl.signal});
+  sayStatus("正在生成语音…");const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider,text:part,confirmed:true}),signal:ctrl.signal});
   if(!r.ok){const err=await r.json().catch(()=>null);throw Error(err?.error||"语音生成失败")}
   const bytes=await r.arrayBuffer();if(token!==voiceSession.token)return;
   const audio=await ctx.decodeAudioData(bytes);if(token!==voiceSession.token)return;await ctx.resume();if(token!==voiceSession.token)return;if(ctx.state!=="running")throw Error("设备音频未激活，请点击播放回答");
-  await new Promise((resolve,reject)=>{const src=ctx.createBufferSource();src.buffer=audio;src.playbackRate.value=voiceSession.rate;src.connect(ctx.destination);voiceSession.cloudSource=src;src.onended=resolve;try{src.start();sayStatus("正在播报…")}catch(e){reject(e)}});
+  await new Promise((resolve,reject)=>{const src=ctx.createBufferSource();src.buffer=audio;src.playbackRate.value=voiceSession.rate;const gain=voiceConnectOutput(ctx,src,audio);voiceSession.cloudSource=src;src.onended=()=>{try{src.disconnect();gain.disconnect()}catch{}resolve()};try{src.start();sayStatus("正在播报…")}catch(e){reject(e)}});
   if(token!==voiceSession.token)return;voiceSession.cloudSource=null;
  }if(token!==voiceSession.token)return;voiceSession.reading=false;voiceSession.cloudAbort=null;voicePlaybackButton(button,false);voiceSession.button=null;if(onComplete)onComplete(true);else if(continueAfter&&voiceSession.active){voiceReady();voiceAutoNext()}else sayStatus("播报结束");
  }catch(e){if(token!==voiceSession.token)return;voiceCancel();voiceReady();sayStatus(e.message||"播报失败");onComplete?.(false)}})();
@@ -2330,12 +2342,13 @@ function voiceStreamPump(state){
 
 /* Independent, single-owner message reader. Never start paid/cloud speech silently. */
 let messageReader=null;
-function readerStatus(p,value){if(messageReader!==p)return;p.button.title=value;p.button.setAttribute("aria-label",value);p.button.dataset.readerPhase=p.phase;p.button.classList.toggle("is-active",p.phase==="playing");p.button.setAttribute("aria-pressed",String(p.phase==="playing"))}
+function readerStatus(p,value){if(messageReader!==p)return;p.button.title=value;p.button.setAttribute("aria-label",value);p.button.dataset.readerPhase=p.phase;p.button.classList.toggle("is-active",p.phase==="playing");p.button.setAttribute("aria-pressed",String(p.phase==="playing"));
+ const player=$("chatReadPlayer"),status=$("chatReadStatus"),toggle=$("chatReadToggle");player.hidden=false;status.textContent=p.phase==="playing"?"正在播报 · "+(p.provider==="xiaomi"?"MiMo":p.provider==="melo"?"MeloTTS":"系统声音"):p.phase==="paused"?"已暂停":value;toggle.textContent=p.phase==="paused"?"继续":"暂停";toggle.disabled=p.phase==="loading";toggle.setAttribute("aria-label",toggle.textContent+"朗读")}
 function stopMessageReader(){
  const p=messageReader;if(!p)return;messageReader=null;clearTimeout(p.timer);p.abort?.abort();
  if(p.utterance){p.utterance.onstart=p.utterance.onend=p.utterance.onerror=p.utterance.onboundary=null;try{window.speechSynthesis.cancel()}catch{}}
  try{p.source?.stop()}catch{}if(p.context)void p.context.close().catch(()=>{});
- delete p.button.dataset.readerPhase;voicePlaybackButton(p.button,false);p.button.title="朗读回复";p.button.setAttribute("aria-label","朗读回复");
+ $("chatReadPlayer").hidden=true;delete p.button.dataset.readerPhase;voicePlaybackButton(p.button,false);p.button.title="朗读回复";p.button.setAttribute("aria-label","朗读回复");
 }
 function readerFail(p,why){if(messageReader!==p)return;stopMessageReader();flashError(why)}
 function readerDone(p){if(messageReader===p)stopMessageReader()}
@@ -2383,8 +2396,8 @@ async function readerCloud(p){
   for(let i=0;i<parts.length;i++){
    if(messageReader!==p)return;const buffer=await pending;if(messageReader!==p)return;
    if(i+1<parts.length){pending=load(parts[i+1]);pending.catch(()=>{})}
-   const source=ctx.createBufferSource();source.buffer=buffer;source.playbackRate.value=voiceSession.rate;source.connect(ctx.destination);p.source=source;
-   await new Promise((resolve,reject)=>{source.onended=resolve;try{source.start();p.phase="playing";readerStatus(p,"暂停朗读")}catch(e){reject(e)}});
+   const source=ctx.createBufferSource();source.buffer=buffer;source.playbackRate.value=voiceSession.rate;const gain=voiceConnectOutput(ctx,source,buffer);p.source=source;
+   await new Promise((resolve,reject)=>{source.onended=()=>{try{source.disconnect();gain.disconnect()}catch{}resolve()};try{source.start();p.phase="playing";readerStatus(p,"暂停朗读")}catch(e){reject(e)}});
    if(messageReader!==p)return;p.source=null;if(i+1<parts.length&&p.phase!=="paused"){p.phase="loading";readerStatus(p,"正在准备后续语音")}
   }
   readerDone(p)
@@ -2398,8 +2411,7 @@ function startMessageReader(row,text,button){
   if(old.phase==="paused"){if(old.local){window.speechSynthesis.resume();old.phase="playing";old.timer=setTimeout(()=>readerFail(old,"系统语音恢复失败"),Math.max(25000,(old.utterance?.text.length||130)*900));readerStatus(old,"暂停朗读")}else void old.context.resume().then(()=>{if(messageReader===old){old.phase="playing";readerStatus(old,"暂停朗读")}}).catch(()=>readerFail(old,"恢复播放失败"));return}
  }
  stopMessageReader();if(voiceSession.reading||voiceSession.active)voiceStop();stopDictation(true);
- voiceRouteLoad();let provider=voiceRoutes.tts==="xiaomi"&&mimoVoiceAllowed()?"xiaomi":"";
- if(!provider&&mimoVoiceAllowed()&&confirm("使用已连接的 MiMo 生成实际朗读音频？内容将发送给小米，可能使用个人额度。确认后保存为默认朗读线路。")){provider="xiaomi";voiceRoutes.tts="xiaomi";voiceRouteSave();syncVoiceRoutes()}
+ voiceLoad();voiceRouteLoad();voicePlaybackSession();const provider=voiceSelectedCloud();if(voiceRoutes.tts!=="device"&&!provider){flashError("所选语音线路尚未启用或授权，请在语音设置切换");return}
  const p={row,button,text:speechContent(text),local:!provider,provider,phase:"loading",timer:null,utterance:null,context:null,source:null,abort:null};messageReader=p;readerStatus(p,"正在准备语音");
  if(!p.text){readerFail(p,"这条消息没有可朗读文字");return}
  if(provider){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error("设备不支持音频播放");p.context=new C();p.unlocked=p.context.resume();void readerCloud(p)}catch(e){readerFail(p,e.message)}}
@@ -2411,7 +2423,7 @@ function voiceReleaseMic(){
  if(voiceSession.frame!==null)cancelAnimationFrame(voiceSession.frame);voiceSession.frame=null;
  try{voiceSession.source?.disconnect()}catch{}voiceSession.source=null;voiceSession.analyser=null;
  const stream=voiceSession.stream;voiceSession.stream=null;
- if(stream)for(const track of stream.getTracks())track.stop();
+ if(stream)for(const track of stream.getTracks())track.stop();voicePlaybackSession();
 }
 function voiceStop(){
  voiceStreamReset();voiceSession.active=false;voiceSession.opening=false;voiceSession.pending=false;voiceSession.listening=false;voiceSession.resumePending=false;voiceSession.turn++;
@@ -2504,12 +2516,12 @@ function voiceListen(auto=false){
  if(S.provider!=="free"&&!connected(S.provider)){sayStatus("模型未连接，请先选择可用模型");return}
  if(S.provider!=="free"&&!isFreeModel(S.provider,S.model)&&!S.allowPaid){sayStatus("当前模型未授权使用额度");return}
  stopDictation(true);stopMessageReader();voiceCancel();voiceSession.active=true;voiceSession.resumePending=false;
- if(!auto){voiceStreamReset();voiceAudioContext();voicePrime()}
+ if(!auto){voiceStreamReset();voiceCaptureSession();voiceAudioContext();if(voiceRoutes.tts==="device")voicePrime()}
  const turn=++voiceSession.turn;
- if(useRecordedVoice()){voiceSession.opening=true;void voiceRecord(turn)}else voiceNativeListen(turn);
+ voiceCaptureSession();if(useRecordedVoice()){voiceSession.opening=true;void voiceRecord(turn)}else voiceNativeListen(turn);
 }
 function voiceOpen(autoStart=true){
- voiceLoad();voiceRouteLoad();syncVoiceRoutes();$("voiceLang").value=voiceSession.lang;$("voiceRate").value=String(voiceSession.rate);
+ voiceLoad();voiceRouteLoad();syncVoiceRoutes();$("voiceDialog").querySelector(".voice-options").open=false;$("voiceLang").value=voiceSession.lang;$("voiceRate").value=String(voiceSession.rate);$("voiceVolume").value=String(voiceSession.volume);
  if(S.freeToolsMode)setFreeToolsMode(false);
  voiceStop();stopDictation(true);stopMessageReader();if(S.composerMode!=="text")setComposerMode("text");voiceChoices();show("voiceDialog");
  voiceSession.lastReply="";$("voiceHeard").hidden=true;$("voiceTranscript").replaceChildren();$("voiceHeard").textContent="";$("voiceReply").textContent="";$("voiceReplay").disabled=true;
@@ -2519,8 +2531,9 @@ function voiceOpen(autoStart=true){
 }
 function voiceWire(){
  voiceLoad();voiceRouteLoad();syncVoiceRoutes();
- for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]])$(id).addEventListener("change",e=>{const v=e.target.value;if(v==="xiaomi"&&!mimoVoiceAllowed()){syncVoiceRoutes();sayStatus("请先连接小米并授权个人额度");return}voiceStop();voiceRoutes[key]=v;voiceRouteSave();syncVoiceRoutes();$("voiceStart").disabled=!voiceRecognitionSupported();sayStatus("点击开始说话")});
- $("voiceChatOpen").addEventListener("click",voiceOpen);
+ for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]])$(id).addEventListener("change",e=>{const v=e.target.value;if(v==="xiaomi"&&!mimoVoiceAllowed()){syncVoiceRoutes();sayStatus("请先连接小米并授权个人额度");return}if(v==="melo"&&S.voiceMeloConfigured!==true){syncVoiceRoutes();sayStatus("MeloTTS 平台线路尚未启用");return}voiceStop();voiceRoutes[key]=v;voiceRouteSave();syncVoiceRoutes();$("voiceStart").disabled=!voiceRecognitionSupported();sayStatus("点击开始说话")});
+ $("voiceChatOpen").addEventListener("click",()=>voiceOpen());
+ $("chatReadToggle").addEventListener("click",()=>{const p=messageReader;if(p)startMessageReader(p.row,p.text,p.button)});$("chatReadStop").addEventListener("click",()=>stopMessageReader());$("voiceVolume").addEventListener("change",e=>{voiceSession.volume=Number(e.target.value);voiceSave()});
  $("voiceReplay").addEventListener("click",()=>{if(voiceSession.reading){if(voiceStream)voiceStream.failed=true;voiceCancel();voiceReady();sayStatus("已停止播报");return}if(voiceSession.listening||voiceSession.opening||voiceSession.pending||voiceSession.request)return;if(voiceSession.lastReply&&!voiceSpeak(voiceSession.lastReply,$("voiceReplay"),true))sayStatus("当前设备不支持播报")});
  $("voiceStart").addEventListener("click",()=>voiceListen());
  $("voiceStop").addEventListener("click",()=>{voiceStop();hide("voiceDialog")});
