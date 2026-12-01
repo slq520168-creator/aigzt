@@ -2069,7 +2069,7 @@ function stopDictation(abort=false){
 }
 function insertDictation(text){
  const input=$("prompt"),value=String(text||"").trim();if(!value)return;
- const before=input.value;input.value=before+(before&&!/\s$/.test(before)?" ":"")+value;settlePromptSize();
+ const before=input.value;input.value=before+(before&&!/\s$/.test(before)?" ":"")+value;
 }
 async function transcribeRecordedAudio(audio,lang,signal){
  if(!audio.size||audio.size>1500000)throw Error("录音为空或超过大小限制");
@@ -2414,7 +2414,7 @@ function voiceSendTranscript(text,turn){
  if(!transcript){voiceReady("重新说话");sayStatus("没有识别到语句，请重新说话");return}
  $("voiceHeard").hidden=true;$("voiceHeard").textContent=transcript;
  if(S.busy||$("prompt").value.trim()||S.attachments.length){voiceReady();$("voiceHeard").hidden=false;$("voiceHeard").textContent=transcript;sayStatus("聊天已有请求或草稿，识别文字已保留");return}
- $("prompt").value=transcript;settlePromptSize();voiceSession.pending=true;$("voiceStart").disabled=true;$("voiceStart").textContent="等待回答…";
+ $("prompt").value=transcript;voiceSession.pending=true;$("voiceStart").disabled=true;$("voiceStart").textContent="等待回答…";
  voiceStreamReset();$("voiceReplay").disabled=true;voiceTranscript("user",transcript);sayStatus("正在思考");void sendMessage(null,false,turn).finally(()=>{if(turn===voiceSession.turn&&voiceSession.pending){voiceSession.pending=false;$("voiceReplay").disabled=!voiceSession.lastReply;voiceReady();sayStatus("发送未完成，请返回聊天检查原消息")}});
 }
 function voiceRecordSupported(){return typeof window.MediaRecorder==="function"&&!!navigator.mediaDevices?.getUserMedia}
@@ -2647,7 +2647,7 @@ function messageDraft(content,send=false,mode="text",continueFrom=null){
  const text=String(content||"").trim(),input=$("prompt");if(!text)return false;
  if(input.value.trim()&&input.value.trim()!==text&&!confirm("替换当前未发送的草稿？"))return false;
  if(send&&/\[文件：/.test(text)){flashError("原消息包含附件，请重新选择文件后发送");return false}
- input.value=text;setComposerMode(mode);settlePromptSize();
+ input.value=text;setComposerMode(mode);
  if(send)void sendMessage(continueFrom);else input.focus();
  return true;
 }
@@ -3024,14 +3024,14 @@ function newChat(keepDrawer=false){
  
  if(history.state?.aigztWorkspace)history.replaceState({...history.state,aigztWorkspace:false},"",location.pathname+location.search);
  S.chatId=null;S.attachments=[];renderAttachments();setComposerMode("text");$("messageList").replaceChildren();showWelcome();
- $("prompt").value="";saveNormalDraft();$("prompt").placeholder="向 AI 提问…";settlePromptSize();flashError("");renderHistory();if(keepDrawer!==true)closeMenu();
+ $("prompt").value="";saveNormalDraft();$("prompt").placeholder="向 AI 提问…";flashError("");renderHistory();if(keepDrawer!==true)closeMenu();
 }
 function startCoding(){
  if(S.busy)return;
  newChat();
  S.code=true;$("codeToggle").classList.add("active");$("codeToggle").setAttribute("aria-pressed","true");
  $("prompt").value="请帮我完成以下编程需求，提供完整可运行的代码、错误处理和验证步骤：\n";
- settlePromptSize();$("prompt").focus();
+ $("prompt").focus();
 }
 async function loadChat(id){
  if(S.busy)return;
@@ -3200,20 +3200,6 @@ function setModel(row){
  updateModelTitle();hide("modelDialog");flashError("");
 }
 
-function resizePrompt(){
- const textarea=$("prompt");if(!textarea)return;
- // The composer never switches layout while typing. Measure actual text wrapping.
- const base=28,max=94;
- textarea.style.height=base+"px";
- const needed=Math.max(base,textarea.scrollHeight);
- textarea.style.height=Math.min(needed,max)+"px";
- textarea.style.overflowY=needed>max?"auto":"hidden";
-}
-let promptLayoutFrame=0;
-function settlePromptSize(){
- if(promptLayoutFrame)return;
- promptLayoutFrame=requestAnimationFrame(()=>{promptLayoutFrame=0;resizePrompt()});
-}
 let viewportLayoutFrame=0,composerViewportBaseline=0,composerViewportWidth=0,installedStableWidth=0;
 function composerViewportMetrics(height,offsetTop,baseline,focused,wasVisible){
  const h=Math.max(0,Math.round(height));
@@ -3291,7 +3277,7 @@ function setComposerMode(mode){
  $("imageMode").classList.toggle("active",mode==="image");
  $("imageMode").setAttribute("aria-pressed",String(mode==="image"));
  $("prompt").placeholder=mode==="image"?"描述想画的内容…":S.code?"描述编程任务…":"向 AI 提问…";
- resizePrompt();updateComposerModel();
+ updateComposerModel();
 }
 function renderAttachments(){
  const el=$("attachmentPreview");if(!el)return;el.replaceChildren();
@@ -3746,7 +3732,7 @@ function renderFreeTools(){
  });
  let nativeCount=0;
  const builtin=[{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
- for(const item of builtin){const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node("button","free-tool-card");card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function","本站 · 自动模式可用"));card.onclick=()=>{if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;settlePromptSize();$("prompt").focus({preventScroll:true});if(item.tool==="ocr")showAttachMenu()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
+ for(const item of builtin){const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node("button","free-tool-card");card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function","本站 · 自动模式可用"));card.onclick=()=>{if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;$("prompt").focus({preventScroll:true});if(item.tool==="ocr")showAttachMenu()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
  for(const item of hits){
   const key="site:"+item.url;
   if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));continue}
@@ -3799,7 +3785,7 @@ function returnWorkspace(){
 
 /* Normal chat drafts remain account scoped. */
 let normalDraftOwner=null;
-function syncNormalDraftOwner(){const owner=S.user?.id||null;if(owner===normalDraftOwner)return;normalDraftOwner=owner;const draft=owner?readModelPref("aigzt:chat-draft:v1:"+owner):null;$("prompt").value=typeof draft==="string"?draft:"";settlePromptSize()}
+function syncNormalDraftOwner(){const owner=S.user?.id||null;if(owner===normalDraftOwner)return;normalDraftOwner=owner;const draft=owner?readModelPref("aigzt:chat-draft:v1:"+owner):null;$("prompt").value=typeof draft==="string"?draft:"";}
 function saveNormalDraft(){if(S.user?.id)writeModelPref("aigzt:chat-draft:v1:"+S.user.id,$("prompt").value)}
 function setFreeToolsMode(enabled){
  
@@ -3948,7 +3934,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const sentRow=retryContext?.sentRow||appendMessage("user",sentBody);$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
  if(submittedMode!=="text"||(submittedCode&&requestProvider==="free"))restoreChatInputMode();
- settlePromptSize();
+ 
  const loading=retryContext?.loading||appendMessage("assistant","");
  loading.dataset.automaticTurn=automaticTurn?"1":"0";
  if(isImageMessage){loading.dataset.messageKind="image";markImageMessage(loading,true)}
@@ -4059,7 +4045,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if(isImageMessage)setComposerMode("image");
    else{restoreChatInputMode();if(submittedCode){S.code=true;$("codeToggle").classList.add("active");$("codeToggle").setAttribute("aria-pressed","true");setComposerMode("text")}}
    input.value=prompt;S.attachments=attached.slice();renderAttachments();
-   settlePromptSize();void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:e?.code==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:submittedPayload});
+   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:e?.code==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:submittedPayload});
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=["REQUEST_PENDING","REQUEST_RETRYABLE","SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","CAPACITY"].includes(e?.code);
@@ -4070,7 +4056,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
     if(($("prompt").value.trim()||S.attachments.length)&&!confirm("重试会替换未发送的草稿及附件，继续吗？"))return;
     if(S.composerMode!=="text")setComposerMode("text");
-    $("prompt").value=prompt;S.attachments=attached.slice();renderAttachments();settlePromptSize();
+    $("prompt").value=prompt;S.attachments=attached.slice();renderAttachments();
     void sendMessage(continueFrom,true,null,{sentRow,loading});
    });
    status.append(alternate);
@@ -4794,7 +4780,7 @@ async function login(event){
  $("authSubmit").disabled=true;$("authError").textContent="";
  try{
   const d=await api(S.authRegister?"/api/register":"/api/login",{email,password});
-  ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();$("prompt").value=draft;saveNormalDraft();settlePromptSize();void loadModelHistory();
+  ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();$("prompt").value=draft;saveNormalDraft();void loadModelHistory();
   await Promise.all([fetchMe(),fetchChats(),fetchConnections()]);
   const brand=pendingHomeBrand;pendingHomeBrand=null;if(brand)openHomeBrand(brand);
  }catch(e){$("authError").textContent=humanError(e)}
@@ -5028,9 +5014,13 @@ function wire(){
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposerMode();closeQuickModels()}});
  $("chatForm").addEventListener("submit",e=>{e.preventDefault();hideAttachMenu();void sendMessage()});
  $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendMessage()}});
- $("prompt").addEventListener("input",settlePromptSize);
  $("prompt").addEventListener("focus",syncMobileHeight);
- $("prompt").addEventListener("blur",()=>{syncMobileHeight();settlePromptSize()});
+ $("prompt").addEventListener("blur",syncMobileHeight);
+ // WebKit may allow native page pinch gestures even with a locked viewport.
+ // Cancel the browser gesture only; the image viewer retains its own touch zoom.
+ const preventPageGesture=e=>{if(e.cancelable)e.preventDefault()};
+ document.addEventListener("gesturestart",preventPageGesture,{passive:false});
+ document.addEventListener("gesturechange",preventPageGesture,{passive:false});
  window.addEventListener("resize",syncMobileHeight,{passive:true});
  window.addEventListener("orientationchange",()=>{composerViewportBaseline=0;installedStableWidth=0;document.documentElement.style.removeProperty("--aigzt-pwa-height");syncMobileHeight()},{passive:true});
  if(window.visualViewport){
@@ -5078,7 +5068,7 @@ function showAttachMenu(){closeReplyLevel();$("prompt").blur();$("attachMenu").h
 function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttribute("aria-expanded","false");syncMobileHeight()}
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());let enabled=true;try{enabled=localStorage.getItem("aigzt:rainbow")!=="0"}catch{}
- document.documentElement.dataset.appearance=storedAppearance();applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();resizePrompt();
+ document.documentElement.dataset.appearance=storedAppearance();applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();
  syncWorkspaceRoute("");showWelcome();updateModelTitle();
  restorePublicCatalog();void loadCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()});
