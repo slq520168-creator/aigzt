@@ -3941,8 +3941,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.busy||chatOpenLoading)return;
  syncChatToolsOwner();
  const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
- const useRepo=!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text"&&chatToolVisible("repo")&&!!chatTools.repoId;
- if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode==="auto"){flashError("请切回原个人或自由模式，再继续原授权任务");return}
+ const useRepo=selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text"&&chatToolVisible("repo")&&!!chatTools.repoId;
+ if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode!=="personal"){flashError("请切回个人模式，再继续原授权任务");return}
  if(!S.model&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image")return;
  if(freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
@@ -4054,7 +4054,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode!=="auto"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:chatTools.linkIds.slice()}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:chatTools.linkIds.slice()}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta);}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
@@ -5164,8 +5164,8 @@ function deepVisionModel(model){return ["deepseek-flash","deepseek-v4-flash","de
 function deepWorkSelected(){return selectedChatMode==="personal"&&S.provider==="deepseek"&&DEEP_MODELS.has(S.model)&&S.savedProviders.deepseek?.verified===true&&chatTools.agent!=="manus"}
 const chatTools={links:[],linkIds:[],owner:null,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,loaded:{repo:false,connector:false},flights:{},busy:false};
 function chatToolVisibility(mode,composer,workspace,logged,hasModel,agent){
- const manual=logged&&!workspace&&composer==="text"&&["free","personal"].includes(mode);
- return {repo:manual&&(mode==="personal"||hasModel||agent),connector:manual&&mode==="personal"};
+ const personal=logged&&!workspace&&composer==="text"&&mode==="personal";
+ return {repo:personal,connector:personal};
 }
 function chatToolVisible(panel){
  const manualModel=!!S.model&&S.provider!=="free"&&S.provider!=="replicate"&&connected(S.provider);
