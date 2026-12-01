@@ -2330,111 +2330,80 @@ function voiceStreamPump(state){
 
 /* Independent, single-owner message reader. Never start paid/cloud speech silently. */
 let messageReader=null;
-function stopMessageReader(remove=true){
- const p=messageReader;if(!p)return;messageReader=null;p.cancelled=true;
- clearTimeout(p.timer);p.abort?.abort();
- if(p.local&&p.utterance){p.utterance.onstart=p.utterance.onend=p.utterance.onerror=null;try{window.speechSynthesis.cancel()}catch{}}
- if(p.audio){p.audio.onended=p.audio.onerror=p.audio.onplaying=p.audio.onpause=null;p.audio.pause();p.audio.removeAttribute("src");p.audio.load()}
- if(p.url)URL.revokeObjectURL(p.url);
- voicePlaybackButton(p.button,false);if(remove)p.panel.remove();
+function readerStatus(p,value){if(messageReader!==p)return;p.button.title=value;p.button.setAttribute("aria-label",value);p.button.dataset.readerPhase=p.phase;p.button.classList.toggle("is-active",p.phase==="playing");p.button.setAttribute("aria-pressed",String(p.phase==="playing"))}
+function stopMessageReader(){
+ const p=messageReader;if(!p)return;messageReader=null;clearTimeout(p.timer);p.abort?.abort();
+ if(p.utterance){p.utterance.onstart=p.utterance.onend=p.utterance.onerror=p.utterance.onboundary=null;try{window.speechSynthesis.cancel()}catch{}}
+ try{p.source?.stop()}catch{}if(p.context)void p.context.close().catch(()=>{});
+ delete p.button.dataset.readerPhase;voicePlaybackButton(p.button,false);p.button.title="朗读回复";p.button.setAttribute("aria-label","朗读回复");
 }
-function readerStatus(p,value){if(messageReader===p)p.status.textContent=value}
-function readerFail(p,why){
- if(messageReader!==p)return;
- clearTimeout(p.timer);p.timer=null;p.abort?.abort();p.abort=null;
- if(p.utterance){p.utterance.onstart=p.utterance.onend=p.utterance.onerror=null;try{window.speechSynthesis.cancel()}catch{}p.utterance=null}
- if(p.audio){p.audio.onended=p.audio.onerror=p.audio.onplaying=p.audio.onpause=null;p.audio.pause();p.audio.removeAttribute("src");p.audio.load()}if(p.url){URL.revokeObjectURL(p.url);p.url=null}
- p.phase="failed";p.pause.hidden=true;voicePlaybackButton(p.button,false);
- readerStatus(p,why);p.retry.hidden=false;p.cloud.hidden=!(connected("gemini")||mimoVoiceAllowed());
-}
-function readerDone(p){
- if(messageReader!==p)return;
- clearTimeout(p.timer);p.phase="done";p.pause.hidden=true;
- voicePlaybackButton(p.button,false);readerStatus(p,"朗读完成");p.retry.hidden=false;
-}
+function readerFail(p,why){if(messageReader!==p)return;stopMessageReader();flashError(why)}
+function readerDone(p){if(messageReader===p)stopMessageReader()}
 function readerLocal(p){
  if(messageReader!==p)return;
- p.local=true;p.phase="loading";p.retry.hidden=true;p.cloud.hidden=true;
- p.pause.hidden=true;voicePlaybackButton(p.button,true);
- const synth=window.speechSynthesis;
- if(!synth||typeof window.SpeechSynthesisUtterance!=="function"){readerFail(p,"本机没有可用朗读引擎");return}
+ const synth=window.speechSynthesis;if(!synth||typeof window.SpeechSynthesisUtterance!=="function"){readerFail(p,"本机没有可用语音引擎，请在语音设置选择已连接的 MiMo");return}
  const chunks=p.chunks||(p.chunks=voiceChunks(p.text));let i=p.index||0;
  function next(){
-  if(messageReader!==p)return;
-  clearTimeout(p.timer);
-  if(i>=chunks.length){p.utterance=null;readerDone(p);return}
+  if(messageReader!==p)return;clearTimeout(p.timer);if(i>=chunks.length){readerDone(p);return}
   const part=chunks[i],lang=voiceLanguage(part),u=new window.SpeechSynthesisUtterance(part);p.index=i;
   const voices=synth.getVoices(),matching=voices.filter(v=>v.lang.toLowerCase().split("-")[0]===lang.toLowerCase().split("-")[0]);
   const selected=matching.find(v=>v.voiceURI===voiceSession.voice)||matching.find(v=>v.localService&&v.lang.toLowerCase()===lang.toLowerCase())||matching.find(v=>v.localService)||matching[0];
   u.lang=selected?.lang||lang;u.rate=voiceSession.rate;u.volume=1;if(selected)u.voice=selected;
-  p.utterance=u;p.phase="loading";p.pause.hidden=true;
-  readerStatus(p,"准备朗读 "+(i+1)+"/"+chunks.length+"…");
-  p.timer=setTimeout(()=>readerFail(p,"系统语音未启动，可重试或使用云朗读"),10000);
-  u.onstart=()=>{if(messageReader!==p||p.utterance!==u)return;clearTimeout(p.timer);p.phase="playing";p.pause.hidden=false;p.pause.textContent="暂停";readerStatus(p,"朗读中 "+(i+1)+"/"+chunks.length);p.timer=setTimeout(()=>readerFail(p,"系统语音播放超时"),Math.max(30000,part.length*900))};
-  u.onend=()=>{if(messageReader===p&&p.utterance===u){p.index=++i;next()}};
-  u.onerror=e=>{if(messageReader===p&&p.utterance===u)readerFail(p,"系统朗读中断，点击重试继续当前段")};
-  try{if(synth.paused)synth.resume();synth.speak(u)}catch(e){readerFail(p,"系统朗读启动失败")}
+  p.utterance=u;p.phase="loading";readerStatus(p,"正在准备语音");
+  let began=0,progress=false;
+  p.timer=setTimeout(()=>readerFail(p,"系统语音未启动，请使用 MiMo 音频朗读"),8000);
+  u.onstart=()=>{if(messageReader!==p||p.utterance!==u)return;began=performance.now();clearTimeout(p.timer);p.phase="playing";readerStatus(p,"暂停朗读");p.timer=setTimeout(()=>readerFail(p,"系统语音播放超时，请使用 MiMo"),Math.max(25000,part.length*900))};
+  u.onboundary=e=>{if(messageReader===p&&p.utterance===u&&e.charIndex>0)progress=true};
+  u.onend=()=>{if(messageReader!==p||p.utterance!==u)return;if(!began||(!progress&&part.length>8&&performance.now()-began<180)){readerFail(p,"系统语音没有正常播放，请使用 MiMo 音频朗读");return}p.index=++i;next()};
+  u.onerror=()=>{if(messageReader===p&&p.utterance===u)readerFail(p,"系统语音播放失败，请使用 MiMo 音频朗读")};
+  try{if(synth.paused)synth.resume();synth.speak(u)}catch{readerFail(p,"系统朗读启动失败")}
  }
  next();
 }
+function readerAudioHasSignal(buffer){
+ if(!buffer?.length||!buffer.numberOfChannels||!Number.isFinite(buffer.duration)||buffer.duration<=0)return false;
+ for(let ch=0;ch<buffer.numberOfChannels;ch++){const samples=buffer.getChannelData(ch);for(let i=0;i<samples.length;i++)if(Number.isFinite(samples[i])&&Math.abs(samples[i])>0.0005)return true}
+ return false;
+}
+function readerCloudChunks(text){const chunks=[];let part="";for(const ch of text){part+=ch;if(part.length>=420||(/[。！？!?；;\n]/.test(ch)&&part.length>=220)){if(part.trim())chunks.push(part);part=""}}if(part.trim())chunks.push(part);return chunks}
 async function readerCloud(p){
- if(messageReader!==p)return;
- const provider=mimoVoiceAllowed()&&(voiceRoutes.tts==="xiaomi"||!connected("gemini"))?"xiaomi":"gemini";const label=provider==="xiaomi"?"MiMo":"Gemini";
- if(provider==="gemini"&&!connected("gemini")){readerStatus(p,"云朗读需要连接个人语音服务");return}
- if(!confirm("使用个人 "+label+" 生成音频？朗读文字将发送给对应服务商，可能产生费用。"))return;
- if(p.utterance){p.utterance.onstart=p.utterance.onend=p.utterance.onerror=null;try{window.speechSynthesis.cancel()}catch{}p.utterance=null}
- clearTimeout(p.timer);p.local=false;p.retry.hidden=true;p.cloud.hidden=true;p.pause.hidden=true;
- voicePlaybackButton(p.button,true);
- const chunks=[];let part="";
- for(const ch of p.text){part+=ch;if(part.length>=420||(/[。！？!?；;\n]/.test(ch)&&part.length>=220)){if(part.trim())chunks.push(part.trim());part=""}}
- if(part.trim())chunks.push(part.trim());
- let i=0;
- async function next(){
-  if(messageReader!==p)return;
-  if(p.url){URL.revokeObjectURL(p.url);p.url=null}
-  if(i>=chunks.length){readerDone(p);return}
-  p.phase="loading";readerStatus(p,"生成语音 "+(i+1)+"/"+chunks.length+"…");p.pause.hidden=true;
-  const ctrl=new AbortController();p.abort=ctrl;
-  p.timer=setTimeout(()=>{ctrl.abort();readerFail(p,"云朗读生成超时，请重试")},45000);
-  try{
-   const res=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider,text:chunks[i],confirmed:true}),signal:ctrl.signal});
-   if(messageReader!==p||p.phase!=="loading")return;
-   if(!res.ok){const err=await res.json().catch(()=>null);throw Error(err?.error||"语音服务 HTTP "+res.status)}
-   const blob=await res.blob();if(messageReader!==p||p.phase!=="loading")return;
-   if(!blob.size||!blob.type.startsWith("audio/"))throw Error("语音服务没有返回音频");
-   clearTimeout(p.timer);p.abort=null;p.url=URL.createObjectURL(blob);
-   const audio=p.audio||(p.audio=document.createElement("audio"));audio.preload="auto";audio.src=p.url;audio.playbackRate=voiceSession.rate;
-   audio.onplaying=()=>{if(messageReader!==p)return;p.phase="playing";p.pause.hidden=false;p.pause.textContent="暂停";readerStatus(p,"云朗读 "+(i+1)+"/"+chunks.length)};
-   audio.onended=()=>{if(messageReader===p){i++;void next()}};
-   audio.onerror=()=>readerFail(p,"音频无法播放，请重试");
-   p.phase="ready";p.pause.hidden=false;p.pause.textContent="播放";readerStatus(p,"音频已生成，点击播放");
-   try{await audio.play()}catch{if(messageReader===p&&p.phase==="ready")readerStatus(p,"音频已生成，点击播放")}
-  }catch(e){if(messageReader===p&&p.phase==="loading")readerFail(p,e.message||"云朗读失败")}
- }
- void next();
+ const ctx=p.context,parts=readerCloudChunks(p.text);
+ if(!ctx||!parts.length){readerFail(p,"设备音频引擎不可用");return}
+ const load=async part=>{
+  const ctrl=new AbortController();p.abort=ctrl;const timer=setTimeout(()=>ctrl.abort(),45000);
+  try{const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:p.provider,text:part,confirmed:true}),signal:ctrl.signal});
+  if(!r.ok){const e=await r.json().catch(()=>null);throw Error(e?.error||"语音服务 HTTP "+r.status)}
+  if(!/^audio\//i.test(r.headers.get("content-type")||""))throw Error("服务商未返回音频");const bytes=await r.arrayBuffer();if(!bytes.byteLength)throw Error("语音数据为空");
+  const buffer=await ctx.decodeAudioData(bytes);if(!readerAudioHasSignal(buffer))throw Error("语音服务返回静音或无效音频");return buffer
+  }finally{clearTimeout(timer);if(p.abort===ctrl)p.abort=null}
+ };
+ try{
+  await p.unlocked;if(messageReader!==p)return;if(ctx.state!=="running")throw Error("设备音频未启动，请再次点击喇叭");
+  let pending=load(parts[0]);pending.catch(()=>{});
+  for(let i=0;i<parts.length;i++){
+   if(messageReader!==p)return;const buffer=await pending;if(messageReader!==p)return;
+   if(i+1<parts.length){pending=load(parts[i+1]);pending.catch(()=>{})}
+   const source=ctx.createBufferSource();source.buffer=buffer;source.playbackRate.value=voiceSession.rate;source.connect(ctx.destination);p.source=source;
+   await new Promise((resolve,reject)=>{source.onended=resolve;try{source.start();p.phase="playing";readerStatus(p,"暂停朗读")}catch(e){reject(e)}});
+   if(messageReader!==p)return;p.source=null;if(i+1<parts.length&&p.phase!=="paused"){p.phase="loading";readerStatus(p,"正在准备后续语音")}
+  }
+  readerDone(p)
+ }catch(e){if(messageReader===p)readerFail(p,e.name==="AbortError"?"语音生成超时，请重试":e.message||"语音播放失败")}
 }
 function startMessageReader(row,text,button){
- if(messageReader?.button===button&&["loading","ready","playing","paused"].includes(messageReader.phase)){stopMessageReader();return}
- stopMessageReader();if(voiceSession.reading||voiceSession.active)voiceStop();
- const panel=node("div","message-reader"),status=node("span","message-reader-status","准备朗读…");
- status.setAttribute("role","status");status.setAttribute("aria-live","polite");
- const control=(name,fn)=>{const b=node("button","message-reader-control",name);b.type="button";b.addEventListener("click",e=>{e.stopPropagation();fn()});return b};
- const p={row,button,panel,status,text:speechContent(text),local:false,phase:"loading",timer:null,utterance:null,audio:null,url:null,abort:null};
- p.pause=control("暂停",()=>{
-  if(messageReader!==p)return;
-  if(p.phase==="playing"){
-   if(p.local){window.speechSynthesis.pause();clearTimeout(p.timer)}else p.audio?.pause();
-   p.phase="paused";p.pause.textContent="继续";readerStatus(p,"已暂停");
-  }else if(p.phase==="paused"||p.phase==="ready"){
-   if(p.local){window.speechSynthesis.resume();p.phase="playing";p.pause.textContent="暂停";readerStatus(p,"朗读中");p.timer=setTimeout(()=>readerFail(p,"系统语音播放超时"),Math.max(30000,(p.utterance?.text.length||130)*900))}
-   else void p.audio?.play().catch(()=>readerStatus(p,"播放未启动，请再次点击播放"));
-  }
- });
- p.retry=control("重试",()=>{if(messageReader!==p)return;if(p.phase==="done")p.index=0;readerLocal(p)});p.cloud=control("云朗读",()=>void readerCloud(p));p.stop=control("关闭",()=>stopMessageReader());
- p.pause.hidden=true;p.retry.hidden=true;p.cloud.hidden=true;
- panel.append(status,p.pause,p.retry,p.cloud,p.stop);button.closest(".message-copy-bar").append(panel);messageReader=p;
+ const old=messageReader;
+ if(old?.button===button){
+  if(old.phase==="loading"){stopMessageReader();return}
+  if(old.phase==="playing"){old.phase="paused";if(old.local){window.speechSynthesis.pause();clearTimeout(old.timer)}else void old.context.suspend().catch(()=>readerFail(old,"暂停失败"));readerStatus(old,"继续朗读");return}
+  if(old.phase==="paused"){if(old.local){window.speechSynthesis.resume();old.phase="playing";old.timer=setTimeout(()=>readerFail(old,"系统语音恢复失败"),Math.max(25000,(old.utterance?.text.length||130)*900));readerStatus(old,"暂停朗读")}else void old.context.resume().then(()=>{if(messageReader===old){old.phase="playing";readerStatus(old,"暂停朗读")}}).catch(()=>readerFail(old,"恢复播放失败"));return}
+ }
+ stopMessageReader();if(voiceSession.reading||voiceSession.active)voiceStop();stopDictation(true);
+ voiceRouteLoad();let provider=voiceRoutes.tts==="xiaomi"&&mimoVoiceAllowed()?"xiaomi":"";
+ if(!provider&&mimoVoiceAllowed()&&confirm("使用已连接的 MiMo 生成实际朗读音频？内容将发送给小米，可能使用个人额度。确认后保存为默认朗读线路。")){provider="xiaomi";voiceRoutes.tts="xiaomi";voiceRouteSave();syncVoiceRoutes()}
+ const p={row,button,text:speechContent(text),local:!provider,provider,phase:"loading",timer:null,utterance:null,context:null,source:null,abort:null};messageReader=p;readerStatus(p,"正在准备语音");
  if(!p.text){readerFail(p,"这条消息没有可朗读文字");return}
- readerLocal(p);
+ if(provider){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error("设备不支持音频播放");p.context=new C();p.unlocked=p.context.resume();void readerCloud(p)}catch(e){readerFail(p,e.message)}}
+ else readerLocal(p)
 }
 
 function voiceReleaseMic(){
