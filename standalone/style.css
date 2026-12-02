@@ -1581,3 +1581,23 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .chat-agent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .chat-agent-actions>button{width:auto!important;flex:0 1 auto}
 .chat-agent-actions>[hidden]{display:none!important}
+
+/* Connector management uses the normal workspace theme and does not style the composer. */
+#connectorManagerContent{display:flex;flex-direction:column;gap:12px}
+#connectorManagerDialog .connector-manager-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#connectorManagerDialog .connector-manager-tabs button{font:inherit;min-height:40px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;opacity:.75}
+#connectorManagerDialog .connector-manager-tabs button[aria-pressed=true]{opacity:1;font-weight:700;border-color:#3878df;color:#3878df}
+#connectorManagerSearch{width:100%;min-height:42px}
+#connectorManagerList{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+#connectorManagerList.connector-manager-market{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#connectorManagerDialog .connector-manager-item{min-width:0;border-bottom:1px solid var(--line,rgba(128,128,128,.24))}
+#connectorManagerDialog .connector-manager-market .connector-manager-item{border:1px solid var(--line,rgba(128,128,128,.24));border-radius:12px;padding:8px}
+#connectorManagerDialog .connector-manager-market .expanded,#connectorManagerDialog .connector-manager-directory{grid-column:1/-1}
+#connectorManagerDialog .connector-manager-row{display:flex;align-items:center;gap:9px;width:100%;min-height:57px;padding:8px 2px;text-align:left;background:none;color:inherit;border:0}
+#connectorManagerDialog .connector-manager-copy{flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+#connectorManagerDialog small{font-size:12px;opacity:.72}
+#connectorManagerDialog .connector-manager-state{font-size:12px;white-space:nowrap;color:#3878df}
+#connectorManagerDialog .connector-manager-detail,#connectorManagerDialog .connector-manager-directory{display:grid;gap:8px;padding:8px 2px 12px}
+#connectorManagerDialog .connector-manager-resource{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:13px;overflow-wrap:anywhere}
+#connectorManagerDialog .connector-manager-resource button,#connectorManagerDialog .connector-manager-resource a{flex:0 0 auto;width:auto}
+@media(min-width:850px){#connectorManagerList.connector-manager-market{grid-template-columns:repeat(3,minmax(0,1fr))}}

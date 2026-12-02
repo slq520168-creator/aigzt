@@ -3988,7 +3988,23 @@ async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000){
  }
  throw Object.assign(Error(last==="pending"?"原任务仍在处理，已保留请求编号":"连接中断，原任务结果未确认"),{code:last==="pending"?"REQUEST_PENDING":"REQUEST_UNCERTAIN"});
 }
-/* Streaming transport; only upstream emitted tokens are shown incrementally. */
+
+async function animateCompletedReply(loading,bubble,reply,owner){
+ const text=String(reply||"");if(!text||text.startsWith("[[aigzt:")||document.hidden||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){updateAssistantText(bubble,text,true);return}
+ const chars=Array.from(text),start=performance.now(),duration=Math.min(2200,Math.max(250,chars.length*9)),viewport=$("conversation");
+ for(;;){
+  if(!loading.isConnected||S.user?.id!==owner)return;
+  const fraction=Math.min(1,(performance.now()-start)/duration);
+  const nearBottom=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<140;
+  updateAssistantText(bubble,chars.slice(0,Math.max(1,Math.floor(chars.length*fraction))).join(""),fraction===1);
+  if(nearBottom&&loading.dataset.readFromStart!=="1")viewport.scrollTop=viewport.scrollHeight;
+  if(fraction===1||document.hidden)break;
+  await new Promise(resolve=>setTimeout(resolve,40));
+ }
+ if(loading.isConnected&&S.user?.id===owner)updateAssistantText(bubble,text,true);
+}
+
+/* Streaming transport; upstream tokens remain unchanged. */
 async function apiChatStream(payload,onDelta,onActivity=null){
  const controller=new AbortController();let reader=null;const owner=S.user?.id;
  const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
@@ -4218,7 +4234,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    return;
   }
   // A completed response never changes the user's selected model.
-  if(loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");updateAssistantText(loadingBubble,result.reply,true)}
+  if(loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner)}
   if(loading.isConnected&&S.user?.id===mediaOwner){
    S.chatId=result.chatId;
    if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}
@@ -5219,6 +5235,10 @@ function wire(){
   try{localStorage.setItem("aigzt:dictation-language",lang)}catch{flashError("语音语言设置未保存，请检查浏览器权限")}
  });
  $("settingsOpenConnections").addEventListener("click",()=>{hide("settingsDialog");openKeyPanel(undefined,"settingsDialog")});
+ $("settingsConnectorManager").addEventListener("click",openConnectorManager);
+ $("connectorManagerRefresh").addEventListener("click",()=>void loadConnectorManager());
+ $("connectorManagerSearch").addEventListener("input",renderConnectorManager);
+ for(const button of els("[data-manager-tab]"))button.addEventListener("click",()=>{connectorManager.tab=button.dataset.managerTab;connectorManager.expanded="";renderConnectorManager()});
  $("settingsOpenFiles").addEventListener("click",()=>void openFiles(false,true));$("filesMore").addEventListener("click",()=>void openFiles(true));
  $("settingsOpenCoding").addEventListener("click",()=>{
   if($("prompt").value.trim()&&!confirm("进入编程助手会替换当前未发送的草稿，继续吗？"))return;
@@ -5437,6 +5457,117 @@ function chatToolChoice(root,label,selected,fn,icon){
  const b=node("button","chat-tool-choice");b.type="button";b.setAttribute("aria-pressed",String(selected));
  b.append(typeof icon==="string"?skillIconMark(icon):icon,node("span","chat-tool-choice-name",label),node("span","chat-tool-check",selected?"✓":""));
  b.addEventListener("click",fn);root.append(b);renderIcons(b);
+}
+
+
+/* Management only: the chat composer, current-round selections and stored credential schemas remain unchanged. */
+const CONNECTOR_MANAGER_NATIVE=Object.freeze([
+ {id:"github",name:"GitHub",description:"代码仓库",kinds:[]},
+ {id:"supabase",name:"Supabase",description:"数据库",kinds:["supabase"]},
+ {id:"cloudflare",name:"Cloudflare",description:"部署与数据库",kinds:["pages","worker","d1"]}
+]);
+const connectorManager={owner:null,tab:"mine",expanded:"",repos:[],links:[],official:[],manusConnected:false,loaded:false,seq:0,busy:false,errors:[]};
+function managerServiceName(name){
+ const value=String(name||"").trim();
+ if(/^cloudflare(?: api)?$/i.test(value))return "cloudflare";
+ if(/^github$/i.test(value))return "github";
+ if(/^supabase$/i.test(value))return "supabase";
+ return "official:"+value.toLowerCase();
+}
+function managerEntries(state){
+ const rows=new Map(CONNECTOR_MANAGER_NATIVE.map(x=>[x.id,{...x,repos:[],links:[],official:[]}]));
+ rows.get("github").repos=state.repos;
+ for(const x of state.links){const id=x.kind==="supabase"?"supabase":(["pages","worker","d1"].includes(x.kind)?"cloudflare":"unknown:"+x.kind);if(!rows.has(id))rows.set(id,{id,name:DEEP_KINDS[x.kind]||x.kind,description:"已保存资源",kinds:[],repos:[],links:[],official:[]});rows.get(id).links.push(x)}
+ for(const x of state.official){const id=managerServiceName(x.name);if(!rows.has(id))rows.set(id,{id,name:x.name,description:x.description||"官方连接器",kinds:[],repos:[],links:[],official:[]});rows.get(id).official.push(x)}
+ return [...rows.values()].map(x=>({...x,installed:x.repos.length+x.links.length+x.official.length>0}));
+}
+function managerStatus(s){$("connectorManagerStatus").textContent=s}
+function openConnectorManager(){
+ if(!S.user){show("authDialog");return}
+ const m=connectorManager;if(m.owner!==S.user.id){Object.assign(m,{owner:S.user.id,tab:"mine",expanded:"",repos:[],links:[],official:[],manusConnected:false,loaded:false,busy:false,errors:[]});m.seq++}
+ $("connectorManagerSearch").value="";show("connectorManagerDialog");renderConnectorManager();void loadConnectorManager();
+}
+async function loadConnectorManager(){
+ const m=connectorManager,owner=m.owner,seq=++m.seq;if(!owner||owner!==S.user?.id)return;
+ managerStatus("读取连接…");
+ const [repo,links]=await Promise.allSettled([api("/api/work/repos",undefined,20000),api("/api/chat/connectors",undefined,20000)]);
+ if(seq!==m.seq||owner!==S.user?.id||owner!==m.owner)return;
+ m.errors=[];
+ if(repo.status==="fulfilled")m.repos=repo.value.repos||[];else m.errors.push("仓库读取失败："+humanError(repo.reason));
+ if(links.status==="fulfilled"){
+  m.links=links.value.links||[];m.manusConnected=links.value.manusConnected===true;
+  if(links.value.manusError)m.errors.push("官方连接器："+links.value.manusError);else m.official=links.value.connectors||[];
+ }else m.errors.push("连接器读取失败："+humanError(links.reason));
+ m.loaded=true;managerStatus(m.errors.join("；"));renderConnectorManager();
+}
+async function managerMutation(path,body,button){
+ const m=connectorManager,owner=m.owner;if(m.busy||owner!==S.user?.id)return;
+ m.busy=true;if(button)button.disabled=true;managerStatus("正在验证…");
+ try{
+  await api(path,body,30000);if(owner!==S.user?.id||m.owner!==owner)return;
+  if(chatTools.owner===owner){chatTools.loaded.repo=false;chatTools.loaded.connector=false}
+  m.tab="mine";await loadConnectorManager();
+  if(owner===S.user?.id&&!m.errors.length)managerStatus("已保存");
+ }catch(e){if(owner===S.user?.id&&m.owner===owner)managerStatus(humanError(e))}
+ finally{if(m.owner===owner)m.busy=false;if(button)button.disabled=false}
+}
+function managerNativeForm(entry,kind){
+ const form=node("form","chat-tool-form"),save=node("button","outline full","验证并连接");save.type="submit";
+ let target,branch,key;
+ const auth=node("a","","获取官方 Token");auth.target="_blank";auth.rel="noopener noreferrer";
+ if(entry.id==="github"){
+  target=toolInput("url","https://github.com/owner/repo");target.required=true;branch=toolInput("text","默认分支");key=toolInput("password","GitHub Token（公开仓库可不填）");auth.href="https://github.com/settings/personal-access-tokens/new";
+  form.append(toolLabel("仓库地址",target),toolLabel("分支（可选）",branch),toolLabel("授权 Token",key),auth,save);
+ }else{
+  target=toolInput("text",kind==="supabase"?"项目 Ref":kind==="d1"?"Account ID / 数据库 ID":kind==="worker"?"Account ID / Worker 名":"Account ID / Pages 项目名");target.required=true;key=toolInput("password","Access Token");key.required=true;auth.href=kind==="supabase"?"https://supabase.com/dashboard/account/tokens":"https://dash.cloudflare.com/profile/api-tokens";
+  form.append(toolLabel("资源编号",target),toolLabel("授权 Token",key),auth,save);
+ }
+ form.addEventListener("submit",e=>{e.preventDefault();const body=entry.id==="github"?{url:target.value.trim(),branch:branch.value.trim(),token:key.value.trim()}:{owner:connectorManager.owner,kind,scope:target.value.trim().replace(/\s+/g,""),key:key.value.trim()};
+  void managerMutation(entry.id==="github"?"/api/work/repos/connect":"/api/chat/deep-links/connect",body,save).finally(()=>{key.value=""})
+ });
+ return form;
+}
+function managerOfficialLink(label){
+ const a=node("a","outline",label);a.href=MANUS_INTEGRATIONS_URL;a.target="_blank";a.rel="noopener noreferrer";return a;
+}
+function managerDetail(entry){
+ const m=connectorManager,root=node("div","connector-manager-detail");
+ for(const r of entry.repos){
+  const row=node("div","connector-manager-resource");row.append(node("span","",r.full_name+" · "+r.branch));
+  const del=toolButton("解除",()=>{if(confirm("解除该仓库连接？不会删除 GitHub 仓库。"))void managerMutation("/api/work/repos/delete",{id:r.id},del)});row.append(del);root.append(row);
+ }
+ for(const x of entry.links){
+  const row=node("div","connector-manager-resource");row.append(node("span","",(DEEP_KINDS[x.kind]||x.kind)+" · "+x.scope));
+  const del=toolButton("解除",()=>{if(confirm("解除该连接？不会删除外部资源。"))void managerMutation("/api/chat/deep-links/delete",{owner:m.owner,id:x.id},del)});row.append(del);root.append(row);
+ }
+ if(entry.official.length){const row=node("div","connector-manager-resource");row.append(node("span","","Manus 官方授权 · "+entry.official.length+" 个"),managerOfficialLink("管理授权"));root.append(row)}
+ const kinds=entry.id==="github"?["github"]:entry.kinds;
+ for(const kind of kinds){const d=node("details","chat-tool-add"),summary=node("summary","","添加 "+(kind==="github"?"仓库":DEEP_KINDS[kind]));d.append(summary,managerNativeForm(entry,kind));root.append(d)}
+ return root;
+}
+function renderConnectorManager(){
+ const m=connectorManager,root=$("connectorManagerList"),owner=S.user?.id;if(!root||!owner||m.owner!==owner)return;
+ for(const b of els("[data-manager-tab]"))b.setAttribute("aria-pressed",String(b.dataset.managerTab===m.tab));
+ root.replaceChildren();root.classList.toggle("connector-manager-market",m.tab==="market");
+ const q=$("connectorManagerSearch").value.trim().toLowerCase();
+ const rows=managerEntries(m).filter(x=>(m.tab==="mine"?x.installed:true)&&(x.name+" "+x.description).toLowerCase().includes(q)).sort((a,b)=>Number(b.installed)-Number(a.installed)||a.name.localeCompare(b.name));
+ for(const x of rows){
+  const section=node("section","connector-manager-item"),button=node("button","connector-manager-row");button.type="button";button.setAttribute("aria-expanded",String(m.expanded===x.id));
+  const copy=node("span","connector-manager-copy"),state=x.installed?(m.errors.length?"已保存":"已添加"):"添加";
+  copy.append(node("strong","",x.name),node("small","",x.description));button.append(connectorBrand(x.name),copy,node("span","connector-manager-state",state),iconSlot(m.expanded===x.id?"chevron-down":"chevron-right"));
+  button.addEventListener("click",()=>{m.expanded=m.expanded===x.id?"":x.id;renderConnectorManager()});section.append(button);
+  if(m.expanded===x.id){section.classList.add("expanded");section.append(managerDetail(x))}
+  root.append(section);
+ }
+ if(!rows.length)root.append(node("p","small-note",m.loaded?(q?"没有匹配的连接器":"暂无连接，请在插件市场添加"):"读取中…"));
+ if(m.tab==="market"&&!q){
+  const section=node("section","connector-manager-item connector-manager-directory");
+  section.append(node("strong","","官方扩展目录"));
+  if(m.manusConnected) section.append(managerOfficialLink("浏览并添加官方插件"),node("small","","在官方完成授权后，返回刷新。仅显示已确认的插件。"));
+  else section.append(node("small","","官方扩展需要先完成 Manus 账户授权。"));
+  root.append(section);
+ }
+ renderIcons(root);
 }
 
 function renderDeepTools(root){

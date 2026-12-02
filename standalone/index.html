@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(theme==="breathing")r.dataset.backgroundTheme="breathing";if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(theme==="rainbow"&&rainbow&&!dark)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=689-usage-vision"><script src="/app.js?v=689-usage-vision" defer></script>
+ <link rel="stylesheet" href="/style.css?v=690-connector-manager"><script src="/app.js?v=690-connector-manager" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -231,7 +231,8 @@
       <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="mic" aria-hidden="true"></span></span><span class="settings-row-text"><strong>语音输入</strong><small>麦克风听写、语音对话与朗读</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
       <div class="settings-entry-body"><label class="settings-select-label" for="settingsDictationLang">语音识别语言</label><select id="settingsDictationLang" aria-label="语音识别语言"><option value="auto">自动检测设备语言</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁体中文</option><option value="en-US">英语</option><option value="ja-JP">日语</option></select></div>
      </details>
-     <button type="button" class="settings-entry settings-row settings-direct" id="settingsOpenConnections"><span class="settings-entry-icon"><span class="ui-icon" data-icon="link" aria-hidden="true"></span></span><span class="settings-row-text"><strong>AI 连接与授权</strong></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
+     <button type="button" class="settings-entry settings-row settings-direct" id="settingsConnectorManager"><span class="settings-entry-icon"><span class="ui-icon" data-icon="plug" aria-hidden="true"></span></span><span class="settings-row-text"><strong>连接器</strong></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
+     <button type="button" class="settings-entry settings-row settings-direct" id="settingsOpenConnections"><span class="settings-entry-icon"><span class="ui-icon" data-icon="link" aria-hidden="true"></span></span><span class="settings-row-text"><strong>模型授权</strong></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
     </div>
    </section>
 
@@ -271,6 +272,14 @@
   </div>
  </dialog>
 
+ <dialog id="connectorManagerDialog" class="modal workspace-view" aria-label="连接器">
+  <div class="page-heading"><button type="button" class="close-modal page-back" data-close="connectorManagerDialog" aria-label="返回"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>连接器</h2><button type="button" class="outline" id="connectorManagerRefresh">刷新</button></div>
+  <div class="page-content" id="connectorManagerContent">
+   <div class="connector-manager-tabs" role="group" aria-label="连接器目录"><button type="button" data-manager-tab="mine" aria-pressed="true">我的连接</button><button type="button" data-manager-tab="market" aria-pressed="false">插件市场</button></div>
+   <input type="search" id="connectorManagerSearch" placeholder="搜索连接器" aria-label="搜索连接器">
+   <p id="connectorManagerStatus" class="form-message" role="status"></p><div id="connectorManagerList"></div>
+  </div>
+ </dialog>
  <dialog id="modelDetailDialog" class="modal workspace-view" aria-label="模型详情"><div class="page-heading"><button type="button" class="close-modal page-back" data-close="modelDetailDialog" aria-label="返回"><span class="ui-icon" data-icon="arrow-left"></span></button><h2>模型详情</h2></div><div class="page-content" id="modelDetailContent"></div></dialog>
  <dialog id="modelDialog" class="modal wide-modal workspace-view" aria-label="模型大厅">
   <div class="page-heading"><button class="close-modal page-back" data-close="modelDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>模型大厅</h2><div id="chatModeMenu" class="model-mode-tabs" role="group" aria-label="切换聊天模式"><button type="button" id="chatAutoChoice" class="model-mode-button" aria-pressed="true">自动模式<span id="chatAutoMark" hidden></span></button><button type="button" id="chatBoundChoice" class="model-mode-button" aria-pressed="false">自由模式<span id="chatBoundMark" hidden></span></button><button type="button" id="chatPersonalChoice" class="model-mode-button" aria-pressed="false">个人模式<span id="chatPersonalMark" hidden></span></button><span id="chatModeCurrent" hidden></span></div></div>
@@ -278,7 +287,7 @@
     <div class="model-sticky-filters">
   <div class="model-tools"><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"><select id="modelFilter" aria-label="模型能力"><option value="all">模型</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
   <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏 0/40</button><button class="chip" data-source="recent">常用</button><button class="chip" data-source="connected">已连接</button><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option><optgroup label="接入方式"><option value="route:official">官方直连</option><option value="route:third">第三方</option></optgroup><optgroup label="地区"><option value="family:china">国内</option><option value="family:international">海外</option><option value="family:russian">俄罗斯</option></optgroup><optgroup label="模型系列"><option value="family:gpt">GPT</option><option value="family:claude">Claude</option><option value="family:grok">Grok</option><option value="family:gemini">Gemini</option><option value="family:qwen">千问</option><option value="family:novai">NovaAI</option><option value="family:deepseek">DeepSeek</option><option value="family:kimi">Kimi</option><option value="family:llama">Llama</option></optgroup><optgroup id="connectedModelSources" label="已连接服务商"></optgroup></select></div>
-  <div class="model-catalog-head"><div id="modelRegionLinks" class="model-region-links" hidden></div><button type="button" id="modelCatalogRetry" class="outline" hidden>重试目录</button><button type="button" id="bindProviderQuick" class="outline">绑定服务商</button></div>
+  <div class="model-catalog-head"><div id="modelRegionLinks" class="model-region-links" hidden></div><button type="button" id="modelCatalogRetry" class="outline" hidden>重试目录</button><button type="button" id="bindProviderQuick" class="outline">添加模型</button></div>
   </div>
   <div class="model-list" id="modelList"></div>
   <button class="outline full" id="moreModels" type="button" hidden>加载更多模型</button>
