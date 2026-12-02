@@ -3293,6 +3293,8 @@ function stableInstalledHeight(previous,candidate,orientationChanged){
  return orientationChanged||!previous?candidate:Math.max(previous,candidate);
 }
 function syncMobileHeight(){
+ // IM owns the parent visual viewport; an iframe must never independently pan it.
+ if(document.documentElement.classList.contains("aigzt-im-embedded"))return;
  if(viewportLayoutFrame)return;
  viewportLayoutFrame=requestAnimationFrame(()=>{
   viewportLayoutFrame=0;
@@ -5076,7 +5078,25 @@ async function verifyKey(event){
  }catch(e){$("keyStatus").textContent="连接失败："+humanError(e)}
  finally{if(submit)submit.disabled=false}
 }
+function isImEmbedded(){return window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"}
+function embeddedEditable(active){
+ return !!active&&!active.disabled&&!active.readOnly&&(active.isContentEditable===true||(/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName||"")&&!["button","checkbox","radio","submit","file","hidden","reset","range","color","image"].includes(String(active.type||"").toLowerCase())));
+}
+function wireImEmbeddedViewport(){
+ if(!isImEmbedded())return;
+ let previous=null,frame=0;
+ const report=focused=>{if(previous===focused)return;previous=focused;window.parent.postMessage({type:"im:app-focus",focused},"https://youxuansi.online")};
+ const sync=()=>report(embeddedEditable(document.activeElement));
+ document.addEventListener("focusin",()=>{if(frame)cancelAnimationFrame(frame);frame=0;sync()},true);
+ document.addEventListener("focusout",()=>{if(frame)cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{frame=0;sync()})},true);
+ window.addEventListener("pagehide",()=>{if(frame)cancelAnimationFrame(frame);frame=0;report(false)});
+ window.addEventListener("pageshow",sync);
+ sync();
+}
 function syncInstalledPwaLayout(){
+ const root=document.documentElement,embedded=isImEmbedded();
+ root.classList.toggle("aigzt-im-embedded",embedded);
+ if(embedded){root.classList.remove("aigzt-ios-pwa","aigzt-keyboard-visible");root.style.removeProperty("--aigzt-pwa-height");root.style.removeProperty("--aigzt-visible-height");root.style.removeProperty("--aigzt-visible-top");return}
  const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
  const installed=navigator.standalone===true||(ios&&window.matchMedia("(display-mode: standalone)").matches);
  document.documentElement.classList.toggle("aigzt-ios-pwa",ios&&installed);
@@ -5110,7 +5130,7 @@ function wireChatScrollArrows(){
 }
 
 function wire(){
- syncInstalledPwaLayout();
+ syncInstalledPwaLayout();wireImEmbeddedViewport();
  wireDrawerGestures();
  wireDesktopResize();
  for(const button of $("homeAiBrands").querySelectorAll("button[data-brand]"))button.addEventListener("click",()=>openHomeBrand(button.dataset.brand));
