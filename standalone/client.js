@@ -4606,7 +4606,7 @@ function renderModels(){
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
  const dialog=$("modelScroll"),previousTop=list.dataset.viewKey===viewKey?dialog.scrollTop:0;
  list.replaceChildren();list.dataset.renderSignature=signature;list.dataset.viewKey=viewKey;
- if(scope==="personal"&&S.source==="all"&&(!S.query||/mistral|vibe|le chat|工作|代码/i.test(S.query)))appendPersonalVibe(list,scope,"catalog");
+ if(scope==="personal"&&S.source==="all"){if(!S.query||/mistral|vibe|le chat/i.test(S.query))appendPersonalVibe(list,scope,"catalog");if(!S.query||/manus/i.test(S.query))appendManusAccount(list)}
  if(!shown.length){list.append(node("p","hint",S.source==="favorites"?"暂无符合当前筛选的收藏模型":S.source==="recent"?"暂无成功记录，切换全部模型即可选择":!$("modelRegionLinks").hidden?"暂无符合当前筛选的已列出模型，可在上方连接对应服务商获取真实目录":catalogError?"目录暂未加载成功，请重试目录":S.loadedCatalog?"暂无符合条件的模型，请切换筛选":"模型目录加载中；免费自动仍可使用"));dialog.scrollTop=previousTop;return}
  for(const item of shown){
   const via=item.availableWith==="openrouter-key"?"openrouter":item.provider,selected=modelIsSelected(item);
@@ -5564,37 +5564,10 @@ function renderConnectorManager(){
   const section=node("section","connector-manager-item connector-manager-directory");
   section.append(node("strong","","官方扩展目录"));
   if(m.manusConnected) section.append(managerOfficialLink("浏览并添加官方插件"),node("small","","在官方完成授权后，返回刷新。仅显示已确认的插件。"));
-  else section.append(node("small","","官方扩展需要先完成 Manus 账户授权。"));
+  else {const connect=toolButton("前往模型授权",()=>{hide("connectorManagerDialog");openModels(false,"personal")});section.append(connect)}
   root.append(section);
  }
  renderIcons(root);
-}
-
-function renderDeepTools(root){
- const t=chatTools,ready=deepWorkSelected(),saved=S.savedProviders.deepseek?.verified===true;
- root.append(node("h3","connector-section-label","DeepSeek · 独立工作连接"));
- chatToolChoice(root,ready?"DeepSeek · 工作执行":saved?"DeepSeek · 选择工作模型":"DeepSeek · 连接个人 API",ready,()=>{
-  t.agent="";t.ids=[];t.repositoryConsent=false;
-  if(!saved){closeChatToolsPanel();openKeyPanel("deepseek");return}
-  if(!ready){closeChatToolsPanel();switchChatMode("personal");openModels(false,"personal");activateSource("deepseek");void refreshConnectedModelCatalog("deepseek");return}
-  renderChatTools();syncChatToolsBadge();
- },providerLogo("deepseek"));
- if(!ready)return;
- root.append(node("p","connector-section-meta","个人授权 · "+t.links.length+" 个资源"));
- for(const x of t.links){
-  chatToolChoice(root,DEEP_KINDS[x.kind]+" · "+x.scope,t.linkIds.includes(x.id),()=>{
-   if(t.linkIds.includes(x.id))t.linkIds=t.linkIds.filter(id=>id!==x.id);else{if(t.linkIds.length>=6){toolNotice("每轮最多选择6个连接器");return}t.linkIds.push(x.id)}
-   t.agent="";syncChatToolsBadge();renderChatTools();
-  },deepLinkBrand(x.kind));
- }
- if(t.linkIds.length)root.append(toolButton("断开已选 DeepSeek 连接器",async()=>{if(!confirm("断开所选连接器？不会删除外部资源。"))return;for(const id of [...t.linkIds])await chatToolMutation("/api/chat/deep-links/delete",{owner:t.owner,id})}));
- const more=node("details","chat-tool-add");const summary=node("summary");summary.append(node("span","","＋ 添加数据库 / 部署连接"));more.append(summary);
- const kind=node("select");for(const [id,label] of Object.entries(DEEP_KINDS)){const o=node("option","",label);o.value=id;kind.append(o)}
- const serviceMark=deepLinkBrand(kind.value),serviceLabel=toolLabel("服务商",kind);serviceLabel.firstElementChild.replaceWith(brandHeading("服务商",serviceMark));
- const scope=toolInput("text","Supabase 项目 Ref"),key=toolInput("password","个人 Access Token"),form=node("form","chat-tool-form");
- kind.addEventListener("change",()=>{serviceLabel.firstElementChild.replaceWith(brandHeading("服务商",deepLinkBrand(kind.value)));scope.placeholder=kind.value==="supabase"?"Supabase 项目 Ref":kind.value==="d1"?"Account ID / 数据库 ID":kind.value==="worker"?"Account ID / Worker 名":"Account ID / Pages 项目名"});
- const save=node("button","outline full","验证并连接");save.type="submit";const authLink=node("a","","获取官方授权 Token");authLink.target="_blank";authLink.rel="noopener noreferrer";const syncAuthLink=()=>{authLink.href=kind.value==="supabase"?"https://supabase.com/dashboard/account/tokens":"https://dash.cloudflare.com/profile/api-tokens"};kind.addEventListener("change",syncAuthLink);syncAuthLink();form.append(serviceLabel,toolLabel("资源编号",scope),toolLabel("个人授权 Token",key),authLink,save);
- form.addEventListener("submit",e=>{e.preventDefault();if(!scope.value.trim()||!key.value.trim()){toolNotice("填写资源编号和个人授权 Token");return}save.disabled=true;void chatToolMutation("/api/chat/deep-links/connect",{owner:t.owner,kind:kind.value,scope:scope.value.trim().replace(/\s+/g,""),key:key.value.trim()}).finally(()=>{key.value="";save.disabled=false})});more.append(form);root.append(more);
 }
 
 const MANUS_INTEGRATIONS_URL="https://manus.im/app?show_settings=integrations";
@@ -5602,6 +5575,52 @@ let manusAuthReturnOwner=null;
 function manusAuthorizationLink(label){const a=node("a","outline full connector-auth-link",label);a.href=MANUS_INTEGRATIONS_URL;a.target="_blank";a.rel="noopener noreferrer";a.addEventListener("click",()=>{manusAuthReturnOwner=S.user?.id||null});return a}
 function refreshManusAfterReturn(){if(document.hidden||!manusAuthReturnOwner)return;const owner=manusAuthReturnOwner;manusAuthReturnOwner=null;if(owner===S.user?.id&&chatTools.panel==="connector")void refreshChatToolList("connector",true)}
 function manusConnectorRow(root,x,t){const row=node("div","chat-tool-choice manus-connector-row");const link=manusAuthorizationLink(x.name);link.className="manus-connector-name";link.replaceChildren(connectorBrand(x.name),node("span","chat-tool-choice-name",x.name));link.setAttribute("aria-label",x.name+" · 官方授权管理");const selected=t.ids.includes(x.id),pick=node("button","chat-tool-check manus-connector-pick",selected?"✓":"选择");pick.type="button";pick.setAttribute("aria-pressed",String(selected));pick.setAttribute("aria-label",x.name+(selected?" 取消本轮选择":" 选择用于本轮任务"));pick.addEventListener("click",()=>{if(t.ids.includes(x.id))t.ids=t.ids.filter(v=>v!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.linkIds=[];t.repositoryConsent=false}updateModelTitle();syncChatToolsBadge();renderChatTools()});row.append(link,pick);root.append(row)}
+
+function renderConnectorSelection(root,t){
+ const toolbar=node("div","connector-selection-toolbar");
+ toolbar.append(node("span","",t.ids.length+t.linkIds.length+" 个已选"));
+ const manage=node("button","outline","管理连接");manage.type="button";manage.addEventListener("click",()=>{closeChatToolsPanel();openConnectorManager()});toolbar.append(manage);root.append(toolbar);
+ const state={repos:[],links:t.links,official:t.connectors};
+ const rows=managerEntries(state).filter(x=>x.links.length||x.official.length).sort((a,b)=>a.name.localeCompare(b.name));
+ for(const entry of rows){
+  const section=node("section","connector-selection-service"),heading=node("div","connector-selection-heading");
+  heading.append(connectorBrand(entry.name),node("strong","",entry.name));section.append(heading);
+  for(const x of entry.links){
+   const choice=node("button","connector-selection-resource");choice.type="button";
+   const selected=t.linkIds.includes(x.id),available=deepWorkSelected()||S.provider==="deepseek"&&DEEP_MODELS.has(S.model)&&S.savedProviders.deepseek?.verified===true;
+   choice.disabled=!available;choice.setAttribute("aria-pressed",String(selected));
+   choice.append(node("span","",DEEP_KINDS[x.kind]+" · "+x.scope),node("span","chat-tool-check",selected?"✓":available?"选择":"当前模型不支持"));
+   choice.addEventListener("click",()=>{if(t.linkIds.includes(x.id))t.linkIds=t.linkIds.filter(id=>id!==x.id);else{if(t.linkIds.length>=6){toolNotice("每轮最多选择6个资源");return}t.linkIds.push(x.id);t.ids=[];t.agent="";t.repositoryConsent=false;updateModelTitle()}syncChatToolsBadge();renderChatTools()});
+   section.append(choice);
+  }
+  for(const x of entry.official){
+   const choice=node("button","connector-selection-resource");choice.type="button";const selected=t.ids.includes(x.id);
+   choice.setAttribute("aria-pressed",String(selected));choice.append(node("span","",entry.links.length?"Manus 官方授权":x.description?x.description:"官方授权"),node("span","chat-tool-check",selected?"✓":"选择"));
+   choice.addEventListener("click",()=>{if(t.ids.includes(x.id))t.ids=t.ids.filter(id=>id!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.linkIds=[];t.repositoryConsent=false}updateModelTitle();syncChatToolsBadge();renderChatTools()});
+   section.append(choice);
+  }
+  root.append(section);
+ }
+ if(!rows.length)root.append(node("p","small-note",t.loaded.connector?"暂无已连接服务，点击管理连接添加。":"读取连接…"));
+ if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")root.append(toolButton("开始新任务",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
+ renderIcons(root);
+}
+function appendManusAccount(root){
+ const section=node("section","personal-vibe-links");
+ const row=node("div","chat-tool-choice"),title=node("span","chat-tool-choice-name","Manus Lite");
+ const action=node("button","outline",chatTools.agent==="manus"?"已选择":chatTools.manusConnected?"使用":"连接");action.type="button";
+ row.append(providerLogo("manus"),title,action);section.append(row);
+ const account=node("details","chat-tool-add");account.append(node("summary","","授权管理"));
+ const form=node("form","chat-tool-form"),key=toolInput("password","Manus API Key"),save=node("button","outline full","验证并连接"),status=node("p","small-note","");
+ save.type="submit";const link=node("a","","获取官方授权");link.href=MANUS_INTEGRATIONS_URL+"&app_name=api";link.target="_blank";link.rel="noopener noreferrer";
+ form.append(toolLabel("API Key",key),link,save,status);
+ const change=async(path,body)=>{const owner=S.user?.id;if(!owner||save.disabled)return;save.disabled=true;status.textContent="正在验证…";try{await api(path,body,30000);if(S.user?.id!==owner)return;syncChatToolsOwner();chatTools.loaded.connector=false;await refreshChatToolList("connector",true);if(S.user?.id!==owner)return;if(path.endsWith("/disconnect")){chatTools.agent="";chatTools.ids=[];updateModelTitle()}action.textContent=chatTools.manusConnected?"使用":"连接";status.textContent=chatTools.loaded.connector?"已更新":"已保存，状态待刷新";}catch(e){if(S.user?.id===owner)status.textContent=humanError(e)}finally{save.disabled=false;key.value=""}};
+ form.addEventListener("submit",e=>{e.preventDefault();if(key.value.trim())void change("/api/work/connect",{provider:"manus",credential:key.value.trim()})});
+ account.append(form,toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));section.append(account);
+ action.addEventListener("click",async()=>{if(!S.user){show("authDialog");return}syncChatToolsOwner();if(!chatTools.loaded.connector)await refreshChatToolList("connector",true);if(!chatTools.manusConnected){account.open=true;return}if(selectedChatMode!=="personal"){switchChatMode("personal")}chatTools.agent=chatTools.agent==="manus"?"":"manus";chatTools.linkIds=[];chatTools.ids=[];chatTools.repositoryConsent=false;updateModelTitle();syncChatToolsBadge();hide("modelDialog")});
+ root.append(section);
+}
+
 function renderChatTools(){
  const t=chatTools,root=$("chatToolsBody");if(!t.panel)return;root.replaceChildren();
  if(t.panel==="repo"){
@@ -5627,23 +5646,7 @@ function renderChatTools(){
   const save=node("button","outline full","验证并连接");save.type="submit";form.append(link,save);
   form.addEventListener("submit",e=>{e.preventDefault();if(!url.value.trim())return toolNotice("请输入仓库链接");save.disabled=true;void chatToolMutation("/api/work/repos/connect",{url:url.value.trim(),branch:branch.value.trim(),token:token.value.trim()}).finally(()=>{token.value="";save.disabled=false})});more.append(form);root.append(more);
  }else{
-  appendPersonalVibe(root,selectedChatMode,"connector");
-  const deepSection=node("section","connector-section");renderDeepTools(deepSection);root.append(deepSection);
-  const manusSection=node("section","connector-section");manusSection.append(node("h3","connector-section-label","Manus · 官方连接器"));
-  if(t.manusConnected){
-   chatToolChoice(manusSection,"Manus Lite · 个人 Agent",t.agent==="manus",()=>{
-    t.agent=t.agent==="manus"?"":"manus";t.repositoryConsent=false;if(!t.agent)t.ids=[];else t.linkIds=[];updateModelTitle();syncChatToolsBadge();renderChatTools();
-   },providerLogo("manus"));
-   if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")manusSection.append(toolButton("开始新任务（不续接当前任务）",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
-   manusSection.append(node("p","connector-section-meta","已安装 "+t.connectors.length+" 个 · 本轮已选 "+t.ids.length+" 个"));
-   if(!t.connectors.length)manusSection.append(node("p","small-note","暂无官方授权连接器"));
-   for(const x of t.connectors)manusConnectorRow(manusSection,x,t);
-   const actions=node("div","connector-manage-actions");actions.append(manusAuthorizationLink("管理授权"),toolButton("刷新",()=>void refreshChatToolList("connector",true)));manusSection.append(actions);
-  }
-  const more=node("details","chat-tool-add");more.open=!t.manusConnected;const summary=node("summary");summary.append(brandHeading(t.manusConnected?"Manus 连接管理":"连接 Manus",providerLogo("manus")));more.append(summary);
-  const key=toolInput("password","Manus API Key"),form=node("form","chat-tool-form"),save=node("button","outline full","验证并连接");save.type="submit";
-  const link=node("a","","Manus 官方授权设置");link.href=MANUS_INTEGRATIONS_URL+"&app_name=api";link.target="_blank";link.rel="noopener noreferrer";
-  form.append(toolLabel("Manus API Key",key),link,save);form.addEventListener("submit",e=>{e.preventDefault();if(!key.value.trim())return toolNotice("请输入个人 API Key");save.disabled=true;void chatToolMutation("/api/work/connect",{provider:"manus",credential:key.value.trim()}).finally(()=>{save.disabled=false})});more.append(form);if(t.manusConnected)more.append(toolButton("断开 Manus",()=>{if(confirm("断开此个人连接？历史任务保留。"))void chatToolMutation("/api/work/disconnect",{provider:"manus"})}));manusSection.append(more);root.append(manusSection);
+  renderConnectorSelection(root,t);
  }
 }
 function renderChatAgentTask(bubble,id){
