@@ -2943,9 +2943,7 @@ function appendMessageCopy(row,content){
      setMessageMoreOpen(more,false);if(messageDraft(messageQuestion(row)))openModels();
     }));
    }
-   let lookupReply=false;try{lookupReply=Boolean(JSON.parse(row.dataset.usage||"null")?.publicLookup)}catch{}
-   if(!lookupReply&&/(?:\*\*本次(?:实时|百科)检索来源[^*\n]*\*\*|本次实时检索未取得可用结果|百科检索未取得结果)[\s\S]*\[进一步网页搜索\]\(https:\/\/duckduckgo\.com\/\?q=/.test(text))lookupReply=true;
-   if(!lookupReply&&!retiredImageMessage(row)&&text.trim()&&text.length<480000&&!row.dataset.messageKind&&!/^!\[/.test(text)){
+   if(!retiredImageMessage(row)&&text.trim()&&text.length<480000&&!row.dataset.messageKind&&!/^!\[/.test(text)){
     const next=messageTool("continue-write","继续生成",b=>continueTextReply(row,text,b));
     next.classList.add("message-continue-btn");
     if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));row.append(line);}else bar.append(next);
@@ -4046,7 +4044,7 @@ async function continueTextReply(row,original,button){
    let saved=null;
    try{const data=await api("/api/chats/"+chatId);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
    if(saved){delete row._continuationPayload;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
-   else {if(e?.code==="REQUEST_RETRYABLE")delete row._continuationPayload;flashError(e?.code==="PUBLIC_LOOKUP_REFRESH"?e.message:"续写未完成，原回复已保留");if(tail.trim()){const notice=node("div","message-send-pending","收到的续写未确认保存");notice.append(messageTool("copy","复制未保存内容",b=>copyMessageText(tail,b)));bubble.append(notice)}}
+   else {if(e?.code==="REQUEST_RETRYABLE")delete row._continuationPayload;flashError("续写未完成，原回复已保留");if(tail.trim()){const notice=node("div","message-send-pending","收到的续写未确认保存");notice.append(messageTool("copy","复制未保存内容",b=>copyMessageText(tail,b)));bubble.append(notice)}}
   }
  }finally{activity.stop();S.busy=false;button.disabled=false;$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId)revealContinuationStatus(row)}
 }
