@@ -3999,10 +3999,15 @@ async function animateCompletedReply(loading,bubble,reply,owner){
  if(loading.isConnected&&S.user?.id===owner)updateAssistantText(bubble,text,true);
 }
 
+function explicitCodeDeliverable(text){
+ const value=String(text||"").trim();
+ if(!value)return false;
+ return /(?:完整|可运行|可执行|不要省略|全部)(?:的)?[\s\S]{0,18}(?:代码|脚本|程序|实现|code|script)/i.test(value)||/(?:编写|生成|写出|写一个|写一份|写个|帮我写|给我写|提供|输出|实现)[^。！？\n]{0,24}(?:代码|脚本|程序|shell|bash|powershell|python|javascript)/i.test(value)||/\b(?:write|generate|provide|create)\b[^.!?\n]{0,45}\b(?:script|code|program)\b/i.test(value);
+}
 /* Streaming transport; upstream tokens remain unchanged. */
 async function apiChatStream(payload,onDelta,onActivity=null){
  const controller=new AbortController();let reader=null;const owner=S.user?.id;
- const extended=payload.replyLevel==="long"||payload.mode==="code"||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
+ const extended=payload.replyLevel==="long"||payload.mode==="code"||explicitCodeDeliverable(payload.message)||/(?:提示词|image\s*prompts?)/i.test(payload.message||"")&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(payload.message||"");
  const largePersonal=payload.chatMode==="personal"&&(new TextEncoder().encode(payload.message||"").byteLength>128*1024||payload.attachments?.length>0||!!payload.chatId);
  const autoAttachment=payload.provider==="free"&&payload.chatMode==="auto"&&payload.attachments?.length>0;
  const deadline=setTimeout(()=>controller.abort(),payload.deepWork?375000:extended||payload.deepWork||largePersonal?210000:autoAttachment?135000:90000);
