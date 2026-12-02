@@ -1,0 +1,5 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const js=fs.readFileSync("standalone/worker.js","utf8");
+const intent=new Function(js.slice(js.indexOf("function liveLookupIntent("),js.indexOf("function sourceText("))+"return liveLookupIntent")();
+test("auto live lookup is bounded and excludes private data and creative prompts",()=>{for(const [q,want] of [["今天有什么新闻",true],["最新AI消息",true],["现在几点",false],["写一个小说",false],["查询我的数据库最新数据",false],["联网搜索新版本",true],["latest technology news",true]])assert.equal(Boolean(intent(q)),want);assert.equal(intent("今天有什么新闻").broad,true);assert.equal(intent("最新AI消息").tech,true);});
+test("real public sources and time provenance are preserved",()=>{assert.match(js,/api\.gdeltproject\.org\/api\/v2\/doc\/doc/);assert.match(js,/hn\.algolia\.com\/api\/v1\/search_by_date/);assert.match(js,/en\.wikipedia\.org\/api\/rest_v1\/feed\/featured/);assert.match(js,/本次实时检索来源/);assert.doesNotThrow(()=>new Function(js.replace("export default {","const worker={")));});
