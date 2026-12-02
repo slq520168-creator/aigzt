@@ -74,8 +74,8 @@ test("Fast translator returns real Chinese output using a mocked upstream respon
   assert.equal(payload.reasoning_effort,"low");
   return {ok:true,status:200,json:async()=>({choices:[{message:{content:"这是一条测试消息。"}}]})};
  };
- const fn=new Function("requireUser","parseJSON","fetch","AbortSignal",fnCode+"return translateChatMessage;")(
-  user=>assert.ok(user),async()=>({text:"This is a test message.",target:"zh-CN"}),mockFetch,AbortSignal);
+ const fn=new Function("requireUser","parseJSON","fetch","AbortSignal","recordModelUsage","verifiedTokenUsage","measuredUsageBilling",fnCode+"return translateChatMessage;")(
+  user=>assert.ok(user),async()=>({text:"This is a test message.",target:"zh-CN"}),mockFetch,AbortSignal,async()=>true,()=>null,()=>null);
  const translated=await fn({}, {GROQ_FREE_KEY:"testing-groq-123456"}, {id:"test"});
  assert.equal(translated.translation,"这是一条测试消息。");
  assert.equal(calls,1);
@@ -103,10 +103,10 @@ test("Whole message is chunked losslessly including emoji",()=>{
 test("Any target language is accepted and output is never silently truncated",async()=>{
  const start=worker.indexOf("async function translateChatMessage("),end=worker.indexOf("const FREE_CREATIVE_PROMPTS",start);
  const code=worker.slice(start,end),translated="花".repeat(18000),requests=[];
- const fn=new Function("requireUser","parseJSON","fetch","AbortSignal",code+"return translateChatMessage;")(
+ const fn=new Function("requireUser","parseJSON","fetch","AbortSignal","recordModelUsage","verifiedTokenUsage","measuredUsageBilling",code+"return translateChatMessage;")(
   u=>assert.ok(u),async()=>({text:"把这段话翻译成英语",target:"en"}),
   async(url,req)=>{requests.push(JSON.parse(req.body));return{ok:true,status:200,json:async()=>({choices:[{message:{content:translated},finish_reason:"stop"}]})}},
-  {timeout:()=>({})});
+  {timeout:()=>({})},async()=>true,()=>null,()=>null);
  const result=await fn({}, {GROQ_FREE_KEY:"testing-groq-123456"}, {id:"test"});
  assert.equal(result.translation.length,translated.length);
  assert.match(requests[0].messages[1].content,/English/);
@@ -115,10 +115,10 @@ test("Any target language is accepted and output is never silently truncated",as
 test("Upstream token-limit truncation is retried on the other route",async()=>{
  const start=worker.indexOf("async function translateChatMessage("),end=worker.indexOf("const FREE_CREATIVE_PROMPTS",start);
  const code=worker.slice(start,end),requests=[];
- const fn=new Function("requireUser","parseJSON","fetch","AbortSignal",code+"return translateChatMessage;")(
+ const fn=new Function("requireUser","parseJSON","fetch","AbortSignal","recordModelUsage","verifiedTokenUsage","measuredUsageBilling",code+"return translateChatMessage;")(
   u=>assert.ok(u),async()=>({text:"Translate ALL the words",target:"zh-CN"}),
   async(url)=>{requests.push(url);return {ok:true,status:200,json:async()=>({choices:[{message:{content:url.includes("groq")?"不完整":"完整译文"},finish_reason:url.includes("groq")?"length":"stop"}]})}},
-  {timeout:()=>({})});
+  {timeout:()=>({})},async()=>true,()=>null,()=>null);
  const result=await fn({}, {GROQ_FREE_KEY:"testing-groq-123456",OPENROUTER_FREE_KEY:"testing-router-12345"}, {id:"test"});
  assert.equal(result.translation,"完整译文");
  assert.equal(requests.length,2);

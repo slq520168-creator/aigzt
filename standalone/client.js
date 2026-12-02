@@ -387,9 +387,10 @@ async function api(path,body,timeoutMs=0){
  const controller=timeoutMs?new AbortController():null,timer=controller?setTimeout(()=>controller.abort(),timeoutMs):null;
  if(controller)options.signal=controller.signal;
  try{
-  let resp;
+  let resp;const owner=S.user?.id;
   try{resp=await fetch(path,options)}catch(e){throw Error(e?.name==="AbortError"?"连接超时，请重试":"网络连接失败，请检查当前网络")}
   const data=await resp.json().catch(()=>null);
+  if(path==="/api/message/translate"||path.startsWith("/api/image/task/")&&data?.done)invalidateUsageOverview(owner);
   if(!resp.ok||!data?.ok)throw Object.assign(Error(data?.error||"请求失败，HTTP "+resp.status),{code:data?.code||null,upstreamStatus:data?.upstreamStatus||null});
   return data;
  }finally{if(timer!==null)clearTimeout(timer)}
@@ -1150,7 +1151,12 @@ function updateTokenSettingsSummary(){
  }
  target.textContent=reported?"当前已加载聊天 · "+reported+" 条已报告用量（可能仅部分请求返回 Tokens） · 输入 "+input.toLocaleString()+" · 输出 "+output.toLocaleString()+" · 合计 "+total.toLocaleString()+" tokens":"当前聊天暂无服务商返回的 Token 统计";
 }
-let usageOverviewCache=null,usageOverviewFlight=null;
+let usageOverviewCache=null,usageOverviewFlight=null,usageGeneration=0;
+function invalidateUsageOverview(owner){
+ if(!owner||owner!==S.user?.id)return;
+ usageGeneration++;usageOverviewCache=null;
+ if($("settingsDialog")?.open&&$("settingsUsage")?.open)void loadUsageOverview();
+}
 const usageRangeCache=new Map();
 let usageCacheOwner=null,usageRenderedRange=null;
 const usageDay=()=>new Date(Date.now()+28800000).toISOString().slice(0,10);
@@ -1163,7 +1169,7 @@ function usageNum(n){return typeof n==="number"&&Number.isFinite(n)?n.toLocaleSt
 function usageSum(rows){
  return rows.reduce((v,r)=>{for(const k of ["requests","succeeded","failed","reported","input_tokens","output_tokens","total_tokens"])v[k]+=(Number(r[k])||0);return v},{requests:0,succeeded:0,failed:0,reported:0,input_tokens:0,output_tokens:0,total_tokens:0});
 }
-function usageToken(n,reported,requests){return reported?usageNum(n)+(reported<requests?"（部分）":""):requests?"未报告":usageNum(n)}
+function usageToken(n,reported,requests){return reported?usageNum(n)+(reported<requests?"（部分）":""):"未报告"}
 function usageTable(headers,rows){
  const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),thead=node("thead"),tr=node("tr");wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","用量表格");
  for(const x of headers)tr.append(node("th","",String(x)));
@@ -1177,7 +1183,6 @@ function usagePercent(pool){
  const clamp=n=>Number.isFinite(n)?Math.min(100,Math.max(0,n)):null;
  if(!pool||!pool.known||!Number.isFinite(pool.total)||pool.total<=0)return {percent:null,label:"额度待核实",reference:false};
  if(!pool.unknown){const percent=clamp(100*pool.used/pool.total);return {percent,label:percent===null?"额度待核实":"已用",reference:false};}
- if(Number.isFinite(pool.referencePercent))return {percent:clamp(pool.referencePercent),label:"已知消耗 / 参考额度",reference:true};
  return {percent:null,label:"总体额度待核实",reference:false};
 }
 function usageModeBar(title,mode,total,all){
@@ -1186,8 +1191,8 @@ function usageModeBar(title,mode,total,all){
  const foot=node("div","usage-mode-foot");foot.append(node("span","","成功 "+usageNum(total.succeeded)+" · 失败 "+usageNum(total.failed)),node("span","","Tokens "+usageToken(total.total_tokens,total.reported,total.requests)));section.append(foot);return section
 }
 function usageModelRows(d){
- const models=new Map();for(const r of d.rows||[]){if(!["auto","shared","free","personal"].includes(r.mode)||!r.requests)continue;const p=r.actual_provider||r.provider,m=r.actual_model||r.model,key=JSON.stringify([p,m]);if(!models.has(key))models.set(key,{p,m,rows:[]});models.get(key).rows.push(r)}
- return [...models.values()].map(x=>({...x,t:usageSum(x.rows)})).sort((a,b)=>b.t.requests-a.t.requests).map(x=>[x.m+" · "+usageProviderName(x.p),usageNum(x.t.requests),usageToken(x.t.total_tokens,x.t.reported,x.t.requests)])
+ const models=new Map();for(const r of d.rows||[]){if(!["auto","shared","free","personal","work","voice-asr","voice-tts"].includes(r.mode)||!r.requests)continue;const p=r.actual_provider||r.provider,m=r.actual_model||r.model,key=JSON.stringify([p,m]);if(!models.has(key))models.set(key,{p,m,rows:[]});models.get(key).rows.push(r)}
+ return [...models.values()].map(x=>({...x,t:usageSum(x.rows)})).sort((a,b)=>b.t.requests-a.t.requests).map(x=>[x.m+" · "+usageProviderName(x.p),usageNum(x.t.requests),usageNum(x.t.succeeded),usageNum(x.t.failed),usageToken(x.t.total_tokens,x.t.reported,x.t.requests)])
 }
 function compactQuotaTable(items,kind,rows){
  const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),head=node("thead"),tr=node("tr");wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","服务商用量表格");
@@ -1199,6 +1204,7 @@ function compactQuotaTable(items,kind,rows){
   for(const snap of q.snapshots||[]){
    const stale=usageSnapshotHistorical(snap,now),stamp=Number.isFinite(snap.at)?new Date(snap.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"}):"时间未提供";
    cell.append(node("p",stale?"small-note usage-stale":"small-note",(snap.model||"账号")+" · "+stamp+(stale?" · 历史快照（非当前余额）":"")));
+   if(snap.source==="key"&&Number.isFinite(snap.creditRemaining))cell.append(node("p","small-note","额度快照余额 USD "+usageNum(snap.creditRemaining)));
    if(snap.fields?.length){const detailTable=usageTable(["额度项目","总量","已用","剩余"],snap.fields.map(f=>[f.label+(usageFieldHistorical(snap,f,now)?"（历史/无效）":""),usageNum(f.limit),Number.isSafeInteger(f.limit)&&Number.isSafeInteger(f.remaining)&&f.limit>0&&f.remaining>=0&&f.remaining<=f.limit?usageNum(f.limit-f.remaining):"未提供",usageNum(f.remaining)]));const detailRows=detailTable.querySelectorAll("tbody tr");snap.fields.forEach((f,i)=>{if(usageFieldHistorical(snap,f,now))detailRows[i]?.classList.add("usage-stale")});cell.append(detailTable)}
   }
   const mr=rows.filter(r=>(r.actual_provider||r.provider)===p);if(mr.length)cell.append(usageTable(["模型","调用","Tokens"],mr.map(r=>[r.actual_model||r.model,usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));
@@ -1212,18 +1218,31 @@ function usageProviderGroups(d,kind){
  return {rows,used:all.filter(q=>q.used.requests>0),unused:all.filter(q=>!q.used.requests&&!q.historical)}
 }
 function renderUsageOverview(d){
- const root=$("settingsUsageResults"),fragment=document.createDocumentFragment(),rows=(d.rows||[]).filter(r=>["auto","shared","free","personal"].includes(r.mode)),all=usageSum(rows);
- fragment.append(node("h3","usage-title","聊天模型调用 · "+usageNum(all.requests)+" 次"),node("p","small-note","已保存用户消息 "+usageNum(d.savedUserMessages)+" 条 · 成功 "+usageNum(all.succeeded)+" · 失败 "+usageNum(all.failed)));
- for(const [title,mode,keys] of [["自动模式","auto",["auto","shared"]],["自由模式","free",["free"]],["个人模式","personal",["personal"]]])fragment.append(usageModeBar(title,mode,usageSum(rows.filter(r=>keys.includes(r.mode))),all));
- const list=usageModelRows(d);if(list.length){const detail=node("details","compact-model-manage");detail.open=true;detail.append(node("summary","","已使用模型 · "+list.length),usageTable(["模型","调用","Tokens"],list));fragment.append(detail)}
+ const root=$("settingsUsageResults"),fragment=document.createDocumentFragment(),rows=d.rows||[],all=usageSum(rows);
+ fragment.append(node("h3","usage-title","总计 · "+usageNum(all.requests)+" 次"),node("p","small-note","成功 "+usageNum(all.succeeded)+" · 失败 "+usageNum(all.failed)+" · Tokens "+usageToken(all.total_tokens,all.reported,all.requests)));
+ if(d.billing?.reported){
+  const cost=d.billing.usd.toLocaleString("zh-CN",{maximumSignificantDigits:8});
+  fragment.append(node("p","small-note","已报告计费 USD "+cost+" · "+usageNum(d.billing.charged)+" 次产生费用"+(d.billing.reported<all.requests?" · 其余调用计费未报告":"")));
+ }else fragment.append(node("p","small-note","实际计费未报告"));
+ for(const [title,mode,keys] of [["自动模式","auto",["auto","shared"]],["自由模式","free",["free"]],["个人模式","personal",["personal"]],["工作模式","work",["work"]]])fragment.append(usageModeBar(title,mode,usageSum(rows.filter(r=>keys.includes(r.mode))),all));
+ const list=usageModelRows(d);if(list.length){const detail=node("details","compact-model-manage");detail.open=true;detail.append(node("summary","","已使用模型 · "+list.length),usageTable(["模型","调用","成功","失败","Tokens"],list));fragment.append(detail)}
  for(const [kind,title] of [["shared","平台使用量"],["personal","个人 API 使用量"]]){const groups=usageProviderGroups(d,kind);fragment.append(node("h3","usage-title",title));if(groups.used.length)fragment.append(compactQuotaTable(groups.used,kind,groups.rows));else fragment.append(node("p","small-note","本期暂无已记录调用"));if(groups.unused.length){const folded=node("details","compact-model-manage");folded.append(node("summary","","其他已连接线路 ("+groups.unused.length+")"),compactQuotaTable(groups.unused,kind,groups.rows));fragment.append(folded)}}
- const audio=(d.rows||[]).filter(r=>["voice-asr","voice-tts"].includes(r.mode));fragment.append(node("h3","usage-title","语音与图片"));
- fragment.append(usageTable(["项目","已记录用量"],[["语音识别成功请求",usageNum(usageSum(audio.filter(r=>r.mode==="voice-asr")).succeeded)],["语音生成成功请求",usageNum(usageSum(audio.filter(r=>r.mode==="voice-tts")).succeeded)],["免费作图成功任务",d.imageUsage?usageNum(Number(d.imageUsage.succeeded)||0):"未提供"]]));
+ const names={chat:"聊天",vision:"图片识别","file-analysis":"文件分析","image-generation":"图片生成","image-edit":"图片编辑","video-generation":"视频生成","video-project":"视频项目","voice-asr":"语音识别","voice-tts":"语音生成","web-search":"联网搜索",translation:"翻译",work:"工作任务"};
+ if(d.features?.length){
+  fragment.append(node("h3","usage-title","功能用量"),usageTable(["功能","调用","成功","失败","Tokens"],d.features.map(r=>[names[r.feature]||r.feature,usageNum(r.requests),usageNum(r.succeeded),usageNum(r.failed),usageToken(r.total_tokens,r.reported,r.requests)])));
+ }
+ if(d.imageUsage?.jobs||rows.some(r=>r.legacyVoice)){
+  const history=node("details","compact-model-manage"),audio=rows.filter(r=>r.legacyVoice);
+  history.append(node("summary","","作图任务与旧语音记录"));
+  if(d.imageUsage?.jobs)history.append(node("p","small-note","免费作图任务 "+usageNum(d.imageUsage.jobs)+" · 已完成 "+usageNum(d.imageUsage.succeeded)));
+  if(audio.length)history.append(node("p","small-note","旧语音记录 "+usageNum(usageSum(audio).requests)+" 次"));
+  fragment.append(history);
+ }
  if(d.legacyRows?.length){const old=node("details","compact-model-manage");old.open=!all.requests;old.append(node("summary","","历史 UTC 用量（独立口径）"),usageTable(["UTC 日期 / 模式 / 服务商","调用","Tokens"],d.legacyRows.map(r=>[r.day+" · "+({auto:"自动",shared:"共享",free:"自由",personal:"个人"}[r.mode]||r.mode)+" · "+usageProviderName(r.actual_provider||r.provider),usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));fragment.append(old)}
  root.replaceChildren(fragment);root.dataset.usageState="ready";usageRenderedRange=d.range;renderUsageDetails(d)
 }
 function renderUsageDetails(d){
- const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","模型调用按已记录的请求次数统计，单条消息可触发多次调用；已保存用户消息单独统计（含聊天内其他消息类型）。聊天、语音和作图分别统计。北京时间统计仅覆盖新版记录；历史 UTC 汇总单独保留，不与新记录相加。系统本机语音不计入云端用量。服务商账户额度为最近核实值，不等于本站调用量。共享额度不可相加为个人余额。"));
+ const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","每次服务商调用计入总计一次。一次调用可使用多个功能。历史 UTC 用量单独保留。浏览器本机语音和外站工具的调用由对应服务记录。额度显示最近的服务商快照。"));
  if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史或未成功写入日表的回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
  $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"})
 }
@@ -1235,13 +1254,13 @@ async function loadUsageOverview(force=false){
  if(!usageOverviewCache)for(const cached of usageRangeCache.values())cached.at=0;
  const cached=usageCachedRange(owner,usageRange,day);
  if(!force&&cached&&Date.now()-cached.at<30000){usageOverviewFlight=null;button.disabled=false;usageOverviewCache=cached;renderUsageOverview(cached.data);root.setAttribute("aria-busy","false");return}
- if(usageOverviewFlight?.owner===owner&&usageOverviewFlight.range===usageRange&&usageOverviewFlight.day===day)return usageOverviewFlight.job;
- const flight={owner,range:usageRange,day,job:null};usageOverviewFlight=flight;button.disabled=true;root.setAttribute("aria-busy","true");
+ if(usageOverviewFlight?.owner===owner&&usageOverviewFlight.range===usageRange&&usageOverviewFlight.day===day&&usageOverviewFlight.generation===usageGeneration)return usageOverviewFlight.job;
+ const flight={owner,range:usageRange,day,generation:usageGeneration,job:null};usageOverviewFlight=flight;button.disabled=true;root.setAttribute("aria-busy","true");
  if(cached){if(usageRenderedRange!==flight.range||root.dataset.usageState!=="ready")renderUsageOverview(cached.data);target.textContent="更新中 · 当前显示本期上次记录";}
  else{usageRenderedRange=null;root.dataset.usageState="loading";$("settingsUsageDetails").replaceChildren();usageLoadingPlaceholder(root);target.textContent="读取中…";}
  flight.job=(async()=>{try{
   const d=await api("/api/usage/overview?range="+encodeURIComponent(flight.range),undefined,15000);
-  if(S.user?.id!==owner||usageOverviewFlight!==flight)return;
+  if(S.user?.id!==owner||usageOverviewFlight!==flight||flight.generation!==usageGeneration)return;
   if(d.range!==flight.range||d.day!==usageDay())throw Error("日期已变化，请刷新");
   usageOverviewCache={owner,at:Date.now(),data:d};usageRangeCache.set(flight.range,usageOverviewCache);renderUsageOverview(d);
  }catch(e){if(S.user?.id===owner&&usageOverviewFlight===flight){const retained=usageCachedRange(owner,flight.range,usageDay());if(retained){renderUsageOverview(retained.data);target.textContent="更新失败 · 显示本期上次记录"}else{usageRenderedRange=null;root.dataset.usageState="error";root.replaceChildren(node("p","small-note","本期用量暂未取得，请刷新重试。"));target.textContent="读取失败，可刷新重试"}}}
@@ -2134,7 +2153,9 @@ function insertDictation(text){
 async function transcribeRecordedAudio(audio,lang,signal){
  const route=voiceRoutes.asr==="xiaomi"?"xiaomi":"groq";if(route==="xiaomi"){if(!mimoVoiceAllowed())throw Error("MiMo 语音额度未授权");if(!/^audio\/(wav|mpeg|mp3)$/i.test(audio.type))audio=await voiceAsWav(audio)}
  if(!audio.size||audio.size>2000000)throw Error("录音为空或超过大小限制");
+ const owner=S.user?.id;
  const response=await fetch("/api/voice/transcribe",{method:"POST",headers:{"content-type":audio.type||"audio/mp4","x-voice-lang":lang,"x-voice-provider":route},body:audio,credentials:"same-origin",cache:"no-store",signal});
+ invalidateUsageOverview(owner);
  const data=await response.json().catch(()=>null);if(!response.ok||!data?.ok||!String(data.text||"").trim())throw Object.assign(Error(data?.error||"未识别到语句"),{status:response.status});
  return String(data.text).trim();
 }
@@ -2413,7 +2434,9 @@ async function readerCloud(p){
  if(!ctx||!parts.length){readerFail(p,"设备音频引擎不可用");return}
  const load=async part=>{
   const ctrl=new AbortController();p.abort=ctrl;const timer=setTimeout(()=>ctrl.abort(),45000);
+  const owner=S.user?.id;
   try{const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:p.provider,text:part,voice:voiceSession.mimoVoice,confirmed:true}),signal:ctrl.signal});
+  invalidateUsageOverview(owner);
   if(!r.ok){const e=await r.json().catch(()=>null);throw Error(e?.error||"语音服务 HTTP "+r.status)}
   if(!/^audio\//i.test(r.headers.get("content-type")||""))throw Error("服务商未返回音频");const bytes=await r.arrayBuffer();if(!bytes.byteLength)throw Error("语音数据为空");
   const buffer=await ctx.decodeAudioData(bytes);if(!readerAudioHasSignal(buffer))throw Error("语音服务返回静音或无效音频");return buffer
@@ -3415,11 +3438,11 @@ function attachmentImageName(name,type){
 }
 
 
-async function normalizeImageAttachment(file){
+async function normalizeImageAttachment(file,maxImageBytes=Infinity){
  const actual=attachmentImageEncoding(new Uint8Array(await file.slice(0,64).arrayBuffer()));
  const type=String(file.type||"").toLowerCase(),imageName=/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i.test(file.name||"");
  if(!actual&&!type.startsWith("image/")&&!imageName)return file;
- if(nativeAttachmentImage(actual)){
+ if(nativeAttachmentImage(actual)&&file.size<=maxImageBytes){
   const name=attachmentImageName(file.name,actual);
   if(type===actual&&name===file.name)return file;
   return new File([file],name,{type:actual,lastModified:file.lastModified});
@@ -3452,14 +3475,17 @@ async function normalizeImageAttachment(file){
    return blob;
   };
   let blob=await encode(2048,.9);
-  if(blob.size>2000000)blob=await encode(1600,.86);
-  if(blob.size>2000000)blob=await encode(1280,.8);
-  if(blob.size>8000000)throw Error("转换后的图片仍超过分析容量");
+  const target=Math.min(maxImageBytes,2000000);
+  if(blob.size>target)blob=await encode(1600,.86);
+  if(blob.size>target)blob=await encode(1280,.8);
+  if(blob.size>target)blob=await encode(1024,.72);
+  if(blob.size>Math.min(maxImageBytes,8000000))throw Error("转换后的图片仍超过分析容量");
   return new File([blob],attachmentImageName(file.name,"image/jpeg"),{type:"image/jpeg"});
  }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 async function uploadChatAttachment(file){
- const selected=await normalizeImageAttachment(file);
+ const autoVision=selectedChatMode==="auto"&&S.composerMode==="text";
+ const selected=await normalizeImageAttachment(file,autoVision?900000:Infinity);
  if(!selected.size||selected.size>24000000)throw Error((!selected.size?"空文件：":"单文件最大24MB：")+file.name);
  const body=new FormData();body.append("file",selected);
  const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
@@ -3999,7 +4025,7 @@ async function apiChatStream(payload,onDelta,onActivity=null){
   if(e?.name==="TypeError"||/Load failed|Failed to fetch/i.test(String(e?.message||"")))throw Object.assign(Error("网络连接中断，原消息已保留"),{code:"UPSTREAM_NETWORK"});
   throw e
  }
- finally{clearTimeout(deadline);if(reader)void reader.cancel().catch(()=>{})}
+ finally{clearTimeout(deadline);if(reader)void reader.cancel().catch(()=>{});invalidateUsageOverview(owner)}
 }
 // Reveal the activity in the existing scroll viewport, never underneath the composer.
 function revealContinuationStatus(row){
@@ -4032,7 +4058,7 @@ async function continueTextReply(row,original,button){
   delete row._continuationPayload;
   status.remove();delete row.dataset.usage;
   appendMessage("assistant",result.reply,result.usedModel||result.model||null,row,Boolean(result.incomplete),result.assistantMessageId,row.dataset.saved==="1",Number(row.dataset.feedback)||0,result.usage||null,result.createdAt);
-  setPortraitState(row,"finished");usageOverviewCache=null;void fetchChats();
+  setPortraitState(row,"finished");void fetchChats();
  }catch(e){
   status.remove();
   if(row.isConnected&&S.chatId===chatId){
@@ -4103,7 +4129,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
- if(submittedMode==="text"&&!agentTurn&&S.provider!=="free"&&!forceFreeOnce&&!retryContext?.payload){
+ if(submittedMode==="text"&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
   if(requestChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return;
   if(!S.connectionsLoaded&&!connected(S.provider)){
    const selectedProvider=S.provider,selectedModel=S.model,viewEpoch=chatOpenEpoch,owner=S.user?.id;
@@ -4116,7 +4142,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(!connected(S.provider)||(!isFreeModel(S.provider,S.model)&&!S.allowPaid)){openKeyPanel(S.provider);return}
   if(incompatible&&!imageOutput){flashError("当前个人模型不支持此附件，可选择自动模式识图");return}
  }
- if(submittedMode==="text"&&forceFreeOnce&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
+ if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
  hideWelcome();flashError("");
  const mediaOwner=S.user?.id;
  const requestChatId=retryContext&&"originalChatId" in retryContext?retryContext.originalChatId:S.chatId;
@@ -4214,7 +4240,6 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    else if(!voiceSpeak(result.reply,$("voiceReplay"),true)){voiceReady();sayStatus("本设备无法自动播报，可点击播放回答重试")}
   }
   void fetchChats();
-  usageOverviewCache=null;
  }catch(e){
    if(S.user?.id!==mediaOwner||!loading.isConnected)return;
    if(isImageMessage&&imageStopRequested){showImageStopped(loadingBubble,"已停止等待，服务器状态未确认");return}

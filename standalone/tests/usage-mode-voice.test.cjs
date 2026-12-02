@@ -9,7 +9,7 @@ test("quota totals use observed unexpired data, not advertised limits",()=>{
  const known=api.dailyRequestPool([q],"shared",now);
  assert.equal(known.total,100);assert.equal(known.used,25);assert.equal(known.remaining,75);
  const expired=api.dailyRequestPool([q],"shared",now+20000);
- assert.equal(expired.total,null);assert.equal(expired.unknown,1);assert.equal(expired.referenceTotal,null);
+ assert.equal(expired.total,null);assert.equal(expired.unknown,1);assert.equal(expired.remaining,null);
 });
 test("generic automatic OpenRouter routes enforce zero prices",()=>{
  const route=api.freeSources({OPENROUTER_FREE_KEY:"dummy-test-key-only"})[0];assert.equal(route.zeroOnly,true);
