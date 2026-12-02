@@ -2890,6 +2890,7 @@ function appendMessageCopy(row,content){
  if(messageReader?.row===row)stopMessageReader();
  if(activeMessageMore&&row.contains(activeMessageMore.trigger))closeMessageMore();
  row.querySelector(":scope > .message-copy-bar")?.remove();
+ row.querySelector(":scope > .message-continuation")?.remove();
  const text=String(content||""),image=row.querySelector("img.chat-generated-image");
  if(row.dataset.messageKind==="video")return;
  if(!text.trim()&&!image)return;
@@ -2944,7 +2945,8 @@ function appendMessageCopy(row,content){
    }
    if(!retiredImageMessage(row)&&text.trim()&&text.length<480000&&!row.dataset.messageKind&&!/^!\[/.test(text)){
     const next=messageTool("continue-write","继续生成",b=>continueTextReply(row,text,b));
-    next.classList.add("message-continue-btn");bar.append(next);
+    next.classList.add("message-continue-btn");
+    if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));row.append(line);}else bar.append(next);
    }
   }
  }
@@ -4004,6 +4006,10 @@ async function apiChatStream(payload,onDelta,onActivity=null){
  }
  finally{clearTimeout(deadline);if(reader)void reader.cancel().catch(()=>{})}
 }
+// Reveal the activity in the existing scroll viewport, never underneath the composer.
+function revealContinuationStatus(row){
+ requestAnimationFrame(()=>{const viewport=$("conversation"),target=row.querySelector(":scope > .chat-live-activity")||row.querySelector(":scope > .message-continuation")||row.querySelector(":scope > .message-copy-bar");if(!row.isConnected||!viewport||viewport.hidden||!target)return;const bounds=viewport.getBoundingClientRect(),area=$("composerArea"),bottom=area&&!area.hidden?Math.min(bounds.bottom,area.getBoundingClientRect().top):bounds.bottom,rect=target.getBoundingClientRect();if(rect.bottom>bottom-12)viewport.scrollTop+=rect.bottom-bottom+12;else if(rect.top<bounds.top+12)viewport.scrollTop+=rect.top-bounds.top-12;});
+}
 // One user click, one continuation request; retain the original row and draft.
 async function continueTextReply(row,original,button){
  if(S.busy||chatOpenLoading||S.freeToolsMode||!S.chatId||!row.dataset.messageId)return;
@@ -4021,7 +4027,8 @@ async function continueTextReply(row,original,button){
  if(provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){openKeyPanel(provider);return}
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
  const bubble=row.querySelector(".bubble"),status=node("span","message-send-pending");
- const activity=createChatActivity(row);let tail="";
+ const activity=createChatActivity(row,"model");let tail="";
+ revealContinuationStatus(row);
  try{
   const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid,...(isToolTask?{deepWork:{consent:true,links:[...chatTools.linkIds]},...(chatTools.repoId?{repositoryId:chatTools.repoId,repositoryConsent:true}:{})}:{})});
   const result=await apiChatStream(payload,token=>{tail+=token},activity.event);
@@ -4039,7 +4046,7 @@ async function continueTextReply(row,original,button){
    if(saved){delete row._continuationPayload;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
    else {if(e?.code==="REQUEST_RETRYABLE")delete row._continuationPayload;flashError("续写未完成，原回复已保留");if(tail.trim()){const notice=node("div","message-send-pending","收到的续写未确认保存");notice.append(messageTool("copy","复制未保存内容",b=>copyMessageText(tail,b)));bubble.append(notice)}}
   }
- }finally{activity.stop();S.busy=false;button.disabled=false;$("sendBtn").disabled=false}
+ }finally{activity.stop();S.busy=false;button.disabled=false;$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId)revealContinuationStatus(row)}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function referenceEditRequest(value){
