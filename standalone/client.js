@@ -5524,7 +5524,7 @@ function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttri
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();
- syncWorkspaceRoute("");showWelcome();updateModelTitle();
+ showWelcome();updateModelTitle();restoreWorkspaceRoute();
  restorePublicCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
 });
