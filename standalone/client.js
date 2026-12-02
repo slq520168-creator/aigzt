@@ -1096,18 +1096,22 @@ function syncChatTextSizeSettings(){
 const appearanceMedia=window.matchMedia("(prefers-color-scheme: dark)");
 function normalizeAppearance(mode){return ["light","dark","system"].includes(mode)?mode:"light"}
 function storedAppearance(){try{return normalizeAppearance(localStorage.getItem("aigzt:appearance"))}catch{return "light"}}
+function normalizeBackgroundTheme(mode){return ["plain","rainbow","breathing"].includes(mode)?mode:"rainbow"}
+function storedBackgroundTheme(){try{return normalizeBackgroundTheme(localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow"))}catch{return "rainbow"}}
 function syncAppearance(){
  const root=document.documentElement,mode=normalizeAppearance(root.dataset.appearance||storedAppearance()),dark=mode==="dark"||(mode==="system"&&appearanceMedia.matches);
  root.dataset.appearance=mode;root.dataset.theme=dark?"dark":"light";
  document.querySelector('meta[name="theme-color"]')?.setAttribute("content",dark?"#151a21":"#ffffff");
+ root.dataset.backgroundTheme=normalizeBackgroundTheme(S.currentTheme);
  document.body.classList.toggle("rainbow-enabled",!dark&&S.currentTheme==="rainbow");
  const rainbow=$("settingRainbow");rainbow.checked=S.currentTheme==="rainbow";rainbow.disabled=dark;
+ const breathing=$("settingBreathing");if(breathing){breathing.checked=S.currentTheme==="breathing";breathing.disabled=false}
  for(const radio of document.querySelectorAll('input[name="appearanceMode"]'))radio.checked=radio.value===mode;
 }
 function setAppearance(mode){mode=normalizeAppearance(mode);try{localStorage.setItem("aigzt:appearance",mode)}catch{}document.documentElement.dataset.appearance=mode;syncAppearance()}
 function applyTheme(mode){
- S.currentTheme=mode==="plain"?"plain":"rainbow";
- try{localStorage.setItem("aigzt:rainbow",S.currentTheme==="rainbow"?"1":"0")}catch{}
+ S.currentTheme=normalizeBackgroundTheme(mode);
+ try{localStorage.setItem("aigzt:background-theme",S.currentTheme);localStorage.setItem("aigzt:rainbow",S.currentTheme==="rainbow"?"1":"0")}catch{}
  syncAppearance();
 }
 async function persistPrefs(){
@@ -5220,6 +5224,7 @@ function wire(){
  if(appearanceMedia.addEventListener)appearanceMedia.addEventListener("change",syncAppearance);else appearanceMedia.addListener(syncAppearance);
  window.addEventListener("storage",e=>{if(e.key==="aigzt:appearance"){document.documentElement.dataset.appearance=storedAppearance();syncAppearance()}});
  $("settingRainbow").addEventListener("change",e=>{applyTheme(e.target.checked?"rainbow":"plain");void persistPrefs().catch(err=>flashError(humanError(err)))});
+ $("settingBreathing").addEventListener("change",e=>{applyTheme(e.target.checked?"breathing":"plain");void persistPrefs().catch(err=>flashError(humanError(err)))});
  $("archivedChats").addEventListener("click",()=>void listArchived());
  $("modelInstructionSave").addEventListener("click",()=>void saveModelInstruction());
  $("savedMessagesBtn").addEventListener("click",()=>void toggleSavedMessages());
@@ -5517,8 +5522,8 @@ function renderChatAgentTask(bubble,id){
 function showAttachMenu(){closeChatToolsPanel();closeReplyLevel();$("prompt").blur();$("attachMenu").hidden=false;$("attachButton").setAttribute("aria-expanded","true");syncMobileHeight()}
 function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttribute("aria-expanded","false");syncMobileHeight()}
 document.addEventListener("DOMContentLoaded",async()=>{
- wire();renderIcons();applyChatTextSize(savedChatTextSize());let enabled=true;try{enabled=localStorage.getItem("aigzt:rainbow")!=="0"}catch{}
- document.documentElement.dataset.appearance=storedAppearance();applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();
+ wire();renderIcons();applyChatTextSize(savedChatTextSize());
+ document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();
  syncWorkspaceRoute("");showWelcome();updateModelTitle();
  restorePublicCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
