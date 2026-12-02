@@ -18,3 +18,22 @@ test("only current versioned static assets are cacheable",async()=>{
  const next=await api.worker.fetch(new Request(url,{headers:{"if-none-match":v.headers.get("etag")}}),{});
  assert.equal(next.status,304);
 });
+
+
+test("IM embedding permits only the canonical IM ancestor on explicit HTML entry points",async()=>{
+ for(const method of ["GET","HEAD"]){
+  for(const path of ["/?embed=im","/index.html?embed=im"]){
+   const res=await api.worker.fetch(new Request("https://aigzt.youxuansi.online"+path,{method}),{});
+   assert.equal(res.status,200);
+   assert.equal(res.headers.get("x-frame-options"),null);
+   assert.match(res.headers.get("content-security-policy"),/frame-ancestors https:\/\/youxuansi\.online$/);
+   assert.match(res.headers.get("content-security-policy"),/script-src 'self'/);
+   assert.equal(res.headers.get("cache-control"),"no-store");
+  }
+  for(const path of ["/","/?embed=other","/app.js?embed=im","/style.css?embed=im"]){
+   const res=await api.worker.fetch(new Request("https://aigzt.youxuansi.online"+path,{method}),{});
+   assert.equal(res.headers.get("x-frame-options"),"DENY");
+   assert.match(res.headers.get("content-security-policy"),/frame-ancestors 'none'$/);
+  }
+ }
+});
