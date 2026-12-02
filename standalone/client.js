@@ -5500,6 +5500,6 @@ document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());let enabled=true;try{enabled=localStorage.getItem("aigzt:rainbow")!=="0"}catch{}
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(enabled?"rainbow":"plain");syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();
  syncWorkspaceRoute("");showWelcome();updateModelTitle();
- restorePublicCatalog();void loadCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();
+ restorePublicCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
 });
