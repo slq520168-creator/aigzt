@@ -1,0 +1,5 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const js=fs.readFileSync("standalone/worker.js","utf8"),part=js.slice(js.indexOf("function currentTimeContext("),js.indexOf("function deepVisionModel("));
+const f=new Function("truncate","historicalMediaText",part+"return {currentTimeContext,chatProviderHistory}")((v,n)=>v.slice(0,n),v=>v);
+test("server date uses Beijing time and handles date/year rollover",()=>{for(const [input,want] of [["2026-12-01T16:00:00Z","2026-12-02 00:00:00"],["2026-12-31T16:00:00Z","2027-01-01 00:00:00"],["2026-12-02T06:00:00Z","2026-12-02 14:00:00"]])assert.ok(f.currentTimeContext(new Date(input)).includes(want));assert.match(f.currentTimeContext(),/没有实时来源就明确说明未核实/)});
+test("provider history receives clock context without losing user message",()=>{const history=f.chatProviderHistory([{role:"user",body:"今天新闻"}]);assert.equal(history[0].role,"system");assert.match(history[0].content,/北京时间 UTC\+8/);assert.deepEqual(history[1],{role:"user",content:"今天新闻"});});
