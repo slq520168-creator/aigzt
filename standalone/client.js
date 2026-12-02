@@ -3241,22 +3241,9 @@ function compactModelName(title,id,provider){
  return label||clean(id)||"选择模型";
 }
 function closeQuickModels(){const menu=$("composerQuickModels"),trigger=$("composerModelName");if(menu)menu.hidden=true;if(trigger)trigger.setAttribute("aria-expanded","false")}
-const PERSONAL_VIBE_LINKS=Object.freeze([{label:"Mistral Vibe · 聊天与工作",url:"https://chat.mistral.ai/"},{label:"Mistral Vibe · 代码工作",url:"https://code.mistral.ai/"}]);
-function appendPersonalVibe(root,scope,kind){
- if(scope!=="personal")return;
- const group=node("section","personal-vibe-links");
- group.append(node("p","connector-section-label","Mistral Vibe · 个人工作入口"));
- for(const item of PERSONAL_VIBE_LINKS){
-  const link=node("a",kind==="quick"?"quick-model-option personal-vibe-link":"chat-tool-choice personal-vibe-link");
-  link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";
-  link.append(providerLogo("mistral"),node("span","quick-model-label",item.label),iconSlot("external-link"));renderIcons(link);group.append(link);
- }
- if(kind!=="quick")group.append(node("p","small-note","使用 Mistral 官方账户、仓库授权和额度；在官方页面执行。本站不代持会话或授权。"));
- root.append(group);
-}
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
- const scope=selectedChatMode;menu.replaceChildren();appendPersonalVibe(menu,scope,"quick");
+ const scope=selectedChatMode;menu.replaceChildren();
  const rows=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope&&modeModelAllowed(modelRoute(m),m.id));
  if(S.provider&&S.model&&scope!=="auto"&&modeModelAllowed(S.provider,S.model)&&!rows.some(m=>modelRoute(m)===S.provider&&m.id===S.model))rows.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
  const seen=new Set(),unique=rows.filter(m=>{const k=modelRoute(m)+"\0"+m.id;if(seen.has(k))return false;seen.add(k);return true});
@@ -4577,7 +4564,7 @@ function modelDetail(item,via,price,rank,verified,saved,blocked){const root=$("m
 function renderModels(){
  refreshChatModeUI();
  const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);ensureModelHistory();
- $("modelExtra").hidden=scope==="auto";$("bindProviderQuick").hidden=scope==="auto";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope==="auto";
+ $("modelExtra").hidden=scope==="auto";$("mistralOfficialLinks").hidden=scope!=="personal";$("bindProviderQuick").hidden=scope==="auto";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope==="auto";
  $("modelSourceSelect").hidden=scope==="auto";
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
  const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]');if(favoriteChip)favoriteChip.textContent="收藏 "+savedFavorites.length+"/40";
@@ -4606,7 +4593,7 @@ function renderModels(){
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
  const dialog=$("modelScroll"),previousTop=list.dataset.viewKey===viewKey?dialog.scrollTop:0;
  list.replaceChildren();list.dataset.renderSignature=signature;list.dataset.viewKey=viewKey;
- if(scope==="personal"&&S.source==="all"){if(!S.query||/mistral|vibe|le chat/i.test(S.query))appendPersonalVibe(list,scope,"catalog");if(!S.query||/manus/i.test(S.query))appendManusAccount(list)}
+ if(scope==="personal"&&S.source==="all"&&(!S.query||/manus/i.test(S.query)))appendManusAccount(list);
  if(!shown.length){list.append(node("p","hint",S.source==="favorites"?"暂无符合当前筛选的收藏模型":S.source==="recent"?"暂无成功记录，切换全部模型即可选择":!$("modelRegionLinks").hidden?"暂无符合当前筛选的已列出模型，可在上方连接对应服务商获取真实目录":catalogError?"目录暂未加载成功，请重试目录":S.loadedCatalog?"暂无符合条件的模型，请切换筛选":"模型目录加载中；免费自动仍可使用"));dialog.scrollTop=previousTop;return}
  for(const item of shown){
   const via=item.availableWith==="openrouter-key"?"openrouter":item.provider,selected=modelIsSelected(item);
