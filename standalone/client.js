@@ -528,7 +528,7 @@ const BUNDLED_BRAND_SVGS=Object.freeze({"github.com":"<svg xmlns=\"http://www.w3
 function bundledBrandURL(key){const svg=BUNDLED_BRAND_SVGS[key];return typeof svg==="string"?"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg):""}
 function compactBrand(domain,name){return brandMark(bundledBrandURL(domain)||(domain?"/tool-icons/v1/"+encodeURIComponent(domain):""),name)}
 // Reuse first-party icons from the same-origin official-site icon cache.
-const CONNECTOR_BRANDS=Object.freeze({"github":"github.com","gitlab":"gitlab.com","supabase":"supabase.com","cloudflare":"developers.cloudflare.com","google drive":"drive.google.com","gmail":"mail.google.com","google calendar":"calendar.google.com","google docs":"docs.google.com","google sheets":"sheets.google.com","notion":"www.notion.so","slack":"slack.com","linear":"linear.app","figma":"figma.com","dropbox":"dropbox.com","vercel":"vercel.com","railway":"railway.com","discord":"discord.com","telegram":"telegram.org","microsoft":"microsoft.com","onedrive":"onedrive.live.com","canva":"canva.com","salesforce":"salesforce.com","hubspot":"hubspot.com","stripe":"stripe.com","airtable":"airtable.com","asana":"asana.com","trello":"trello.com","zoom":"zoom.us","shopify":"shopify.com","monday":"monday.com","atlassian":"atlassian.com","jira":"atlassian.com","google contacts":"contacts.google.com","wps":"wps.com"});
+const CONNECTOR_BRANDS=Object.freeze({"github":"github.com","gitlab":"gitlab.com","supabase":"supabase.com","cloudflare":"developers.cloudflare.com","google ads":"ads.google.com","google workspace":"workspace.google.com","google drive":"drive.google.com","gmail":"mail.google.com","google calendar":"calendar.google.com","google docs":"docs.google.com","google sheets":"sheets.google.com","notion":"www.notion.so","slack":"slack.com","linear":"linear.app","figma":"figma.com","dropbox":"dropbox.com","vercel":"vercel.com","railway":"railway.com","discord":"discord.com","telegram":"telegram.org","microsoft":"microsoft.com","onedrive":"onedrive.live.com","canva":"canva.com","salesforce":"salesforce.com","hubspot":"hubspot.com","stripe":"stripe.com","airtable":"airtable.com","asana":"asana.com","trello":"trello.com","zoom":"zoom.us","shopify":"shopify.com","monday":"monday.com","atlassian":"atlassian.com","jira":"atlassian.com","google contacts":"contacts.google.com","wps":"wps.com"});
 function connectorBrand(name){const n=String(name||"").trim().toLowerCase().replace(/[_-]+/g," ");const key=Object.keys(CONNECTOR_BRANDS).sort((a,b)=>b.length-a.length).find(k=>n===k||n.startsWith(k+" ")||n.startsWith(k+"."));return key?compactBrand(CONNECTOR_BRANDS[key],name):skillIconMark("plug")}
 function githubBrand(){return compactBrand("github.com","GitHub")}
 function deepLinkBrand(kind){return kind==="supabase"?compactBrand("supabase.com","Supabase"):compactBrand("developers.cloudflare.com","Cloudflare")}
@@ -5352,7 +5352,7 @@ async function refreshChatToolList(panel,force=false){
    if(panel==="repo"){t.repos=d.repos||[];if(!t.repos.some(x=>x.id===t.repoId)){t.repoId="";t.repositoryConsent=false}}
    else{t.manusConnected=d.manusConnected===true;t.connectors=d.connectors||[];t.links=d.links||[];t.linkIds=t.linkIds.filter(id=>t.links.some(x=>x.id===id));t.ids=t.ids.filter(id=>t.connectors.some(x=>x.id===id));if(!t.manusConnected)t.agent=""}
    t.loaded[panel]=true;syncChatToolsBadge();
-   if(t.panel===panel){toolNotice("");renderChatTools()}
+   if(t.panel===panel){toolNotice(panel==="connector"&&d.manusError?"Manus 授权读取失败："+d.manusError:"");renderChatTools()}
   }catch(e){
    if(epoch===t.epoch&&owner===S.user?.id&&t.panel===panel){toolNotice(humanError(e));renderChatTools()}
   }
@@ -5365,7 +5365,7 @@ async function openChatTools(panel){
  if(S.busy||!chatToolVisible(panel))return;
  syncChatToolsOwner();if(chatTools.panel===panel){closeChatToolsPanel();syncMobileHeight();return}
  hideAttachMenu();closeReplyLevel();$("prompt").blur();chatTools.panel=panel;
- $("chatToolsTitle").replaceChildren(brandHeading(panel==="repo"?"仓库":"连接器",panel==="repo"?githubBrand():skillIconMark("plug")));
+ $("chatToolsTitle").replaceChildren(brandHeading(panel==="repo"?"仓库":"连接器",panel==="repo"?githubBrand():brandMark(SITE_BRAND_ICON,"连接器",true)));
  show("chatToolsPanel");
  $("chatRepoButton").setAttribute("aria-expanded",String(panel==="repo"));$("chatConnectorButton").setAttribute("aria-expanded",String(panel==="connector"));
  toolNotice(chatTools.loaded[panel]?"":"读取中…");renderChatTools();syncMobileHeight();
@@ -5414,6 +5414,7 @@ function renderDeepTools(root){
  form.addEventListener("submit",e=>{e.preventDefault();if(!scope.value.trim()||!key.value.trim()){toolNotice("填写资源编号和个人授权 Token");return}save.disabled=true;void chatToolMutation("/api/chat/deep-links/connect",{owner:t.owner,kind:kind.value,scope:scope.value.trim().replace(/\s+/g,""),key:key.value.trim()}).finally(()=>{key.value="";save.disabled=false})});more.append(form);root.append(more);
 }
 
+function manusAuthorizationLink(label){const a=node("a","outline full",label);a.href="https://manus.im";a.target="_blank";a.rel="noopener noreferrer";return a}
 function renderChatTools(){
  const t=chatTools,root=$("chatToolsBody");if(!t.panel)return;root.replaceChildren();
  if(t.panel==="repo"){
@@ -5446,16 +5447,17 @@ function renderChatTools(){
    },providerLogo("manus"));
    if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")root.append(toolButton("开始新任务（不续接当前任务）",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
    if(!t.connectors.length)root.append(node("p","small-note","暂无官方授权连接器"));
+   root.append(node("p","small-note","已安装的 Manus 连接器 · 点击名称选择本轮任务"));
    for(const x of t.connectors)chatToolChoice(root,x.name,t.ids.includes(x.id),()=>{
     if(t.ids.includes(x.id))t.ids=t.ids.filter(v=>v!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.repositoryConsent=false}
     updateModelTitle();syncChatToolsBadge();renderChatTools();
    },connectorBrand(x.name));
-   root.append(toolButton("刷新授权",()=>void refreshChatToolList("connector",true)),toolButton("断开 Manus",()=>{if(confirm("断开此个人连接？历史任务保留。"))void chatToolMutation("/api/work/disconnect",{provider:"manus"})}));
+   root.append(manusAuthorizationLink("连接 / 管理官方授权"),toolButton("刷新已安装连接器",()=>void refreshChatToolList("connector",true)));
   }
-  const more=node("details","chat-tool-add");more.open=!t.manusConnected;const summary=node("summary");summary.append(brandHeading(t.manusConnected?"更新 Manus 连接":"连接 Manus",providerLogo("manus")));more.append(summary);
+  const more=node("details","chat-tool-add");more.open=!t.manusConnected;const summary=node("summary");summary.append(brandHeading(t.manusConnected?"Manus 连接管理":"连接 Manus",providerLogo("manus")));more.append(summary);
   const key=toolInput("password","Manus API Key"),form=node("form","chat-tool-form"),save=node("button","outline full","验证并连接");save.type="submit";
   const link=node("a","","Manus 官方授权设置");link.href="https://manus.im";link.target="_blank";link.rel="noopener noreferrer";
-  form.append(toolLabel("Manus API Key",key),link,save);form.addEventListener("submit",e=>{e.preventDefault();if(!key.value.trim())return toolNotice("请输入个人 API Key");save.disabled=true;void chatToolMutation("/api/work/connect",{provider:"manus",credential:key.value.trim()}).finally(()=>{save.disabled=false})});more.append(form);root.append(more);
+  form.append(toolLabel("Manus API Key",key),link,save);form.addEventListener("submit",e=>{e.preventDefault();if(!key.value.trim())return toolNotice("请输入个人 API Key");save.disabled=true;void chatToolMutation("/api/work/connect",{provider:"manus",credential:key.value.trim()}).finally(()=>{save.disabled=false})});more.append(form);if(t.manusConnected)more.append(toolButton("断开 Manus",()=>{if(confirm("断开此个人连接？历史任务保留。"))void chatToolMutation("/api/work/disconnect",{provider:"manus"})}));root.append(more);
  }
 }
 function renderChatAgentTask(bubble,id){
