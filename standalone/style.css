@@ -878,14 +878,6 @@ html.aigzt-ios-pwa.pwa-boot-rainbow body::before,html.aigzt-ios-pwa body.rainbow
 @keyframes replyPortraitFinish{0%,100%{transform:scale(1) translateY(0)}42%{transform:scale(1.065) translateY(-2px)}}
 @media(prefers-reduced-motion:reduce){.avatar-ai .ai-avatar-core,.avatar-ai .ai-avatar-halo,.avatar-ai .ai-avatar-eye,.avatar-ai .ai-avatar-beacon,.avatar-ai .ai-avatar-mouth{animation:none!important}}
 .thinking-status{display:inline-flex;align-items:center;gap:8px;color:var(--appearance-muted,#70858a);font-size:13px;min-height:27px}
-.message.assistant>.chat-live-activity{grid-column:1;grid-row:6;display:flex;align-items:center;gap:7px;flex-wrap:wrap;width:fit-content;max-width:100%;min-height:27px;color:var(--appearance-muted,#70858a);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
-.chat-live-pulse{width:8px;height:8px;flex:none;border-radius:50%;background:var(--appearance-green,#266e69);animation:chatActivityPulse 1.55s ease-in-out infinite}
-.chat-live-label{font-weight:500;color:var(--appearance-green,#266e69)}
-.chat-live-clock{white-space:nowrap;opacity:.85}
-.chat-live-notice{font-size:11px;opacity:.8}
-.chat-live-activity[data-stage="recover"] .chat-live-pulse{background:var(--appearance-muted,#70858a)}
-@keyframes chatActivityPulse{0%,100%{opacity:.55;transform:scale(.78)}50%{opacity:1;transform:scale(1.12)}}
-@media(prefers-reduced-motion:reduce){.chat-live-pulse{animation:none}}
 .thinking-dots{display:inline-flex;gap:4px;align-items:center}
 .thinking-dots i{width:5px;height:5px;border-radius:50%;background:var(--appearance-tintGreen,#a1c9c4);animation:thinkdots 1.15s ease-in-out infinite}
 .thinking-dots i:nth-child(2){animation-delay:.18s}.thinking-dots i:nth-child(3){animation-delay:.36s}
