@@ -1552,6 +1552,7 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .composer-model-catalog>.provider-brand-mark,.composer-connection>.provider-brand-mark{width:22px;height:22px;min-width:22px;min-height:22px;flex:0 0 22px;border:0;background:transparent}
 .chat-tool-add>summary>.brand-inline-heading{vertical-align:middle}
 .chat-tool-choice-name{flex:1;min-width:0;overflow-wrap:anywhere;font-size:15px}
+.manus-connector-name{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-decoration:none;color:inherit}.manus-connector-name>.provider-brand-mark{flex:0 0 32px;width:32px;height:32px}.manus-connector-pick{flex:none;min-width:48px;min-height:44px;font-size:13px}.connector-auth-link{display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box;min-height:44px}
 .chat-tool-check{flex:0 0 24px;text-align:center;font-size:18px;color:#3478f6}
 .chat-tool-add{border-top:1px solid var(--appearance-line,#e6e9ed);padding-top:8px}
 .chat-tool-add>summary{font-size:15px;cursor:pointer;padding:12px 4px}
