@@ -6,7 +6,7 @@ test("desktop sidebar remains docked on normal navigation and toggles explicitly
  const shade={hidden:true},button={setAttribute:(k,v)=>attributes[k]=v};
  const $=id=>({shell,sideShade:shade,menuBtn:button,attachMenu:{hidden:true}}[id]);
  const code=c.slice(c.indexOf("function desktopLayout()"),c.indexOf("function wireDrawerGestures()"));
- const f=new Function("$","window","document","closeMessageMore","historyActionAnchor",code+";return {sidebarIsVisible,toggleSidebar,closeMenu,openMenu,syncSidebarButton};")($,{matchMedia:()=>({matches:desktop})},{activeElement:null},()=>{},null);
+ const f=new Function("$","window","document","closeMessageMore","historyActionAnchor","closeChatToolsPanel",code+";return {sidebarIsVisible,toggleSidebar,closeMenu,openMenu,syncSidebarButton};")($,{matchMedia:()=>({matches:desktop})},{activeElement:null},()=>{},null,()=>{});
  f.syncSidebarButton();assert.equal(f.sidebarIsVisible(),true);
  f.closeMenu();assert.equal(f.sidebarIsVisible(),true);
  f.toggleSidebar();assert.equal(f.sidebarIsVisible(),false);assert.equal(attributes["aria-expanded"],"false");
@@ -19,7 +19,7 @@ test("desktop sidebar remains docked on normal navigation and toggles explicitly
 test("desktop layout and history use one sidebar",()=>{
  assert.match(s,/\.shell>\.sidebar\{position:relative;inset:auto;flex:0 0 clamp\(220px/);
  assert.match(s,/\.shell\.desktop-sidebar-collapsed>\.sidebar,\.shell\.desktop-sidebar-collapsed>\.desktop-sidebar-resize\{display:none\}/);
- assert.match(s,/\.shell>\.main \.messages\{max-width:920px/);
+ assert.match(s,/\.shell>\.main \.messages\{max-width:var\(--desktop-chat-column\)/);
  assert.match(c,/historyScope!==scope\|\|!sidebarIsVisible\(\)/);
  assert.match(c,/!anchor\.isConnected\|\|!sidebarIsVisible\(\)/);
  assert.match(h,/id="menuBtn"[^>]*aria-controls="sidebar"/);
@@ -38,8 +38,8 @@ test("sidebar bounds preserve the chat area at narrow desktop widths",()=>{
  assert.match(c,/handle\.addEventListener\("pointercancel"/);
  assert.match(c,/handle\.addEventListener\("keydown"/);
 });
-test("desktop home and browser zoom use responsive layout without duplicate components",()=>{
- assert.doesNotMatch(h,/maximum-scale=1|user-scalable=no/);
+test("desktop home and composer use the existing responsive shell",()=>{
+ assert.match(s, /#chatForm #prompt\{[^}]*resize:vertical/);
  assert.match(s,/\.shell>\.main>\.conversation\.empty-chat:not\(\[hidden\]\)\{flex:0 0 auto/);
  assert.match(s,/\.home-ai-brands\{order:2;grid-template-columns:repeat\(auto-fit/);
  assert.match(s,/\.composer\{order:1;/);

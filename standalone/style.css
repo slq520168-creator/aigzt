@@ -1205,8 +1205,11 @@ html.aigzt-im-embedded{--aigzt-visible-height:100%}
  .shell>.sidebar .sidebar-lower .nav-row>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .shell>.sidebar .sidebar-lower .nav-row>.drawer-filled-icon,.shell>.sidebar .sidebar-lower .nav-row>.drawer-filled-icon svg{width:18px;height:18px;flex-basis:18px}
  .shell>.main{flex:1 1 0;width:0;min-width:0}
- .shell>.main .messages{max-width:920px;width:100%;padding:56px clamp(16px,3vw,32px) 28px}
- .shell>.main .composer-area{max-width:920px;width:100%;padding:8px clamp(16px,3vw,32px) 16px}
+ .shell>.main{--desktop-chat-column:1080px}
+ .shell>.main .messages{max-width:var(--desktop-chat-column);width:100%;padding:56px clamp(16px,3vw,32px) 28px}
+ .shell>.main .composer-area{max-width:var(--desktop-chat-column);width:100%;padding:8px clamp(16px,3vw,32px) 16px}
+ .shell>.main #chatForm #prompt{height:88px;min-height:64px;max-height:min(240px,32dvh);resize:vertical}
+ .shell>.main #chatForm:focus-within{outline:2px solid var(--appearance-lineStrong,#8195b4);outline-offset:1px}
  .shell>.main .page-actions{left:16px;right:16px;top:8px}
  /* Empty state is a compact centered composition, not a bottom-aligned mobile screen. */
  .shell>.main:has(>.conversation.empty-chat:not([hidden])){overflow-y:auto;overflow-x:hidden;padding:58px 0 24px}
