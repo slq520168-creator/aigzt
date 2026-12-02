@@ -1347,7 +1347,13 @@ function makeAssistantPortrait(){
 }
 function setPortraitState(row,state){
  const avatar=row?.querySelector(":scope > .avatar-ai");
- if(!avatar||avatar.dataset.state===state)return;
+ if(!avatar)return;
+ // Keep the reply indicator beside the portrait, outside Markdown and media rendering.
+ let indicator=row.querySelector(":scope > .assistant-reply-dots");
+ if(state==="thinking"||state==="speaking"){
+  if(!indicator){indicator=node("span","assistant-reply-dots thinking-dots");indicator.setAttribute("aria-hidden","true");indicator.append(node("i"),node("i"),node("i"));avatar.after(indicator);}
+ }else indicator?.remove();
+ if(avatar.dataset.state===state)return;
  avatar.dataset.state=state;
  if(state==="finished")window.setTimeout(()=>{
   if(avatar.isConnected&&avatar.dataset.state==="finished")setPortraitState(row,"idle");
@@ -4053,10 +4059,11 @@ async function continueTextReply(row,original,button){
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
  const bubble=row.querySelector(".bubble"),status=node("span","message-send-pending");
  let tail="";
+ setPortraitState(row,"thinking");
  revealContinuationStatus(row);
  try{
   const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid,...(isToolTask?{deepWork:{consent:true,links:[...chatTools.linkIds]},...(chatTools.repoId?{repositoryId:chatTools.repoId,repositoryConsent:true}:{})}:{})});
-  const result=await apiChatStream(payload,token=>{tail+=token});
+  const result=await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim())setPortraitState(row,"speaking");tail+=token});
   if(!row.isConnected||S.chatId!==chatId)return;
   if(result.assistantMessageId!==row.dataset.messageId)throw Error("续写消息编号不一致");
   delete row._continuationPayload;
@@ -4071,7 +4078,7 @@ async function continueTextReply(row,original,button){
    if(saved){delete row._continuationPayload;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
    else {if(e?.code==="REQUEST_RETRYABLE")delete row._continuationPayload;flashError("续写未完成，原回复已保留");if(tail.trim()){const notice=node("div","message-send-pending","收到的续写未确认保存");notice.append(messageTool("copy","复制未保存内容",b=>copyMessageText(tail,b)));bubble.append(notice)}}
   }
- }finally{S.busy=false;button.disabled=false;$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId)revealContinuationStatus(row)}
+ }finally{S.busy=false;button.disabled=false;$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function referenceEditRequest(value){
