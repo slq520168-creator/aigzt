@@ -19,8 +19,9 @@ function run(overrides={}){
 }
 
 test("Free media requires automatic mode, a dedicated no-billing account and owned reference images",async()=>{
- const {prepareAutoMedia}=run({fetch:async url=>{
+ const {prepareAutoMedia}=run({fetch:async (url,options)=>{
   assert.equal(url,"https://huggingface.co/api/whoami-v2");
+  assert.equal(options.redirect,"manual");
   return Response.json({type:"user",isPro:false});
  }});
  const freeEnv={HF_IMAGE_EDIT_TOKEN:"hf_01234567890123456789"};
@@ -168,6 +169,7 @@ test("Open FLUX submits the owned reference through the official Space",async()=
  const flux={kind:"edit",version:4,ids:[id],prompt:"Make the hull green"};
  assert.equal(await fluxEditSubmit(fluxEnv,{id:owner},flux,fluxKey),"flux-checked-42");
  assert.equal(calls[0][1].headers.authorization,"Bearer "+fluxKey);
+ assert.equal(calls[0][1].redirect,"manual");
  assert.equal(calls[0][0],"https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/upload");
  const result=JSON.parse(calls[1][1].body).data;
  assert.equal(result[1][0].image.path,"/tmp/gradio/testfixture/photo.png");
