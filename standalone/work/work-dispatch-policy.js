@@ -12,6 +12,7 @@ function decideWorkDispatch(routes,request,now=Date.now()){
   const q=r.quota,source=Object.hasOwn(sources,r.provider)?sources[r.provider]:null;
   const fresh=!!q&&source&&q.source===source&&q.owner===r.owner&&q.grant===r.grant&&Number.isFinite(q.observedAt)&&q.observedAt<=now&&now-q.observedAt<=300000;
   const reset=fresh&&Number.isFinite(q.resetAt)&&q.resetAt>now;
+  const requestsOnly=fresh&&r.provider==="openrouter"&&q.basis==="daily_requests"&&request.minimumTokens==null&&request.required.every(c=>c==="read");
   const low=fresh&&(!Number.isFinite(q.resetAt)||reset)&&(
    quantity(q.remainingRequests)&&q.remainingRequests<1||quantity(q.remainingTokens)&&q.remainingTokens<Math.max(1,request.minimumTokens??0));
   let code;
@@ -22,13 +23,13 @@ function decideWorkDispatch(routes,request,now=Date.now()){
   else if(!manual&&r.liveAccepted!==true)code="live_acceptance_required";
   else if(!manual&&r.automaticAuthorized!==true)code="automatic_consent_required";
   else if(low&&r.billing==="zero")code="quota_exhausted";
-  else if(!manual&&(!fresh||!reset||!quantity(q.remainingRequests)||!quantity(q.remainingTokens)))code="quota_unverified";
+  else if(!manual&&(!fresh||!quantity(q.remainingRequests)||(!requestsOnly&&(!reset||!quantity(q.remainingTokens)))))code="quota_unverified";
   else{code="eligible";eligible.push(r)}
   diagnostics.push({id:r.id,code});
  }
  if(!diagnostics.length&&manual)diagnostics.push({id:request.preferred,code:"route_not_found"});
  const byId=(a,b)=>a.id<b.id?-1:a.id>b.id?1:0;
  if(!manual)eligible.sort((a,b)=>caps.filter(c=>b.capabilities.includes(c)).length-caps.filter(c=>a.capabilities.includes(c)).length||
-  b.quota.remainingRequests-a.quota.remainingRequests||b.quota.remainingTokens-a.quota.remainingTokens||byId(a,b));
+  b.quota.remainingRequests-a.quota.remainingRequests||(b.quota.remainingTokens??0)-(a.quota.remainingTokens??0)||byId(a,b));
  return {selected:eligible[0]??null,diagnostics:diagnostics.sort(byId)};
 }

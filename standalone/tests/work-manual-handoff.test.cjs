@@ -53,7 +53,7 @@ test("the existing agent loop reuses completed repo reads and blocks writes when
  const a=src.indexOf("async function deepAgent("),b=src.indexOf("async function chat(",a),sent=[],called=[],usage=[];
  const read={type:"function",function:{name:"repo_read",arguments:'{"path":"README.md"}'},id:"read"},write={type:"function",function:{name:"repo_commit_plan",arguments:"{}",},id:"write"};
  const c={
-  Response,Date,deepTargetContext:ctx=>ctx,deepRepoLabel:()=> "owner/repo@main",
+  Response,Date,workTraceStep:()=>()=>{},workAutoHandoffReason:()=>false,WORK_TRACE_TOOLS:{},deepTargetContext:ctx=>ctx,deepRepoLabel:()=> "owner/repo@main",
   selectDeepWorkRoute:async(_e,_u,_m,ctx)=>ctx.handoffRoute,
   deepDefs:()=>[{function:{name:"repo_read"}},{function:{name:"repo_commit_plan"}}],
   attachNativeChatParts:x=>x,chatProviderHistory:x=>x,deepToolOutputBudget:()=>256,

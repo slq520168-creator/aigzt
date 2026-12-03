@@ -4355,7 +4355,13 @@ function workHandoffRequest(task,{personalView,verified,incomplete}){
 const CONNECTED_WORK_HANDOFF_MODELS=Object.freeze([
  Object.freeze({id:"groq:openai/gpt-oss-20b",provider:"groq",providerName:"Groq",model:"openai/gpt-oss-20b",label:"Groq · GPT-OSS 20B"}),
  Object.freeze({id:"groq:openai/gpt-oss-120b",provider:"groq",providerName:"Groq",model:"openai/gpt-oss-120b",label:"Groq · GPT-OSS 120B"}),
- Object.freeze({id:"openai:gpt-4.1-mini",provider:"openai",providerName:"OpenAI",model:"gpt-4.1-mini",label:"OpenAI · GPT-4.1 mini"})
+ Object.freeze({id:"openai:gpt-4.1-mini",provider:"openai",providerName:"OpenAI",model:"gpt-4.1-mini",label:"OpenAI · GPT-4.1 mini"}),
+ Object.freeze({id:"groq:qwen/qwen3.8-27b",provider:"groq",providerName:"Groq",model:"qwen/qwen3.8-27b",label:"Groq · Qwen 3.8 27B"}),
+ Object.freeze({id:"groq:llama-3.3-70b-versatile",provider:"groq",providerName:"Groq",model:"llama-3.3-70b-versatile",label:"Groq · Llama 3.3 70B"}),
+ Object.freeze({id:"groq:llama-3.1-8b-instant",provider:"groq",providerName:"Groq",model:"llama-3.1-8b-instant",label:"Groq · Llama 3.1 8B"}),
+ Object.freeze({id:"openai:gpt-4.1",provider:"openai",providerName:"OpenAI",model:"gpt-4.1",label:"OpenAI · GPT-4.1"}),
+ Object.freeze({id:"openai:gpt-4o",provider:"openai",providerName:"OpenAI",model:"gpt-4o",label:"OpenAI · GPT-4o"}),
+ Object.freeze({id:"openai:gpt-4o-mini",provider:"openai",providerName:"OpenAI",model:"gpt-4o-mini",label:"OpenAI · GPT-4o mini"})
 ]);
 function workConnectedHandoffScope(task){
  const scope=task?.scope;
@@ -4493,7 +4499,7 @@ async function continueTextReply(row,original,button,handoff=false){
  if(!taskContext)setPortraitState(row,"thinking");
  revealContinuationStatus(row);
  try{
-  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?route.allowPaid===true:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
+  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?route.allowPaid===true:S.allowPaid,...(taskContext?{deepWork:!handoff&&freeWorkHandoffEnabled()?{...taskContext,autoFreeHandoff:freeWorkHandoffEnabled()}:taskContext}:{})});
   let frame=0;
   const showTail=()=>{if(!taskContext||frame)return;frame=requestAnimationFrame(()=>{frame=0;if(row.isConnected&&S.chatId===chatId&&S.user?.id===owner)updateAssistantText(bubble,original+(tail?"\n\n"+tail:""));})};
   let result;
@@ -4671,7 +4677,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{}),...(!approvalCommand&&freeWorkHandoffEnabled()?{autoFreeHandoff:freeWorkHandoffEnabled()}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
@@ -6344,10 +6350,25 @@ function manusAuthorizationLink(label){const a=node("a","outline full connector-
 function refreshManusAfterReturn(){if(document.hidden||!manusAuthReturnOwner)return;const owner=manusAuthReturnOwner;manusAuthReturnOwner=null;if(owner===S.user?.id&&chatTools.panel==="connector")void refreshChatToolList("connector",true)}
 function manusConnectorRow(root,x,t){const row=node("div","chat-tool-choice manus-connector-row");const link=manusAuthorizationLink(x.name);link.className="manus-connector-name";link.replaceChildren(connectorBrand(x.name),node("span","chat-tool-choice-name",x.name));link.setAttribute("aria-label",x.name+" · 官方授权管理");const selected=t.ids.includes(x.id),pick=node("button","chat-tool-check manus-connector-pick",selected?"✓":"选择");pick.type="button";pick.setAttribute("aria-pressed",String(selected));pick.setAttribute("aria-label",x.name+(selected?" 取消本轮选择":" 选择用于本轮任务"));pick.addEventListener("click",()=>{if(t.ids.includes(x.id))t.ids=t.ids.filter(v=>v!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.linkIds=[];t.repositoryConsent=false}updateModelTitle();syncChatToolsBadge();renderChatTools()});row.append(link,pick);root.append(row)}
 
+function freeWorkHandoffGrant(){
+ const owner=S.user?.id,link=S.savedProviders.openrouter;
+ if(!owner||link?.verified!==true||!Number.isSafeInteger(link.updatedAt))return null;
+ return {key:chatModelStorageKey(owner)+":auto-free-work",revision:link.updatedAt};
+}
+function freeWorkHandoffEnabled(){
+ const g=freeWorkHandoffGrant();return g&&readModelPref(g.key)===g.revision?g.revision:null;
+}
 function renderConnectorSelection(root,t){
  const toolbar=node("div","connector-selection-toolbar");
  toolbar.append(node("span","",t.ids.length+t.linkIds.length+" 个已选"));
  const manage=node("button","outline","管理连接");manage.type="button";manage.addEventListener("click",()=>{closeChatToolsPanel();openConnectorManager()});toolbar.append(manage);root.append(toolbar);
+ const grant=freeWorkHandoffGrant();
+ if(grant){
+  const check=node("input"),label=node("label","settings-switch-line");check.type="checkbox";check.checked=freeWorkHandoffEnabled();
+  check.addEventListener("change",()=>{const current=freeWorkHandoffGrant();if(current?.key===grant.key&&current.revision===grant.revision)writeModelPref(grant.key,check.checked?grant.revision:null)});
+  label.append(check,node("span","","公开只读任务限额时允许 OpenRouter 免费接替"));
+  root.append(label,node("p","small-note","仅本浏览器。启用后，限额时允许将原指令和公开仓库证据发给已授权的 OpenRouter；不会使用付费路线，也不会修改仓库。"));
+ }else root.append(node("p","small-note","免费自动接替：尚未验证个人 OpenRouter 授权。OpenAI 和 Groq 仍可按授权手动接替。"));
  const rows=managerEntries({repos:[],links:t.links,official:t.connectors}).filter(x=>x.links.length||x.official.length).sort((a,b)=>a.name.localeCompare(b.name));
  for(const entry of rows){
   const section=node("section","connector-selection-service"),multiple=entry.links.length+entry.official.length>1;

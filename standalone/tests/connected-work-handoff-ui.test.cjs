@@ -7,20 +7,20 @@ function helpers(){
 }
 const privateTask={scope:{model:"deepseek-chat",repo:{id:"priv",private:1},links:[]}},publicTask={...privateTask,portableReadOnly:true,scope:{...privateTask.scope,repo:{id:"pub"}}};
 const verified={verified:true,consent:true},context={personalView:true,incomplete:true,providers:{groq:verified,openai:verified}};
-test("authorized private repository task offers only three exact connected options, not the free lane",()=>{
+test("authorized private repository task offers only supported, authorized connected options, not the free lane",()=>{
  const h=helpers(), options=h.workConnectedHandoffOptions(privateTask,context);
- assert.deepEqual(options.map(x=>[x.provider,x.model]),[["groq","openai/gpt-oss-20b"],["groq","openai/gpt-oss-120b"],["openai","gpt-4.1-mini"]]);
+ assert.deepEqual(options.map(x=>[x.provider,x.model]),[["groq","openai/gpt-oss-20b"],["groq","openai/gpt-oss-120b"],["openai","gpt-4.1-mini"],["groq","qwen/qwen3.8-27b"],["groq","llama-3.3-70b-versatile"],["groq","llama-3.1-8b-instant"],["openai","gpt-4.1"],["openai","gpt-4o"],["openai","gpt-4o-mini"]]);
  assert.equal(h.workHandoffRequest(privateTask,{...context,verified:true}),null);
  assert.equal(h.workHandoffRequest(publicTask,{...context,verified:true}).allowPaid,false);
  const route=h.workConnectedHandoffRequest(privateTask,context,options[2].id);
  assert.deepEqual(route,{provider:"openai",model:"gpt-4.1-mini",allowPaid:true,deepWork:{consent:true,autoRepo:true,links:[],handoff:"connected-work"}});
- assert.equal(h.workConnectedHandoffRequest(privateTask,context,"openai:gpt-4.1"),null);
+ assert.equal(h.workConnectedHandoffRequest(privateTask,context,"openai:unverified-model"),null);
 });
 test("connected handoff requires existing verified and consented account plus intact scoped repository",()=>{
  const h=helpers();
  for(const c of [{...context,personalView:false},{...context,incomplete:false},{...context,providers:{openai:{verified:true,consent:false}}},{...context,providers:{groq:{verified:false,consent:true},openai:{verified:true,consent:1}}}])assert.deepEqual(h.workConnectedHandoffOptions(privateTask,c),[]);
  for(const broken of [null,{scope:{...privateTask.scope,repo:null}},{scope:{...privateTask.scope,links:[{id:"db"}]}},{scope:{...privateTask.scope,repo:null,repos:Array.from({length:5},(_,i)=>({id:"r"+i}))}}])assert.deepEqual(h.workConnectedHandoffOptions(broken,context),[]);
- assert.equal(h.workConnectedHandoffOptions(privateTask,{...context,providers:{groq:verified}}).length,2);
+ assert.equal(h.workConnectedHandoffOptions(privateTask,{...context,providers:{groq:verified}}).length,5);
 });
 test("uncertain connected receipt cannot cross provider/model, original DeepSeek, or OpenRouter lanes",()=>{
  const h=helpers(),choices=h.workConnectedHandoffOptions(privateTask,context),first=h.workConnectedHandoffRequest(privateTask,context,choices[0].id);
