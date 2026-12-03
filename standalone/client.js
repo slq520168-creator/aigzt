@@ -6115,7 +6115,7 @@ async function readRepoCatalogPages(read,params,isCurrent,receive,firstPage=1){
  for(let page=firstPage;isCurrent();page++){
   const data=await read({...params,page});if(!isCurrent())return false;
   if(!Array.isArray(data.repos)||data.nextPage!==null&&data.nextPage!==page+1)throw Error("GitHub 仓库分页未确认");
-  receive(data.repos,data.nextPage);
+  receive(data.repos,data.nextPage,data);
   if(data.nextPage===null)return true;
  }
  return false;
@@ -6129,10 +6129,17 @@ function mergeRepoCatalog(connected,publicRows,authorizedRows){
  return [...byRepo.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.branch.localeCompare(b.branch));
 }
 /* End repository discovery helpers */
+function repoCatalogNamespaces(saved,verified){
+ const valid=v=>typeof v==="string"&&/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(v);
+ const known=[...new Set(verified.filter(valid).map(v=>v.toLowerCase()))];
+ if(known.length)return known;
+ const namespaces=[...new Set(saved.map(r=>String(r.full_name||"").split("/")[0].toLowerCase()).filter(valid))];
+ return namespaces.length===1?namespaces:[];
+}
+function repositoryNeedsToken(repo){return Boolean(repo.private&&!repo.has_token)}
 function clearRepoDiscovery(){
- const d=chatTools.repoDiscovery;chatTools.repoDiscovery=null;
- if(d)for(const kind of ["public","authorized"]){clearTimeout(d[kind].timer);d[kind].value="";}
- const token=$("chatRepoCatalogToken");if(token)token.value="";
+ chatTools.repoDiscovery=null;
+ const token=$("chatRepoSelectionToken");if(token)token.value="";
 }
 function repoPickerModelScope(){return JSON.stringify([selectedChatMode,S.provider,S.model,chatTools.agent])}
 function chooseChatRepository(repo){
@@ -6147,9 +6154,10 @@ function renderRepositoryPicker(root,t){
  if(t.repos.length)root.append(node("h3","chat-tool-section-title","已连接仓库 · "+t.repos.length));
  else root.append(node("p","small-note",t.loaded.repo?"暂无已连接仓库":"读取已保存仓库…"));
  if(!t.loaded.repo&&!t.flights.repo)root.append(toolButton("重新读取已保存仓库",()=>void refreshChatToolList("repo",true)));
+ let handleSavedPick=()=>{};
  const scope=repoPickerModelScope(),modelAuth=t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
  if(modelAuth)root.append(node("p","small-note","选择即允许当前 "+providerLabel(S.provider)+" 模型读取所选仓库，修改和部署仍需单独确认。"));
- for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{if(!t.busy&&scope===repoPickerModelScope())chooseChatRepository(r)},githubBrand());
+ for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{if(!t.busy&&scope===repoPickerModelScope())handleSavedPick(r)},githubBrand());
  if(t.repoId){
   const options=node("details","chat-tool-add"),form=node("div","chat-tool-form");
   options.append(node("summary","","所选仓库选项"));
@@ -6163,79 +6171,93 @@ function renderRepositoryPicker(root,t){
   form.append(toolButton("断开所选仓库",()=>{if(confirm("断开仓库授权？不会删除 GitHub 仓库。"))void chatToolMutation("/api/work/repos/delete",{id:t.repoId})}));
   options.append(form);root.append(options);
  }
- function newSlot(){return {value:"",timer:null,rows:[],page:1,seq:0,phase:"",error:""}}
- const d=t.repoDiscovery??={public:newSlot(),authorized:newSlot(),paint:null};
+ const d=t.repoDiscovery??={publicRows:[],authorizedRows:[],phase:"",errors:0,paint:null,pending:null};
  const current=()=>t.repoDiscovery===d&&t.panel==="repo"&&t.owner===S.user?.id;
- const list=node("div","chat-tool-form"),heading=node("h3","chat-tool-section-title","可连接仓库");
- root.append(heading);
- function lookup(kind,restart=false){
-  if(!current())return;
-  const slot=d[kind],value=slot.value.trim();
-  if(!value||slot.phase==="loading"||slot.phase==="done"&&!restart)return;
-  if(kind==="public"&&!/^[a-z0-9][a-z0-9-]{0,38}$/i.test(value)){slot.phase="error";slot.error="GitHub 用户名格式无效";d.paint?.();return;}
-  if(restart){slot.page=1;slot.rows=[];}
-  const seq=++slot.seq,params=kind==="public"?{username:value}:{token:value};
-  const live=()=>current()&&slot.seq===seq;
-  slot.phase="loading";slot.error="";d.paint?.();
-  void readRepoCatalogPages(body=>api("/api/work/repos/catalog",body,22000),params,live,(rows,next)=>{
-   slot.rows.push(...rows);slot.page=next;d.paint?.(true);
-  },slot.page).then(complete=>{
-   if(complete&&live()){slot.phase="done";d.paint?.();}
-  }).catch(error=>{
-   if(live()){slot.phase="error";slot.error=humanError(error);d.paint?.();}
-  });
- }
- for(const [kind,label,placeholder] of [["public","公开仓库","GitHub 用户名"],["authorized","Token 授权仓库","GitHub Token"]]){
-  const slot=d[kind],form=node("form","chat-tool-form"),input=toolInput(kind==="public"?"text":"password",placeholder);
-  input.id=kind==="public"?"chatRepoCatalogUsername":"chatRepoCatalogToken";
-  input.maxLength=kind==="public"?39:4096;input.spellcheck=false;input.autocapitalize="none";input.value=slot.value;input.required=true;
-  function schedule(){
-   if(!current()||slot.value===input.value)return;
-   clearTimeout(slot.timer);slot.value=input.value;slot.seq++;slot.rows=[];slot.page=1;slot.phase="";slot.error="";d.paint?.();
-   const value=slot.value.trim(),looksReady=kind==="public"?/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(value):/^(?:gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{75,}|[a-f0-9]{40})$/i.test(value);
-   if(looksReady)slot.timer=setTimeout(()=>lookup(kind),650);
-  }
-  input.addEventListener("input",schedule);
-  input.addEventListener("change",schedule);
-  form.addEventListener("submit",e=>{e.preventDefault();schedule();clearTimeout(slot.timer);lookup(kind,slot.phase==="error"&&slot.page===1)});
-  form.append(toolLabel(label,input));
-  if(kind==="authorized"){
-   const link=node("a","small-note","获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";form.append(link);
-  }
-  root.append(form);
- }
- const messages=node("div","chat-tool-form");messages.setAttribute("aria-live","polite");root.append(messages,list);
- async function connect(repo){
-  if(t.busy||!current()||scope!==repoPickerModelScope())return;
-  const owner=t.owner,epoch=t.epoch,token=repo.authorized?d.authorized.value.trim():"";
-  if(repo.authorized&&!token)return;
+ const message=node("div","chat-tool-form"),list=node("div","chat-tool-form"),auth=node("div","chat-tool-form");
+ message.setAttribute("aria-live","polite");
+ root.append(node("h3","chat-tool-section-title","其他仓库"),message,auth,list);
+ const validSelection=()=>current()&&scope===repoPickerModelScope();
+ async function connect(repo,token){
+  if(t.busy||!validSelection())return;
+  const owner=t.owner,epoch=t.epoch;
   t.busy=true;toolNotice("正在验证仓库…");
   try{
-   if(t.flights.repo)await t.flights.repo;
-   if(!current()||scope!==repoPickerModelScope())return;
    const saved=(await api("/api/work/repos/connect",{url:repo.url,branch:repo.branch,token},30000)).repo;
    if(owner!==S.user?.id||epoch!==t.epoch)return;
    if(!saved?.id||repoCatalogKey(saved)!==repoCatalogKey(repo))throw Error("仓库已保存，返回的仓库信息未确认");
    t.repos=[saved,...t.repos.filter(r=>r.id!==saved.id)];t.loaded.repo=true;syncChatToolsBadge();
-   if(current()&&scope===repoPickerModelScope())chooseChatRepository(saved);
+   if(validSelection())chooseChatRepository(saved);
   }catch(e){if(current())toolNotice(humanError(e))}
   finally{if(epoch===t.epoch)t.busy=false}
  }
- d.paint=(progressOnly=false)=>{
-  messages.replaceChildren();
-  for(const [kind,label] of [["public","公开仓库"],["authorized","Token 授权仓库"]]){
-   const slot=d[kind];if(!slot.phase)continue;
-   const summary=slot.phase==="loading"?label+"读取中… 已读取 "+slot.rows.length+" 个":slot.phase==="done"?label+"已读取 "+slot.rows.length+" 个":label+"读取未完成："+slot.error;
-   messages.append(node("p","small-note",summary));
-   if(slot.phase==="error")messages.append(toolButton((slot.page>1?"继续读取":"重试读取")+label,()=>lookup(kind)));
+ function showAuthorization(repo){
+  auth.replaceChildren();
+  if(!repo)return;
+  const form=node("form","chat-tool-form"),input=toolInput("password","GitHub Token"),save=node("button","outline full","授权并选中");
+  input.id="chatRepoSelectionToken";input.required=true;input.maxLength=4096;input.autocapitalize="none";input.spellcheck=false;save.type="submit";
+  const link=node("a","small-note","获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";
+  form.append(toolLabel(repo.full_name,input),link,save,toolButton("取消",()=>{d.pending=null;input.value="";showAuthorization(null);d.paint?.()}));
+  form.addEventListener("submit",async e=>{
+   e.preventDefault();if(!validSelection()||!input.value.trim()||t.busy)return;
+   save.disabled=true;try{await connect(repo,input.value.trim())}finally{input.value="";save.disabled=false}
+  });
+  auth.append(form);
+ }
+ function pick(repo){
+  if(!validSelection()||t.busy)return;
+  if(repositoryNeedsToken(repo)){
+   d.pending=repo;showAuthorization(repo);$("chatRepoSelectionToken")?.focus({preventScroll:true});d.paint?.();
+  }else if(repo.id)chooseChatRepository(repo);
+  else void connect(repo,"");
+ }
+ handleSavedPick=pick;
+ function start(){
+  if(!current()||!t.loaded.repo||d.phase==="loading")return;
+  d.phase="loading";d.errors=0;d.publicRows=[];d.authorizedRows=[];d.paint?.();
+  const load=body=>api("/api/work/repos/catalog",body,28000);
+  const allPublic=new Map();
+  const queryPublic=login=>{
+   if(!login||allPublic.has(login)||!current())return;
+   const run=readRepoCatalogPages(load,{username:login},current,rows=>{d.publicRows.push(...rows);d.paint?.()})
+    .catch(()=>{if(current())d.errors++});
+   allPublic.set(login,run);
+  };
+  void (async()=>{
+   const verified=new Set();
+   for(const repo of t.repos.filter(r=>r.has_token)){
+    if(!current())return;
+    try{
+     await readRepoCatalogPages(load,{savedId:repo.id},current,(rows,_,data)=>{
+      d.authorizedRows.push(...rows);
+      if(data.githubLogin&&!verified.has(data.githubLogin)){verified.add(data.githubLogin);queryPublic(data.githubLogin)}
+      d.paint?.();
+     });
+    }catch{if(current())d.errors++}
+   }
+   if(!current())return;
+   for(const login of repoCatalogNamespaces(t.repos,[...verified]))queryPublic(login);
+   await Promise.all(allPublic.values());
+   if(!current())return;
+   d.phase=allPublic.size||d.authorizedRows.length?"done":"unknown";
+   d.paint?.();
+  })();
+ }
+ d.paint=()=>{
+  if(!current())return;
+  message.replaceChildren();list.replaceChildren();
+  const rows=mergeRepoCatalog(t.repos,d.publicRows,d.authorizedRows);
+  for(const r of rows)chatToolChoice(list,r.full_name+" · "+r.branch+(r.private?" · 私有":""),d.pending&&repoCatalogKey(d.pending)===repoCatalogKey(r),()=>pick(r),githubBrand());
+  if(d.phase==="loading")message.append(node("p","small-note","正在读取 GitHub 仓库…"));
+  else if(d.errors){message.append(node("p","small-note","部分 GitHub 仓库未能读取。已连接的仓库不受影响。"),toolButton("重新读取",start));}
+  else if(d.phase==="unknown")message.append(node("p","small-note","现有授权未提供可识别的 GitHub 账户，无法列出其他仓库。"));
+  else if(d.phase==="done"){
+   if(!rows.length)message.append(node("p","small-note","没有其他可显示的仓库。"));
+   if(!t.repos.some(r=>r.has_token))message.append(node("p","small-note","没有可读取私有仓库目录的 GitHub 授权。"));
   }
-  if(progressOnly)return;
-  list.replaceChildren();
-  const rows=mergeRepoCatalog(t.repos,d.public.rows,d.authorized.rows);
-  for(const r of rows)chatToolChoice(list,r.full_name+" · "+r.branch+(r.private?" · 私有":""),false,()=>void connect(r),githubBrand());
-  if(!rows.length&&[d.public,d.authorized].some(slot=>slot.phase==="done"))list.append(node("p","small-note","没有其他可连接仓库。"));
  };
- d.paint();
+ showAuthorization(d.pending);d.paint();
+ if(!d.phase&&t.loaded.repo)start();
+
 }
 
 function renderChatTools(){
