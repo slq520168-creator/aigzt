@@ -15,7 +15,7 @@ function run(overrides={}){
  const context=vm.createContext({URL,URLSearchParams,AbortSignal,Response,TextEncoder,crypto:webcrypto,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
   response:body=>new Response(JSON.stringify(body)),fail:(message,status)=>new Response(message,{status}),
   nativeAttachmentImage:type=>type==="image/png",recordModelUsage:async()=>{},...overrides});
- return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference})",context);
+ return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError})",context);
 }
 
 test("Free media requires automatic mode, a dedicated no-billing account and owned reference images",async()=>{
@@ -133,4 +133,14 @@ test("Composer sends automatic media to the existing media route and keeps analy
  assert.match(client,/if\(attachments\.length\)return \{mode:"text"\}/);
  assert.match(client,/api\("\/api\/chat\/media",submittedPayload/);
  assert.match(client,/renderDeviceMedia\(bubble,blob,"video"\)/);
+});
+
+
+test("Agnes video errors preserve the HTTP status and classify billing without exposing the upstream body",async()=>{
+ const {agnesVideoError}=run();
+ const billing=await agnesVideoError(Response.json({error:{message:"insufficient balance; internal request details"}},{status:400}));
+ assert.match(billing.message,/余额不足.*HTTP 400/);
+ assert.doesNotMatch(billing.message,/internal request details/);
+ const badRequest=await agnesVideoError(new Response(null,{status:400}));
+ assert.match(badRequest.message,/参数.*HTTP 400/);
 });
