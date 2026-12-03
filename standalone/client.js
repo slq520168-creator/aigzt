@@ -1584,7 +1584,7 @@ function renderImageJob(bubble,id){
  window.setTimeout(()=>void pollImageJob(bubble,id,false),0);
 }
 const CHAT_VIDEO_MODELS=new Set(["cogvideox-flash","agnes-video-2.5-flash"]);
-const autoMediaJobModel=model=>CHAT_VIDEO_MODELS.has(model)||model==="agnes-image-2.5-flash"||model==="FLUX.2 Klein 4B";
+const autoMediaJobModel=model=>CHAT_VIDEO_MODELS.has(model);
 function showImageRetry(bubble){
  delete bubble.dataset.imageTask;delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");
  const row=bubble.closest(".message");
@@ -2767,7 +2767,7 @@ function messageDraft(content,send=false,mode="text",continueFrom=null){
  return true;
 }
 function retiredImageMessage(row){
- if(/^Qwen-Image-Edit-2511/.test(row?.dataset.usedModel||""))return true;
+ if(/^(?:Qwen-Image-Edit-2511|FLUX\.2 Klein 4B$|agnes-image-2\.5-flash$)/.test(row?.dataset.usedModel||""))return true;
  return Boolean(row?.dataset.mediaFormat)||row?.dataset.messageKind==="video"||/图生图/.test(String(row?.dataset.usedModel||""))||/^(?:图生图失败|图生图排队超时|图生图已下线)/.test(String(row?.textContent||"").trim())||/\[文件：参考图\]\(\/api\/files\//.test(messageQuestion(row));
 }
 function retryImageMessage(row){
@@ -4127,12 +4127,6 @@ async function continueTextReply(row,original,button){
  }finally{S.busy=false;button.disabled=false;button.removeAttribute("aria-busy");$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
-function referenceEditRequest(value){
- const p=String(value||"").trim();
- if(!p||imagePromptDiscussion(p)||/(?:不要|不用|无需|别|禁止|先别|不需要)(?:再|直接|实际)?\s*(?:修改|编辑|重绘|生成|换|改|作图|画图)|\b(?:don't|do not|no need to)\s+(?:edit|modify|generate|change|replace)\b/i.test(p))return false;
- if(/(?:提示词|prompts?)\s*(?:[。！!？?]|$)/i.test(p)&&!/(?:直接|用|按照|根据).{0,20}(?:生成|作图|画图)/.test(p))return false;
- return isDirectImageRequest(p)||/^(?:(?:请|麻烦|帮我|给我|请你|你|直接|现在|再|继续)\s*){0,5}(?:图生图|重绘|改图|修图|编辑(?:这|原|图片|照片|参考图)|修改(?:这|原|图片|照片|参考图)|把.{1,35}(?:换|改|变|去掉|移除|加上|删除|替换)|(?:换|改|变)(?:成|为|个|一下|服装|衣服|裙子|背景|发型|风格|姿势|颜色|构图|光线)|去掉|移除|删除|添加|增加|美化|高清修复|按照.{0,25}(?:生成|重绘|作图)|根据.{0,25}(?:生成|重绘|作图)|(?:背景|服装|衣服|裙子|发型|风格|姿势|颜色|构图|光线).{0,15}(?:换|改|变|调整))/.test(p)||/^(?:please\s+)?(?:edit|modify|change|replace|remove|add|restyle|redraw|recreate|transform|make\s+(?:this|the))\b/i.test(p);
-}
 function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
  if(code||continueFrom)return {mode:"text"};
  if(attachments.length)return {mode:"text"};
@@ -4160,14 +4154,14 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const autoMediaMode=selectedChatMode==="auto"&&!forceFreeOnce&&!forceText&&voiceTurn===null&&!submittedCode&&!continueFrom;
  const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
  const requestedVideo=isDirectVideoRequest(prompt);
- const requestedEdit=!requestedVideo&&imageAttachments.length>0&&referenceEditRequest(prompt);
  const originalMode=retryContext?.payload?.mode;
- const autoMedia=originalMode==="edit"||originalMode==="video"?originalMode:autoMediaMode&&!originalMode?(requestedVideo?"video":requestedEdit?"edit":null):null;
+ if(originalMode==="edit"){flashError("图生图已下线。请重新发送图片进行识别");return}
+ const autoMedia=originalMode==="video"||(!originalMode&&autoMediaMode&&requestedVideo)?"video":null;
  if(autoMedia&&selectedChatMode!=="auto"){flashError("请切回自动模式后继续生成");return}
- if(autoMedia&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>(autoMedia==="video"?1:3))){
-  flashError(autoMedia==="video"?"视频最多使用一张参考图":"图生图最多使用三张参考图");return;
+ if(autoMedia&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>1)){
+  flashError("视频最多使用一张参考图");return;
  }
- if(!autoMedia&&!forceText&&voiceTurn===null&&((originalMode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length))||requestedEdit)){flashError("图生图可在自动模式使用，当前参考图和草稿已保留");return}
+ if(!autoMedia&&!forceText&&voiceTurn===null&&originalMode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length)){flashError("图生图已下线。请重新发送图片进行识别");return}
  const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  const deepTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text"&&deepWorkSelected()&&(useRepo||chatTools.linkIds.length>0);
  if(deepTurn&&!retryContext?.payload&&!confirm("使用 DeepSeek 个人余额执行工具任务？只读取所选资源，修改及部署须确认。"))return;

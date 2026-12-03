@@ -15,23 +15,18 @@ function run(overrides={}){
  const context=vm.createContext({URL,URLSearchParams,AbortSignal,Response,TextEncoder,FormData,Blob,crypto:webcrypto,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
   response:body=>new Response(JSON.stringify(body)),fail:(message,status)=>new Response(message,{status}),
   nativeAttachmentImage:type=>type==="image/png",recordModelUsage:async()=>{},...overrides});
- return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError,fluxEditSubmit})",context);
+ return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError,autoMediaResult})",context);
 }
 
-test("Free media requires automatic mode, a dedicated no-billing account and owned reference images",async()=>{
- const {prepareAutoMedia}=run({fetch:async (url,options)=>{
-  assert.equal(url,"https://huggingface.co/api/whoami-v2");
-  assert.equal(options.redirect,"manual");
-  return Response.json({type:"user",isPro:false});
- }});
- const freeEnv={HF_IMAGE_EDIT_TOKEN:"hf_01234567890123456789"};
- const body={chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]};
+test("Free video requires automatic mode, a configured provider and owned reference images",async()=>{
+ const {prepareAutoMedia}=run({fetch:async()=>assert.fail("preparation must not call an upstream")});
+ const body={chatMode:"auto",mode:"video",requestId:id,imageIds:[id]};
  let key;
  const media={get:async path=>{key=path;return {size:100,httpMetadata:{contentType:"image/png"}}}};
- await assert.rejects(prepareAutoMedia({}, {id:owner},body,"edit"),{status:503});
- await assert.rejects(prepareAutoMedia(freeEnv,{id:owner},{...body,chatMode:"personal"},"edit"),{status:400});
- await assert.rejects(prepareAutoMedia(freeEnv,{id:owner},{...body,imageIds:[]},"edit"),{status:400});
- assert.equal((await prepareAutoMedia({...freeEnv,MEDIA:media},{id:owner},body,"edit")).version,4);
+ await assert.rejects(prepareAutoMedia({}, {id:owner},body,"video"),{status:503});
+ await assert.rejects(prepareAutoMedia(env,{id:owner},{...body,chatMode:"personal"},"video"),{status:400});
+ await assert.rejects(prepareAutoMedia(env,{id:owner},{...body,imageIds:[id,id]},"video"),{status:400});
+ assert.equal((await prepareAutoMedia({...env,MEDIA:media},{id:owner},body,"video")).version,2);
  assert.equal(key,owner+"/"+id);
 });
 
@@ -104,7 +99,6 @@ test("Agnes video submits only Flash at 720P and resumes the same provider task"
  assert.deepEqual(JSON.parse(calls[0][1].body),{model:"agnes-video-2.5-flash",prompt:"Water under a bridge",seconds:"5",size:"720P",aspect_ratio:"16:9",mode:"text"});
  assert.equal((await (await routes.autoMediaStatus(account,{id:owner},{...job},ref)).json()).video,"/api/chat/media-result/"+id);
  assert.equal(calls[1][0],"https://apihub.agnes-ai.com/agnesapi?video_id=video-123&model_name=agnes-video-2.5-flash");
- await assert.rejects(routes.prepareAutoMedia(account,{id:owner},{chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]},"Edit"),{status:503});
 });
 test("Agnes can open only the time-limited reference requested by the file owner",async()=>{
  const account={AGNES_FREE_API_KEY:"test",AGNES_FREE_VIDEO_ACCOUNT:"default-no-billing",KEY_ENCRYPTION_SECRET:"test",
@@ -134,7 +128,8 @@ test("Old unfinished videos never invoke Agnes or any paid video model",async()=
 
 test("Composer sends automatic media to the existing media route and keeps analysis on chat",()=>{
  assert.match(client,/selectedChatMode==="auto"&&!forceFreeOnce&&!forceText&&voiceTurn===null/);
- assert.match(client,/requestedVideo\?"video":requestedEdit\?"edit":null/);
+ assert.match(client,/autoMediaMode&&requestedVideo\)\?"video":null/);
+ assert.doesNotMatch(client,/function referenceEditRequest/);
  assert.match(client,/if\(attachments\.length\)return \{mode:"text"\}/);
  assert.match(client,/api\("\/api\/chat\/media",submittedPayload/);
  assert.match(client,/renderDeviceMedia\(bubble,blob,"video"\)/);
@@ -150,30 +145,17 @@ test("Agnes video errors preserve the HTTP status and classify billing without e
  assert.match(badRequest.message,/参数.*HTTP 400/);
 });
 
-test("A paid account cannot start a free-edit task",async()=>{
- const {prepareAutoMedia}=run({fetch:async()=>Response.json({type:"user",isPro:true})});
- await assert.rejects(prepareAutoMedia({HF_IMAGE_EDIT_TOKEN:"hf_01234567890123456789"},{id:owner},{chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]},"Edit"),{status:403});
-});
-
-test("Open FLUX submits the owned reference through the official Space",async()=>{
- const calls=[];
- const fluxKey="hf_01234567890123456789";
- const fluxEnv={MEDIA:{get:async key=>{
-  assert.equal(key,owner+"/"+id);
-  return {size:3,httpMetadata:{contentType:"image/png"},arrayBuffer:async()=>Uint8Array.of(1,2,3).buffer};
- }}};
- const {fluxEditSubmit,autoMediaResultUrl}=run({fetch:async (url,req)=>{
-  calls.push([url,req]);
-  return Response.json(calls.length===1?["/tmp/gradio/testfixture/photo.png"]:{event_id:"flux-checked-42"});
- }});
- const flux={kind:"edit",version:4,ids:[id],prompt:"Make the hull green"};
- assert.equal(await fluxEditSubmit(fluxEnv,{id:owner},flux,fluxKey),"flux-checked-42");
- assert.equal(calls[0][1].headers.authorization,"Bearer "+fluxKey);
- assert.equal(calls[0][1].redirect,"manual");
- assert.equal(calls[0][0],"https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/upload");
- const result=JSON.parse(calls[1][1].body).data;
- assert.equal(result[1][0].image.path,"/tmp/gradio/testfixture/photo.png");
- assert.equal(result[2],"Distilled (4 steps)");
- assert.equal(autoMediaResultUrl("https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/file=/tmp/gradio/example/result.png",fluxEnv,flux),"https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/file=/tmp/gradio/example/result.png");
- assert.throws(()=>autoMediaResultUrl("https://untrusted.test/gradio_api/file=/tmp/gradio/example/result.png",fluxEnv,flux),/来源未通过验证/);
+test("Removed image editing cannot create, poll or download an upstream task",async()=>{
+ const ref={kind:"edit",version:4,phase:"poll",upstreamId:"old-edit-task"};
+ const {prepareAutoMedia,autoMediaStatus,autoMediaResult}=run({
+  fetch:async()=>assert.fail("retired image editor was called"),
+  dbGet:async()=>({external_id:JSON.stringify(ref)}),
+  dbRun:async()=>assert.fail("retired image job was mutated")
+ });
+ await assert.rejects(prepareAutoMedia(env,{id:owner},{chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]},"Edit"),{status:410});
+ const job={id,status:"pending",created_at:Date.now(),checked_at:0};
+ const status=await (await autoMediaStatus(env,{id:owner},job,ref)).json();
+ assert.equal(status.failed,true);
+ assert.equal((await autoMediaResult(env,{id:owner},id)).status,410);
+ assert.match(worker,/if\(mode==="edit"\)throw Object\.assign\(Error\("图生图已下线"\),\{status:410\}\)/);
 });
