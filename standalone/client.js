@@ -1524,7 +1524,7 @@ async function deviceMediaGet(key){
 async function deviceMediaBlob(src){
  const match=String(src||"").match(/^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/i);
  if(match){const raw=atob(match[2]),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return new Blob([bytes],{type:match[1]})}
- if(!/^\/api\/(?:files|video\/(?:media|result))\/[0-9a-f-]{36}$/i.test(src))return null;
+ if(!/^\/api\/(?:files|video\/(?:media|result)|chat\/media-result)\/[0-9a-f-]{36}$/i.test(src))return null;
  const res=await fetch(src,{cache:"no-store",credentials:"same-origin"});
  if(!res.ok)return null;
  const blob=await res.blob();return /^(image\/|video\/)/.test(blob.type)?blob:null;
@@ -1572,7 +1572,7 @@ async function cancelChatImageJob(bubble,id){
 }
 function renderImageJob(bubble,id){
  bubble.dataset.imageTask=id;
- const mediaLabel="作图中";
+ const mediaLabel=bubble.closest(".message")?.dataset.messageKind==="video"?"视频生成中":"作图中";
  const label=node("span","image-job-label",mediaLabel+" 1秒");
  bubble.dataset.imageStart=String(Date.now());
  showChatImageWaiting(bubble,label,()=>void cancelChatImageJob(bubble,id));
@@ -1586,6 +1586,7 @@ function renderImageJob(bubble,id){
 function showImageRetry(bubble){
  delete bubble.dataset.imageTask;delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");
  const row=bubble.closest(".message");
+ if(row?.dataset.usedModel?.startsWith("agnes-")){bubble.replaceChildren(node("span","","生成任务可在聊天记录中查看。"));setPortraitState(row,"idle");return}
  if(row&&retiredImageMessage(row)){bubble.replaceChildren(node("span","","原图生图任务已停止，历史记录保留。"));setPortraitState(row,"idle");return}
  const button=messageTool("refresh-cw","重新作图",()=>{if(row)void retryImageMessage(row)});
  bubble.replaceChildren(button);renderIcons(button);setPortraitState(row,"idle");
@@ -1602,8 +1603,10 @@ async function pollImageJob(bubble,id,manual){
   requestDeviceMediaPersistence();
   const r=await api("/api/image/task/"+id,undefined,55000);
   let cached=false,blob=null;
-  if(r.done&&!r.failed&&r.image){
-   try{blob=await deviceMediaBlob(r.image);cached=blob instanceof Blob&&blob.size>0&&blob.type.startsWith("image/")&&await deviceMediaPut(key,blob)}catch{cached=false}
+  const source=r.video||r.image,kind=r.video?"video":"image";
+  const agnes=bubble.closest(".message")?.dataset.usedModel?.startsWith("agnes-");
+  if(r.done&&!r.failed&&source){
+   try{blob=await deviceMediaBlob(source);cached=blob instanceof Blob&&blob.size>0&&blob.type.startsWith(kind+"/")&&await deviceMediaPut(key,blob)}catch{cached=false}
   }
   if(!bubble.isConnected||bubble.dataset.imageTask!==id||S.user?.id!==owner)return;
   if(Number.isFinite(r.startedAt)&&r.startedAt>0)bubble.dataset.imageStart=String(r.startedAt);
@@ -1611,6 +1614,21 @@ async function pollImageJob(bubble,id,manual){
    delete bubble.dataset.imageTask;
    if(r.cancelled){showImageStopped(bubble);return}
    if(r.retired){delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");bubble.closest(".message")?.remove();return}
+   if(r.failed&&agnes){
+    bubble.classList.remove("chat-image-task");bubble.replaceChildren(node("span","",String(r.error||"生成失败，请重新发送。")));setPortraitState(bubble.closest(".message"),"idle");return;
+   }
+   if(agnes&&!(blob instanceof Blob)){
+    const attempts=Number(bubble.dataset.mediaDownloadAttempts||0)+1;
+    bubble.dataset.mediaDownloadAttempts=String(attempts);
+    if(attempts<3){bubble.dataset.imageTask=id;return}
+    const retry=node("button","chat-image-stop","重新下载");
+    retry.type="button";retry.onclick=()=>{delete bubble.dataset.mediaDownloadAttempts;renderImageJob(bubble,id)};
+    bubble.classList.remove("chat-image-task");bubble.replaceChildren(node("span","","文件暂时无法下载。"),retry);return;
+   }
+   if(r.video){
+    bubble.classList.remove("chat-image-task");renderDeviceMedia(bubble,blob,"video");
+    if(!cached)mediaCacheWarning(bubble);setPortraitState(bubble.closest(".message"),"finished");return;
+   }
    if(r.failed){showImageRetry(bubble);if(r.error&&["Qwen-Image-Edit-2511","ComfyUI · Replicate"].includes(bubble.closest(".message")?.dataset.usedModel))bubble.prepend(node("p","",String(r.error)));return}
    const img=blob instanceof Blob?localImageElement(blob):node("img","chat-generated-image");
    img.alt="生成图片";img.loading="eager";bubble.dataset.imageFinalizing=id;
@@ -1633,7 +1651,7 @@ async function pollImageJob(bubble,id,manual){
  }catch(e){/* Polling interruptions retain the original task; no new generation. */}
  finally{
   bubble.dataset.imageBusy="0";if(!bubble.dataset.imageStart)bubble.dataset.imageStart=String(Date.now());
-  if(bubble.isConnected&&bubble.dataset.imageTask===id){if(Date.now()-Number(bubble.dataset.imageStart)<720000)window.setTimeout(()=>void pollImageJob(bubble,id,false),delay);else showImageRetry(bubble)}
+  if(bubble.isConnected&&bubble.dataset.imageTask===id){if(Date.now()-Number(bubble.dataset.imageStart)<(bubble.closest(".message")?.dataset.usedModel?.startsWith("agnes-")?1260000:720000))window.setTimeout(()=>void pollImageJob(bubble,id,false),delay);else showImageRetry(bubble)}
  }
 }
 
@@ -3059,7 +3077,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
   if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow)$("messageList").append(row);return row}
   const pending=String(content||"").match(/^\[\[aigzt:image-job:([0-9a-f-]{36})\]\]$/i);
-  if(pending){row.dataset.messageKind="image";row.dataset.usedModel=typeof model==="string"?model:"";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
+  if(pending){const kind=model==="agnes-video-2.5-flash"?"video":"image";row.dataset.messageKind=kind;row.dataset.usedModel=typeof model==="string"?model:"";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],kind,"",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
   const picture=String(content||"").match(/^!\[生成图片\]\((\/api\/files\/[0-9a-f-]{36})\)$/);
   if(picture){row.dataset.messageKind="image";void restoreDeviceMedia(bubble,messageId,"image",picture[1])}
   const videoPending=String(content||"").match(/^\[\[aigzt:video-job:([0-9a-f-]{36})\]\]$/i);
@@ -4136,9 +4154,19 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(useRepo&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
  if(agentTurn&&useRepo&&!chatTools.ids.includes("bbb0df76-66bd-4a24-ae4f-2aac4750d90b")){flashError("请先勾选已授权的 GitHub 连接器，或取消本轮仓库选择");return}
  closeChatToolsPanel();
- if(!forceText&&voiceTurn===null&&((retryContext?.payload?.mode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length))||(S.attachments.some(a=>a.type?.startsWith("image/"))&&referenceEditRequest(prompt)))){flashError("图生图请使用免费工具；当前参考图和草稿已保留");return}
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
- const turn=retryContext?.payload?{mode:retryContext.payload.mode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
+ const autoMediaMode=selectedChatMode==="auto"&&!forceFreeOnce&&!forceText&&voiceTurn===null&&!submittedCode&&!continueFrom;
+ const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
+ const requestedVideo=isDirectVideoRequest(prompt);
+ const requestedEdit=!requestedVideo&&imageAttachments.length>0&&referenceEditRequest(prompt);
+ const originalMode=retryContext?.payload?.mode;
+ const autoMedia=originalMode==="edit"||originalMode==="video"?originalMode:autoMediaMode&&!originalMode?(requestedVideo?"video":requestedEdit?"edit":null):null;
+ if(autoMedia&&selectedChatMode!=="auto"){flashError("请切回自动模式后继续生成");return}
+ if(autoMedia&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>(autoMedia==="video"?1:3))){
+  flashError(autoMedia==="video"?"视频最多使用一张参考图":"图生图最多使用三张参考图");return;
+ }
+ if(!autoMedia&&!forceText&&voiceTurn===null&&((originalMode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length))||requestedEdit)){flashError("图生图可在自动模式使用，当前参考图和草稿已保留");return}
+ const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  const deepTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text"&&deepWorkSelected()&&(useRepo||chatTools.linkIds.length>0);
  if(deepTurn&&!retryContext?.payload&&!confirm("使用 DeepSeek 个人余额执行工具任务？只读取所选资源，修改及部署须确认。"))return;
  if(/^确认执行\s+[a-f0-9-]{36}$/i.test(prompt)&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请选中原授权仓库或连接器并使用 DeepSeek 个人模型");return}
@@ -4162,7 +4190,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  let submittedPayload=null;
  ++chatOpenEpoch;
  if(!S.user){show("authDialog");return}
- if(submittedMode==="image"&&!prompt){flashError("请输入图片生成描述");return}
+ if(submittedMode!=="text"&&!prompt){flashError("请输入图片生成描述");return}
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
@@ -4186,7 +4214,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const isNew=!S.chatId;
  const automaticTurn=forceFreeOnce||requestProvider==="free"&&requestModel==="free:auto";
  const isFreeMessage=submittedMode==="text"&&requestProvider==="free";
- const isImageMessage=submittedMode==="image";
+ const isImageMessage=submittedMode!=="text";
  const attached=S.attachments.slice();
  const sentBody=prompt+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const longPersonal=submittedMode==="text"&&requestChatMode==="personal"&&!agentTurn&&new TextEncoder().encode(sentBody).byteLength>128*1024;
@@ -4197,13 +4225,14 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  
  const loading=retryContext?.loading||appendMessage("assistant","");
  loading.dataset.automaticTurn=automaticTurn?"1":"0";
- if(isImageMessage){loading.dataset.messageKind="image";markImageMessage(loading,true)}
+ if(isImageMessage){loading.dataset.messageKind=submittedMode==="video"?"video":"image";markImageMessage(loading,true)}
  if(retryContext){loading.querySelector(":scope > .message-copy-bar")?.remove();assistantTextState.delete(loading.querySelector(".bubble"));}
   setPortraitState(loading,isImageMessage?"creating":"thinking");
   let receivedStreamingText=false,streamedContent="";
  const loadingBubble=loading.querySelector(".bubble");
  const nativeAnalysis=submittedMode==="text"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf");
- const waitLabel=isImageMessage?node("span","","作图中 1秒"):null;
+ const creationLabel=submittedMode==="video"?"视频生成中":"作图中";
+ const waitLabel=isImageMessage?node("span","",creationLabel+" 1秒"):null;
  let imageStopRequested=false;
  if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,()=>{imageStopRequested=true;showImageStopped(loadingBubble,"正在停止作图…")});
  else loadingBubble.replaceChildren();
@@ -4213,7 +4242,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const startedAt=Date.now();
  const imageTimer=isImageMessage?window.setInterval(()=>{
   if(!loading.isConnected||imageStopRequested){window.clearInterval(imageTimer);return}
-  waitLabel.textContent="正在创建您的图片 · "+Math.max(1,Math.floor((Date.now()-startedAt)/1000)+1)+"秒";
+  waitLabel.textContent=creationLabel+" · "+Math.max(1,Math.floor((Date.now()-startedAt)/1000)+1)+"秒";
  },1000):null;
  S.busy=true;$("sendBtn").disabled=true;
  try{
@@ -4244,7 +4273,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
