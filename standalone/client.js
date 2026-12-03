@@ -1583,10 +1583,12 @@ function renderImageJob(bubble,id){
  },1000);
  window.setTimeout(()=>void pollImageJob(bubble,id,false),0);
 }
+const CHAT_VIDEO_MODELS=new Set(["cogvideox-flash","agnes-video-2.5-flash"]);
+const autoMediaJobModel=model=>CHAT_VIDEO_MODELS.has(model)||model==="agnes-image-2.5-flash";
 function showImageRetry(bubble){
  delete bubble.dataset.imageTask;delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");
  const row=bubble.closest(".message");
- if(row?.dataset.usedModel?.startsWith("agnes-")){bubble.replaceChildren(node("span","","生成任务可在聊天记录中查看。"));setPortraitState(row,"idle");return}
+ if(autoMediaJobModel(row?.dataset.usedModel)){bubble.replaceChildren(node("span","","生成任务可在聊天记录中查看。"));setPortraitState(row,"idle");return}
  if(row&&retiredImageMessage(row)){bubble.replaceChildren(node("span","","原图生图任务已停止，历史记录保留。"));setPortraitState(row,"idle");return}
  const button=messageTool("refresh-cw","重新作图",()=>{if(row)void retryImageMessage(row)});
  bubble.replaceChildren(button);renderIcons(button);setPortraitState(row,"idle");
@@ -1604,7 +1606,7 @@ async function pollImageJob(bubble,id,manual){
   const r=await api("/api/image/task/"+id,undefined,55000);
   let cached=false,blob=null;
   const source=r.video||r.image,kind=r.video?"video":"image";
-  const agnes=bubble.closest(".message")?.dataset.usedModel?.startsWith("agnes-");
+  const autoMedia=autoMediaJobModel(bubble.closest(".message")?.dataset.usedModel);
   if(r.done&&!r.failed&&source){
    try{blob=await deviceMediaBlob(source);cached=blob instanceof Blob&&blob.size>0&&blob.type.startsWith(kind+"/")&&await deviceMediaPut(key,blob)}catch{cached=false}
   }
@@ -1614,10 +1616,10 @@ async function pollImageJob(bubble,id,manual){
    delete bubble.dataset.imageTask;
    if(r.cancelled){showImageStopped(bubble);return}
    if(r.retired){delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");bubble.closest(".message")?.remove();return}
-   if(r.failed&&agnes){
+   if(r.failed&&autoMedia){
     bubble.classList.remove("chat-image-task");bubble.replaceChildren(node("span","",String(r.error||"生成失败，请重新发送。")));setPortraitState(bubble.closest(".message"),"idle");return;
    }
-   if(agnes&&!(blob instanceof Blob)){
+   if(autoMedia&&!(blob instanceof Blob)){
     const attempts=Number(bubble.dataset.mediaDownloadAttempts||0)+1;
     bubble.dataset.mediaDownloadAttempts=String(attempts);
     if(attempts<3){bubble.dataset.imageTask=id;return}
@@ -1651,7 +1653,7 @@ async function pollImageJob(bubble,id,manual){
  }catch(e){/* Polling interruptions retain the original task; no new generation. */}
  finally{
   bubble.dataset.imageBusy="0";if(!bubble.dataset.imageStart)bubble.dataset.imageStart=String(Date.now());
-  if(bubble.isConnected&&bubble.dataset.imageTask===id){if(Date.now()-Number(bubble.dataset.imageStart)<(bubble.closest(".message")?.dataset.usedModel?.startsWith("agnes-")?1260000:720000))window.setTimeout(()=>void pollImageJob(bubble,id,false),delay);else showImageRetry(bubble)}
+  if(bubble.isConnected&&bubble.dataset.imageTask===id){if(Date.now()-Number(bubble.dataset.imageStart)<(autoMediaJobModel(bubble.closest(".message")?.dataset.usedModel)?1260000:720000))window.setTimeout(()=>void pollImageJob(bubble,id,false),delay);else showImageRetry(bubble)}
  }
 }
 
@@ -3077,7 +3079,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
   if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow)$("messageList").append(row);return row}
   const pending=String(content||"").match(/^\[\[aigzt:image-job:([0-9a-f-]{36})\]\]$/i);
-  if(pending){const kind=model==="agnes-video-2.5-flash"?"video":"image";row.dataset.messageKind=kind;row.dataset.usedModel=typeof model==="string"?model:"";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],kind,"",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
+  if(pending){const kind=CHAT_VIDEO_MODELS.has(model)?"video":"image";row.dataset.messageKind=kind;row.dataset.usedModel=typeof model==="string"?model:"";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],kind,"",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
   const picture=String(content||"").match(/^!\[生成图片\]\((\/api\/files\/[0-9a-f-]{36})\)$/);
   if(picture){row.dataset.messageKind="image";void restoreDeviceMedia(bubble,messageId,"image",picture[1])}
   const videoPending=String(content||"").match(/^\[\[aigzt:video-job:([0-9a-f-]{36})\]\]$/i);
