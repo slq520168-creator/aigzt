@@ -13,7 +13,7 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.209-scoped-github-cache";
+const VERSION="aigzt-cf-5.210-live-work-font";
 const ASSET_VERSION="718-isolated-build-jobs";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
@@ -2271,6 +2271,41 @@ function deepWorkflowActivity(repo,workflowId){
  return repo?.full_name===BUILD_JOBS_REPO&&workflowId===BUILD_JOBS_WORKFLOW?"test":"tools";
 }
 function deepTaskActivity(listener,operation){listener?.({stage:"tool",operation})}
+function workTraceField(value,max=220){
+ const text=typeof value==="string"?value.slice(0,max*2).replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g," "):"";
+ return workSensitive(text)?"":text.slice(0,max);
+}
+function workTraceStep(listener,operation,label,target="",announce=true){
+ if(!listener)return ()=>{};
+ const fields={stage:"work-step",id:crypto.randomUUID(),operation,label,target:workTraceField(target),at:Date.now()};
+ if(announce)listener({...fields,status:"running"});
+ let closed=false;
+ return (status,result="")=>{if(!closed){closed=true;listener({...fields,status,result:workTraceField(result,350),endedAt:Date.now()})}};
+}
+function workTraceTarget(name,args,ctx){
+ if(!name.startsWith("repo_"))return ctx.links?.find(c=>c.id===args.connector_id)?.kind||"";
+ const repo=ctx.repo?.full_name||"";
+ let paths="";
+ if(["repo_read","repo_tree","repo_search"].includes(name)&&typeof args.path==="string")paths=args.path;
+ if(name==="repo_commit_plan"&&Array.isArray(args.edits))paths=args.edits.slice(0,5).map(e=>workTraceField(e?.path,80)).filter(Boolean).join("、")+(args.edits.length>5?" 等":"");
+ if(name==="repo_deploy_plan"&&Number.isSafeInteger(args.workflow_id))paths="工作流 #"+args.workflow_id;
+ return [repo,paths].filter(Boolean).join(" · ");
+}
+const WORK_TRACE_TOOLS={
+ repo_tree:["read","读取仓库目录"],repo_read:["read","读取文件"],repo_search:["check","搜索代码"],
+ repo_workflows:["check","读取工作流"],repo_commit_plan:["organize","核对修改草案"],
+ repo_deploy_plan:["check","核对工作流计划"],database_query:["read","查询数据库"],
+ deployment_status:["check","查询部署状态"],pages_deploy_plan:["check","核对 Pages 部署计划"]
+};
+function workTraceResult(name,data){
+ if(data?.approvalId)return "已生成计划，等待确认；尚未执行";
+ if(name==="repo_tree")return "本页 "+(data.items?.length??0)+" 项"+(data.treeIncomplete?"；GitHub 目录不完整":"");
+ if(name==="repo_read")return Number.isSafeInteger(data.start)&&Number.isSafeInteger(data.end)?"第 "+data.start+"–"+data.end+" 行":"文件读取完成";
+ if(name==="repo_search")return "本页 "+(data.matches?.length??data.hits?.length??0)+" 处结果"+(data.skipped?.length?"；跳过 "+data.skipped.length+" 个文件":"")+(data.examinedFiles?.length?"；已查："+data.examinedFiles.slice(0,4).map(path=>workTraceField(path,68)).filter(Boolean).join("、")+(data.examinedFiles.length>4?" 等":""):"");
+ if(name==="repo_workflows")return (data.workflows?.length??0)+" 个工作流";
+ if(Array.isArray(data))return data.length+" 条结果";
+ return "已取得响应";
+}
 async function deepRun(env,user,ctx,chatId,name,a,onActivity=null){
  const r=ctx.repo;
  if(name.startsWith("repo_")){
@@ -2353,14 +2388,18 @@ async function deepApprove(env,user,ctx,chatId,id,onActivity=null){
   if(r&&p.kind==="repo_deploy_plan"&&row.state==="submitted"){
    if(!Number.isSafeInteger(p.runId)||p.runId<1)return "工作流请求已受理，但未返回可核验的运行编号。不重复触发。";
    const key=await deepRepoKey(env,user,r);if(!key)throw workError("无法读取原工作流状态",403);
-   deepTaskActivity(onActivity,"check");const run=await githubWorkRead(r.full_name,"/actions/runs/"+p.runId,key);
+   const step=workTraceStep(onActivity,"check","查询工作流结果",r.full_name+" · #"+p.runId);
+   let run;try{deepTaskActivity(onActivity,"check");run=await githubWorkRead(r.full_name,"/actions/runs/"+p.runId,key)}catch(e){step("failed","未取得工作流状态");throw e}
    if(run.id!==p.runId||run.workflow_id!==p.args.workflow||run.event!=="workflow_dispatch"||run.head_branch!==r.branch||run.head_sha!==p.args.head)
-    return "工作流记录与已授权的分支或提交不一致，不能作为部署证据。不重复触发。";
+    {step("failed","工作流记录与原授权不一致");return "工作流记录与已授权的分支或提交不一致，不能作为部署证据。不重复触发。";}
    const state=run.status==="completed"?(run.conclusion==="success"?"工作流成功，不代表正式站验收":"工作流已结束，未成功："+String(run.conclusion||"unknown")):"工作流未结束："+String(run.status||"unknown");
+   step(run.status!=="completed"?"submitted":run.conclusion==="success"?"done":"failed",state);
    return state+"\n"+deepData({runId:p.runId,url:"https://github.com/"+r.full_name+"/actions/runs/"+p.runId,head:run.head_sha});
   }
   if(r&&p.kind==="repo_commit_plan"&&["executing","uncertain","complete"].includes(row.state)&&/^[a-f0-9]{40}$/i.test(p.commit||"")){
+   const step=workTraceStep(onActivity,"check","核验已存在的提交",r.full_name+" · "+p.commit.slice(0,12));
    deepTaskActivity(onActivity,"check");const present=await deepVerifyCommitOnBranch(env,user,r,p.commit).catch(()=>false);
+   step(present?"done":"failed",present?"提交已在目标分支":"目标分支未确认该提交");
    if(!present)return "当前分支未确认该提交。为避免重复写入，不会再次提交。";
    await dbRun(env.DB,"UPDATE imai_deep_plans SET state='complete' WHERE user_id=? AND chat_id=? AND id=? AND payload=? AND state IN ('executing','uncertain')",user.id,chatId,id,row.payload);
    return "已核实目标分支包含原提交，未重复写入：\n"+deepData({commit:p.commit,url:"https://github.com/"+r.full_name+"/commit/"+p.commit});
@@ -2371,16 +2410,23 @@ async function deepApprove(env,user,ctx,chatId,id,onActivity=null){
  if(!r&&env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"connector",c.kind);
  const claim=await dbRun(env.DB,"UPDATE imai_deep_plans SET state='executing' WHERE user_id=? AND id=? AND state='pending'",user.id,id);
  if(!claim.meta?.changes)throw workError("操作已提交，禁止重复执行",409);
+ let step=()=>{};
  try{
   let result;
   if(r){
+   step=workTraceStep(onActivity,"check","复核写入权限和 HEAD",r.full_name+" · "+r.branch);
    const key=await deepRepoKey(env,user,r),scope=await deepRepoCacheScope(user,r,key),head=await deepHead(r,key,scope,true);if(!key||head!==p.args.head)throw workError("仓库 HEAD 已改变，原计划失效",409);
+   step("done","目标分支仍与批准计划一致");
    const gh=(path,method,body)=>deepHTTP("https://api.github.com/repos/"+r.full_name+path,key,method,body,true);
    if(p.kind==="repo_commit_plan"){
+    const target=workTraceTarget(p.kind,p.args,{repo:r});
+    step=workTraceStep(onActivity,"edit","写入修改",target);
     const edits=await deepEdits(r,key,head,p.args.edits,scope),parent=await githubWorkRead(r.full_name,"/git/commits/"+head,key);
     deepTaskActivity(onActivity,"edit");
     const tree=await gh("/git/trees","POST",{base_tree:parent.tree.sha,tree:edits.files.map(f=>({...f,type:"blob"}))});
     if(!/^[a-f0-9]{40}$/i.test(tree.sha||""))throw workError("目录写入未确认",502);
+    step("done","GitHub 已创建修改树；目标分支尚未更新");
+    step=workTraceStep(onActivity,"edit","提交并更新分支",r.full_name+" · "+r.branch);
     const next=await gh("/git/commits","POST",{message:p.args.message,tree:tree.sha,parents:[head]});
     if(!/^[a-f0-9]{40}$/i.test(next.sha||""))throw workError("提交未确认",502);
     if(await deepHead(r,key,scope,true)!==head)throw workError("分支已在准备提交期间更新，未写入分支",409);
@@ -2390,24 +2436,29 @@ async function deepApprove(env,user,ctx,chatId,id,onActivity=null){
     if(updated.object?.sha!==next.sha)throw workError("分支更新未确认",502);
     result={commit:next.sha,url:"https://github.com/"+r.full_name+"/commit/"+next.sha};
    }else if(p.kind==="repo_deploy_plan"){
+    const operation=deepWorkflowActivity(r,p.args.workflow);
+    step=workTraceStep(onActivity,operation,operation==="test"?"启动测试构建":"触发已授权工作流",r.full_name+" · #"+p.args.workflow);
     deepTaskActivity(onActivity,deepWorkflowActivity(r,p.args.workflow));
     const dispatch=await deepHTTP("https://api.github.com/repos/"+r.full_name+"/actions/workflows/"+p.args.workflow+"/dispatches",key,"POST",{ref:r.branch},true,"2026-03-10");
     const runId=Number.isSafeInteger(dispatch.workflow_run_id)&&dispatch.workflow_run_id>0?dispatch.workflow_run_id:null;
     const stored=await dbRun(env.DB,"UPDATE imai_deep_plans SET state='submitted',payload=? WHERE user_id=? AND chat_id=? AND id=? AND state='executing' AND payload=?",JSON.stringify({...p,runId}),user.id,chatId,id,row.payload);
     if(stored.meta?.changes!==1)throw workError("工作流已受理，但运行记录未写入，不重复触发",409);
+    step("submitted",(runId?"运行 #"+runId+"；":"")+"已受理，构建或部署结果待核验");
     return "工作流已受理，不代表构建或部署成功。"+(runId?" 运行编号："+runId+"，原确认指令只查询状态。":" 未返回可核验的运行编号。");
    }
    else throw workError("未知仓库操作");
   }else{
    const key=await revealKey(env,user.id,"deep-link:"+c.id,c.iv,c.ciphertext),url=deepURL(c);
+   step=workTraceStep(onActivity,p.kind==="pages_deploy_plan"?"deploy":"edit",p.kind==="pages_deploy_plan"?"发起 Pages 部署":"执行已批准的数据库修改",c.kind);
    if(p.kind==="database_query"&&c.kind==="supabase"){deepTaskActivity(onActivity,"edit");result=await deepHTTP(url+"/database/query",key,"POST",{query:p.args.sql,read_only:false});}
    else if(p.kind==="database_query"&&c.kind==="d1"){deepTaskActivity(onActivity,"edit");const d=await deepHTTP(url+"/query",key,"POST",{sql:p.args.sql});if(!Array.isArray(d.result)||d.result.some(x=>x.success!==true))throw workError("D1 写入未确认",502);result=d.result}
    else if(p.kind==="pages_deploy_plan"&&c.kind==="pages"){deepTaskActivity(onActivity,"deploy");const d=await deepHTTP(url+"/deployments/"+p.args.deployment+"/retry",key,"POST");if(!d.result?.id)throw workError("部署未返回编号",502);result={id:d.result.id,url:d.result.url,note:"已受理，构建结果待核验"}}
    else throw workError("未知连接器操作");
   }
   await dbRun(env.DB,"UPDATE imai_deep_plans SET state='complete' WHERE user_id=? AND id=?",user.id,id);
+  step(p.kind==="pages_deploy_plan"?"submitted":"done",p.kind==="pages_deploy_plan"?"部署已受理；构建结果待核验":result?.commit?"GitHub 已确认目标分支提交 "+result.commit.slice(0,12):"已取得写入确认");
   return "真实执行响应：\n"+deepData(result);
- }catch(e){await dbRun(env.DB,"UPDATE imai_deep_plans SET state='uncertain' WHERE user_id=? AND chat_id=? AND id=? AND state='executing'",user.id,chatId,id).catch(()=>{});return "操作未确认完成，请核对目标资源，不自动重复提交。\n"+String(e.message||"连接异常").slice(0,250)}
+ }catch(e){step("uncertain","操作未确认完成；不会自动重复提交");await dbRun(env.DB,"UPDATE imai_deep_plans SET state='uncertain' WHERE user_id=? AND chat_id=? AND id=? AND state='executing'",user.id,chatId,id).catch(()=>{});return "操作未确认完成，请核对目标资源，不自动重复提交。\n"+String(e.message||"连接异常").slice(0,250)}
 }
 function deepNormalizeToolText(value){
  return String(value||"").replace(/<\s*(\/?)\s*[|｜]{1,2}\s*DSML\s*[|｜]{1,2}\s*(function_calls|calls|invoke|parameter)(?=\s|>)/gi,(_,close,tag)=>"<"+close+"DSML_"+(tag.toLowerCase()==="function_calls"?"calls":tag.toLowerCase()));
@@ -2501,8 +2552,8 @@ async function prepareConnectedWorkRoute(env,user,provider,model,ctx){
   const repoKey=await deepRepoKey(env,user,r);
   if(repoKey&&!repoKeys.includes(repoKey))repoKeys.push(repoKey);
  }
- return {provider,request:({messages,tools,maxTokens,timeout})=>{
-  const input={model,messages,...(tools?.length?{tools,tool_choice:"auto"}:{}),stream:false,max_completion_tokens:Math.min(maxTokens,8192),...(provider==="openai"?{store:false}:{})};
+ return {provider,stream:true,request:({messages,tools,maxTokens,timeout,stream=false})=>{
+  const input={model,messages,...(tools?.length?{tools,tool_choice:"auto"}:{}),stream,...(stream?{stream_options:{include_usage:true}}:{}),max_completion_tokens:Math.min(maxTokens,8192),...(provider==="openai"?{store:false}:{})};
   const body=JSON.stringify(input,(_,v)=>typeof v==="string"?repoKeys.reduce((out,k)=>out.split(k).join("[凭据已隐藏]"),v):v);
   return fetch(route.url,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+key},body,redirect:"manual",signal:AbortSignal.timeout(timeout)});
  }};
@@ -2578,7 +2629,7 @@ async function deepWorkModelAdapter(env,user,provider,model,onBalance=null,porta
    key=await revealKey(env,user.id,"deepseek",row.iv,row.ciphertext);
   }else key=(await keyForProvider(env,user,"deepseek")).key;
   onBalance?.(refreshDeepSeekWorkBalance(env,user.id,key));
-  return {provider,request:({messages,tools,maxTokens,timeout})=>fetch("https://api.deepseek.com/chat/completions",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+key},body:JSON.stringify({model,messages,...(tools?{tools,tool_choice:"auto"}:{}),thinking:{type:"disabled"},max_tokens:maxTokens,stream:false}),redirect:"manual",signal:AbortSignal.timeout(timeout)})};
+  return {provider,stream:true,request:({messages,tools,maxTokens,timeout,stream=false})=>fetch("https://api.deepseek.com/chat/completions",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+key},body:JSON.stringify({model,messages,...(tools?{tools,tool_choice:"auto"}:{}),thinking:{type:"disabled"},max_tokens:maxTokens,stream,...(stream?{stream_options:{include_usage:true}}:{})}),redirect:"manual",signal:AbortSignal.timeout(timeout)})};
  }
  if(provider==="work-vllm"&&model==="qwen3-8b"){
   const binding=env.WORK_INFERENCE;
@@ -2609,7 +2660,71 @@ function deepWorkRateError(error,res,now=Date.now()){
  error.message=deepWorkWaitMessage(at);
  return error;
 }
-async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],recordAttempt=null,onActivity=null,onCheckpoint=null,onBalance=null){
+// Do not pass reasoning or tool arguments to the browser. Dispatch a tool only after
+// a terminal stream and the same native-call validation used for JSON responses.
+async function deepReadModelStream(res,model,provider,onText,onDiscard=()=>{}){
+ const reader=res.body?.getReader(),decoder=new TextDecoder(),calls=new Map();
+ if(!reader)throw workError("模型未返回流式数据",502);
+ let buffer="",content="",sent=0,suppress=false,actual="",finish=null,usage=null,complete=false,size=0;
+ const invalidate=()=>{if(sent)onDiscard();sent=0;suppress=true};
+ const reveal=(end=false)=>{
+  if(suppress||!actual||!content.trim())return;
+  // Hold a potential split DSML marker until it is safe to render.
+  const next=content.slice(sent),marker=next.search(/<\s*\/?\s*(?:[|｜]|DSML_)/i);
+  if(marker>=0){
+   if(marker){onText(next.slice(0,marker));sent+=marker}
+   if(/<\/?DSML_/i.test(deepNormalizeToolText(next.slice(marker))))invalidate();
+   return;
+  }
+  const pending=end?-1:next.search(/<\s*\/?\s*D?S?M?L?\s*$/i),piece=pending<0?next:next.slice(0,pending);
+  if(piece){onText(piece);sent+=piece.length}
+ };
+ const accept=line=>{
+  line=line.trim();if(!line.startsWith("data:"))return;
+  const raw=line.slice(5).trim();
+  if(raw==="[DONE]"){complete=true;return}
+  const event=JSON.parse(raw);
+  if(event.error)throw workError("模型流式回复中断",502);
+  if(typeof event.model==="string"){
+   if(actual&&actual!==event.model)throw workError("流式回复的模型身份不一致",502);
+   if(provider==="groq"||provider==="openai")deepConnectedOutput(event,provider,model);
+   actual=event.model;
+  }
+  if(event.usage||event.x_groq?.usage)usage=event.usage||event.x_groq.usage;
+  const choice=event.choices?.[0],delta=choice?.delta||{};
+  if(typeof choice?.finish_reason==="string")finish=choice.finish_reason;
+  if(Array.isArray(delta.tool_calls)&&delta.tool_calls.length){
+   invalidate();
+   for(const fragment of delta.tool_calls){
+    const n=fragment.index;
+    if(!Number.isInteger(n)||n<0||n>=8)throw workError("流式工具参数超出限制",502);
+    const call=calls.get(n)||{id:"",type:"function",function:{name:"",arguments:""}};
+    if(typeof fragment.id==="string")call.id+=fragment.id;
+    if(typeof fragment.function?.name==="string")call.function.name+=fragment.function.name;
+    if(typeof fragment.function?.arguments==="string")call.function.arguments+=fragment.function.arguments;
+    calls.set(n,call);
+   }
+  }
+  if(typeof delta.content==="string")content+=delta.content.slice(0,Math.max(0,CHAT_REPLY_CHARS-content.length));
+  reveal();
+ };
+ try{
+  while(!complete){
+   const {done,value}=await reader.read();
+   if(done){buffer+=decoder.decode();if(buffer.trim())accept(buffer);break}
+   size+=value.byteLength;
+   if(size>1800000)throw workError("流式工作回复超过安全上限",502);
+   buffer+=decoder.decode(value,{stream:true});
+   let n;while(!complete&&(n=buffer.indexOf("\n"))>=0){const line=buffer.slice(0,n);buffer=buffer.slice(n+1);accept(line)}
+  }
+  if(!complete||!actual||!finish)throw workError("上游流未确认完成，未执行未完成的工具请求",502);
+  if(calls.size&&finish!=="tool_calls"||!calls.size&&finish==="tool_calls")throw workError("上游流未确认完成，工具记录不完整",502);
+  reveal(true);
+  const toolCalls=[...calls].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+  return {model:actual,usage,choices:[{finish_reason:finish,message:{content,...(toolCalls.length?{tool_calls:toolCalls}:{})}}]};
+ }finally{void reader.cancel().catch(()=>{})}
+}
+async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],recordAttempt=null,onActivity=null,onCheckpoint=null,onBalance=null,onDelta=null){
  const adapter=await selectDeepWorkRoute(env,user,model,ctx,onBalance),provider=adapter.provider;
  const tools=ctx.manualHandoff?deepDefs(ctx).filter(t=>["repo_tree","repo_read","repo_search"].includes(t.function.name)):ctx.pendingHandoffPlan?deepDefs(ctx).filter(t=>!t.function.name.endsWith("_plan")):deepDefs(ctx);
  const resources={repo:ctx.repo?{name:ctx.repo.full_name,branch:ctx.repo.branch}:null,...(ctx.repoContexts?{repos:[...ctx.repoContexts].map(([repository,c])=>({repository,head:c.repoHead}))}:{}),connectors:ctx.links.map(x=>({id:x.id,kind:x.kind,scope:x.scope}))};
@@ -2621,9 +2736,13 @@ async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],
  for(let round=0;round<maxRounds&&Date.now()<deadline-3000;round++){
   const summaryOnly=forceSummary||round===maxRounds-1||evidence.length>=maxCalls||Date.now()>deadline-35000;
   onActivity?.({stage:"model",round:round+1});
+  const analyzed=workTraceStep(onActivity,"thinking","模型分析",model);
+  let streamed=false;
+  const discard=()=>{if(streamed){onActivity?.({stage:"work-output-reset"});streamed=false}};
   const started=Date.now();let d;
   try{
-   const res=await adapter.request({messages:history,tools:summaryOnly?null:tools,maxTokens:deepToolOutputBudget(model,level),timeout:Math.min(level==="long"?120000:60000,deadline-Date.now())});
+   const stream=Boolean(onDelta&&adapter.stream===true);
+   const res=await adapter.request({stream,messages:history,tools:summaryOnly?null:tools,maxTokens:deepToolOutputBudget(model,level),timeout:Math.min(level==="long"?120000:60000,deadline-Date.now())});
    if(!res.ok){
     const e=await externalModelFailure(res);
     if(ctx.manualHandoff&&[401,402,403,429].includes(res.status)){
@@ -2638,15 +2757,18 @@ async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],
     }
     throw ctx.manualHandoff||ctx.connectedHandoff?e:deepWorkRateError(e,res);
    }
-   d=await res.json();if(ctx.manualHandoff)checkDeepHandoffOutput(d);if(ctx.connectedHandoff)deepConnectedOutput(d,provider,model);
+   d=stream&&/^text\/event-stream(?:;|$)/i.test(res.headers?.get("content-type")||"")?
+    await deepReadModelStream(res,model,provider,text=>{streamed=true;onDelta(text)},discard):await res.json();if(ctx.manualHandoff)checkDeepHandoffOutput(d);if(ctx.connectedHandoff)deepConnectedOutput(d,provider,model);
    if(!d.choices?.[0]?.message)throw workError(ctx.manualHandoff||ctx.connectedHandoff?"接替模型回复无效":"DeepSeek 回复无效",502);
-  }catch(e){if(recordAttempt)await recordAttempt(provider,model,started,null);else await recordModelUsage(env,user,provider,model,level,started,null,provider,"personal");if(!requests){if([401,402,403,429].includes(e.upstreamStatus))e.workPreToolRefusal=true;throw e}
+   analyzed("done",d.choices[0].message.tool_calls?.length?"已收到工具请求":"已收到模型回复");
+  }catch(e){discard();analyzed("failed","未取得可确认的模型结果");if(recordAttempt)await recordAttempt(provider,model,started,null);else await recordModelUsage(env,user,provider,model,level,started,null,provider,"personal");if(!requests){if([401,402,403,429].includes(e.upstreamStatus))e.workPreToolRefusal=true;throw e}
    workRetryAt=e.workRetryAt||null;if((ctx.manualHandoff||ctx.connectedHandoff)&&workRetryAt)workRetrySource=provider;stopReason="后续模型请求中断："+String(e.message).slice(0,180);break}
   requests++;actualModel=ctx.manualHandoff?WORK_HANDOFF_MODEL:d.model||model;const u=verifiedTokenUsage(d);measured.push(u);
   if(recordAttempt)await recordAttempt(provider,model,started,{actualModel,usage:u});else await recordModelUsage(env,user,provider,model,level,started,{actualModel,usage:u},provider,"personal");
   const msg=d.choices[0].message;let calls=msg.tool_calls,assistantContent=String(msg.content||"");
   const parsed=ctx.manualHandoff||ctx.connectedHandoff?null:deepParseTextCalls(assistantContent,tools);
   if(!Array.isArray(calls)||!calls.length){
+   if(parsed)discard();
    if(parsed?.calls&&!summaryOnly){calls=parsed.calls;assistantContent=parsed.content;}
    else if(parsed){
     stopReason="模型返回了非标准工具指令，纠错后仍无法安全执行；任务尚未完成。";
@@ -2657,11 +2779,12 @@ async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],
    }
    else{answer=assistantContent;finished=Boolean(answer.trim())&&!replyWasLimited(d.choices[0].finish_reason)&&answer.length<=CHAT_REPLY_CHARS-5000;if(!finished)stopReason="模型未返回完整结果，任务尚未完成。";break}
   }else if(parsed)assistantContent=parsed.content||"";
+  discard();
   if(summaryOnly||calls.length>8||evidence.length+calls.length>maxCalls||calls.some(t=>typeof t.id!=="string"||typeof t.function?.arguments!=="string")||new Set(calls.map(t=>t.id)).size!==calls.length){stopReason="工具调用达到安全上限或响应格式异常，任务尚未完成。";break}
   history.push({role:"assistant",content:assistantContent,...(typeof msg.reasoning_content==="string"?{reasoning_content:msg.reasoning_content}:{}),tool_calls:calls.map(t=>({id:t.id,type:"function",function:t.function}))});
   let progressed=false,checkpointChanged=false;
   for(const t of calls){
-   let data,readKey=null,targetLabel="";
+   let data,readKey=null,targetLabel="",step=null;
    try{if(Date.now()>deadline-3000)throw workError("本轮工具时间已用完");const a=JSON.parse(t.function.arguments);if(!a||typeof a!=="object"||Array.isArray(a)||!tools.some(x=>x.function.name===t.function.name))throw workError("工具参数无效");
     if(plans.length&&(/_plan$/.test(t.function.name)||t.function.name==="database_query"&&a.write))throw workError("请先确认已有修改计划");
     const target=deepTargetContext(ctx,t.function.name,a.repository);
@@ -2670,14 +2793,21 @@ async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],
     if(readKey&&completedReads.has(readKey)){
      if(readKey.startsWith("repo_"))await assertDeepGithub(env);
      if(seenReads.has(readKey))data={reused:true,note:"同一读取已在本轮提供，不重复输出；请继续未检查项或总结。"};
-     else{seenReads.add(readKey);history.push({role:"tool",tool_call_id:t.id,content:completedReads.get(readKey)});progressed=true;continue;}
+     else{seenReads.add(readKey);history.push({role:"tool",tool_call_id:t.id,content:completedReads.get(readKey)});progressed=true;
+      const item=WORK_TRACE_TOOLS[t.function.name];if(item)workTraceStep(onActivity,item[0],item[1],workTraceTarget(t.function.name,a,target),false)("done","复用任务断点，未再次读取");continue;}
     }else if(readKey&&failedReads.has(readKey)){data={reused:true,error:failedReads.get(readKey),note:"同一失败已记录，本轮不重复调用；请修正参数或报告阻塞。"};}
-    else{onActivity?.({stage:"tool",round:round+1});data=await deepRun(env,user,target,chatId,t.function.name,a,onActivity);
+    else{onActivity?.({stage:"tool",round:round+1});
+     const item=WORK_TRACE_TOOLS[t.function.name];
+     if(item)step=workTraceStep(onActivity,t.function.name==="database_query"&&a.write?"organize":item[0],t.function.name==="database_query"&&a.write?"核对数据库修改计划":item[1],workTraceTarget(t.function.name,a,target));
+     data=await deepRun(env,user,target,chatId,t.function.name,a,onActivity);
+     step?.(data?.approvalId?"pending":"done",workTraceResult(t.function.name,data));
      if(targetLabel)data={...data,repository:targetLabel};
      if(data?.approvalId)plans.push(data);
      if(readKey){completedReads.set(readKey,deepData(data));seenReads.add(readKey);if(readKey.startsWith("repo_"))checkpointChanged=true;}
      progressed=true;evidence.push((targetLabel?targetLabel+" · ":"")+t.function.name+"："+(data?.approvalId?"待确认":"真实响应"));}
    }catch(e){
+    const item=WORK_TRACE_TOOLS[t.function.name];if(!step&&Array.isArray(item))step=workTraceStep(onActivity,item[0],item[1],"",false);
+    step?.("failed",e?.code==="REPO_RATE_LIMIT"?"GitHub 限流，本次未完成":e?.status===404?"未找到目标文件或目录":e?.status===403?"目标未授权":"操作未完成，未产生确认结果");
     if(e?.code==="REPO_RATE_LIMIT"){workRetryAt=githubRateDetails(e).retryAt||null;workRetrySource="github";stopReason=githubWorkWaitMessage(workRetryAt);evidence.push(t.function.name+"：GitHub 已限流");repositoryLimited=true;break;}
     data={error:String(e.message).slice(0,200)};if(readKey)failedReads.set(readKey,data.error);evidence.push(t.function.name+"：失败，"+data.error);
    }
@@ -2691,7 +2821,7 @@ async function deepAgent(env,user,model,messages,ctx,chatId,level,inputParts=[],
   }
  }
  const planText=plans.map(p=>"**待确认（未执行）**\n"+p.summary+"\n\n发送以下完整指令确认：\n"+p.command).join("\n\n");
- return {content:truncate(finished?answer:(answer?answer+"\n\n":"")+stopReason,Math.max(1000,CHAT_REPLY_CHARS-planText.length-4000))+"\n\n**实际工具记录**\n"+(evidence.length?evidence.map(x=>"- "+x).join("\n"):"没有执行外部工具")+(planText?"\n\n"+planText:""),actualModel,usage:mergeMeasuredUsage(...measured),images:[],incomplete:!finished||forceSummary||evidence.length>=maxCalls,deepTracked:true,checkpoint:deepCheckpointEntries(completedReads),...(workRetryAt?{workRetryAt,...(workRetrySource?{workRetrySource}:{})}:{})};
+ return {content:truncate(finished?answer:(answer?answer+"\n\n":"")+stopReason,Math.max(1000,CHAT_REPLY_CHARS-planText.length-4000))+(onActivity?"":"\n\n**实际工具记录**\n"+(evidence.length?evidence.map(x=>"- "+x).join("\n"):"没有执行外部工具"))+(planText?"\n\n"+planText:""),actualModel,usage:mergeMeasuredUsage(...measured),images:[],incomplete:!finished||forceSummary||evidence.length>=maxCalls,deepTracked:true,checkpoint:deepCheckpointEntries(completedReads),...(workRetryAt?{workRetryAt,...(workRetrySource?{workRetrySource}:{})}:{})};
 }
 
 async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,parsedBody=null,onActivity=null,reservation=null){
@@ -2750,6 +2880,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(customRoute&&(!customConnection||customConnection.model_id!==model))throw customModelError("自定义模型已修改或删除，请重新选择",409);
  if(customRoute&&nativeFiles.length)throw customModelError("自定义模型暂不接收图片或 PDF，请选择已有识图或文件分析模型",400,"ATTACHMENT_UNSUPPORTED");
  const deepCtx=await deepContext(env,user,body,provider,model),handoff=!!(deepCtx?.manualHandoff||deepCtx?.connectedHandoff);
+ const workTrace=new Map(),emitWorkActivity=deepCtx?event=>{
+  if(event.stage==="work-step"){workTrace.set(event.id,event);if(workTrace.size>120)workTrace.delete(workTrace.keys().next().value)}
+  onActivity?.(event);
+ }:onActivity;
  const deepApproval=typed.match(/^确认执行\s+([a-f0-9-]{36})$/i)?.[1];
  if(deepApproval&&(!deepCtx||!body.chatId||attachments.length||body.continueFrom))throw workError("请在原聊天选择原授权资源后确认执行",403);
  if(deepCtx&&nativeFiles.some(f=>f.type==="application/pdf"))throw Object.assign(Error("DeepSeek 工作任务不支持原生 PDF，请选择其他支持 PDF 的模型"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
@@ -2887,15 +3021,21 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  try{
   onActivity?.({stage:deepApproval?"tool":"model"});
   if(deepApproval){
-   result={content:await deepApprove(env,user,deepCtx,chatId,deepApproval,onActivity),actualModel:"DeepSeek 工具执行",images:[],usage:null,deepTracked:true,incomplete:false};
+   result={content:await deepApprove(env,user,deepCtx,chatId,deepApproval,emitWorkActivity),actualModel:"DeepSeek 工具执行",images:[],usage:null,deepTracked:true,incomplete:false};
   }else if(deepCtx){
-   if(deepCtx.repos?.length)await deepPinRepoSet(env,user,deepCtx);
-   if(saved&&messageId&&(deepCtx.repo||deepCtx.repos?.length)){
-    if(deepCtx.repo){const key=await deepRepoKey(env,user,deepCtx.repo);deepCtx.githubScope=await deepRepoCacheScope(user,deepCtx.repo,key);deepCtx.repoHead=await deepHead(deepCtx.repo,key,deepCtx.githubScope);}
-    deepCtx.resumeReads=await deepLoadCheckpoint(env,user,chatId,messageId,deepCtx,model,body.requestId);
+   if(deepCtx.repo||deepCtx.repos?.length){
+    const pin=workTraceStep(emitWorkActivity,"read","核对仓库基线",(deepCtx.repos?.length?deepCtx.repos:[deepCtx.repo]).map(r=>r.full_name).join("、"));
+    try{
+     if(deepCtx.repos?.length)await deepPinRepoSet(env,user,deepCtx);
+     if(saved&&messageId){
+      if(deepCtx.repo){const key=await deepRepoKey(env,user,deepCtx.repo);deepCtx.githubScope=await deepRepoCacheScope(user,deepCtx.repo,key);deepCtx.repoHead=await deepHead(deepCtx.repo,key,deepCtx.githubScope);}
+      deepCtx.resumeReads=await deepLoadCheckpoint(env,user,chatId,messageId,deepCtx,model,body.requestId);
+     }
+     pin("done",deepCtx.repos?.length?"已固定各授权仓库快照":deepCtx.repoHead?"HEAD "+deepCtx.repoHead.slice(0,12):"已确认授权；具体版本在读取时固定");
+    }catch(e){pin("failed","未确认仓库基线");throw e}
    }
    const persistRound=messageId?reads=>deepSaveCheckpoint(env,user,chatId,messageId,deepCtx,model,reads,body.requestId).catch(()=>false):null;
-   result=await deepAgent(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan?.parts||[],recordAttempt,onActivity,persistRound,pending=>quotaWrites.push(pending));primarySucceeded=true;
+   result=await deepAgent(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan?.parts||[],recordAttempt,emitWorkActivity,persistRound,pending=>quotaWrites.push(pending),forward);primarySucceeded=true;
   }else if(provider==="free"){
    if(sharedModel&&env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"model","openrouter:"+sharedModel);
    result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,forward,remaining,recordQuota,recordAttempt):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,remaining(),false,replyLevel,false,true,true,forward,recordQuota,null,null,recordAttempt);
@@ -2932,7 +3072,11 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const savedUsage=messageUsageAccounting(continuation?.usage_json,currentUsage,dailyTracked,mergeMeasuredUsage(...untrackedUsage),untrackedRequests,result.incomplete);
  if(continuation&&!continuation.usage_json&&Number.isSafeInteger(savedUsage.total))savedUsage.partial=true;
  if(deepCtx&&!deepApproval)savedUsage.deepTask={scope:deepTaskScope(deepCtx,deepCtx.anchorModel||model),userMessageId:originalDeepTask?.userMessageId||messageId,head:deepCtx.repoHead||originalDeepTask?.head||null,...(deepCtx.modelGrant&&deepPublicReadScope(deepCtx)&&result.incomplete&&result.checkpoint?.length?{portableReadOnly:true}:{}),...(result.workRetryAt?{retryAt:result.workRetryAt,...(result.workRetrySource?{retrySource:result.workRetrySource}:{})}:{})};
- result.usage=Number.isSafeInteger(savedUsage.total)||savedUsage.deepTask?savedUsage:null;
+ if(workTrace.size){let prior=[];
+  try{prior=continuation?.usage_json?JSON.parse(continuation.usage_json)?.workTrace||[]:[]}catch{}
+  savedUsage.workTrace=[...(Array.isArray(prior)?prior:[]),...[...workTrace.values()].filter(e=>e.status!=="running")].slice(-120);
+ }
+ result.usage=Number.isSafeInteger(savedUsage.total)||savedUsage.deepTask||savedUsage.workTrace?savedUsage:null;
  const stamp=continuation?continuation.created_at:Date.now(),assistantMessageId=continuation?body.continueFrom:crypto.randomUUID();
  const images=Array.isArray(result.images)?result.images:[],remote=images.filter(x=>x.startsWith("https:")),temporary=images.filter(x=>x.startsWith("data:"));
  let storedReply=[result.content,...remote.map(x=>"![模型图片]("+x.replace(/[()]/g,ch=>encodeURIComponent(ch))+")"),...(!result.content&&!remote.length&&temporary.length?["图片已生成（仅当前会话展示）"]:[])].filter(Boolean).join("\n\n");

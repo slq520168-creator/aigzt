@@ -1432,7 +1432,7 @@ const WORK_TOOL_ANIMATION_OPERATIONS=new Set(["read","edit","check","organize","
 let activeWorkAnimation=null;
 function workStageFromActivity(event){
  const stage=event?.stage;
- if(stage==="tool")return WORK_TOOL_ANIMATION_OPERATIONS.has(event.operation)?event.operation:"tools";
+ if(stage==="tool"||stage==="work-step"&&event.status==="running")return event.operation==="thinking"?"thinking":WORK_TOOL_ANIMATION_OPERATIONS.has(event.operation)?event.operation:"tools";
  if(stage==="model")return "thinking";
  if(stage==="save-reply")return "organize";
  if(stage==="output"||stage==="reply")return "reply";
@@ -1482,6 +1482,42 @@ function updateWorkAnimation(run,event){
 function stopWorkAnimation(run=activeWorkAnimation){
  if(!run||activeWorkAnimation!==run)return;
  clearWorkAnimation();syncWorkAnimation();
+}
+const WORK_TRACE_STATE={running:"执行中",done:"完成",pending:"待确认",submitted:"已受理",failed:"失败",uncertain:"未确认"};
+const workTraceElements=new WeakMap();
+function updateWorkTrace(row,event){
+ if(!row||event?.stage!=="work-step"||typeof event.id!=="string"||typeof event.label!=="string"||!Object.hasOwn(WORK_TRACE_STATE,event.status))return;
+ let t=workTraceElements.get(row);
+ if(!t){
+  const root=node("section","work-live-process"),current=node("p","work-live-current"),history=node("details","work-live-trace"),summary=node("summary"),list=node("ol");
+  root.setAttribute("aria-label","工作过程");current.setAttribute("role","status");current.setAttribute("aria-atomic","true");current.hidden=true;
+  history.append(summary,list);root.append(current,history);row.querySelector(":scope > .bubble")?.before(root);
+  t={root,current,history,summary,list,entries:new Map(),running:new Map()};workTraceElements.set(row,t);
+ }
+ if(event.status==="running"){if(!t.entries.has(event.id))t.running.set(event.id,event)}
+ else{
+  t.running.delete(event.id);
+  if(!t.entries.has(event.id)){
+   const entry=node("li");entry.append(node("strong",null,event.label+" · "+WORK_TRACE_STATE[event.status]));
+   if(event.target)entry.append(node("span","work-live-target",event.target));
+   if(event.result)entry.append(node("span","work-live-result",event.result));
+   t.entries.set(event.id,entry);t.list.append(entry);
+   if(t.entries.size>120){const oldest=t.entries.keys().next().value;t.entries.get(oldest).remove();t.entries.delete(oldest)}
+  }
+ }
+ const live=[...t.running.values()].at(-1);
+ t.current.hidden=!live;
+ if(live)t.current.textContent=live.label+" · 执行中"+(live.target?" · "+live.target:"");
+ t.history.hidden=!t.entries.size;
+ t.summary.textContent="工作记录（"+t.entries.size+" 项）";
+}
+function finishWorkTrace(row){
+ const t=workTraceElements.get(row);if(!t)return;
+ for(const event of t.running.values())updateWorkTrace(row,{...event,status:"uncertain",result:"未收到这一步的最终状态"});
+}
+function restoreWorkTrace(row,usage){
+ let events;try{events=(typeof usage==="string"?JSON.parse(usage):usage)?.workTrace}catch{return}
+ if(Array.isArray(events))for(const event of events.slice(-120))if(event.status!=="running")updateWorkTrace(row,event);
 }
 /* End work animation controller */
 
@@ -3193,6 +3229,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
  if(role==="assistant"){
   if(!existingRow)row.append(makeAssistantPortrait(),bubble);
   else if(!row.querySelector(":scope > .avatar-ai"))row.prepend(makeAssistantPortrait());
+  restoreWorkTrace(row,usage);
   if(model==="GIF动图")row.dataset.mediaFormat="gif";else if(model==="贴纸")row.dataset.mediaFormat="sticker";
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
   if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow)$("messageList").append(row);return row}
@@ -4457,7 +4494,11 @@ async function continueTextReply(row,original,button,handoff=false){
  revealContinuationStatus(row);
  try{
   const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?route.allowPaid===true:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
-  const result=row._continuationPending?await recoverChatReceipt(payload,owner):await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim()){if(!taskContext){setPortraitState(row,"speaking");setStatus("正在生成后续内容…")}}tail+=token},event=>{updateWorkAnimation(workRun,event);if(event.stage==="recover")setStatus("正在恢复续写结果…");else if(event.stage==="save-reply"&&!taskContext)setStatus("正在保存续写…")});
+  let frame=0;
+  const showTail=()=>{if(!taskContext||frame)return;frame=requestAnimationFrame(()=>{frame=0;if(row.isConnected&&S.chatId===chatId&&S.user?.id===owner)updateAssistantText(bubble,original+(tail?"\n\n"+tail:""));})};
+  let result;
+  try{result=row._continuationPending?await recoverChatReceipt(payload,owner):await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim()){if(!taskContext){setPortraitState(row,"speaking");setStatus("正在生成后续内容…")}}tail+=token;showTail()},event=>{updateWorkAnimation(workRun,event);if(row.isConnected&&S.chatId===chatId&&S.user?.id===owner){updateWorkTrace(row,event);if(event.stage==="work-output-reset"){tail="";showTail()}}if(event.stage==="recover")setStatus("正在恢复续写结果…");else if(event.stage==="save-reply"&&!taskContext)setStatus("正在保存续写…")});}
+  finally{if(frame)cancelAnimationFrame(frame);finishWorkTrace(row);}
   stopWorkAnimation(workRun);
   if(!row.isConnected||S.chatId!==chatId)return;
   if(result.assistantMessageId!==row.dataset.messageId)throw Error("续写消息编号不一致");
@@ -4476,6 +4517,7 @@ async function continueTextReply(row,original,button,handoff=false){
     else if(["REQUEST_PENDING","REQUEST_UNCERTAIN","UPSTREAM_NETWORK","STREAM_DISCONNECTED"].includes(e?.code))row._continuationPending=true;
     const reason=String(e?.message||"续写未完成").slice(0,150);
     setStatus(row._continuationPending?"续写结果未确认，点击查询":reason);
+    if(taskContext&&bubble)updateAssistantText(bubble,original,true);
     if(tail.trim()&&bubble){
      bubble.querySelector(":scope > .continuation-unsaved")?.remove();
      const notice=node("div","message-send-pending continuation-unsaved","续写未保存");
@@ -4629,8 +4671,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
-    finally{stopWorkAnimation(workRun);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
+    finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
     submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);

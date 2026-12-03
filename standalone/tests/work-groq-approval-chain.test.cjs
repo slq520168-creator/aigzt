@@ -136,6 +136,8 @@ test("existing handoff plan does not permit unadvertised plan calls from the mod
  const f=await fixture(t,{responses:[[commitTool]]});
  const result=await f.run({pendingHandoffPlan:true});
  assert.ok(!f.inference[0].tools.some(t=>t.function.name.endsWith("_plan")));
- assert.match(result.content,/repo_commit_plan：失败/);
+ assert.ok(f.events.some(e=>e.stage==="work-step"&&e.label==="核对修改草案"&&e.status==="failed"));
+ assert.ok(!f.events.some(e=>e.stage==="work-step"&&e.label==="核对修改草案"&&e.status==="running"));
+ assert.doesNotMatch(result.content,/\*\*实际工具记录/);
  assert.equal(f.plans().length,0);assert.equal(f.gh.length,0);assert.equal(f.writes().length,0);
 });
