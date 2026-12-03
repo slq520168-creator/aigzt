@@ -50,14 +50,29 @@ function mcpInput(env,b){
  if(endpoint.auth==="bearer"&&(!token||b.accept!==true))throw mcpError("MCP_AUTH_CONSENT_REQUIRED","填写最小权限令牌并确认仅发送至该端点",400);
  return {endpoint,name,token};
 }
+// Diagnostics are fixed enums only: never expose upstream messages, data, URLs or headers.
+const MCP_DIAG_PHASE=new Set(["initialize","initialized","tools/list","tools/call"]);
+const MCP_RPC_CODE=new Map([[-32700,"rpc_parse_error"],[-32600,"rpc_invalid_request"],[-32601,"rpc_method_not_found"],[-32602,"rpc_invalid_params"],[-32603,"rpc_internal_error"]]);
+const MCP_DIAG_CODE=new Set([...MCP_RPC_CODE.values(),"rpc_error","invalid_result","response_too_large","missing_body","unsupported_media_type","invalid_utf8","unmatched_response","invalid_notification_status","invalid_session_id","unsupported_version","invalid_capabilities","invalid_tool_list","invalid_tool_name","invalid_cursor","tool_not_present","tool_reported_error","invalid_tool_output","empty_tool_output","output_blocked","payment_required","timeout","network"]);
+function mcpResponseError(code,message,upstreamCode){
+ return Object.assign(mcpError(code,message),{upstreamCode});
+}
 function mcpPublicError(e){
- const known=typeof e?.code==="string"&&e.code.startsWith("MCP_")&&[400,401,403,404,409,429,502,504].includes(e.status);
+ const known=typeof e?.code==="string"&&e.code.startsWith("MCP_")&&[400,401,402,403,404,409,429,502,504].includes(e.status);
  if(!known)return response({ok:false,error:"MCP 连接处理失败，请稍后再试",code:"MCP_FAILED"},502);
- return response({ok:false,error:e.message,code:e.code,...(e.retryAfter?{retryAfter:e.retryAfter}:{})},e.status,e.retryAfter?{"Retry-After":String(e.retryAfter)}:{});
+ const phase=MCP_DIAG_PHASE.has(e.phase)?e.phase:null;
+ const upstreamStatus=Number.isInteger(e.upstreamStatus)&&e.upstreamStatus>=200&&e.upstreamStatus<=599?e.upstreamStatus:null;
+ const upstreamCode=MCP_DIAG_CODE.has(e.upstreamCode)?e.upstreamCode:null;
+ const retryAfter=Number.isInteger(e.retryAfter)&&e.retryAfter>0&&e.retryAfter<=86400?e.retryAfter:null;
+ return response({ok:false,error:e.message,code:e.code,...(phase?{phase}:{}),...(upstreamStatus?{upstreamStatus}:{}),...(upstreamCode?{upstreamCode}:{}),...(retryAfter?{retryAfter}:{})},e.status,retryAfter?{"Retry-After":String(retryAfter)}:{});
 }
 function mcpUpstreamStatus(res){
  if(res.status>=300&&res.status<400)throw mcpError("MCP_REDIRECT","端点返回重定向，已阻止转发",502);
  if(res.status===401||res.status===403)throw mcpError("MCP_AUTH_REQUIRED","服务要求有效授权或 OAuth；本站仅支持手动 Bearer 令牌，不会跟随授权链接",401);
+ if(res.status===402){
+  const raw=res.headers.get("retry-after")||"",n=/^\d{1,6}$/.test(raw)?Number(raw):0;
+  throw Object.assign(mcpError("MCP_PAYMENT_REQUIRED","上游拒绝本次免费 MCP 调用（HTTP 402）。本站不会自动付费或改走付费接口。",402,n>0&&n<=86400?n:null),{upstreamCode:"payment_required"});
+ }
  if(res.status===429){
   const raw=res.headers.get("retry-after")||"",n=/^\d{1,6}$/.test(raw)?Number(raw):0;
   throw mcpError("MCP_RATE_LIMITED","服务商限流，请稍后重新检测",429,n&&Math.min(n,86400)||null);
@@ -67,7 +82,9 @@ function mcpUpstreamStatus(res){
 async function mcpReadReply(res,id){
  const type=(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
  const declared=Number(res.headers.get("content-length"));
- if(declared>MCP_MAX_BYTES||!res.body||!(type==="application/json"||type==="text/event-stream"))throw mcpError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效");
+ if(declared>MCP_MAX_BYTES)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","response_too_large");
+ if(!res.body)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","missing_body");
+ if(type!=="application/json"&&type!=="text/event-stream")throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","unsupported_media_type");
  const reader=res.body.getReader(),decode=new TextDecoder("utf-8",{fatal:true});let n=0,buf="",dataLines=[];
  function match(raw){let item;try{item=JSON.parse(raw)}catch{return null}
   return item&&!Array.isArray(item)&&item.jsonrpc==="2.0"&&item.id===id?item:null;
@@ -75,8 +92,8 @@ async function mcpReadReply(res,id){
  try{
   for(;;){
    const {done,value}=await reader.read();
-   if(value){n+=value.byteLength;if(n>MCP_MAX_BYTES)throw mcpError("MCP_BAD_RESPONSE","MCP 响应超过大小限制")}
-   buf+=decode.decode(value,{stream:!done});
+   if(value){n+=value.byteLength;if(n>MCP_MAX_BYTES)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应超过大小限制","response_too_large")}
+   try{buf+=decode.decode(value,{stream:!done})}catch{throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应编码无效","invalid_utf8")}
    if(type==="text/event-stream"){
     let newline;while((newline=buf.indexOf("\n"))>=0){
      const line=buf.slice(0,newline).replace(/\r$/,"");buf=buf.slice(newline+1);
@@ -87,12 +104,13 @@ async function mcpReadReply(res,id){
    if(done){const v=type==="application/json"?match(buf):dataLines.length&&match(dataLines.join("\n"));if(v)return v;break}
   }
  }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
- throw mcpError("MCP_BAD_RESPONSE","未收到匹配的 MCP 协议响应");
+ throw mcpResponseError("MCP_BAD_RESPONSE","未收到匹配的 MCP 协议响应","unmatched_response");
 }
 async function mcpDetect(endpoint,token,selected=null){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
- let revision="",sessionId="",seq=0;
+ let revision="",sessionId="",seq=0,phase=null,upstreamStatus=null;
  async function request(method,params,notification=false){
+  phase=notification?"initialized":method;upstreamStatus=null;
   const id=notification?undefined:++seq;
   const headers=new Headers({"Content-Type":"application/json","Accept":"application/json, text/event-stream","Mcp-Method":method});
   if(token)headers.set("Authorization","Bearer "+token);
@@ -101,17 +119,19 @@ async function mcpDetect(endpoint,token,selected=null){
   if(revision)headers.set("MCP-Protocol-Version",revision);
   if(sessionId)headers.set("Mcp-Session-Id",sessionId);
   const res=await fetch(endpoint.url,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method,...(id!==undefined?{id}:{}),...(params?{params}:{})}),redirect:"manual",signal:controller.signal});
+  upstreamStatus=res.status;
   try{
    mcpUpstreamStatus(res);
    if(notification){
-    if(res.status!==202&&res.status!==204)throw mcpError("MCP_BAD_RESPONSE","MCP 未确认初始化通知");
+    if(res.status!==202&&res.status!==204)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 未确认初始化通知","invalid_notification_status");
     return null;
    }
    const value=await mcpReadReply(res,id);
-   if(value.error||!value.result||typeof value.result!=="object"||Array.isArray(value.result))throw mcpError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求");
+   if(value.error)throw mcpResponseError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求",MCP_RPC_CODE.get(value.error.code)||"rpc_error");
+   if(!value.result||typeof value.result!=="object"||Array.isArray(value.result))throw mcpResponseError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求","invalid_result");
    if(method==="initialize"){
     const sid=res.headers.get("mcp-session-id")||"";
-    if(sid&&!/^[\x21-\x7e]{1,512}$/.test(sid))throw mcpError("MCP_BAD_RESPONSE","MCP 会话标识无效");
+    if(sid&&!/^[\x21-\x7e]{1,512}$/.test(sid))throw mcpResponseError("MCP_BAD_RESPONSE","MCP 会话标识无效","invalid_session_id");
     sessionId=sid;
    }
    return value.result;
@@ -119,33 +139,34 @@ async function mcpDetect(endpoint,token,selected=null){
  }
  try{
   const init=await request("initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"AIGZT",version:"1.0.0"}});
-  if(!MCP_REVISIONS.has(init.protocolVersion))throw mcpError("MCP_VERSION_UNSUPPORTED","该 MCP 协议版本暂未支持");
+  if(!MCP_REVISIONS.has(init.protocolVersion))throw mcpResponseError("MCP_VERSION_UNSUPPORTED","该 MCP 协议版本暂未支持","unsupported_version");
   revision=init.protocolVersion;
-  if(!init.capabilities||typeof init.capabilities!=="object"||Array.isArray(init.capabilities))throw mcpError("MCP_BAD_RESPONSE","MCP 能力声明异常");
+  if(!init.capabilities||typeof init.capabilities!=="object"||Array.isArray(init.capabilities))throw mcpResponseError("MCP_BAD_RESPONSE","MCP 能力声明异常","invalid_capabilities");
   const capabilities=MCP_CAPABILITIES.filter(x=>Object.hasOwn(init.capabilities,x)&&init.capabilities[x]&&typeof init.capabilities[x]==="object"&&!Array.isArray(init.capabilities[x]));
   await request("notifications/initialized",null,true);
   const tools=new Set(),seen=new Set();let cursor="",truncated=false;
   if(capabilities.includes("tools"))for(let page=0;page<4;page++){
    const result=await request("tools/list",cursor?{cursor}:{});
-   if(!Array.isArray(result.tools))throw mcpError("MCP_BAD_RESPONSE","未收到 MCP 工具列表");
+   if(!Array.isArray(result.tools))throw mcpResponseError("MCP_BAD_RESPONSE","未收到 MCP 工具列表","invalid_tool_list");
    for(const tool of result.tools){
-    if(typeof tool?.name!=="string"||!MCP_TOOL_NAME.test(tool.name)||(token.length>=8&&tool.name.includes(token)))throw mcpError("MCP_BAD_RESPONSE","MCP 工具标识无效");
+    if(typeof tool?.name!=="string"||!MCP_TOOL_NAME.test(tool.name)||(token.length>=8&&tool.name.includes(token)))throw mcpResponseError("MCP_BAD_RESPONSE","MCP 工具标识无效","invalid_tool_name");
     if(tools.size>=MCP_MAX_TOOLS&&!tools.has(tool.name)){truncated=true;break}
     tools.add(tool.name);
    }
    if(truncated||!result.nextCursor)break;
    cursor=result.nextCursor;
-   if(typeof cursor!=="string"||cursor.length>1024||seen.has(cursor))throw mcpError("MCP_BAD_RESPONSE","MCP 列表游标无效");
+   if(typeof cursor!=="string"||cursor.length>1024||seen.has(cursor))throw mcpResponseError("MCP_BAD_RESPONSE","MCP 列表游标无效","invalid_cursor");
    seen.add(cursor);if(page===3||tools.size>=MCP_MAX_TOOLS){truncated=true;break}
   }
   if(selected){
-   if(!tools.has(selected.name))throw mcpError("MCP_TOOL_NOT_PRESENT","服务当前工具清单未提供此只读工具，请重新检测",409);
+   if(!tools.has(selected.name))throw Object.assign(mcpError("MCP_TOOL_NOT_PRESENT","服务当前工具清单未提供此只读工具，请重新检测",409),{upstreamCode:"tool_not_present"});
    return mcpPublicToolResult(await request("tools/call",selected),selected.name);
   }
   return {protocol:revision,capabilities,tools:[...tools],truncated};
  }catch(e){
-  if(e?.code?.startsWith("MCP_"))throw e;
-  throw mcpError(controller.signal.aborted?"MCP_TIMEOUT":"MCP_NETWORK",controller.signal.aborted?"MCP 请求超时":"MCP 连接失败",controller.signal.aborted?504:502);
+  if(e?.code?.startsWith("MCP_"))throw Object.assign(e,{phase,upstreamStatus});
+  const aborted=controller.signal.aborted;
+  throw Object.assign(mcpError(aborted?"MCP_TIMEOUT":"MCP_NETWORK",aborted?"MCP 请求超时":"MCP 连接失败",aborted?504:502),{phase,upstreamStatus,upstreamCode:aborted?"timeout":"network"});
  }finally{clearTimeout(timeout)}
 }
 async function mcpEnsureSchema(db){
@@ -176,16 +197,17 @@ function mcpCallInput(body,name){
  return {name,arguments:{repoName:value}};
 }
 function mcpPublicToolResult(result,tool){
- if(result.isError===true||!Array.isArray(result.content))throw mcpError("MCP_TOOL_FAILED","服务未成功返回只读结果");
+ if(result.isError===true)throw mcpResponseError("MCP_TOOL_FAILED","服务未成功返回只读结果","tool_reported_error");
+ if(!Array.isArray(result.content))throw mcpResponseError("MCP_TOOL_FAILED","服务未成功返回只读结果","invalid_tool_output");
  const texts=[];
  for(const item of result.content){
   if(item?.type!=="text"||typeof item.text!=="string")continue;
   const text=item.text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu,"");
-  if(MCP_SECRET.test(text))throw mcpError("MCP_OUTPUT_BLOCKED","上游结果可能包含凭据，已阻止显示");
+  if(MCP_SECRET.test(text))throw mcpResponseError("MCP_OUTPUT_BLOCKED","上游结果可能包含凭据，已阻止显示","output_blocked");
   texts.push(text);
  }
  const output=texts.join("\n\n").trim();
- if(!output)throw mcpError("MCP_TOOL_FAILED","服务没有返回可显示的文本结果");
+ if(!output)throw mcpResponseError("MCP_TOOL_FAILED","服务没有返回可显示的文本结果","empty_tool_output");
  const truncated=output.length>MCP_CALL_OUTPUT_LIMIT;
  let text=output.slice(0,MCP_CALL_OUTPUT_LIMIT);
  if(truncated&&/[\uD800-\uDBFF]$/.test(text))text=text.slice(0,-1);

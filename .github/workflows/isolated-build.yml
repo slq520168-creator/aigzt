@@ -1,0 +1,24 @@
+name: AIGZT isolated build
+on:
+  push:
+    branches: [main]
+    paths: ['standalone/**', '.github/workflows/isolated-build.yml']
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  offline-worker-build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'slq520168-creator/aigzt'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact source without retaining credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Select Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build in read-only networkless namespace
+        run: bash standalone/scripts/verify-isolated-linux.sh build-only

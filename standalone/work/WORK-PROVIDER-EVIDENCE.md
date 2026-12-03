@@ -18,3 +18,13 @@ Only capability proof, account authorization, and measured quotas can make a pro
 - Manus has a [daily login/refresh policy](https://help.manus.im/en/articles/11711121-will-my-daily-refresh-credits-accumulate-or-reset). WorkBuddy publishes [points rules](https://www.codebuddy.cn/docs/workbuddy/Credits). No official programmatic claim or account balance route was confirmed for these points. AIGZT does not automate claims.
 - A You.com account balance may include paid credits or be shared by an organization. The API does not supply an allowance reset time. No missing value is converted to zero.
 - Use the existing scoped quota and receipt stores, existing AIGZT chat entry, and existing pinned GGUF evidence. Do not treat the local model runtime as hosted. The [official MCP SDK](https://ts.sdk.modelcontextprotocol.io/v2/clients/connect) describes discovery and invocation separately. The current release does not schedule tools or treat a successful MCP handshake as execution evidence. Manually confirmed calls are limited to You.com public search and DeepWiki public documentation structure. No protected or arbitrary tool is executable. [Linear’s official MCP](https://linear.app/docs/mcp) is eligible for read-only OAuth with the published AIGZT client metadata document; an authorized workspace user must complete consent before a connection is verified.
+
+
+## 2026-12-03 production You.com finding
+
+An authenticated 0%-traffic candidate on the real production hostname reproduced the failure:
+MCP handshake and catalog completed; `tools/call` returned upstream HTTP **402**.
+The previous Worker translated this into a generic 502. The Worker now returns a specific payment-required outcome,
+never retries through a paid route, and does not promise a quota reset time that the provider did not report.
+The free profile is documented for evaluation, not a guaranteed production entitlement:
+[You.com authentication](https://you.com/docs/using-the-api/authentication).

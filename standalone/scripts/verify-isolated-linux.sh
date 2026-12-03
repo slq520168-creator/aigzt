@@ -2,7 +2,7 @@
 # Run the existing build/tests in a fresh, networkless Linux user namespace.
 set -euo pipefail
 run_mode=${1:-targeted}
-case "$run_mode" in targeted|full) ;; *) echo 'Usage: verify-isolated-linux.sh [targeted|full]' >&2; exit 2 ;; esac
+case "$run_mode" in build-only|targeted|full) ;; *) echo 'Usage: verify-isolated-linux.sh [build-only|targeted|full]' >&2; exit 2 ;; esac
 source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 node_path=$(readlink -f "$(command -v node)")
 jail=$(mktemp -d)
@@ -37,7 +37,10 @@ chroot "$jail" /usr/bin/env -i PATH=/runtime:/usr/bin:/bin HOME=/tmp TMPDIR=/tmp
   if mkdir -- "/repo/.isolation-probe-${CANARY##*/}" 2>/dev/null; then echo "Source mount is writable" >&2; exit 3; fi
   node standalone/build.mjs /tmp/worker.mjs
   node --check /tmp/worker.mjs
-  if [ "$RUN_MODE" = full ]; then
+  if [ "$RUN_MODE" = build-only ]; then
+   echo "Verified build: network namespace, hidden host canary, read-only source, no inherited proxy"
+   sha256sum /tmp/worker.mjs
+  elif [ "$RUN_MODE" = full ]; then
    node --test standalone/tests/*.test.cjs
   else
    node --test standalone/tests/whole-image-vision.test.cjs standalone/tests/recover-work-pointer.test.cjs standalone/tests/work-reply-receipt.test.cjs standalone/tests/admin-access-overview.test.cjs
