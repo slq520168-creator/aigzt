@@ -25,25 +25,25 @@ function fixture(){
   catch(error){db.exec("ROLLBACK");throw error}
  }};
  const calls=[],challenges=new Map(),grants=new Map(),id=()=>randomUUID();
- const mail={async fetch(req){
-  const body=await req.json();calls.push(body);
-  assert.equal(new URL(req.url).hostname,"aigzt-email-otp.internal");
+ const answer=(data,status=200)=>({status,data});
+ const mail={async otp(body){
+  calls.push(body);
   const {action,email,purpose,code,challenge,grant}=body;
-  const fail=error=>Response.json({ok:false,error},{status:400});
-  if(action==="send"){const challenge=id();challenges.set(challenge,{email,purpose});return Response.json({ok:true,challenge,expires_in:600,resend_after:60})}
+  const fail=error=>answer({ok:false,error},400);
+  if(action==="send"){const challenge=id();challenges.set(challenge,{email,purpose});return answer({ok:true,challenge,expires_in:600,resend_after:60})}
   if(action==="verify"){
    const proof=challenges.get(challenge);
    if(!proof||proof.email!==email||proof.purpose!==purpose||code!=="012345")return fail("invalid_or_expired_code");
    challenges.delete(challenge);
    const grant=id().replaceAll("-","")+id().replaceAll("-","");
    grants.set(grant,proof);
-   return Response.json({ok:true,grant});
+   return answer({ok:true,grant});
   }
   if(action==="redeem"){
    const proof=grants.get(grant);
    if(!proof||proof.email!==email||proof.purpose!==purpose)return fail("invalid_or_expired_grant");
    grants.delete(grant);
-   return Response.json({ok:true});
+   return answer({ok:true});
   }
   assert.fail("unexpected OTP service action: "+action);
  }};
@@ -72,9 +72,10 @@ test("AIGZT uses private OTP binding, exact purpose and trusted IP; no account c
 });
 test("unconfigured or malformed shared service cannot report a successful send",async()=>{
  const {env,call}=fixture();
+ const answerMalformed=()=>({status:200,data:{ok:true}});
  delete env.AIGZT_EMAIL_OTP;
  let r=await call("send-code",{email:example,mode:"recover"});assert.equal(r.status,503);
- env.AIGZT_EMAIL_OTP={fetch:async()=>Response.json({ok:true})};
+ env.AIGZT_EMAIL_OTP={otp:async()=>answerMalformed()};
  r=await call("send-code",{email:example,mode:"register"});assert.equal(r.status,502);
 });
 test("registration, login, recovery and session revocation operate atomically on only the AIGZT account",async()=>{
