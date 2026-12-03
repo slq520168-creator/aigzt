@@ -8,7 +8,7 @@ test('installed viewport uses the largest reported layout height and preserves k
  assert.deepEqual(metrics(800,800,800,0,2000),{height:800,missing:0});
  assert.deepEqual(metrics(800,800,800,0,950),{height:800,missing:0});
  assert.match(css,/html:has\(body\.rainbow-enabled\.home-ambient\)/);
- assert.match(css,/aigzt-ios-pwa\.aigzt-keyboard-visible \.composer-area\{padding-bottom:5px\}/);
+ assert.match(css,/aigzt-ios-pwa\.aigzt-keyboard-visible \.composer-area\{padding-bottom:0\}/);
  assert.doesNotThrow(()=>new Function(js));
 });
 const stable=new Function(js.slice(js.indexOf("function stableInstalledHeight("),js.indexOf("function syncMobileHeight(){"))+"return stableInstalledHeight")();
