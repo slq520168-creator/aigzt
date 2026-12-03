@@ -20,5 +20,7 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Build in read-only networkless namespace
-        run: bash standalone/scripts/verify-isolated-linux.sh build-only
+      - name: Confirm hosted namespace bootstrap
+        run: sudo --non-interactive /usr/bin/unshare --mount --pid --net --fork /usr/bin/true
+      - name: Build as unprivileged user in read-only networkless namespace
+        run: sudo --non-interactive /usr/bin/env "PATH=$PATH" GITHUB_ACTIONS=true /bin/bash standalone/scripts/verify-isolated-linux.sh hosted-build
