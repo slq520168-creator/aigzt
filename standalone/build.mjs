@@ -16,7 +16,7 @@ for(const [marker,file] of [["__HTML__","index.html"],["__CSS__","style.css"],["
  if(source.split(marker).length!==2)throw new Error("Unexpected build placeholder: "+marker);
  source=source.replace(marker,()=>JSON.stringify(values[file]));
 }
-for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"],["/* BUILD_ADMIN_TOOL_OVERRIDES */","admin/tool-overrides.js"]]){
+for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"],["/* BUILD_WORK_PROVIDER_EVIDENCE */","work/work-provider-evidence.js"],["/* BUILD_ADMIN_TOOL_OVERRIDES */","admin/tool-overrides.js"],["/* BUILD_MCP_CONNECTORS */","work/mcp-connectors.js"]]){
  if(source.split(marker).length!==2)throw Error("Missing Worker component marker: "+path);
  const fragment=await readFile(resolve(here,path),"utf8");source=source.replace(marker,()=>fragment);
 }

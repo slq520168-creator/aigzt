@@ -1,0 +1,203 @@
+// Only protocol metadata is discovered. This module intentionally has no tool invocation path.
+// https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+const MCP_BUILTIN_ENDPOINTS=Object.freeze([
+ {name:"You.com 免费 MCP",url:"https://api.you.com/mcp/free",auth:"public"},
+ {name:"DeepWiki",url:"https://mcp.deepwiki.com/mcp",auth:"public"},
+ {name:"GitHub MCP",url:"https://api.githubcopilot.com/mcp/",auth:"bearer"}
+]);
+const MCP_REVISIONS=new Set(["2025-11-25","2025-06-18","2025-03-26"]);
+const MCP_MAX_BYTES=96000,MCP_MAX_TOOLS=100,MCP_COOLDOWN=30000,MCP_MAX_CONNECTIONS=12;
+const MCP_SCHEMA=new WeakMap();
+const MCP_ID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const MCP_TOOL_NAME=/^[A-Za-z0-9_.:-]{1,128}$/;
+const MCP_CAPABILITIES=["tools","resources","prompts","logging","completions","tasks"];
+function mcpError(code,message,status=502,retryAfter=null){return Object.assign(new Error(message),{status,code,retryAfter})}
+function mcpCanonicalEndpoint(value){
+ if(typeof value!=="string"||value.length>512||!/^[\x21-\x7e]+$/.test(value)||/[?#@%\\]/.test(value))return null;
+ let url;try{url=new URL(value)}catch{return null}
+ // Exact serialization blocks normalization-based aliases (including dot segments, ports and IDN transforms).
+ if(url.protocol!=="https:"||url.href!==value||url.port||url.username||url.password||url.search||url.hash||url.pathname.includes("//")||
+  !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname)||
+  /(?:^|\.)(?:localhost|local|internal|home|lan|test|invalid|onion|example|arpa)$/.test(url.hostname))return null;
+ return url.href;
+}
+function mcpAllowedEndpoints(env){
+ const allowed=new Map(MCP_BUILTIN_ENDPOINTS.map(x=>[x.url,x]));
+ // Operator-controlled, reviewed exact URLs only; never pass a client-supplied origin directly to fetch.
+ let extra;try{extra=JSON.parse(String(env.AIGZT_MCP_ALLOWED_ENDPOINTS||"[]").slice(0,24000))}catch{return allowed}
+ if(Array.isArray(extra))for(const x of extra.slice(0,24)){
+  const url=mcpCanonicalEndpoint(x?.url);
+  if(url&&!allowed.has(url)&&(x.auth==="public"||x.auth==="bearer"))allowed.set(url,{url,auth:x.auth,name:url});
+ }
+ return allowed;
+}
+function mcpInput(env,b){
+ const endpoint=mcpAllowedEndpoints(env).get(mcpCanonicalEndpoint(b?.url));
+ if(!endpoint)throw mcpError("MCP_ENDPOINT_DENIED","地址不在已批准的 MCP 清单中",400);
+ const name=typeof b.name==="string"?b.name.trim():"";
+ if(!name||name.length>60||/[\u0000-\u001f\u007f]/u.test(name))throw mcpError("MCP_INVALID_NAME","请输入 1–60 字的连接名称",400);
+ const token=b.token===undefined?"":b.token;
+ if(typeof token!=="string"||token.length>4096||(token&&!/^[A-Za-z0-9._~+\/=-]+$/.test(token)))throw mcpError("MCP_INVALID_TOKEN","令牌格式无效",400);
+ if(endpoint.auth==="public"&&token)throw mcpError("MCP_TOKEN_NOT_ALLOWED","此公开端点不会接收任何令牌",400);
+ if(endpoint.auth==="bearer"&&(!token||b.accept!==true))throw mcpError("MCP_AUTH_CONSENT_REQUIRED","填写最小权限令牌并确认仅发送至该端点",400);
+ return {endpoint,name,token};
+}
+function mcpPublicError(e){
+ const known=typeof e?.code==="string"&&e.code.startsWith("MCP_")&&[400,401,403,404,409,429,502,504].includes(e.status);
+ if(!known)return response({ok:false,error:"MCP 连接处理失败，请稍后再试",code:"MCP_FAILED"},502);
+ return response({ok:false,error:e.message,code:e.code,...(e.retryAfter?{retryAfter:e.retryAfter}:{})},e.status,e.retryAfter?{"Retry-After":String(e.retryAfter)}:{});
+}
+function mcpUpstreamStatus(res){
+ if(res.status>=300&&res.status<400)throw mcpError("MCP_REDIRECT","端点返回重定向，已阻止转发",502);
+ if(res.status===401||res.status===403)throw mcpError("MCP_AUTH_REQUIRED","服务要求有效授权或 OAuth；本站仅支持手动 Bearer 令牌，不会跟随授权链接",401);
+ if(res.status===429){
+  const raw=res.headers.get("retry-after")||"",n=/^\d{1,6}$/.test(raw)?Number(raw):0;
+  throw mcpError("MCP_RATE_LIMITED","服务商限流，请稍后重新检测",429,n&&Math.min(n,86400)||null);
+ }
+ if(!res.ok)throw mcpError("MCP_UPSTREAM","MCP 上游未确认请求成功",502);
+}
+async function mcpReadReply(res,id){
+ const type=(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+ const declared=Number(res.headers.get("content-length"));
+ if(declared>MCP_MAX_BYTES||!res.body||!(type==="application/json"||type==="text/event-stream"))throw mcpError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效");
+ const reader=res.body.getReader(),decode=new TextDecoder("utf-8",{fatal:true});let n=0,buf="",dataLines=[];
+ function match(raw){let item;try{item=JSON.parse(raw)}catch{return null}
+  return item&&!Array.isArray(item)&&item.jsonrpc==="2.0"&&item.id===id?item:null;
+ }
+ try{
+  for(;;){
+   const {done,value}=await reader.read();
+   if(value){n+=value.byteLength;if(n>MCP_MAX_BYTES)throw mcpError("MCP_BAD_RESPONSE","MCP 响应超过大小限制")}
+   buf+=decode.decode(value,{stream:!done});
+   if(type==="text/event-stream"){
+    let newline;while((newline=buf.indexOf("\n"))>=0){
+     const line=buf.slice(0,newline).replace(/\r$/,"");buf=buf.slice(newline+1);
+     if(!line){if(dataLines.length){const v=match(dataLines.join("\n"));if(v)return v;dataLines=[]}}
+     else if(line.startsWith("data:"))dataLines.push(line.slice(5).replace(/^ /,""));
+    }
+   }
+   if(done){const v=type==="application/json"?match(buf):dataLines.length&&match(dataLines.join("\n"));if(v)return v;break}
+  }
+ }finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
+ throw mcpError("MCP_BAD_RESPONSE","未收到匹配的 MCP 协议响应");
+}
+async function mcpDetect(endpoint,token){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ let revision="",sessionId="",seq=0;
+ async function request(method,params,notification=false){
+  const id=notification?undefined:++seq;
+  const headers=new Headers({"Content-Type":"application/json","Accept":"application/json, text/event-stream","Mcp-Method":method});
+  if(token)headers.set("Authorization","Bearer "+token);
+  if(endpoint.url==="https://api.githubcopilot.com/mcp/")headers.set("X-MCP-Readonly","true");
+  if(revision)headers.set("MCP-Protocol-Version",revision);
+  if(sessionId)headers.set("Mcp-Session-Id",sessionId);
+  const res=await fetch(endpoint.url,{method:"POST",headers,body:JSON.stringify({jsonrpc:"2.0",method,...(id!==undefined?{id}:{}),...(params?{params}:{})}),redirect:"manual",signal:controller.signal});
+  try{
+   mcpUpstreamStatus(res);
+   if(notification){
+    if(res.status!==202&&res.status!==204)throw mcpError("MCP_BAD_RESPONSE","MCP 未确认初始化通知");
+    return null;
+   }
+   const value=await mcpReadReply(res,id);
+   if(value.error||!value.result||typeof value.result!=="object"||Array.isArray(value.result))throw mcpError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求");
+   if(method==="initialize"){
+    const sid=res.headers.get("mcp-session-id")||"";
+    if(sid&&!/^[\x21-\x7e]{1,512}$/.test(sid))throw mcpError("MCP_BAD_RESPONSE","MCP 会话标识无效");
+    sessionId=sid;
+   }
+   return value.result;
+  }finally{if(res.body&&!res.body.locked)void res.body.cancel().catch(()=>{})}
+ }
+ try{
+  const init=await request("initialize",{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"AIGZT",version:"1.0.0"}});
+  if(!MCP_REVISIONS.has(init.protocolVersion))throw mcpError("MCP_VERSION_UNSUPPORTED","该 MCP 协议版本暂未支持");
+  revision=init.protocolVersion;
+  if(!init.capabilities||typeof init.capabilities!=="object"||Array.isArray(init.capabilities))throw mcpError("MCP_BAD_RESPONSE","MCP 能力声明异常");
+  const capabilities=MCP_CAPABILITIES.filter(x=>Object.hasOwn(init.capabilities,x)&&init.capabilities[x]&&typeof init.capabilities[x]==="object"&&!Array.isArray(init.capabilities[x]));
+  await request("notifications/initialized",null,true);
+  const tools=new Set(),seen=new Set();let cursor="",truncated=false;
+  if(capabilities.includes("tools"))for(let page=0;page<4;page++){
+   const result=await request("tools/list",cursor?{cursor}:{});
+   if(!Array.isArray(result.tools))throw mcpError("MCP_BAD_RESPONSE","未收到 MCP 工具列表");
+   for(const tool of result.tools){
+    if(typeof tool?.name!=="string"||!MCP_TOOL_NAME.test(tool.name)||(token.length>=8&&tool.name.includes(token)))throw mcpError("MCP_BAD_RESPONSE","MCP 工具标识无效");
+    if(tools.size>=MCP_MAX_TOOLS&&!tools.has(tool.name)){truncated=true;break}
+    tools.add(tool.name);
+   }
+   if(truncated||!result.nextCursor)break;
+   cursor=result.nextCursor;
+   if(typeof cursor!=="string"||cursor.length>1024||seen.has(cursor))throw mcpError("MCP_BAD_RESPONSE","MCP 列表游标无效");
+   seen.add(cursor);if(page===3||tools.size>=MCP_MAX_TOOLS){truncated=true;break}
+  }
+  return {protocol:revision,capabilities,tools:[...tools],truncated};
+ }catch(e){
+  if(e?.code?.startsWith("MCP_"))throw e;
+  throw mcpError(controller.signal.aborted?"MCP_TIMEOUT":"MCP_NETWORK",controller.signal.aborted?"MCP 请求超时":"MCP 连接失败",controller.signal.aborted?504:502);
+ }finally{clearTimeout(timeout)}
+}
+async function mcpEnsureSchema(db){
+ let choice=MCP_SCHEMA.get(db);
+ if(!choice){
+  choice=db.batch([
+   db.prepare("CREATE TABLE IF NOT EXISTS imai_mcp_connections (user_id TEXT NOT NULL,id TEXT NOT NULL,endpoint TEXT NOT NULL,name TEXT NOT NULL,iv TEXT NOT NULL,ciphertext TEXT NOT NULL,protocol TEXT NOT NULL,capabilities TEXT NOT NULL,tools TEXT NOT NULL,truncated INTEGER NOT NULL,checked_at INTEGER NOT NULL,status TEXT NOT NULL,PRIMARY KEY(user_id,id),UNIQUE(user_id,endpoint))").bind(),
+   db.prepare("CREATE TABLE IF NOT EXISTS imai_mcp_check_limits (user_id TEXT PRIMARY KEY,last_at INTEGER NOT NULL)").bind()
+  ]);MCP_SCHEMA.set(db,choice);
+  choice.catch(()=>MCP_SCHEMA.delete(db));
+ }
+ await choice;
+}
+async function mcpTakeCheck(db,uid,now){
+ const state=await dbRun(db,"INSERT INTO imai_mcp_check_limits(user_id,last_at) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET last_at=excluded.last_at WHERE last_at<=?",uid,now,now-MCP_COOLDOWN);
+ if(!state.meta?.changes)throw mcpError("MCP_LOCAL_LIMIT","请至少间隔 30 秒再检测",429,30);
+}
+function mcpPresent(row,allowed){
+ const live=allowed.has(row.endpoint)&&row.status==="verified";
+ const parse=value=>{try{return JSON.parse(value)}catch{return []}};
+ return {id:row.id,name:row.name,endpoint:row.endpoint,hasToken:!!row.ciphertext,status:!allowed.has(row.endpoint)?"disabled":row.status,checkedAt:row.checked_at,
+  protocol:live?row.protocol:null,capabilities:live?parse(row.capabilities):[],tools:live?parse(row.tools):[],truncated:live&&row.truncated===1};
+}
+async function mcpRoute(req,env,user,path){
+ const base="/api/mcp/connections";
+ if(!user?.id)return fail("请先登录独立 AIGZT 账号",401);
+ if(!(path===base&&req.method==="GET")&&!(req.method==="POST"&&["/add","/recheck","/remove"].some(x=>path===base+x)))return fail("路径不存在",404);
+ const db=env.DB,uid=user.id,allowed=mcpAllowedEndpoints(env),now=Date.now();
+ try{
+  await mcpEnsureSchema(db);
+  if(req.method==="GET"){
+   const rows=(await db.prepare("SELECT id,endpoint,name,ciphertext,protocol,capabilities,tools,truncated,checked_at,status FROM imai_mcp_connections WHERE user_id=? ORDER BY checked_at DESC LIMIT 12").bind(uid).all()).results||[];
+   return response({ok:true,owner:uid,endpoints:[...allowed.values()],connections:rows.map(r=>mcpPresent(r,allowed))});
+  }
+  const b=await parseJSON(req,8000);
+  if(b?.owner!==uid)throw mcpError("MCP_OWNER_CHANGED","账号已切换，请重新打开连接器后操作",409);
+  if(path===base+"/add"){
+   const {endpoint,name,token}=mcpInput(env,b);
+   const prev=await dbGet(db,"SELECT id FROM imai_mcp_connections WHERE user_id=? AND endpoint=?",uid,endpoint.url),id=prev?.id||crypto.randomUUID();
+   if(!prev&&(await dbGet(db,"SELECT COUNT(*) AS c FROM imai_mcp_connections WHERE user_id=?",uid))?.c>=MCP_MAX_CONNECTIONS)throw mcpError("MCP_LIMIT","每个账号最多保存 12 个 MCP 连接",409);
+   const sealed=token?await protectKey(env,uid,"mcp:"+id+":"+endpoint.url,token):{iv:"",ciphertext:""};
+   await mcpTakeCheck(db,uid,now);
+   const result=await mcpDetect(endpoint,token),at=Date.now(),values=[result.protocol,JSON.stringify(result.capabilities),JSON.stringify(result.tools),result.truncated?1:0,at];
+   const saved=prev?await dbRun(db,"UPDATE imai_mcp_connections SET name=?,iv=?,ciphertext=?,protocol=?,capabilities=?,tools=?,truncated=?,checked_at=?,status='verified' WHERE user_id=? AND id=? AND endpoint=?",name,sealed.iv,sealed.ciphertext,...values,uid,id,endpoint.url):
+    await dbRun(db,"INSERT INTO imai_mcp_connections(user_id,id,endpoint,name,iv,ciphertext,protocol,capabilities,tools,truncated,checked_at,status) SELECT ?,?,?,?,?,?,?,?,?,?,?,'verified' WHERE (SELECT COUNT(*) FROM imai_mcp_connections WHERE user_id=?)<12 ON CONFLICT(user_id,endpoint) DO NOTHING",uid,id,endpoint.url,name,sealed.iv,sealed.ciphertext,...values,uid);
+   if(!saved.meta?.changes)throw mcpError("MCP_CHANGED","连接已被其他操作修改，请刷新后重试",409);
+   return response({ok:true,connection:{id,name,endpoint:endpoint.url,hasToken:!!token,status:"verified",checkedAt:at,...result}});
+  }
+  const id=b?.id;if(typeof id!=="string"||!MCP_ID.test(id))throw mcpError("MCP_INVALID_ID","连接编号无效",400);
+  if(path===base+"/remove"){
+   const done=await dbRun(db,"DELETE FROM imai_mcp_connections WHERE user_id=? AND id=?",uid,id);
+   if(!done.meta?.changes)throw mcpError("MCP_NOT_FOUND","未找到此连接",404);
+   return response({ok:true});
+  }
+  const row=await dbGet(db,"SELECT * FROM imai_mcp_connections WHERE user_id=? AND id=?",uid,id);
+  if(!row)throw mcpError("MCP_NOT_FOUND","未找到此连接",404);
+  const endpoint=allowed.get(row.endpoint);
+  if(!endpoint||(endpoint.auth==="public"&&row.ciphertext)||(endpoint.auth==="bearer"&&!row.ciphertext))throw mcpError("MCP_ENDPOINT_DENIED","该地址或授权方式已不在批准清单内",400);
+  await mcpTakeCheck(db,uid,now);
+  const token=row.ciphertext?await revealKey(env,uid,"mcp:"+id+":"+endpoint.url,row.iv,row.ciphertext):"";
+  let result;
+  try{result=await mcpDetect(endpoint,token)}
+  catch(error){await dbRun(db,"UPDATE imai_mcp_connections SET status='unverified',checked_at=? WHERE user_id=? AND id=? AND checked_at=?",Date.now(),uid,id,row.checked_at);throw error}
+  const at=Date.now(),saved=await dbRun(db,"UPDATE imai_mcp_connections SET protocol=?,capabilities=?,tools=?,truncated=?,checked_at=?,status='verified' WHERE user_id=? AND id=? AND checked_at=?",result.protocol,JSON.stringify(result.capabilities),JSON.stringify(result.tools),result.truncated?1:0,at,uid,id,row.checked_at);
+  if(!saved.meta?.changes)throw mcpError("MCP_CHANGED","连接已被其他操作修改，请刷新后重试",409);
+  return response({ok:true,connection:{id,name:row.name,endpoint:endpoint.url,hasToken:!!token,status:"verified",checkedAt:at,...result}});
+ }catch(error){return mcpPublicError(error)}
+}

@@ -1,0 +1,20 @@
+# Work provider evidence, 2026-12-03
+
+Only capability proof, account authorization, and measured quotas can make a provider eligible for a task. The presence of a website, an MCP tool description, a marketing announcement, or a free plan is not execution proof. User-directed manual actions only; no browser scraping, credential forwarding or automatic credit claims.
+
+| Provider | Official evidence | Status in AIGZT |
+| --- | --- | --- |
+| Manus | [Tasks](https://open.manus.im/docs/v2/introduction), [authorization](https://open.manus.im/docs/v2/authentication), [per-task credits](https://open.manus.im/docs/v2/task.detail) | Existing integration; only a user-authorized account can create a task. Per-task usage is not API credit balance. |
+| WorkBuddy | [Tencent enterprise agent API](https://cloud.tencent.com/document/api/1831/138581), [guide](https://cloud.tencent.com/document/product/1831/140759) | Enterprise integration contract exists; not connected and no verified no-cost budget. Never expose the local CodeBuddy permission-bypassing gateway. |
+| You.com | [Research](https://you.com/docs/api-reference/research/v1-research), [public MCP](https://you.com/docs/quickstart), [actual balance](https://you.com/docs/api-reference/billing/get-account-balance) | Research and web retrieval only. Optional on-demand billing GET with the user's key, not a repo or terminal executor. |
+| GPT Dots | [Getting Started](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) | No public task submission contract confirmed. Native app capabilities do not create a third-party API. |
+| Qwen Go | [Official local product](https://b.qianwen.com/apps/qkhomepage_twofoufeb/routes/l5Utxkrh6) | No public hosted task submission contract confirmed. |
+| Qwen Work | [Enterprise developer overview](https://help.aliyun.com/zh/qwenwork/developer-overview) | Tenant admin scopes are not a demonstrated task submission contract. Separate Alibaba Model Studio Agents have [billing](https://help.aliyun.com/zh/model-studio/managed-agents-billing), not a free substitute. |
+| Dola | [Official product](https://www.dola.com/download/) | No public task submission contract confirmed. |
+
+## Quota boundaries
+
+- Keep AIGZT measured usage snapshots, provider account API balance, documented free plan caps, and website/client credits separate.
+- Manus has a [daily login/refresh policy](https://help.manus.im/en/articles/11711121-will-my-daily-refresh-credits-accumulate-or-reset). WorkBuddy publishes [points rules](https://www.codebuddy.cn/docs/workbuddy/Credits). No official programmatic claim or account balance route was confirmed for these points. AIGZT does not automate claims.
+- A You.com account balance may include paid credits or be shared by an organization. The API does not supply an allowance reset time. No missing value is converted to zero.
+- Use the existing scoped quota and receipt stores, existing AIGZT chat entry, and existing pinned GGUF evidence. Do not treat the local model runtime as hosted. The [official MCP SDK](https://ts.sdk.modelcontextprotocol.io/v2/clients/connect) describes discovery and invocation separately. This release does not schedule tools or treat a successful MCP handshake as execution evidence.

@@ -1286,6 +1286,29 @@ function renderUsageDetails(d){
  if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史或未成功写入日表的回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
  $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"})
 }
+function initYouCreditForm(){
+ const form=$("youCreditForm"),field=$("youCreditKey"),state=$("youCreditState"),details=$("workProviderEvidence");
+ if(!form||!field||!state||!details)return;
+ const button=form.querySelector("button[type=submit]");
+ let generation=0;
+ const clear=()=>{++generation;field.value="";state.textContent="未查询。";button.disabled=false};
+ details.addEventListener("toggle",()=>{if(!details.open)clear()});
+ $("settingsUsage")?.addEventListener("toggle",()=>{if(!$("settingsUsage").open){details.open=false;clear()}});
+ $("settingsDialog")?.addEventListener("close",()=>{details.open=false;clear()});
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();
+  const owner=S.user?.id;if(!owner||button.disabled)return;
+  const key=field.value.trim(),run=++generation;field.value="";button.disabled=true;state.textContent="查询中…";
+  try{
+   const row=await api("/api/usage/work/you-balance",{key},10000);
+   if(owner!==S.user?.id||run!==generation)return;
+   const amount=(row.balanceCents/100).toLocaleString("zh-CN",{style:"currency",currency:"USD",maximumFractionDigits:6});
+   const scope=row.scope==="organization"?"组织共享余额":row.scope==="account"?"个人账号余额":"账号范围未报告";
+   state.textContent=scope+" · "+amount+" · "+new Date(row.checkedAt).toLocaleTimeString("zh-CN")+" · 额度恢复时间未报告";
+  }catch(error){if(owner===S.user?.id&&run===generation)state.textContent=humanError(error)}
+  finally{if(run===generation)button.disabled=false}
+ });
+}
 let usageRange="today";
 async function loadUsageOverview(force=false){
  const owner=S.user?.id;if(!owner||!$("settingsUsage").open)return;
@@ -5515,6 +5538,7 @@ function wire(){
  $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)void loadModelInstruction()});
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
+ initYouCreditForm();
  $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open)void loadUsageOverview()});
  $("settingsUsageRefresh").addEventListener("click",()=>void loadUsageOverview(true));
  $("settingsUsageExplain").addEventListener("click",()=>{const panel=$("settingsUsageExplanation"),button=$("settingsUsageExplain");panel.hidden=!panel.hidden;button.setAttribute("aria-expanded",String(!panel.hidden))});
@@ -5756,7 +5780,7 @@ const CONNECTOR_MANAGER_NATIVE=Object.freeze([
  {id:"supabase",name:"Supabase",description:"数据库",kinds:["supabase"]},
  {id:"cloudflare",name:"Cloudflare",description:"部署与数据库",kinds:["pages","worker","d1"]}
 ]);
-const connectorManager={owner:null,tab:"mine",expanded:"",repos:[],links:[],official:[],manusConnected:false,loaded:false,seq:0,busy:false,errors:[]};
+const connectorManager={owner:null,tab:"mine",expanded:"",repos:[],links:[],official:[],mcp:[],mcpEndpoints:[],mcpExpanded:false,manusConnected:false,loaded:false,seq:0,busy:false,errors:[]};
 function managerServiceName(name){
  const value=String(name||"").trim();
  if(/^cloudflare(?: api)?$/i.test(value))return "cloudflare";
@@ -5778,13 +5802,13 @@ function managerEntries(state){
 function managerStatus(s){$("connectorManagerStatus").textContent=s}
 function openConnectorManager(){
  if(!S.user){show("authDialog");return}
- const m=connectorManager;if(m.owner!==S.user.id){Object.assign(m,{owner:S.user.id,tab:"mine",expanded:"",repos:[],links:[],official:[],manusConnected:false,loaded:false,busy:false,errors:[]});m.seq++}
+ const m=connectorManager;if(m.owner!==S.user.id){Object.assign(m,{owner:S.user.id,tab:"mine",expanded:"",repos:[],links:[],official:[],mcp:[],mcpEndpoints:[],mcpExpanded:false,manusConnected:false,loaded:false,busy:false,errors:[]});m.seq++}
  $("connectorManagerSearch").value="";show("connectorManagerDialog");renderConnectorManager();void loadConnectorManager();
 }
 async function loadConnectorManager(){
  const m=connectorManager,owner=m.owner,seq=++m.seq;if(!owner||owner!==S.user?.id)return;
  managerStatus("读取连接…");
- const [repo,links]=await Promise.allSettled([api("/api/work/repos",undefined,20000),api("/api/chat/connectors",undefined,20000)]);
+ const [repo,links,mcp]=await Promise.allSettled([api("/api/work/repos",undefined,20000),api("/api/chat/connectors",undefined,20000),api("/api/mcp/connections",undefined,15000)]);
  if(seq!==m.seq||owner!==S.user?.id||owner!==m.owner)return;
  m.errors=[];
  if(repo.status==="fulfilled")m.repos=repo.value.repos||[];else m.errors.push("仓库读取失败："+humanError(repo.reason));
@@ -5792,6 +5816,8 @@ async function loadConnectorManager(){
   m.links=links.value.links||[];m.manusConnected=links.value.manusConnected===true;
   if(links.value.manusError)m.errors.push("官方连接器："+links.value.manusError);else m.official=links.value.connectors||[];
  }else m.errors.push("连接器读取失败："+humanError(links.reason));
+ if(mcp.status==="fulfilled"&&mcp.value.owner===owner){m.mcp=mcp.value.connections||[];m.mcpEndpoints=mcp.value.endpoints||[]}
+ else{m.mcp=[];m.mcpEndpoints=[];m.errors.push("MCP 清单读取失败")}
  m.loaded=true;managerStatus(m.errors.join("；"));renderConnectorManager();
 }
 async function managerMutation(path,body,button){
@@ -5839,6 +5865,44 @@ function managerDetail(entry){
  for(const kind of kinds){const d=node("details","chat-tool-add"),summary=node("summary","","添加 "+(kind==="github"?"仓库":DEEP_KINDS[kind]));d.append(summary,managerNativeForm(entry,kind));root.append(d)}
  return root;
 }
+async function managerMcpMutation(action,body,button){
+ const m=connectorManager,owner=m.owner;if(m.busy||owner!==S.user?.id)return;
+ m.busy=true;button.disabled=true;managerStatus(action==="remove"?"正在解除连接…":"正在检测 MCP 能力；不执行工具…");
+ let error=null;
+ try{await api("/api/mcp/connections/"+action,{...body,owner},18000)}catch(e){error=humanError(e)}
+ try{
+  if(m.owner!==owner||owner!==S.user?.id)return;
+  await loadConnectorManager();
+  if(m.owner===owner&&owner===S.user?.id)managerStatus(error||(m.errors.length?m.errors.join("；"):action==="remove"?"已解除连接":"MCP 检测完成，仅验证工具目录"));
+ }finally{if(m.owner===owner)m.busy=false;button.disabled=false}
+}
+function renderMcpConnections(){
+ const m=connectorManager,section=node("details","connector-manager-item connector-manager-detail"),title=node("summary","","MCP 连接器"+(m.mcp.length?" · "+m.mcp.length:""));
+ section.open=m.mcpExpanded;
+ section.addEventListener("toggle",()=>{if(section.isConnected)m.mcpExpanded=section.open});
+ section.append(title,node("p","small-note","检测服务提供的工具目录，不执行工具或提交任务。仅限已批准的 HTTPS 地址。"));
+ for(const c of m.mcp){
+  const row=node("div","connector-manager-resource"),text=node("div","connector-manager-copy"),status={verified:"上次检测通过",unverified:"最近检测未通过",disabled:"地址已停用"}[c.status]||"当前状态未知";
+  const details=c.status==="verified"?(c.protocol+" · "+c.tools.length+(c.truncated?"+":"")+" 个工具"+(c.capabilities.length?" · "+c.capabilities.join(" / "):"")):(c.hasToken?"令牌已保存":"无令牌");
+  text.append(node("strong","",c.name),node("small","",status+" · "+details));
+  if(c.status==="verified"&&c.tools.length){const tools=node("details","chat-tool-add");tools.append(node("summary","","查看工具名称"),node("p","small-note",c.tools.join("、")));text.append(tools)}
+  const again=toolButton("检测",()=>void managerMcpMutation("recheck",{id:c.id},again));again.disabled=m.busy||c.status==="disabled";
+  const remove=toolButton("解除",()=>{if(confirm("解除此 MCP 连接并删除本站保存的令牌？"))void managerMcpMutation("remove",{id:c.id},remove)});remove.disabled=m.busy;
+  row.append(text,again,remove);section.append(row);
+ }
+ if(m.mcpEndpoints.length){
+  const form=node("form","chat-tool-form"),name=toolInput("text","例如：我的知识库"),endpoint=node("select"),token=toolInput("password","最小权限的 Bearer 令牌"),agree=node("input"),send=node("button","outline full","检测并保存");
+  name.required=true;name.maxLength=60;endpoint.required=true;token.maxLength=4096;agree.type="checkbox";send.type="submit";send.disabled=m.busy;
+  for(const e of m.mcpEndpoints){const option=node("option","",e.name===e.url?e.url:e.name+" · "+e.url);option.value=e.url;endpoint.append(option)}
+  const keyLabel=toolLabel("服务令牌",token),consent=toolLabel("我授权将此令牌发送至所选 HTTPS 地址，仅用于能力检测",agree);
+  function update(){const key=m.mcpEndpoints.find(x=>x.url===endpoint.value)?.auth==="bearer";keyLabel.hidden=!key;consent.hidden=!key;token.required=key;agree.required=key;token.value="";agree.checked=false}
+  endpoint.addEventListener("change",update);update();
+  form.append(toolLabel("连接名称",name),toolLabel("已批准的服务端点",endpoint),keyLabel,consent,send);
+  form.addEventListener("submit",e=>{e.preventDefault();const body={name:name.value,url:endpoint.value,token:token.value.trim(),accept:agree.checked};token.value="";void managerMcpMutation("add",body,send)});
+  section.append(form);
+ }
+ return section;
+}
 function renderConnectorManager(){
  const m=connectorManager,root=$("connectorManagerList"),owner=S.user?.id;if(!root||!owner||m.owner!==owner)return;
  for(const b of els("[data-manager-tab]"))b.setAttribute("aria-pressed",String(b.dataset.managerTab===m.tab));
@@ -5858,6 +5922,7 @@ function renderConnectorManager(){
   root.append(section);
  }
  if(!rows.length)root.append(node("p","small-note",m.loaded?(q?"没有匹配的连接器":"暂无连接，请在插件市场添加"):"读取中…"));
+ if(m.tab==="mine"&&(!q||"mcp 连接器".includes(q)||m.mcp.some(c=>c.name.toLowerCase().includes(q))))root.append(renderMcpConnections());
  if(m.tab==="market"&&!q){
   const section=node("section","connector-manager-item connector-manager-directory");
   section.append(node("strong","","发现更多插件"));
