@@ -31,11 +31,13 @@ test("the existing native transport retains all ordered complete originals for a
   async()=>({models}),x=>Buffer.from(x).toString("base64"));
  const files=images.map((img,i)=>({key:String(i),type:"image/png",size:img.length}));
  const env={OPENROUTER_FREE_KEY:"test-only-key",MEDIA:{get:async key=>{const img=images[Number(key)];return {size:img.length,arrayBuffer:async()=>Uint8Array.from(img).buffer}}}};
- for(const [provider,model] of [["free","free:auto"],["openrouter","test/vision:free"],["openai","example"],["deepseek","deepseek-flash"]]){
+ for(const [provider,model] of [["free","free:auto"],["openrouter","test/vision:free"],["openai","gpt-4.1-mini"],["deepseek","deepseek-flash"]]){
   const result=await plan(env,provider,model,files);const part=attach([{role:"user",content:"Compare the images"}],result.parts)[0].content;
   assert.equal(part.length,4);assert.equal(part[0].text,"Compare the images");
   for(const [i,item] of part.slice(1).entries())assert.equal(crypto.createHash("sha256").update(Buffer.from(item.image_url.url.split(",")[1],"base64")).digest("hex"),crypto.createHash("sha256").update(images[i]).digest("hex"));
  }
+ await assert.rejects(plan(env,"openai","gpt-3.5-turbo",files),{code:"ATTACHMENT_UNSUPPORTED"});
+ await assert.rejects(plan(env,"openrouter","openrouter/free",files),{code:"ATTACHMENT_UNSUPPORTED"});
  const prior=env.MEDIA.get;env.MEDIA.get=async k=>k==="1"?null:prior(k);
- await assert.rejects(plan(env,"openai","example",files),/附件不存在/);
+ await assert.rejects(plan(env,"openai","gpt-4.1-mini",files),/附件不存在/);
 });
