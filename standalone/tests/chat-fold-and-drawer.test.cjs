@@ -19,13 +19,13 @@ test("seven distinct gradients replace forced gray",()=>{
 });
 function run(type,x,dx,dy,mode="chat",selection=""){
  const code=c.slice(c.indexOf("function wireDrawerGestures(){"),c.indexOf("function flashError("));
- const make=new Function("window","document","Element","$","S","drawerPageOrder","openMenu","closeMenu","hide","setFreeToolsMode","setWorkMode",code+";return wireDrawerGestures;");
+ const make=new Function("window","document","Element","$","S","activeBackDialog","openMenu","closeMenu","goBack",code+";return wireDrawerGestures;");
  const handlers={};let opens=0,back=0,claimed=0;
  class E{constructor(t){this.type=t;this.scrollWidth=100;this.clientWidth=100;this.parentElement=null}closest(sel){return ((this.type==="bubble"&&sel.split(",").includes(".bubble"))||(this.type==="toolbar"&&sel.split(",").includes(".message-copy-bar"))||(this.type==="avatar"&&sel.split(",").includes(".avatar-ai"))||(this.type==="row"&&sel.split(",").includes(".message"))||(this.type==="photo"&&sel.split(",").some(v=>["img",".chat-generated-image",".bubble"].includes(v)))||(this.type==="video"&&sel.split(",").includes("video")))?this:null}}
  const body=new E("body"),target=new E(type);target.parentElement=body;
  const w={matchMedia:()=>({matches:true}),innerWidth:390,getComputedStyle:()=>({overflowX:"visible"}),getSelection:()=>({toString:()=>selection}),addEventListener(){}};
  const d={body,querySelector:()=>null,addEventListener:(n,f)=>handlers[n]=f};
- make(w,d,E,id=>id==="imageViewer"?{hidden:true}:{classList:{contains:()=>false}},{freeToolsMode:mode==="tools",workMode:false},[],()=>opens++,()=>{},()=>back++,()=>back++,()=>back++)();
+ make(w,d,E,id=>id==="imageViewer"?{hidden:true}:{classList:{contains:()=>false}},{freeToolsMode:mode==="tools",workMode:false},()=>null,()=>opens++,()=>{},()=>back++)();
  const t=(a,b)=>({identifier:1,clientX:a,clientY:b});
  handlers.touchstart({touches:[t(x,120)],target});
  handlers.touchmove({touches:[t(x+dx*.6,120+dy*.6)],target,cancelable:true,preventDefault(){claimed++}});
@@ -57,15 +57,15 @@ test("client syntax",()=>assert.doesNotThrow(()=>new Function(c)));
 
 test("inline message more opens, closes on second click, dismisses outside and switches rows",()=>{
  const code=c.slice(c.indexOf("let activeMessageMore=null;"),c.indexOf("function appendMessageCopy("));
- const helpers=new Function(code+";return {wireMessageMore,closeOutsideMessageMore,closeMessageMore};")();
+ const helpers=new Function("$",code+";return {wireMessageMore,closeOutsideMessageMore,closeMessageMore};")(id=>{assert.equal(id,"conversation");return {getBoundingClientRect:()=>({left:0,right:320,top:20})}});
  function make(){
-  const events={},attrs={},trigger={isConnected:true,addEventListener:(n,f)=>events[n]=f,setAttribute:(n,v)=>attrs[n]=v,contains:x=>x===trigger,classList:{toggle(){}}};
-  const panel={hidden:false,contains:x=>x===panel};
+  const events={},attrs={},trigger={isConnected:true,addEventListener:(n,f)=>events[n]=f,setAttribute:(n,v)=>attrs[n]=v,contains:x=>x===trigger,classList:{toggle(){}},getBoundingClientRect:()=>({right:310})};
+  const style={},panel={hidden:false,contains:x=>x===panel,offsetWidth:100,parentElement:{getBoundingClientRect:()=>({left:10,top:200})},style:{setProperty:(k,v)=>style[k]=v}};
   helpers.wireMessageMore(trigger,panel);
-  return {panel,trigger,attrs,click:()=>events.click()};
+  return {panel,trigger,attrs,style,click:()=>events.click()};
  }
  const a=make(),b=make();
- a.click();assert.equal(a.panel.hidden,false);assert.equal(a.attrs["aria-expanded"],"true");
+ a.click();assert.equal(a.panel.hidden,false);assert.equal(a.attrs["aria-expanded"],"true");assert.equal(a.style["--message-menu-left"],"200px");assert.equal(a.style["--message-menu-height"],"168px");
  a.click();assert.equal(a.panel.hidden,true);assert.equal(a.attrs["aria-expanded"],"false");
  a.click();b.click();assert.equal(a.panel.hidden,true);assert.equal(b.panel.hidden,false);
  helpers.closeOutsideMessageMore({target:b.trigger});assert.equal(b.panel.hidden,false);

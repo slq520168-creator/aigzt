@@ -422,15 +422,16 @@ function setAuthUI(){
  const logged=!!S.user,uid=S.user?.id||null;
  $("accountName").textContent=logged?S.user.email:"登录 / 注册";
  $("avatarQuickInput").disabled=!logged;
- if(uid!==avatarOwner){avatarOwner=uid;refreshAvatar()}
+ if(uid!==avatarOwner){avatarOwner=uid;$("avatarStatus").textContent="";refreshAvatar();applyChatTextSize(savedChatTextSize())}
  const q=S.quota;
  $("quotaLabel").textContent=logged?(Number.isFinite(q?.remaining)&&Number.isFinite(q?.limit)?"免费请求保护配额："+q.remaining+"/"+q.limit:"上游额度以实际统计为准"):"外部免费 · 登录后使用";
 }
 async function uploadAvatar(file){
  if(!S.user){show("authDialog");return}
  if(!file)return;
- const status=$("avatarStatus"),label=$("changeAvatar");
- if(file.size>12000000||!/^image\//.test(file.type)){status.textContent="请选择12MB以内的图片";return}
+ const owner=S.user.id,status=$("avatarStatus"),label=$("changeAvatar");
+ const notify=(msg)=>{if(S.user?.id!==owner)return;status.textContent=msg;if(!$("settingsDialog").open)flashError(msg)};
+ if(file.size>12000000||!/^image\//.test(file.type)){notify("请选择12MB以内的图片");return}
  if(label.getAttribute("aria-busy")==="true")return;
  label.setAttribute("aria-busy","true");status.textContent="正在处理头像…";
  try{
@@ -448,14 +449,16 @@ async function uploadAvatar(file){
   const side=Math.min(photo.naturalWidth,photo.naturalHeight),sx=(photo.naturalWidth-side)/2,sy=(photo.naturalHeight-side)/2;
   ctx.drawImage(photo,sx,sy,side,side,0,0,256,256);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.86));
+  if(S.user?.id!==owner)return;
   if(!blob)throw Error("头像压缩失败");
   const form=new FormData();form.append("file",blob,"avatar.jpg");
   const resp=await fetch("/api/avatar",{method:"POST",credentials:"same-origin",body:form});
   const data=await resp.json().catch(()=>null);
   if(!resp.ok||!data?.ok)throw Error(data?.error||"头像保存失败");
+  if(S.user?.id!==owner)return;
   const verified=await refreshAvatar();if(!verified)throw Error("头像已保存，但图片读取失败");
-  status.textContent="头像已更换";
- }catch(error){status.textContent="更换失败："+humanError(error)}
+  notify("头像已更换");
+ }catch(error){notify("更换失败："+humanError(error))}
  finally{label.removeAttribute("aria-busy")}
 }
 
@@ -1104,14 +1107,18 @@ async function openFiles(more=false,fromSettings=false){
  finally{if(request===uploadedFilesRequest)button.disabled=false}
 }
 const CHAT_TEXT_SIZE_KEY="aigzt:chat-text-size";
-const CHAT_TEXT_SIZES=Object.freeze({small:"12px",normal:"14px",large:"18px"});
+const CHAT_TEXT_SIZES=Object.freeze({xs:0.875,sm:0.9375,normal:1,lg:1.125,xl:1.25});
+function normalizeChatTextSize(value){
+ const size=value==="small"?"xs":value==="large"?"xl":value;
+ return Object.hasOwn(CHAT_TEXT_SIZES,size)?size:"normal";
+}
+function accountChatTextSizeKey(){const owner=S.user?.id;return owner?CHAT_TEXT_SIZE_KEY+":"+owner:CHAT_TEXT_SIZE_KEY}
 function savedChatTextSize(){
- try{const value=localStorage.getItem(CHAT_TEXT_SIZE_KEY);return Object.hasOwn(CHAT_TEXT_SIZES,value)?value:"normal"}
+ try{return normalizeChatTextSize(localStorage.getItem(accountChatTextSizeKey())??localStorage.getItem(CHAT_TEXT_SIZE_KEY))}
  catch{return "normal"}
 }
 function applyChatTextSize(value){
- const size=Object.hasOwn(CHAT_TEXT_SIZES,value)?value:"normal";
- document.documentElement.style.setProperty("--aigzt-chat-text-size",CHAT_TEXT_SIZES[size]);
+ const size=normalizeChatTextSize(value);
  document.documentElement.dataset.chatTextSize=size;
  requestAnimationFrame(refreshUserMessageFolds);
 }
@@ -1134,10 +1141,10 @@ function storedBackgroundTheme(){try{return normalizeBackgroundTheme(localStorag
 function syncAppearance(){
  const root=document.documentElement,mode=normalizeAppearance(root.dataset.appearance||storedAppearance()),dark=mode==="dark"||(mode==="system"&&appearanceMedia.matches);
  root.dataset.appearance=mode;root.dataset.theme=dark?"dark":"light";
- document.querySelector('meta[name="theme-color"]')?.setAttribute("content",dark?"#151a21":"#ffffff");
+ document.querySelector('meta[name="theme-color"]')?.setAttribute("content",S.currentTheme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));
  root.dataset.backgroundTheme=normalizeBackgroundTheme(S.currentTheme);
  document.body.classList.toggle("rainbow-enabled",!dark&&S.currentTheme==="rainbow");
- const rainbow=$("settingRainbow");rainbow.checked=S.currentTheme==="rainbow";rainbow.disabled=dark;
+ const rainbow=$("settingRainbow");rainbow.checked=S.currentTheme==="rainbow";rainbow.disabled=false;
  const breathing=$("settingBreathing");if(breathing){breathing.checked=S.currentTheme==="breathing";breathing.disabled=false}
  for(const radio of document.querySelectorAll('input[name="appearanceMode"]'))radio.checked=radio.value===mode;
 }
@@ -5440,7 +5447,7 @@ function wire(){
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
  $("settingsBtn").addEventListener("click",()=>void openSettings());
  $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)void loadModelInstruction()});
- for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
+ for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
  $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open)void loadUsageOverview()});
  $("settingsUsageRefresh").addEventListener("click",()=>void loadUsageOverview(true));
@@ -5469,7 +5476,6 @@ function wire(){
  for(const id of ["avatarInput","avatarQuickInput"]){$(id).addEventListener("change",e=>{
   const file=e.target.files?.[0];e.target.value="";
   if(!file)return;
-  if(S.user&&!$("settingsDialog").open){$("settingsDialog").removeAttribute("data-appearance-guest");$("settingsEmail").textContent=S.user.email;show("settingsDialog")}
   void uploadAvatar(file);
  })}
  $("settingsLogout").addEventListener("click",()=>{hide("settingsDialog");void account(true)});
@@ -5907,7 +5913,7 @@ function showAttachMenu(){closeChatToolsPanel();closeReplyLevel();$("prompt").bl
 function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttribute("aria-expanded","false");syncMobileHeight()}
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
- document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();document.documentElement.classList.remove("pwa-boot-rainbow");setFreeDefault();
+ document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();
  showWelcome();updateModelTitle();restoreWorkspaceRoute();
  restorePublicCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);

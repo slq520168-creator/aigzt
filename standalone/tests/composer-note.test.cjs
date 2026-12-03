@@ -18,7 +18,7 @@ test('the three chat modes share one note immediately below the composer', () =>
 test('the composer note uses the existing theme color with no decoration', () => {
   const rule = css.match(/^\.composer-note\{([^}]*)\}/m)[1];
   assert.match(rule, /color:var\(--appearance-muted,var\(--muted\)\)/);
-  assert.match(rule, /font-size:10px/);
+  assert.equal(Number(rule.match(/font-size:([0-9.]+)rem/)[1]) * 16, 10);
   assert.match(rule, /text-align:center/);
   assert.doesNotMatch(rule, /border|background/);
 });

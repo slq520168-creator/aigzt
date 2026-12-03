@@ -9,8 +9,8 @@
  <link rel="manifest" href="/manifest.webmanifest?v=58"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=58"><link rel="icon" type="image/png" sizes="192x192" href="/app-icon-192.png?v=58">
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
- <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(theme==="breathing")r.dataset.backgroundTheme="breathing";if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(theme==="rainbow"&&rainbow&&!dark)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=711-settings-spacing"><script src="/app.js?v=711-settings-spacing" defer></script>
+ <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
+ <link rel="stylesheet" href="/style.css?v=712-site-preferences"><script src="/app.js?v=712-site-preferences" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -159,21 +159,14 @@
    <section class="settings-section" aria-labelledby="settingsGroupAccount">
     <h3 class="settings-group-title" id="settingsGroupAccount">个人与账号</h3>
     <div class="settings-card">
-     <details class="settings-entry" id="settingsAccount">
-      <summary class="settings-row">
+     <div class="settings-entry" id="settingsAccount">
+      <div class="settings-row settings-account-row">
        <span class="settings-entry-icon"><span class="ui-icon" data-icon="circle-user" aria-hidden="true"></span></span>
        <span class="settings-row-text"><strong>账户</strong><small id="settingsEmail"></small></span>
-       <span id="settingsAvatarThumb" class="settings-avatar-thumb" aria-hidden="true">A</span>
-       <span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span>
-      </summary>
-      <div class="settings-entry-body">
-       <div class="settings-avatar-editor">
-        <div><strong>个人头像</strong><small id="avatarStatus">从相册选择照片并裁剪为正方形</small></div>
-        <label class="outline avatar-picker-label avatar-native-picker" id="changeAvatar">更换头像<input id="avatarInput" class="avatar-overlay-input" type="file" accept="image/*,.heic,.heif" aria-label="从相册选择头像"></label>
-       </div>
-       
+       <label class="avatar-native-picker settings-avatar-picker" id="changeAvatar" aria-label="选择个人头像"><span id="settingsAvatarThumb" class="settings-avatar-thumb" aria-hidden="true">A</span><input id="avatarInput" class="avatar-overlay-input" type="file" accept="image/*,.heic,.heif" aria-label="选择个人头像"></label>
       </div>
-     </details>
+      <p class="settings-hint" id="avatarStatus" role="status" aria-live="polite"></p>
+     </div>
      <details class="settings-entry" id="settingsCustom">
       <summary class="settings-row">
        <span class="settings-entry-icon"><span class="ui-icon" data-icon="sliders-horizontal" aria-hidden="true"></span></span>
@@ -197,7 +190,6 @@
      </details>
      <button type="button" class="settings-entry settings-row settings-direct" id="settingsOpenConnections"><span class="settings-entry-icon"><span class="ui-icon" data-icon="link" aria-hidden="true"></span></span><span class="settings-row-text"><strong>模型授权</strong><small>管理个人模型与密钥</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
      <button type="button" class="settings-entry settings-row settings-direct" id="settingsConnectorManager"><span class="settings-entry-icon"><span class="ui-icon" data-icon="plug" aria-hidden="true"></span></span><span class="settings-row-text"><strong>连接器</strong><small>管理外部服务授权</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
-     <button type="button" class="settings-entry settings-row settings-direct settings-logout" id="settingsLogout"><span class="settings-entry-icon"><span class="ui-icon" data-icon="log-out" aria-hidden="true"></span></span><span class="settings-row-text"><strong>退出登录</strong><small>结束当前设备的登录</small></span></button>
     </div>
    </section>
 
@@ -209,12 +201,14 @@
       <div class="settings-entry-body"><div class="appearance-options chat-text-size-options" role="radiogroup" aria-label="显示模式"><label><input type="radio" name="appearanceMode" value="light" checked><span>浅色</span></label><label><input type="radio" name="appearanceMode" value="dark"><span>深色</span></label><label><input type="radio" name="appearanceMode" value="system"><span>跟随系统</span></label></div><label class="setting-switch">七彩背景<input type="checkbox" id="settingRainbow"></label><label class="setting-switch">全站轻度呼吸主题<input type="checkbox" id="settingBreathing"></label></div>
      </details>
      <details class="settings-entry" id="settingsTextSize">
-      <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="sliders-horizontal" aria-hidden="true"></span></span><span class="settings-row-text"><strong>文字大小</strong><small>超小 · 正常 · 超大</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
+      <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="sliders-horizontal" aria-hidden="true"></span></span><span class="settings-row-text"><strong>文字大小</strong><small>适用于整站界面</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
       <div class="settings-entry-body">
-       <div class="chat-text-size-options" role="radiogroup" aria-label="聊天文字大小">
-        <label><input type="radio" name="chatTextSize" value="small"><span>超小</span></label>
-        <label><input type="radio" name="chatTextSize" value="normal" checked><span>正常</span></label>
-        <label><input type="radio" name="chatTextSize" value="large"><span>超大</span></label>
+       <div class="chat-text-size-options font-size-options" role="radiogroup" aria-label="全站文字大小">
+        <label><input type="radio" name="chatTextSize" value="xs"><span>超小</span></label>
+        <label><input type="radio" name="chatTextSize" value="sm"><span>小</span></label>
+        <label><input type="radio" name="chatTextSize" value="normal" checked><span>标准</span></label>
+        <label><input type="radio" name="chatTextSize" value="lg"><span>大</span></label>
+        <label><input type="radio" name="chatTextSize" value="xl"><span>超大</span></label>
        </div>
        <div id="chatTextSizePreview" class="chat-text-size-preview" data-size="normal"><strong>文字预览</strong><p>这是一段 AI 回复示例。</p></div>
        
@@ -248,12 +242,20 @@
     <h3 class="settings-group-title" id="settingsGroupHelp">帮助与说明</h3>
     <div class="settings-card">
      <details class="settings-entry" id="settingsGuide">
-      <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="info" aria-hidden="true"></span></span><span class="settings-row-text"><strong>使用指南</strong><small>长消息、全文与原文文件</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
-      <div class="settings-entry-body settings-help-copy"><p>超过五行的已发送消息可点「展开全文」，看完点「收起」。折叠只改变显示，不删除内容或附件。个人模式的超长消息若显示「长消息原文.txt」，点文件可下载完整原文；展开的是聊天中的预览。</p></div>
+      <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="info" aria-hidden="true"></span></span><span class="settings-row-text"><strong>使用指南</strong><small>长消息、图片与文件</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
+      <div class="settings-entry-body settings-help-copy"><p><strong>长消息：</strong>超过五行的已发送消息可点「展开全文」和「收起」，不会删除文字或附件。个人模式若显示「长消息原文.txt」，可点文件下载完整原文；消息气泡里是预览。</p><p><strong>图片：</strong>点聊天里的图片打开预览，双击放大或还原，也可双指缩放。放大后可单指拖动；回到原始比例时，左右滑动切换同组图片，向下滑动退出。电脑可以用方向键和 Esc。</p></div>
      </details>
      <details class="settings-entry" id="settingsShortcuts">
       <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="zap" aria-hidden="true"></span></span><span class="settings-row-text"><strong>隐藏功能与快捷操作</strong><small>发送、跳转与消息更多操作</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
-      <div class="settings-entry-body settings-help-copy"><ul><li>Enter 发送，Shift + Enter 换行。手动滚动长聊天时，可点上下箭头回到顶部或底部。</li><li>AI 回复下的「更多」按消息类型提供收藏、下载 TXT 或继续生成。</li><li>历史聊天的「更多」可置顶、归档或导出。归档不是删除。</li></ul></div>
+      <div class="settings-entry-body settings-help-copy"><ul><li>Enter 发送，Shift + Enter 换行。手动滚动长聊天时，可点上下箭头回到顶部或底部。</li><li>双击 AI 回复中的段落、标题、列表项、引用、代码或表格单元格，只复制这一部分。链接、图片和按钮不触发分段复制。</li><li>AI 回复下的「更多」按消息类型提供收藏、下载 TXT 或继续生成。</li><li>历史聊天的「更多」可置顶、归档或导出。归档不是删除。</li></ul></div>
+     </details>
+     <details class="settings-entry" id="settingsPwa">
+      <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="download" aria-hidden="true"></span></span><span class="settings-row-text"><strong>安装到主屏幕</strong><small>iPhone、安卓和电脑</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
+      <div class="settings-entry-body settings-help-copy">
+       <ul><li><strong>iPhone：</strong>用 Safari 打开本站，点「分享」→「添加到主屏幕」。如果有「打开为 Web App」，开启后再点「添加」。<a href="https://support.apple.com/zh-cn/guide/iphone/iphea86e5236/ios" target="_blank" rel="noopener noreferrer">Apple 官方图示</a></li><li><strong>安卓：</strong>用 Chrome 打开本站，点「⋮」→「添加到主屏幕」→「安装」。若只有「创建快捷方式」，点它可从桌面打开网页。<a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&amp;hl=zh-Hans" target="_blank" rel="noopener noreferrer">Chrome 官方说明</a></li><li><strong>Windows 或 macOS：</strong>在 Chrome 地址栏或「⋮」的「投放、保存和分享」菜单中寻找安装选项。菜单名称随版本而异，没有该选项也可以用浏览器。<a href="https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop&amp;hl=zh-Hans" target="_blank" rel="noopener noreferrer">桌面官方说明</a></li></ul>
+       <p>安装后从 IMAI 图标打开。页面更新由网站发布，重新打开或刷新即可检查新版本。要移除，可在手机主屏幕移除图标，或在电脑的应用菜单选择卸载。不要把清除网站数据当成更新方式。</p>
+       <p>PWA 提供独立窗口入口，不是离线下载版。聊天、模型、文件和工作任务仍需联网。更换设备时重新登录原账号；清除网站数据、卸载时选择清除数据或换设备，都可能丢失只存在本机的草稿、媒体或偏好。</p>
+      </div>
      </details>
      <details class="settings-entry" id="settingsBackup">
       <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="archive" aria-hidden="true"></span></span><span class="settings-row-text"><strong>数据保存与备份说明</strong><small>保留多久、手动备份什么</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
@@ -262,6 +264,7 @@
      <details class="settings-entry" id="settingsLegal"><summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="info" aria-hidden="true"></span></span><span class="settings-row-text"><strong>关于与版本</strong><small>版本、隐私政策与协议</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary><div class="settings-entry-body"><p class="small-note"><strong>IMAI __AIGZT_RELEASE_LABEL__</strong> · 独立 AI 聊天与工作台</p><p class="small-note">法律文档版本 2026-12-02</p><details><summary>隐私政策</summary><p>IMAI 独立 AI 聊天与工作台处理注册邮箱、账号标识、验证和会话信息、用户主动输入的聊天、记忆、偏好、附件、头像、模型设置及必要用量和安全数据，以提供服务和保障安全。Cloudflare Worker、独立 D1 与 R2 用于运行与存储；浏览器可能使用 Cookie、本地存储和 IndexedDB 保存会话或设置。生成图片字节可保存在设备 IndexedDB；上游交付地址可能过期。数据仅在服务、争议处理、安全或法定义务所需期间保留，不承诺永久保存。云服务可能涉及跨境处理。</p><p>访问统计记录页面打开时间、来源域名、国家或地区、设备类型及随机浏览器标识，用于估算访问量和近 5 分钟访问设备数；不记录完整来源网址或在访客统计中保存原始 IP。支持浏览器的 DNT / GPC 访问统计退出信号。为账号安全，成功登录时会记录登录时间和来自服务边缘的 IP 等设备信息，只有站点所有者可在后台查看。上述访问和登录记录保留 30 天。</p></details><details><summary>第三方模型与连接器授权</summary><p>自动模式、个人模型、语音和作图可能由用户选择或平台配置的外部服务处理必要输入。个人 API Key 按账户加密存储，服务端调用时可解密，不是端到端加密。连接器任务仅在实际授权范围内访问仓库、文件或服务；外部服务保留及计费规则由其提供者说明。请勿将密码、密钥或无权处理的资料写入普通聊天。授权撤销请通过现有连接与授权设置及第三方官方账户完成。</p></details><details><summary>用户服务协议与AI声明</summary><p>IMAI 提供 AI 聊天、文件处理及实际开放的工作能力。模型输出可能错误、过时或虚构；涉及实时事实应核验来源，不将输出视为专业意见或执行成功的证明。仓库修改、数据库和部署等操作以真实授权及工具返回为准，未经核实不得视为完成。免费额度取决于上游供应商，不承诺无限使用；任何付费服务以实际明确展示的费用及退款规则为准。</p></details><details><summary>未成年人保护</summary><p>未成年人应遵守所在地法律和监护要求，不应上传证件、住址、支付信息或他人隐私。AI 不替代监护人或专业支持。</p></details><details><summary>个人数据与权利</summary><p>可依法申请访问、更正、导出、删除个人数据及限制或撤回相应授权。必要时核验身份。撤回权限不影响此前合法处理；因结算、争议、安全或法定义务确需保留的数据，按适用规则处理。删除设备缓存不等于删除服务器数据；退出登录不等于注销账号。</p></details><details><summary>使用规范与知识产权</summary><p>不得利用服务实施诈骗、骚扰、侵权、违法传播、未经授权收集数据或攻击系统。上传或发布内容须拥有必要权利；用户保留其合法内容权益，服务仅为履行所选功能进行必要技术处理。举报、投诉及申诉请提供必要证据，不得提供密码或验证码。</p></details><details><summary>免责声明与政策更新</summary><p>网络、设备、第三方服务和维护可能影响可用性。平台自身应承担的法定义务不因第三方服务而免除；不排除依法不得免除的责任。重大变更依法告知，更新以实际公布日期为准。</p></details><details><summary>数据管理与帮助</summary><p>设置内可使用现有的聊天导出、记忆管理、已上传文件及 AI 连接与授权入口。账号注销、服务器数据删除及隐私投诉须通过运营方核验处理；本页不提供尚未实现的注销按钮，不承诺已提交请求。运营主体全称及专用联系渠道需由运营方正式公布。</p></details><p class="small-note">© 2026 IMAI</p></div></details>
     </div>
    </section>
+   <div class="settings-signout"><button type="button" class="settings-entry settings-row settings-direct settings-logout" id="settingsLogout"><span class="settings-entry-icon"><span class="ui-icon" data-icon="log-out" aria-hidden="true"></span></span><span class="settings-row-text"><strong>退出登录</strong><small>结束当前设备的登录</small></span></button></div>
   </div>
  </dialog>
  <dialog id="authDialog" class="modal" aria-labelledby="authTitle">
