@@ -9,7 +9,7 @@ test("DeepSeek vision capability is precise and both routes transmit native imag
  assert.match(w,/id==="deepseek"&&deepVisionModel\(x.id\)/);
  assert.match(w,/!\["openrouter","groq","deepseek"\]\.includes\(provider\)/);
  assert.match(w,/attachNativeChatParts\(chatProviderHistory\(messages\),inputParts\)/);
- assert.match(w,/deepAgent\(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan\?\.parts\|\|\[\]\)/);
+ assert.match(w,/deepAgent\(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan\?\.parts\|\|\[\],recordAttempt,onActivity,persistRound\)/);
  assert.match(c,/requestModel=visionSwitch\?"deepseek-flash"/);
  assert.match(c,/cause\+" · "\+retained/);
  assert.ok(h.includes(w.match(/const ASSET_VERSION="([^"]+)"/)[1]));

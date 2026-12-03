@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=712-site-preferences"><script src="/app.js?v=712-site-preferences" defer></script>
+ <link rel="stylesheet" href="/style.css?v=713-whole-image-recovery"><script src="/app.js?v=713-whole-image-recovery" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -24,6 +24,7 @@
     <button class="nav-row" id="searchBtn"><span class="ui-icon" data-icon="search" aria-hidden="true"></span><span>搜索记录</span></button>
    </div>
    <div class="sidebar-chat-scroll" id="sidebarChatScroll" aria-label="聊天记录">
+    <button type="button" class="nav-row" id="recoverWorkButton" hidden><span class="ui-icon" data-icon="briefcase" aria-hidden="true"></span><span id="recoverWorkLabel">查询上次工作任务</span></button>
     <div class="side-heading pin-heading" id="pinHeading" hidden><span>置顶聊天</span></div>
     <div id="pinnedHistory" class="pinned-history" hidden aria-label="置顶会话"></div>
     <div class="side-heading side-chat-heading"><span id="historyHeading">最近记录</span><button class="side-caption-action" id="navChat" aria-label="全部聊天" hidden>全部</button><button class="side-caption-action" id="historyToggle" type="button" aria-controls="history" aria-expanded="false" hidden>查看全部</button><span id="chatCount" class="chat-count" hidden></span></div>
@@ -247,7 +248,7 @@
      </details>
      <details class="settings-entry" id="settingsShortcuts">
       <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="zap" aria-hidden="true"></span></span><span class="settings-row-text"><strong>隐藏功能与快捷操作</strong><small>发送、跳转与消息更多操作</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
-      <div class="settings-entry-body settings-help-copy"><ul><li>Enter 发送，Shift + Enter 换行。手动滚动长聊天时，可点上下箭头回到顶部或底部。</li><li>双击 AI 回复中的段落、标题、列表项、引用、代码或表格单元格，只复制这一部分。链接、图片和按钮不触发分段复制。</li><li>AI 回复下的「更多」按消息类型提供收藏、下载 TXT 或继续生成。</li><li>历史聊天的「更多」可置顶、归档或导出。归档不是删除。</li></ul></div>
+      <div class="settings-entry-body settings-help-copy"><ul><li>Enter 发送，Shift + Enter 换行。手动滚动长聊天时，可点上下箭头回到顶部或底部。</li><li>双击 AI 回复中的段落、标题、列表项、引用、代码或表格单元格，只复制这一部分。链接、图片和按钮不触发分段复制。</li><li>AI 回复下的「更多」按消息类型提供收藏、下载 TXT 或继续生成。</li><li>历史聊天的「更多」可置顶、归档或导出。归档不是删除。</li><li><strong>找回工作：</strong>如果工作回复中断，刷新或重新登录同一个浏览器后，可从聊天记录上方查看上次任务状态。查询只读取原请求，不会重新调用模型或执行任务。</li></ul></div>
      </details>
      <details class="settings-entry" id="settingsPwa">
       <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="download" aria-hidden="true"></span></span><span class="settings-row-text"><strong>安装到主屏幕</strong><small>iPhone、安卓和电脑</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>

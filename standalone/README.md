@@ -24,3 +24,7 @@ Cloudflare Worker：aigzt-standalone；独立 D1 与 R2，禁止复用 IM、YOUX
 
 ## 个人模式自定义文字模型
 在模型大厅的个人模式列表底部点击「＋ 添加模型」。支持已登记官方 HTTPS 端点的 OpenAI Chat Completions 兼容协议，以及 Anthropic Messages（Anthropic、You.com）。You.com 选 OpenAI 兼容，API 地址填 `https://api.you.com/v1`；模型以账号实际目录为准。未登记域名、私网地址、不受信任跳转不可用。测试会发实际请求并可能消耗用户上游额度；测试及后续请求记入个人用量，未返回的 Token 或费用显示为未知。密钥沿用 Worker 的 AES-GCM 保管绑定，列表和响应不返回密钥。新模型不进入自由或自动模式，不接收图片或原生 PDF。
+
+### 本机隔离构建与回归
+
+在支持非特权用户命名空间的 Linux、Node.js 24 环境，用 `bash standalone/scripts/verify-isolated-linux.sh targeted` 检查原生整图输入、会话回执、断点与后台权限；改用 `full` 可运行完整测试套件。脚本使用只读源码、独立网络命名空间、临时工作目录和清空后的环境变量，不会提交、部署或发送模型请求。失败时退出，不降级为非隔离执行。它是本机构建检查，不是正式站的多用户任务执行服务。

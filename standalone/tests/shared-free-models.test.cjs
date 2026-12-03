@@ -19,8 +19,10 @@ test('named route validates live catalog, pins requested model and sets hard zer
  assert.doesNotThrow(()=>new Function(js));
 });
 test('same upstream model is not counted twice for unbound accounts',()=>{
- const code=js.slice(js.indexOf('function allModels(){'),js.indexOf('function hasFreeAccess('));
+ const catalogRules=js.slice(js.indexOf('const VIDEO_ONLY_PROVIDERS='),js.indexOf('const retiredVideoModel=')).split('\n').filter(line=>/^const (VIDEO_ONLY_PROVIDERS|RETIRED_VIDEO_MODEL_IDS)=/.test(line)).join('\n')+'\n'+js.match(/^const retiredVideoModel=.*$/m)[0];
+ const code=catalogRules+'\n'+js.slice(js.indexOf('function allModels(){'),js.indexOf('function hasFreeAccess('));
  const S={freeModels:[],remoteModels:[{provider:'openrouter',id:'a:free'}],sharedFreeModels:[{provider:'free',id:'free:or/a:free',sharedModel:'a:free'}],freeTierModels:[],connected:{},savedProviders:{}};
- const rows=new Function('S','BUILTIN_VIDEO_MODELS',code+';return allModels()')(S,[]);
- assert.equal(rows.length,1);assert.equal(rows[0].provider,'free');
+ const rows=new Function('S',code+';return allModels()')(S);
+ assert.deepEqual(rows.map(x=>[x.provider,x.id]),[['free','free:or/a:free'],['replicate','comfyui/any-comfyui-workflow']]);
+ assert.equal(rows.filter(x=>(x.sharedModel||x.id)==='a:free').length,1);assert.equal(rows[1].requiresPersonalKey,true);
 });

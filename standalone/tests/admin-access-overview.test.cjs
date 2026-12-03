@@ -212,3 +212,19 @@ test("owner can see existing routing and tool audit without exposing private too
  assert.equal((await call(audit+"?scope=bogus",1,cfg)).status,400);
  assert.equal((await call(audit+"?scope=tools",1)).status,503);
 });
+test("owner sees the recent successful login even without a retained session; expired and other-account logins do not bleed",async()=>{
+ const dir=fs.mkdtempSync(path.join(require("node:os").tmpdir(),"aigzt-admin-last-login-"));
+ try{
+  const built=path.join(dir,"worker.mjs");
+  require("node:child_process").execFileSync(process.execPath,[path.join(dirname,"build.mjs"),built]);
+  const {call,db}=await fixture({built}),now=Date.now(),cfg={AIGZT_ADMIN_LOGIN_HISTORY:"1"};
+  const insert=db.prepare("INSERT INTO aigzt_admin_login_history(user_id,at,ip,country,region,device) VALUES(?,?,?,?,?,?)");
+  for(const [id,t] of [[outsider,now-1600],[outsider,now-800],[outsider,now-31*86400000],[outsider,now+86400000],[staff,now-400]])insert.run(id,t,"192.0.2.5","ZZ","fixture","desktop");
+  db.prepare("DELETE FROM sessions WHERE user_id=?").run(outsider);
+  const endpoint="/api/admin/users?q=ordinary&limit=1";
+  assert.equal((await call(endpoint,2,cfg)).status,403);
+  const v=await call(endpoint,1,cfg);assert.equal(v.status,200);const j=await v.json();assert.equal(j.total,1);assert.equal(j.items[0].lastLoginAt,now-800);assert.equal(j.items[0].retainedSessionAt,null);
+  assert.doesNotMatch(JSON.stringify(j),/192\.0\.2\.5|fixture/);
+  const disabled=await (await call(endpoint,1)).json();assert.equal(disabled.items[0].lastLoginAt,null);
+ }finally{fs.rmSync(dir,{force:true,recursive:true});}
+});

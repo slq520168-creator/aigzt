@@ -6,6 +6,7 @@ function fixture(){
  const db=new DatabaseSync(":memory:");
  db.exec(`CREATE TABLE chats(id TEXT PRIMARY KEY,user_id TEXT,provider TEXT,model TEXT,updated_at INTEGER);
  CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,role TEXT,body TEXT,model TEXT,created_at INTEGER,usage_json TEXT);
+ CREATE TABLE imai_deep_checkpoints(user_id TEXT,chat_id TEXT,message_id TEXT,payload TEXT,expires_at INTEGER,PRIMARY KEY(user_id,message_id));
  CREATE TABLE imai_request_receipts(user_id TEXT,request_id TEXT,fingerprint TEXT,state TEXT,created_at INTEGER,result_json TEXT,PRIMARY KEY(user_id,request_id));
  INSERT INTO chats VALUES('chat','owner','deep','before',1);
  INSERT INTO messages VALUES('user-turn','chat','owner','user','run task','before',1,NULL);
@@ -38,4 +39,16 @@ test("a stale reservation or different account cannot publish and a receipt fail
  await assert.rejects(call("owner",f.reservation),/fixture fault/);
  assert.equal(f.receipt().state,"pending");assert.equal(f.messages().length,0);
  assert.equal(f.db.prepare("SELECT updated_at FROM chats").get().updated_at,1);
+});
+
+test("an incomplete reply preserves its existing verified checkpoint in the same batch",async()=>{
+ const f=fixture(),checkpoint={payload:JSON.stringify({scope:"authorized",head:"original-head",entries:[["repo_file","local evidence"]]}),expiresAt:100};
+ const publishIncomplete=()=>publish(f.env,"owner",f.reservation,{...f.result,incomplete:true},"partial reply","{}",checkpoint);
+ f.db.exec("CREATE TRIGGER prevent_checkpoint BEFORE INSERT ON imai_deep_checkpoints BEGIN SELECT RAISE(ABORT,'checkpoint write failed'); END;");
+ await assert.rejects(publishIncomplete(),/checkpoint write failed/);
+ assert.equal(f.messages().length,0);assert.equal(f.receipt().state,"pending");
+ f.db.exec("DROP TRIGGER prevent_checkpoint");await publishIncomplete();
+ assert.equal(f.receipt().state,"complete");assert.equal(JSON.parse(f.receipt().result_json).incomplete,true);
+ const dbRow=f.db.prepare("SELECT * FROM imai_deep_checkpoints").get();
+ assert.equal(dbRow.user_id,"owner");assert.equal(dbRow.message_id,"reply");assert.equal(dbRow.payload,checkpoint.payload);
 });

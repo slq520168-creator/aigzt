@@ -1,0 +1,41 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),z=require("node:zlib"),crypto=require("node:crypto");
+const js=fs.readFileSync("standalone/client.js","utf8"),worker=fs.readFileSync("standalone/worker.js","utf8");
+function png(width,height,seed){
+ const chunk=(type,data)=>{
+  const h=Buffer.alloc(8);h.writeUInt32BE(data.length);h.write(type,4);
+  const bytes=Buffer.concat([h.subarray(4),data]),crc=Buffer.alloc(4);crc.writeUInt32BE(z.crc32(bytes));
+  return Buffer.concat([h,data,crc]);
+ };
+ const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=2;
+ const raw=Buffer.alloc(height*(width*3+1));let state=seed;
+ for(let y=0;y<height;y++)for(let j=1;j<=width*3;j++){state^=state<<13;state^=state>>>17;state^=state<<5;raw[y*(width*3+1)+j]=state&255;}
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk("IHDR",ihdr),chunk("IDAT",z.deflateSync(raw)),chunk("IEND",Buffer.alloc(0))]);
+}
+test("auto upload forwards a large valid original PNG unchanged rather than opening a canvas",async()=>{
+ const original=png(1000,400,124),other=png(12,9,151);
+ assert.ok(original.length>900000&&original.length<8000000);
+ const originalFile=new File([original],"original.png",{type:"image/png"}),files=[];
+ const helper=new Function("fetch","document",js.slice(js.indexOf("function attachmentImageEncoding("),js.indexOf("async function repairSavedImageAttachments("))+"\nreturn uploadChatAttachment")(
+  async(_url,req)=>{files.push(req.body.get("file"));return {ok:true,json:async()=>({ok:true})}},
+  {createElement:()=>{throw Error("original image must not use canvas")}});
+ await helper(originalFile);await helper(new File([other],"other.png",{type:"image/jpeg"}));
+ assert.equal(files[0].size,original.length);assert.deepEqual(Buffer.from(await files[0].arrayBuffer()),original);
+ assert.equal(files[1].type,"image/png");assert.deepEqual(Buffer.from(await files[1].arrayBuffer()),other);
+ assert.doesNotMatch(js,/autoVision\?900000/);
+});
+test("the existing native transport retains all ordered complete originals for auto, free and personal paths",async()=>{
+ const images=[png(32,40,98),png(20,12,61),png(42,17,65)];
+ const source=worker.slice(worker.indexOf("function deepVisionModel("),worker.indexOf("const visionRoutePerformance="));
+ const models=[{id:"test/vision:free",free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:true}];
+ const {planNativeChatAttachments:plan,attachNativeChatParts:attach}=new Function("listModels","toB64",source+"\nreturn {planNativeChatAttachments,attachNativeChatParts}")(
+  async()=>({models}),x=>Buffer.from(x).toString("base64"));
+ const files=images.map((img,i)=>({key:String(i),type:"image/png",size:img.length}));
+ const env={OPENROUTER_FREE_KEY:"test-only-key",MEDIA:{get:async key=>{const img=images[Number(key)];return {size:img.length,arrayBuffer:async()=>Uint8Array.from(img).buffer}}}};
+ for(const [provider,model] of [["free","free:auto"],["openrouter","test/vision:free"],["openai","example"],["deepseek","deepseek-flash"]]){
+  const result=await plan(env,provider,model,files);const part=attach([{role:"user",content:"Compare the images"}],result.parts)[0].content;
+  assert.equal(part.length,4);assert.equal(part[0].text,"Compare the images");
+  for(const [i,item] of part.slice(1).entries())assert.equal(crypto.createHash("sha256").update(Buffer.from(item.image_url.url.split(",")[1],"base64")).digest("hex"),crypto.createHash("sha256").update(images[i]).digest("hex"));
+ }
+ const prior=env.MEDIA.get;env.MEDIA.get=async k=>k==="1"?null:prior(k);
+ await assert.rejects(plan(env,"openai","example",files),/附件不存在/);
+});

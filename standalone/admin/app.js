@@ -70,7 +70,7 @@ function users(){
  async function query(page){
   ++historyTurn;params.set("page",String(page));for(const key of ["first","last"])if(params.get(key)==="")params.delete(key);
   const j=await load("users?"+params,panel,"users");if(!j)return;
-  table(panel,"用户（"+j.total+"）",["邮箱","账号编号","注册时间","最近保留的会话时间","账号状态","管理角色","权限操作"],j.items.map(u=>{
+  table(panel,"用户（"+j.total+"）",["邮箱","账号编号","注册时间","最近成功登录（30 天内）","最近保留的会话时间","账号状态","管理角色","权限操作"],j.items.map(u=>{
    const actions=make("div");actions.className="row-actions";
    if(u.role!=="owner"){
     const next=u.role==="analyst"?null:"analyst";
@@ -90,7 +90,7 @@ function users(){
      }catch(e){if(view==="users"&&current===historyTurn&&panel.isConnected)note(e.message,true);}
     }));
    }
-   return [u.email,u.id,time(u.created_at),time(u.retainedSessionAt),u.status==="enabled"?"启用":u.status==="disabled"?"停用":null,roles[u.role]||"无后台权限",actions];
+   return [u.email,u.id,time(u.created_at),time(u.lastLoginAt),time(u.retainedSessionAt),u.status==="enabled"?"启用":u.status==="disabled"?"停用":null,roles[u.role]||"无后台权限",actions];
   }));pager(panel,page,page*j.limit<j.total,query);
  }
 }

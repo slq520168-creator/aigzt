@@ -420,6 +420,7 @@ async function refreshAvatar(){
 function setAuthUI(){
  syncNormalDraftOwner();
  const logged=!!S.user,uid=S.user?.id||null;
+ syncWorkReceiptOwner(uid);
  $("accountName").textContent=logged?S.user.email:"登录 / 注册";
  $("avatarQuickInput").disabled=!logged;
  if(uid!==avatarOwner){avatarOwner=uid;$("avatarStatus").textContent="";refreshAvatar();applyChatTextSize(savedChatTextSize())}
@@ -3490,11 +3491,11 @@ function attachmentImageName(name,type){
 }
 
 
-async function normalizeImageAttachment(file,maxImageBytes=Infinity){
+async function normalizeImageAttachment(file){
  const actual=attachmentImageEncoding(new Uint8Array(await file.slice(0,64).arrayBuffer()));
  const type=String(file.type||"").toLowerCase(),imageName=/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i.test(file.name||"");
  if(!actual&&!type.startsWith("image/")&&!imageName)return file;
- if(nativeAttachmentImage(actual)&&file.size<=maxImageBytes){
+ if(nativeAttachmentImage(actual)){
   const name=attachmentImageName(file.name,actual);
   if(type===actual&&name===file.name)return file;
   return new File([file],name,{type:actual,lastModified:file.lastModified});
@@ -3516,28 +3517,20 @@ async function normalizeImageAttachment(file,maxImageBytes=Infinity){
   }
   const source=bitmap||preview,width=bitmap?bitmap.width:preview.naturalWidth,height=bitmap?bitmap.height:preview.naturalHeight;
   if(!width||!height)throw Error("图片尺寸无效");
-  const canvas=document.createElement("canvas");
-  const encode=async(maxSide,quality)=>{
-   const scale=Math.min(1,maxSide/Math.max(width,height));
-   canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
-   const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("浏览器无法处理图片");
-   ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,0,0,canvas.width,canvas.height);
-   const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("图片转换失败")),"image/jpeg",quality));
-   if(attachmentImageEncoding(new Uint8Array(await blob.slice(0,64).arrayBuffer()))!=="image/jpeg")throw Error("图片转换未返回有效 JPEG");
-   return blob;
-  };
-  let blob=await encode(2048,.9);
-  const target=Math.min(maxImageBytes,2000000);
-  if(blob.size>target)blob=await encode(1600,.86);
-  if(blob.size>target)blob=await encode(1280,.8);
-  if(blob.size>target)blob=await encode(1024,.72);
-  if(blob.size>Math.min(maxImageBytes,8000000))throw Error("转换后的图片仍超过分析容量");
+  // Only unsupported encodings are converted. Use the entire frame exactly once;
+  // never resize or split an original silently to fit a provider.
+  if(width>8192||height>8192||width*height>24000000)throw Error("图片尺寸超出浏览器整图转换上限，原图未修改；可选择 JPEG、PNG 或 WebP");
+  const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext("2d",{alpha:false});if(!ctx)throw Error("浏览器无法处理图片");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);ctx.drawImage(source,0,0,width,height);
+  const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("图片转换失败")),"image/jpeg",.92));
+  if(attachmentImageEncoding(new Uint8Array(await blob.slice(0,64).arrayBuffer()))!=="image/jpeg")throw Error("图片转换未返回有效 JPEG");
+  if(blob.size>24000000)throw Error("整图转换超过24MB附件上限，原图未修改");
   return new File([blob],attachmentImageName(file.name,"image/jpeg"),{type:"image/jpeg"});
  }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 async function uploadChatAttachment(file){
- const autoVision=selectedChatMode==="auto"&&S.composerMode==="text";
- const selected=await normalizeImageAttachment(file,autoVision?900000:Infinity);
+ const selected=await normalizeImageAttachment(file);
  if(!selected.size||selected.size>24000000)throw Error((!selected.size?"空文件：":"单文件最大24MB：")+file.name);
  const body=new FormData();body.append("file",selected);
  const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
@@ -4063,6 +4056,58 @@ function restoreWorkspaceRoute(){
  }finally{restoringWorkspace=false}
 }
 
+const WORK_RECEIPT_POINTER_TTL=7*86400000;
+const WORK_RECEIPT_ID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+let workReceiptOwner=null,workReceiptView=null,workReceiptEpoch=0;
+function workReceiptPointer(owner){
+ if(!owner)return null;
+ try{
+  const x=JSON.parse(localStorage.getItem("aigzt:last-work-receipt:"+owner)||"null");
+  if(!WORK_RECEIPT_ID.test(x?.requestId||"")||!Number.isSafeInteger(x?.at)||x.at<Date.now()-WORK_RECEIPT_POINTER_TTL||x.at>Date.now()+60000)return null;
+  return {requestId:x.requestId,chatId:WORK_RECEIPT_ID.test(x.chatId||"")?x.chatId:null,at:x.at};
+ }catch{return null}
+}
+function rememberWorkReceipt(owner,requestId,chatId){
+ if(owner!==S.user?.id||!WORK_RECEIPT_ID.test(requestId||""))return;
+ const old=workReceiptPointer(owner),same=old?.requestId===requestId;
+ const x={requestId,chatId:WORK_RECEIPT_ID.test(chatId||"")?chatId:same?old.chatId:null,at:same?old.at:Date.now()};
+ try{localStorage.setItem("aigzt:last-work-receipt:"+owner,JSON.stringify(x))}catch{}
+ workReceiptView={...x,state:"pending"};renderWorkReceiptPointer(owner);
+}
+function renderWorkReceiptPointer(owner){
+ const button=$("recoverWorkButton");if(!button)return;
+ const pointer=workReceiptPointer(owner),view=workReceiptView?.requestId===pointer?.requestId?workReceiptView:null;
+ button.hidden=!pointer;
+ if(pointer)$("recoverWorkLabel").textContent=view?.state==="complete"?"查看上次工作回复":view?.state==="retryable"?"查看未完成的工作":view?.state==="uncertain"?"查看未确认的工作":"查询上次工作任务";
+}
+function clearWorkReceipt(owner,requestId){
+ if(owner!==S.user?.id||workReceiptPointer(owner)?.requestId!==requestId)return;
+ try{localStorage.removeItem("aigzt:last-work-receipt:"+owner)}catch{}
+ workReceiptView=null;++workReceiptEpoch;renderWorkReceiptPointer(owner);
+}
+async function syncWorkReceiptPointer(owner,open=false){
+ const pointer=workReceiptPointer(owner);
+ if(!pointer||owner!==S.user?.id)return;
+ const epoch=++workReceiptEpoch;
+ let record;
+ try{record=await api("/api/chat/receipt/"+encodeURIComponent(pointer.requestId),undefined,6500)}
+ catch{if(open&&S.user?.id===owner)flashError("暂时无法读取任务状态，不会重新执行");return}
+ if(epoch!==workReceiptEpoch||owner!==S.user?.id||workReceiptPointer(owner)?.requestId!==pointer.requestId)return;
+ const state=record.state;
+ const found=record.result?.chatId||record.savedTurn?.chatId||pointer.chatId;
+ const chatId=WORK_RECEIPT_ID.test(found||"")?found:null;
+ if(!chatId&&(state==="missing"||state==="unavailable")){clearWorkReceipt(owner,pointer.requestId);return}
+ workReceiptView={...pointer,chatId,state};renderWorkReceiptPointer(owner);
+ if(!open)return;
+ if(chatId&&!S.busy){await loadChat(chatId);if(S.chatId===chatId&&state==="complete")clearWorkReceipt(owner,pointer.requestId);}
+ else flashError(state==="pending"?"原任务仍在处理，未重新执行":"原任务结果未确认，未重新执行");
+}
+function syncWorkReceiptOwner(owner){
+ if(workReceiptOwner===owner)return;
+ workReceiptOwner=owner;workReceiptView=null;++workReceiptEpoch;renderWorkReceiptPointer(owner);
+ if(owner)void syncWorkReceiptPointer(owner);
+}
+
 /* Recover the original paid request without issuing another model invocation. */
 async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000){
  if(!payload.requestId||!owner||S.user?.id!==owner)throw Object.assign(Error("原请求状态未确认"),{code:"REQUEST_UNCERTAIN"});
@@ -4338,7 +4383,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:chatTools.linkIds.slice()}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};result=await apiChatStream(submittedPayload,onDelta,event=>{if(S.user?.id!==mediaOwner||!loading.isConnected)return;if(event.stage==="context"&&event.userMessageId){sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:chatTools.linkIds.slice()}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);result=await apiChatStream(submittedPayload,onDelta,event=>{if(S.user?.id!==mediaOwner||!loading.isConnected)return;if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
     finally{active=false;pending="";}
    }
   else if(isImageMessage){
@@ -4352,6 +4397,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    }
    return;
   }
+  if(submittedPayload?.deepWork&&loading.isConnected)clearWorkReceipt(mediaOwner,requestId);
   // A completed response never changes the user's selected model.
   if(loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner)}
   if(loading.isConnected&&S.user?.id===mediaOwner){
@@ -4404,6 +4450,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     S.busy=true;retry.disabled=true;$("sendBtn").disabled=true;
     try{const result=await recoverChatReceipt(submittedPayload,mediaOwner);
      if(S.user?.id!==mediaOwner||!sentRow.isConnected||!loading.isConnected)return;
+     clearWorkReceipt(mediaOwner,requestId);
      S.chatId=result.chatId;if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;appendMessageCopy(sentRow,sentBody)}
      appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);setPortraitState(loading,"finished");void fetchChats();usageOverviewCache=null;
     }catch(err){if(S.user?.id===mediaOwner&&sentRow.isConnected){status.firstElementChild.textContent=humanError(err);if(["REQUEST_RETRYABLE","SAVED_RETRYABLE"].includes(err?.code)){e=err;retry.lastElementChild.textContent="重试"}}}
@@ -5446,6 +5493,7 @@ function wire(){
  $("accountBtn").addEventListener("click",()=>{if(!S.user)show("authDialog");else void openSettings()});
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
  $("settingsBtn").addEventListener("click",()=>void openSettings());
+ $("recoverWorkButton").addEventListener("click",()=>void syncWorkReceiptPointer(S.user?.id,true));
  $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)void loadModelInstruction()});
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
