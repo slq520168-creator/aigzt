@@ -5317,7 +5317,7 @@ async function login(event){
  $("authSubmit").disabled=true;$("authError").textContent="";
  try{
   if(S.authRegister||S.authRecovery){if(!S.authChallenge||!/^[0-9]{6}$/.test(form.elements.code.value.trim()))throw Error("请先发送并填写 6 位验证码")}
-  if(S.authRecovery){await api("/api/reset-password",{email,password,code:form.elements.code.value.trim(),challenge:S.authChallenge});S.authRecovery=false;S.authRegister=true;S.authChallenge="";toggleAuth();$("authError").textContent="密码已重置，请使用新密码登录";return}
+  if(S.authRecovery){await api("/api/reset-password",{email,password,code:form.elements.code.value.trim(),challenge:S.authChallenge});setAuthMode("login");$("authError").textContent="密码已重置，请使用新密码登录";return}
   const d=await api(S.authRegister?"/api/register":"/api/login",{email,password,...(S.authRegister?{code:form.elements.code.value.trim(),challenge:S.authChallenge}:{})});
   ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();$("prompt").value=draft;saveNormalDraft();void loadModelHistory();
   await Promise.all([fetchMe(),fetchChats(),fetchConnections()]);
@@ -5325,20 +5325,38 @@ async function login(event){
  }catch(e){$("authError").textContent=humanError(e)}
  finally{$("authSubmit").disabled=false}
 }
-function toggleAuth(){
- S.authRecovery=false;S.authChallenge="";
- S.authRegister=!S.authRegister;
- $("authTitle").textContent=S.authRegister?"注册":"登录";
- $("authSubmit").textContent=S.authRegister?"注册":"登录";
- $("switchAuth").textContent=S.authRegister?"已有账号？登录":"没有账号？注册";
- $("authCodeRow").hidden=!S.authRegister;$("forgotAuth").hidden=S.authRegister;
- $("authError").textContent="";
- $("authPassword").setAttribute("autocomplete",S.authRegister?"new-password":"current-password");
+let authCodeTimer=null,authFormGeneration=0;
+function clearAuthCode(){
+ ++authFormGeneration;S.authChallenge="";
+ clearInterval(authCodeTimer);authCodeTimer=null;
+ $("authForm").elements.code.value="";
+ const button=$("sendAuthCode");button.disabled=false;button.textContent="发送验证码";
 }
-function openRecovery(){S.authRegister=false;S.authRecovery=true;S.authChallenge="";$("authTitle").textContent="找回密码";$("authSubmit").textContent="重置密码";$("switchAuth").textContent="返回登录";$("forgotAuth").hidden=true;$("authCodeRow").hidden=false;$("authError").textContent="";$("authPassword").setAttribute("autocomplete","new-password");show("authDialog")}
+function toggleAuth(){setAuthMode(S.authRegister||S.authRecovery?"login":"register")}
+function setAuthMode(mode){
+ S.authRecovery=mode==="recover";S.authRegister=mode==="register";
+ clearAuthCode();$("authForm").elements.password.value="";
+ $("authTitle").textContent=S.authRecovery?"找回密码":S.authRegister?"注册":"登录";
+ $("authSubmit").textContent=S.authRecovery?"重置密码":S.authRegister?"注册":"登录";
+ $("switchAuth").textContent=S.authRecovery?"返回登录":S.authRegister?"已有账号？登录":"没有账号？注册";
+ $("authCodeRow").hidden=mode==="login";$("forgotAuth").hidden=mode!=="login";
+ $("authError").textContent="";
+ $("authPassword").setAttribute("autocomplete",mode==="login"?"current-password":"new-password");
+}
+function openRecovery(){setAuthMode("recover");show("authDialog")}
 async function sendAuthCode(){
- const email=$("authEmail").value.trim(),mode=S.authRecovery?"recover":"register",button=$("sendAuthCode");if(!email){$("authError").textContent="请先填写邮箱";return}button.disabled=true;$("authError").textContent="";
- try{const d=await api("/api/send-code",{email,mode});S.authChallenge=d.challenge;let left=Number(d.resendAfter||60);button.textContent=`${left}s 后重发`;const timer=setInterval(()=>{left--;if(left<=0){clearInterval(timer);button.disabled=false;button.textContent="发送验证码"}else button.textContent=`${left}s 后重发`},1000)}catch(e){button.disabled=false;button.textContent="发送验证码";$("authError").textContent=humanError(e)}
+ if(!S.authRegister&&!S.authRecovery)return;
+ const email=$("authEmail").value.trim(),mode=S.authRecovery?"recover":"register",button=$("sendAuthCode");
+ if(button.disabled)return;
+ if(!email){$("authError").textContent="请先填写邮箱";return}
+ clearAuthCode();const generation=authFormGeneration;
+ button.disabled=true;$("authError").textContent="";
+ try{
+  const d=await api("/api/send-code",{email,mode});if(generation!==authFormGeneration)return;
+  S.authChallenge=d.challenge;let left=Number(d.resendAfter||60);
+  button.textContent=`${left}s 后重发`;
+  authCodeTimer=setInterval(()=>{if(--left<=0){clearInterval(authCodeTimer);authCodeTimer=null;button.disabled=false;button.textContent="发送验证码"}else button.textContent=`${left}s 后重发`},1000);
+ }catch(e){if(generation===authFormGeneration){button.disabled=false;button.textContent="发送验证码";$("authError").textContent=humanError(e)}}
 }
 async function account(){
  if(!S.user){show("authDialog");return}
@@ -5604,7 +5622,8 @@ function wire(){
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){hideAttachMenu();closeChatToolsPanel()}});
  for(const btn of els("[data-close]"))btn.addEventListener("click",()=>backDialog(btn.dataset.close));
  $("authForm").addEventListener("submit",e=>void login(e));
- $("switchAuth").addEventListener("click",()=>S.authRecovery?(S.authRecovery=false,S.authRegister=true,toggleAuth()):toggleAuth());
+ $("switchAuth").addEventListener("click",toggleAuth);
+ $("authEmail").addEventListener("input",clearAuthCode);
  $("forgotAuth").addEventListener("click",openRecovery);
  $("sendAuthCode").addEventListener("click",()=>void sendAuthCode());
  $("keyForm").addEventListener("submit",e=>void verifyKey(e));
