@@ -6,7 +6,7 @@ const worker=readFileSync("standalone/worker.js","utf8"),client=readFileSync("st
 const html=readFileSync("standalone/index.html","utf8");
 test("the existing settings guide describes actual folding, keyboard actions, limits and backup",()=>{
  assert.match(html,/<details class="settings-entry" id="settingsGuide">/);
- for(const text of ["前五行","展开全文","收起","Shift + Enter","保存 TXT","不打包图片或附件","不是网站导入文件","保留 30 天","没有统一承诺"])assert.ok(html.includes(text),text);
+ for(const text of ["超过五行","展开全文","收起","Shift + Enter","保存 TXT","不打包图片或附件","不能导入恢复","保留 30 天","不承诺永久保存"])assert.ok(html.includes(text),text);
  assert.match(client,/USER_MESSAGE_PREVIEW_LINES=5/);
  assert.match(client,/e.key==="Enter"&&!e.shiftKey&&!e.isComposing/);
  assert.match(client,/settingsExportChat"\)\.addEventListener/);

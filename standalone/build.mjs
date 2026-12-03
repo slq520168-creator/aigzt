@@ -7,6 +7,11 @@ const output=resolve(process.argv[2]||resolve(here,"dist/worker.mjs"));
 let source=await readFile(resolve(here,"worker.js"),"utf8");
 const values=Object.fromEntries(await Promise.all(["index.html","style.css","client.js","admin/index.html","admin/style.css","admin/app.js"].map(async file=>[file,await readFile(resolve(here,file),"utf8")])));
 
+const version=source.match(/const VERSION="aigzt-cf-(\d+(?:\.\d+)+)(?:-|")/)?.[1];
+const releaseLabel="__AIGZT_RELEASE_LABEL__";
+if(!version||values["index.html"].split(releaseLabel).length!==2)throw Error("Missing standalone release label");
+values["index.html"]=values["index.html"].replace(releaseLabel,version);
+
 for(const [marker,file] of [["__HTML__","index.html"],["__CSS__","style.css"],["__CLIENT__","client.js"],["__ADMIN_HTML__","admin/index.html"],["__ADMIN_CSS__","admin/style.css"],["__ADMIN_JS__","admin/app.js"]]){
  if(source.split(marker).length!==2)throw new Error("Unexpected build placeholder: "+marker);
  source=source.replace(marker,()=>JSON.stringify(values[file]));

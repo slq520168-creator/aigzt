@@ -1156,11 +1156,11 @@ async function openSettings(expandUsage=false){
  if(!S.user&&expandUsage){show("authDialog");return}
  const dialog=$("settingsDialog");dialog.toggleAttribute("data-appearance-guest",!S.user);
  show("settingsDialog");closeMenu();syncAppearance();
- if(!S.user){for(const item of dialog.querySelectorAll(".settings-entry,.settings-about"))item.open=false;$("settingsAppearance").open=true;dialog.querySelector(".settings-scroll").scrollTop=0;return}
+ if(!S.user){for(const item of dialog.querySelectorAll("details.settings-entry"))item.open=false;$("settingsAppearance").open=true;dialog.querySelector(".settings-scroll").scrollTop=0;return}
  $("settingsEmail").textContent=S.user.email;
  syncChatTextSizeSettings();
  showDeviceMediaSettings();
- if(settingsStateOwner!==S.user.id){settingsStateOwner=S.user.id;for(const item of $("settingsDialog").querySelectorAll("details.settings-entry,.settings-about"))item.open=false;$("settingsDialog").querySelector(".settings-scroll").scrollTop=0;$("savedMessagesList").hidden=true;}
+ if(settingsStateOwner!==S.user.id){settingsStateOwner=S.user.id;for(const item of $("settingsDialog").querySelectorAll("details.settings-entry"))item.open=false;$("settingsDialog").querySelector(".settings-scroll").scrollTop=0;$("savedMessagesList").hidden=true;}
  $("settingsExportChat").disabled=!S.chatId;
  if(expandUsage){$("settingsUsage").open=true;void loadUsageOverview()}
  $("settingsDictationLang").value=settingsDictationLanguage();
@@ -1508,7 +1508,7 @@ function showDeviceMediaSettings(){
   panel=node("details","settings-entry");panel.id="deviceMediaSettings";
   const heading=node("summary","settings-row"),iconWrap=node("span","settings-entry-icon"),icon=node("span","ui-icon");
   icon.dataset.icon="folder";icon.setAttribute("aria-hidden","true");iconWrap.append(icon);
-  const label=node("span","settings-row-text"),hint=node("small","","图片与视频");hint.id="deviceMediaSummary";
+  const label=node("span","settings-row-text"),hint=node("small","","本机图片与视频");hint.id="deviceMediaSummary";
   label.append(node("strong","","存储空间"),hint);
   const chevron=node("span","settings-chevron ui-icon");chevron.dataset.icon="chevron-down";chevron.setAttribute("aria-hidden","true");
   heading.append(iconWrap,label,chevron);
@@ -1520,7 +1520,7 @@ function showDeviceMediaSettings(){
   clear.onclick=async()=>{const account=S.user?.id;if(!account||clear.disabled||!confirm("清理后，本机生成的图片和视频将无法恢复。确定清理？"))return;
    clear.disabled=true;try{await visitDeviceMedia(account,true);if(S.user?.id===account)await refreshDeviceMediaSettings(account)}catch{if(S.user?.id===account){total.textContent="清理失败，请重试";clear.disabled=false}}};
   actions.append(clear);body.append(total,images,videos,actions,note);panel.append(heading,body);
-  const anchor=$("settingsUsage");if(anchor)anchor.after(panel);else $("settingsDialog").querySelector(".settings-scroll").append(panel);
+  $("settingsUsage").after(panel);
   renderIcons(panel);
   panel.addEventListener("toggle",()=>{if(panel.open&&S.user)void refreshDeviceMediaSettings(S.user.id)});
  }
