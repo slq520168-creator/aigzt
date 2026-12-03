@@ -11,6 +11,15 @@ for(const [marker,file] of [["__HTML__","index.html"],["__CSS__","style.css"],["
  if(source.split(marker).length!==2)throw new Error("Unexpected build placeholder: "+marker);
  source=source.replace(marker,()=>JSON.stringify(values[file]));
 }
+for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"],["/* BUILD_ADMIN_TOOL_OVERRIDES */","admin/tool-overrides.js"]]){
+ if(source.split(marker).length!==2)throw Error("Missing Worker component marker: "+path);
+ const fragment=await readFile(resolve(here,path),"utf8");source=source.replace(marker,()=>fragment);
+}
+const begin=values["client.js"].indexOf("const CURATED_FREE_TOOLS="),end=values["client.js"].indexOf("// Favorites are independent",begin);
+if(begin<0||end<=begin)throw Error("Missing canonical free-tool catalog");
+const extract=new Function(values["client.js"].slice(begin,end)+";return [...EXTERNAL_FREE_TOOLS.filter(t=>!['视频','动图','贴纸'].includes(t.category)||VERIFIED_CREATION_LINKS.has(t.url)).map(t=>({...t,...MAINSTREAM_TOOL_META[t.url]})),...NATIVE_FREE_TOOLS];");
+if(source.split("__MANAGED_TOOLS_SEED__").length!==2)throw Error("Missing free-tool seed marker");
+source=source.replace("__MANAGED_TOOLS_SEED__",()=>JSON.stringify(extract()));
 const boot=values["index.html"].match(/<script>([\s\S]*?)<\/script>/);
 if(!boot||source.split("__BOOT_HASH__").length!==2)throw new Error("Theme boot integrity marker missing");
 source=source.replace("__BOOT_HASH__",createHash("sha256").update(boot[1]).digest("base64"));

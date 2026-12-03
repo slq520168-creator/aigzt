@@ -46,7 +46,9 @@ function overview(){
  surface.append(panel);void query(new URLSearchParams());
  async function query(q){
   const j=await load("overview?"+q,panel,"overview");if(!j)return;
-  table(panel,"用户与访问",["项目","数值"],[["累计注册",j.users.total],["今日新增",j.users.registeredToday],["所选期有可计量模型调用的用户",j.users.modelActive],["当前在线",j.users.online],["累计访客",j.visits.total],["独立访客",j.visits.unique],["访问来源",j.visits.sources]]);
+  table(panel,"用户与访问",["项目","数值"],[["累计注册",j.users.total],["今日新增",j.users.registeredToday],["所选期有可计量模型调用的用户",j.users.modelActive],["近5分钟访问设备（观测值）",j.users.online],["所选期页面访问",j.visits.total],["所选期独立浏览器",j.visits.unique]]);
+  for(const [key,label] of [["sources","访问来源"],["countries","国家"],["regions","地区"],["devices","设备"],["traffic","流量分类"]])if(Array.isArray(j.visits[key]))table(panel,label,["分类","页面访问"],j.visits[key].map(x=>[x.value,x.count]));
+  if(j.visits.coveragePartial)panel.append(make("p","历史访问仅含实际开始采集及保留期内的数据。"));
   table(panel,"模型用量",h,[["today","今日"],["week","本周"],["month","本月"],["all","累计"],["selected","所选期"]].map(([key,label])=>{const v=j.usage[key];return [label,v.calls,v.succeeded,v.failed,v.tokens,v.tokenUnknown,v.costUsd==null?null:usd.format(v.costUsd),v.costUnknown];}));
   table(panel,"已记录的工作任务",["总数","执行中","已完成","失败","暂停"],[[j.tasks.total,j.tasks.running,j.tasks.completed,j.tasks.failed,j.tasks.paused]]);
   const desc=make("p","时间：北京时间。用量和费用只展示现有记录；未计量不当成零。");desc.className="muted";panel.append(desc);
@@ -74,6 +76,14 @@ function users(){
     const next=u.role==="analyst"?null:"analyst";
     const repeat=()=>{if(view==="users")void query(page);};
     actions.append(adminInlineAction(next?"授予分析员":"撤销分析员",()=>api("roles",{userId:u.id,role:next}),repeat));
+    if(principal.capabilities?.loginHistory){
+     actions.append(button("登录记录",async()=>{
+      try{const history=await api("login-history?userId="+encodeURIComponent(u.id));if(view!=="users")return;
+       panel.querySelector(".login-history")?.remove();const target=make("div");target.className="login-history";
+       table(target,"该账号最近登录（保留 "+history.retentionDays+" 天）",["时间","IP","国家","地区","设备"],history.items.map(x=>[time(x.at),x.ip,x.country,x.region,x.device]));panel.append(target);
+      }catch(e){note(e.message,true);}
+     }));
+    }
     if(u.status==="enabled"||u.status==="disabled"){
      const disable=u.status==="enabled";
      actions.append(adminInlineAction(disable?"停用账号":"启用账号",()=>api("users/state",{userId:u.id,disabled:disable}),repeat));
@@ -125,6 +135,69 @@ async function connectors(){
  const j=await load("connectors",panel,"connectors");if(!j)return;
  table(panel,"已登记的连接器",["服务","已登记连接","涉及用户","最近变更","实时状态"],j.items.map(x=>[x.label,x.configured,x.users,time(x.updatedAt),x.liveStatus??"未检测"]));
 }
+function routing(){
+ const panel=make("div");surface.append(panel);void query();
+ async function query(){
+  const state=await load("routing",panel,"routing");if(!state)return;
+  const current=(kind,key)=>state.items.find(x=>x.kind===kind&&x.key===key);
+  const confirm=(payload,label)=>adminInlineAction(label,()=>{const {key,...params}=payload;return api("routing",{...params,revision:current(payload.kind,key)?.revision||0});},()=>{void query();});
+  const controls=make("div");
+  filters(controls,f=>{
+   field(f,"select","provider","供应商",state.modelSources.map(x=>[x,x]));
+   field(f,"input","model","现有模型 ID（* 为整个供应商）",{type:"text",required:true,maxLength:176,value:"*"});
+  },params=>{
+   const provider=params.get("provider"),model=params.get("model").trim(),key=provider+":"+model,record=current("model",key);
+   controls.querySelector(".selected-control")?.remove();
+   const chosen=make("div");chosen.className="selected-control";chosen.append(make("span",key+"："),confirm({kind:"model",provider,model,key,enabled:record?.enabled===false},record?.enabled===false?"启用":"停用"));controls.append(chosen);
+  });
+  panel.append(controls);
+  table(panel,"已设置的模型控制",["模型或供应商","状态","更新时间","操作"],state.items.filter(x=>x.kind==="model").map(x=>{
+   const i=x.key.indexOf(":"),provider=x.key.slice(0,i),model=x.key.slice(i+1);return [x.key,x.enabled?"启用":"停用",time(x.updated_at),confirm({kind:"model",provider,model,key:x.key,enabled:!x.enabled},x.enabled?"停用":"启用")];
+  }));
+  table(panel,"连接器平台开关",["连接器","新调用","操作"],state.connectorIds.map(id=>{
+   const enabled=current("connector",id)?.enabled!==false;
+   return [id,enabled?"允许":"禁止",confirm({kind:"connector",connector:id,key:id,enabled:!enabled},enabled?"停用":"启用")];
+  }));
+ }
+}
+function toolCatalog(){
+ const panel=make("div"),editor=make("div");let result=[],needle="",page=1;
+ filters(surface,f=>field(f,"input","q","工具名称、网址、分类",{type:"search",maxLength:140}),p=>{needle=p.get("q").trim().toLowerCase();page=1;show();});
+ surface.append(button("添加外部工具",()=>edit(null)),editor,panel);void refresh();
+ async function refresh(){
+  const j=await load("free-tools",panel,"tools");if(!j)return;result=j.items;show();
+ }
+ function show(){
+  panel.replaceChildren();const filtered=result.filter(t=>!needle||[t.data?.name,t.data?.category,t.url].some(x=>String(x||"").toLowerCase().includes(needle)));
+  const total=filtered.length;
+  table(panel,"免费工具目录（"+total+"）",["名称","类型","分类","地址","收费标注","排序","状态","操作"],filtered.slice((page-1)*25,page*25).map(x=>{
+   const actions=make("div");actions.className="row-actions";
+   actions.append(button("编辑",()=>edit(x)),adminInlineAction(x.enabled?"下架":"上架",()=>api("free-tools",{action:x.enabled?"unpublish":"republish",key:x.key,revision:x.revision}),()=>{void refresh();}));
+   return [x.data?.name,x.kind==="native"?"站内":"外部",x.data?.category,x.url,x.data?.access,x.rank,x.enabled?"上线":"下架",actions];
+  }));pager(panel,page,page*25<total,p=>{page=p;show();});
+ }
+ function edit(x){
+  editor.replaceChildren();const values=x?.data||{},isNative=x?.kind==="native";
+  editor.append(make("h2",x?"编辑工具":"新增外部工具"));
+  const form=make("form");
+  if(!x)field(form,"input","url","公开 HTTPS 地址",{type:"url",required:true,maxLength:990});
+  field(form,"input","name","名称",{value:values.name||"",maxLength:140,required:true});
+  field(form,"input","category","分类",{value:values.category||"",required:true,maxLength:40});
+  if(!isNative){
+   const tier=field(form,"select","access","访问方式",[["","未核实"],["free","免费"],["daily","每日额度"],["community","社区额度"],["trial","试用"],["paid","付费"],["local","本地运行"],["api","API"]]);
+   tier.value=values.access||"";
+   field(form,"input","note","补充说明",{value:values.note||"",maxLength:800});
+  }
+  field(form,"input","rank","排序（留空为默认）",{type:"number",min:0,max:100000,value:x?.rank??""});
+  const save=make("button","保存"),cancel=button("取消",()=>editor.replaceChildren());form.append(save,cancel);editor.append(form);
+  form.addEventListener("submit",async e=>{
+   e.preventDefault();save.disabled=true;const data=new FormData(form),patch={name:data.get("name"),category:data.get("category")};
+   if(!isNative){if(data.get("access"))patch.access=data.get("access");patch.note=data.get("note");}
+   const payload={action:x?"edit":"create",...(x?{key:x.key,revision:x.revision}:{url:data.get("url")}),patch,rank:data.get("rank")===""?null:Number(data.get("rank"))};
+   try{await api("free-tools",payload);if(view==="tools"){editor.replaceChildren();await refresh();}}catch(err){note(err.message,true);save.disabled=false;}
+  });
+ }
+}
 function go(key,label,paint){
  ++turn;view=key;title.textContent=label;surface.replaceChildren();
  for(const b of nav.querySelectorAll("button"))b.setAttribute("aria-current",b.dataset.key===key?"page":"false");
@@ -133,7 +206,7 @@ function go(key,label,paint){
 async function start(){
  try{
   principal=await api("session");document.getElementById("version").textContent=roles[principal.role]+" · "+principal.version;
-  const sections=[["overview","数据概览",overview],...(principal.role==="owner"?[["users","用户管理",users],["tasks","工作任务",tasks],["connectors","连接器",connectors]]:[]),["usage","统计与分析",usage],...(principal.role==="owner"?[["audit","权限审计",audit]]:[])];
+  const sections=[["overview","数据概览",overview],...(principal.role==="owner"?[["users","用户管理",users],["tasks","工作任务",tasks],["connectors","连接器",connectors],...(principal.capabilities?.routing?[["routing","模型与连接器管理",routing]]:[]),...(principal.capabilities?.toolControls?[["tools","免费工具管理",toolCatalog]]:[])]:[]),["usage","统计与分析",usage],...(principal.role==="owner"?[["audit","权限审计",audit]]:[])];
   for(const [key,label,paint] of sections){const b=button(label,()=>go(key,label,paint));b.dataset.key=key;nav.append(b);}
   go(...sections[0]);
  }catch(e){note(e.message,true);}

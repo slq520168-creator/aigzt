@@ -3623,6 +3623,7 @@ const EXTERNAL_FREE_TOOLS=[{"provider":"NightCafe","name":"NightCafe · AI 作�
 const FREE_TOOL_CATEGORIES=["全部","收藏","最近使用","Perchance","P作图","P聊天","P修图","角色创建","P编程","P写作","聊天","免注册","免费API","翻译","搜索","编程","作图","图生图","视频","修图","写作","办公","智能体","营销","API/开发","试用/付费","本地","综合","角色","互动","音频","识图","音乐","思维导图","目录"];
 const FREE_ACCESS_LABELS={free:"基础免费",daily:"限额免费",trial:"试用/评估",community:"社区共享",paid:"付费/待核",local:"本地运行",api:"免费API额度"};
 
+const NATIVE_FREE_TOOLS=[{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
 // Favorites are independent from recent activity, scoped to the signed-in account on this device.
 const FAVORITE_LIMIT=40;
 function favoriteScope(kind){return "aigzt:favorites:v1:"+kind+":"+String(S.user?.id||"guest")}
@@ -3873,11 +3874,47 @@ function freeToolGraphic(item){
  };
  graphic.retryLogo=update;update();return graphic;
 }
+let managedToolSnapshot=null,managedToolFetch=null,managedToolSignature="",managedToolStaleAt=0,managedToolLoadError=false;
+function managedToolDisabled(key){return managedToolSnapshot?.hidden.has(key)||false}
+function managedToolView(key,item){
+ const row=managedToolSnapshot?.updates.get(key);
+ return row?{...item,...row.patch,adminRank:row.rank}:item;
+}
+function managedExternalTools(){
+ const seed=EXTERNAL_FREE_TOOLS.map(item=>MAINSTREAM_TOOL_META[item.url]?{...item,...MAINSTREAM_TOOL_META[item.url]}:item);
+ const known=new Set(seed.map(item=>"site:"+item.url));
+ const out=seed.filter(item=>!managedToolDisabled("site:"+item.url)).map(item=>managedToolView("site:"+item.url,item));
+ if(managedToolSnapshot)for(const [key,row] of managedToolSnapshot.updates){
+  if(row.kind==="external"&&!known.has(key)&&typeof row.url==="string")out.push({...row.patch,url:row.url,adminRank:row.rank});
+ }
+ return out;
+}
+function refreshManagedFreeTools(){
+ if(managedToolFetch||Date.now()<managedToolStaleAt)return managedToolFetch;
+ managedToolLoadError=false;
+ managedToolFetch=api("/api/free-tools/overrides").then(data=>{
+  if(!Array.isArray(data.updates)||!Array.isArray(data.hiddenKeys))throw Error("目录配置无效");
+  const signature=JSON.stringify([data.updates,data.hiddenKeys]);
+  if(signature!==managedToolSignature){freeToolCards.clear();managedToolSignature=signature;}
+  managedToolSnapshot={hidden:new Set(data.hiddenKeys),updates:new Map(data.updates.map(row=>[row.key,row]))};
+  managedToolStaleAt=Date.now()+15000;
+ }).catch(()=>{managedToolLoadError=true;managedToolStaleAt=0;}).finally(()=>{managedToolFetch=null;if(S.freeToolsMode)renderFreeTools();});
+ return managedToolFetch;
+}
 function renderFreeTools(){
  freeToolsFilters();
+ if(!managedToolSnapshot){
+  $("freeToolsList").replaceChildren();
+  const empty=$("freeToolEmpty");empty.hidden=false;empty.replaceChildren();
+  if(managedToolLoadError){
+   empty.append(document.createTextNode("目录暂时无法加载 "));
+   const retry=node("button","","重试");retry.type="button";retry.onclick=()=>{void refreshManagedFreeTools();renderFreeTools();};empty.append(retry);
+  }else empty.textContent="正在加载工具目录…";
+  return;
+ }
  const search=$("freeToolsSearch").value.trim().toLowerCase(),category=S.freeToolsCategory,seen=new Set(),list=$("freeToolsList");
  const desired=[],recent=category==="最近使用",favorites=category==="收藏",favoriteKeys=new Set(readFavorites("tools").map(x=>x.key)),recentRank=new Map(recent?freeToolRecentRead().map((key,index)=>[key,index]):[]);
- const hits=EXTERNAL_FREE_TOOLS.map(item=>MAINSTREAM_TOOL_META[item.url]?{...item,...MAINSTREAM_TOOL_META[item.url]}:item).filter(item=>{
+ const hits=managedExternalTools().filter(item=>{
   if(["视频","动图","贴纸"].includes(item.category)&&!VERIFIED_CREATION_LINKS.has(item.url))return false;
   const categories=Array.isArray(item.categories)?[...item.categories]:[item.category];
   if(category==="图生图"&&(!item.verified||!["free","daily","community"].includes(item.access))&&!VERIFIED_CREATION_LINKS.has(item.url))return false;
@@ -3900,6 +3937,7 @@ function renderFreeTools(){
  // Each category starts with the exact upstream sites used by this website.
  const originalRank=new Map(ORIGINAL_GENERATION_SITES.map((item,index)=>[item.url,index]));
  hits.sort((a,b)=>{
+  const ap=a.adminRank??Infinity,bp=b.adminRank??Infinity;if(ap!==bp)return ap-bp;
   if(category==="P作图"||category==="P修图"){
    const rank=t=>{const i=PERCHANCE_COMMUNITY_TOOLS.findIndex(x=>x.url===t.url);return i<0?Infinity:i};
    const aRank=rank(a),bRank=rank(b);if(aRank!==bRank)return aRank-bRank;
@@ -3921,7 +3959,7 @@ function renderFreeTools(){
    :Number(Boolean(b.verified))-Number(Boolean(a.verified));
  });
  let nativeCount=0;
- const builtin=[{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
+ const builtin=NATIVE_FREE_TOOLS.filter(item=>!managedToolDisabled("model:tool:"+item.id)).map(item=>managedToolView("model:tool:"+item.id,item)).sort((a,b)=>(a.adminRank??Infinity)-(b.adminRank??Infinity));
  for(const item of builtin){const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node("button","free-tool-card");card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function","本站 · 自动模式可用"));card.onclick=()=>{if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;$("prompt").focus({preventScroll:true});if(item.tool==="ocr")showAttachMenu()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
  for(const item of hits){
   const key="site:"+item.url;
@@ -3984,7 +4022,7 @@ function setFreeToolsMode(enabled){
  if(enabled){
   $("conversation").hidden=true;
   $("composerArea").hidden=true;
-  $("navFreeTools").classList.add("active");renderFreeTools();$("freeToolsBoard").hidden=false;void freeToolRecentHydrate();void syncCatalogFavorites("tools");syncWorkspaceRoute("tools");
+  $("navFreeTools").classList.add("active");void refreshManagedFreeTools();renderFreeTools();$("freeToolsBoard").hidden=false;void freeToolRecentHydrate();void syncCatalogFavorites("tools");syncWorkspaceRoute("tools");
  }else{
   $("freeToolsBoard").hidden=true;$("composerArea").hidden=false;$("navFreeTools").classList.remove("active");
   $("conversation").hidden=false;syncWorkspaceRoute("");

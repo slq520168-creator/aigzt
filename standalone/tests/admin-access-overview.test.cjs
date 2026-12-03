@@ -4,12 +4,13 @@ const worker=fs.readFileSync(path.join(__dirname,"../worker.js"),"utf8");
 const migrations=path.join(__dirname,"../migrations");
 const owner="4dd84000-00f1-4d05-a820-000000000001",staff="4dd84000-00f1-4d05-a820-000000000002",outsider="4dd84000-00f1-4d05-a820-000000000003";
 const at=Date.parse("2026-12-03T01:00:00Z"),email="owner@example.test",dirname=path.join(__dirname,"..");
-async function fixture(){
+async function fixture(opts={}){
  const db=new DatabaseSync(":memory:");
  db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,passhash TEXT,salt TEXT,created_at INTEGER);CREATE TABLE sessions(tokenhash TEXT PRIMARY KEY,user_id TEXT,expires_at INTEGER,created_at INTEGER);CREATE TABLE messages(id TEXT,user_id TEXT,created_at INTEGER);CREATE TABLE imai_work_tasks(id TEXT,user_id TEXT,provider TEXT,role TEXT,state TEXT,created_at INTEGER,updated_at INTEGER,prompt TEXT,result TEXT);CREATE TABLE imai_deep_links(user_id TEXT,kind TEXT,scope TEXT,ciphertext TEXT,updated_at INTEGER);CREATE TABLE imai_work_repositories(user_id TEXT,full_name TEXT,ciphertext TEXT,updated_at INTEGER);CREATE TABLE imai_work_connections(user_id TEXT,provider TEXT,ciphertext TEXT,updated_at INTEGER);");
- for(const f of ["20261128-daily-model-usage.sql","20261202-model-usage-receipts.sql","20261203-admin-roles.sql"])db.exec(fs.readFileSync(path.join(migrations,f),"utf8"));
+ for(const f of ["20261128-daily-model-usage.sql","20261202-model-usage-receipts.sql","20261203-admin-roles.sql","20261203-admin-routing-controls.sql","20261203-admin-tool-overrides.sql","20261203-admin-visit-metrics.sql"])db.exec(fs.readFileSync(path.join(migrations,f),"utf8"));
  const assets=worker.replace("__ADMIN_HTML__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/index.html"),"utf8"))).replace("__ADMIN_CSS__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/style.css"),"utf8"))).replace("__ADMIN_JS__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/app.js"),"utf8")));
- const route=new Function(assets.replace("const HTML=__HTML__;","const HTML='chat';").replace("const CSS=__CSS__;","const CSS='';").replace("const CLIENT=__CLIENT__;","const CLIENT='';").replace("export default {","return {"))();
+ const route=opts.built?(await import(require("node:url").pathToFileURL(opts.built).href)).default:
+  new Function(assets.replace("const HTML=__HTML__;","const HTML='chat';").replace("const CSS=__CSS__;","const CSS='';").replace("const CLIENT=__CLIENT__;","const CLIENT='';").replace("export default {","return {"))();
  const DB={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:db.prepare(sql).run(...args)})}}}},batch:async stmts=>{db.exec("BEGIN");try{const out=[];for(const stmt of stmts)out.push(await stmt.run());db.exec("COMMIT");return out;}catch(e){db.exec("ROLLBACK");throw e}}};
  const env={DB,AIGZT_ADMIN_OWNER_ID:owner};
  for(const [id,mail] of [[owner,email],[staff,"staff@example.test"],[outsider,"ordinary@example.test"]])
@@ -137,4 +138,41 @@ test("suspended account cannot obtain a new session with a valid password; enabl
  await call("/api/admin/users/state",1,cfg,"POST",{userId:outsider,disabled:false});
  assert.equal((await (await call("/api/me",3,cfg)).json()).user,null);
  const accepted=await call("/api/login",1,cfg,"POST",login);assert.equal(accepted.status,200);assert.match(accepted.headers.get("set-cookie"),/HttpOnly; Secure; SameSite=Lax/);
+});
+
+
+test("routing controls are owner-only and revision-scoped; an exact model can be disabled without changing other models",async()=>{
+ const {call,db}=await fixture(),cfg={AIGZT_ADMIN_ROUTE_CONTROLS:"1"},url="/api/admin/routing";
+ const payload={kind:"model",provider:"groq",model:"*",enabled:false,revision:0};
+ assert.equal((await call(url,2,cfg,"POST",payload)).status,403);
+ assert.equal((await call(url,1,cfg,"POST",{...payload,provider:"invalid-host"})).status,400);
+ assert.equal((await call(url,1,cfg,"POST",payload)).status,200);
+ const denied=await call("/api/chat",1,cfg,"POST",{provider:"groq",model:"openai/gpt-oss-20b",chatMode:"personal",message:"hello"});
+ assert.equal(denied.status,409);assert.equal((await denied.json()).code,"ROUTE_DISABLED");
+ assert.equal((await call(url,1,cfg,"POST",{...payload,enabled:true})).status,409);
+ assert.equal((await call(url,1,cfg,"POST",{...payload,enabled:true,revision:1})).status,200);
+ const route=(await (await call(url,1,cfg)).json()).items.find(x=>x.key==="groq:*");
+ assert.equal(route.enabled,true);assert.equal(route.revision,2);
+ const audit=db.prepare("SELECT enabled,actor_user_id FROM aigzt_admin_route_audit ORDER BY id").all();
+ assert.deepEqual(audit.map(x=>[x.enabled,x.actor_user_id]),[[0,owner],[1,owner]]);
+});
+
+test("built catalog manages real tools under the same owner gate and never publishes disabled data",async()=>{
+ const os=require("node:os"),{execFileSync}=require("node:child_process");
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"aigzt-built-catalog-")),bundle=path.join(dir,"worker.mjs");
+ try{
+  execFileSync(process.execPath,[path.join(dirname,"build.mjs"),bundle],{stdio:"pipe"});
+  const {call}=await fixture({built:bundle}),cfg={AIGZT_ADMIN_TOOL_CONTROLS:"1"};
+  assert.equal((await call("/api/admin/free-tools",2,cfg)).status,403);
+  const list=await (await call("/api/admin/free-tools",1,cfg)).json();
+  const tool=list.items.find(x=>x.kind==="external"&&x.enabled);assert.ok(tool.url.startsWith("https://"));
+  assert.ok(list.items.some(x=>x.key==="model:tool:ocr"));
+  const created=await call("/api/admin/free-tools",1,cfg,"POST",{action:"create",url:"https://example.com/aigzt-directory",patch:{name:"目录测试记录",category:"综合",access:"trial"},rank:2});
+  assert.equal(created.status,200);const sample=(await created.json()).item;
+  assert.equal((await call("/api/admin/free-tools",1,cfg,"POST",{action:"unpublish",key:sample.key,revision:sample.revision})).status,200);
+  assert.equal((await call("/api/admin/free-tools",1,cfg,"POST",{action:"unpublish",key:tool.key,revision:tool.revision})).status,200);
+  const visible=await (await call("/api/free-tools/overrides",null,cfg)).json();
+  assert.ok(visible.hiddenKeys.includes(tool.key));assert.ok(!visible.hiddenKeys.includes(sample.key));
+  assert.doesNotMatch(JSON.stringify(visible),/aigzt-directory|目录测试记录/);
+ }finally{fs.rmSync(dir,{force:true,recursive:true});}
 });

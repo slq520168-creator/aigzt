@@ -13,8 +13,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.187-admin-work";
-const ASSET_VERSION="706-chat-glass";
+const VERSION="aigzt-cf-5.188-admin-controls";
+const ASSET_VERSION="707-managed-tools";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -152,7 +152,7 @@ async function verifyEmailCode(email,code,challenge,mode){
   throw error;
  }
 }
-async function authentication(req,env,action){
+async function authentication(req,env,action,ctx){
  const value=await parseJSON(req),email=String(value.email||"").trim().toLowerCase(),pass=String(value.password||"");
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>150)return fail("邮箱格式不正确");
  if(pass.length<8||pass.length>160)return fail("密码长度须为8至160位");
@@ -171,7 +171,9 @@ async function authentication(req,env,action){
  const row=await dbGet(env.DB,"SELECT id,email,passhash,salt FROM users WHERE email=?",email);
  const hashed=await passwordHash(pass,row?.salt||"e0".repeat(16));
  if(!row||!equal(hashed,row.passhash))return fail("邮箱或密码不正确",401);
- return response({ok:true,user:{id:row.id,email:row.email}},200,{"set-cookie":await createSession(env,row.id)});
+ const cookie=await createSession(env,row.id);
+ if(env.AIGZT_ADMIN_LOGIN_HISTORY==="1")adminRecordLoginHistory(req,env,ctx,row.id);
+ return response({ok:true,user:{id:row.id,email:row.email}},200,{"set-cookie":cookie});
 }
 async function resetPassword(req,env){
  const value=await parseJSON(req),email=String(value.email||"").trim().toLowerCase(),pass=String(value.password||"");
@@ -340,6 +342,7 @@ async function autoFreeAttachmentReply(env,plan,messages,level,forward,remaining
  const blocked=new Set();
  for(let index=0;index<Math.min(candidates.length,6);index++){
   const r=candidates[index];if(blocked.has(r.provider))continue;
+  if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1"&&!await adminRoutingAllowed(env,"model",r.provider+":"+r.model))continue;
   const budget=remaining();if(budget<2500)break;
   const started=Date.now(),{provider,model,key}=r,apiKey=provider==="groq"?env.GROQ_FREE_KEY:env.OPENROUTER_FREE_KEY;
   const more=candidates.slice(index+1,6).some(x=>!blocked.has(x.provider));
@@ -1397,6 +1400,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
  }
  const errors=[];let attempts=0;
  for await(const source of candidates()){
+  if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1"&&!await adminRoutingAllowed(env,"model",source.id+":"+source.model))continue;
   if(shouldStop&&await shouldStop())throw Object.assign(Error("创作已停止"),{code:"FILM_CANCELLED"});
   if(sharedAuto&&attempts>=(taskPolicy?.workModel?3:6))break;
   const remaining=timeBudget-(Date.now()-started);
@@ -1723,6 +1727,7 @@ async function chatAgentFollowup(env,user,body,ctx,markMutation){
 
 async function chatAgentTurn(req,env,user,body,markMutation){
  if(body.chatMode!=="personal"||body.agent!=="manus"||body.agentConsent!==true)throw workError("Manus 仅在个人模式经授权使用",403);
+ if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1"){await requireAdminRoute(env,"connector","manus");if(body.repositoryId)await requireAdminRoute(env,"connector","github");}
  const prompt=String(body.message||"").trim(),id=String(body.requestId||"");
  if(!prompt||prompt.length>6000||! /^[a-f0-9-]{36}$/i.test(id)||body.continueFrom||body.attachments?.length)throw workError("请输入任务文字；此线路暂不传送附件或普通回复续写");
  await workSchema(env);
@@ -1962,6 +1967,7 @@ async function deepRun(env,user,ctx,chatId,name,a){
  const r=ctx.repo;
  if(name.startsWith("repo_")){
   if(!r)throw workError("仓库未授权",403);
+  if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"connector","github");
   const key=await deepRepoKey(env,user,r),readOnly=["repo_tree","repo_read","repo_search","repo_workflows"].includes(name),head=readOnly?(ctx.repoHead??=await deepHead(r,key)):await deepHead(r,key);
   if(["repo_tree","repo_read","repo_search"].includes(name)){
    const path=deepPath(a.path,name!=="repo_read"),tree=await deepTree(ctx,r,key,head),entry=tree.items.find(x=>x.path===path);
@@ -1998,6 +2004,7 @@ async function deepRun(env,user,ctx,chatId,name,a){
   throw workError("未知仓库操作");
  }
  const c=ctx.links.find(x=>x.id===a.connector_id);if(!c)throw workError("连接器未授权",403);
+ if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"connector",c.kind);
  const key=await revealKey(env,user.id,"deep-link:"+c.id,c.iv,c.ciphertext),url=deepURL(c);
  if(name==="database_query"&&["supabase","d1"].includes(c.kind)){
   const sql=String(a.sql||"").trim();if(!sql||sql.length>12000||typeof a.write!=="boolean"||workSensitive(sql))throw workError("SQL 无效或含密钥");
@@ -2049,6 +2056,7 @@ async function deepApprove(env,user,ctx,chatId,id){
   throw workError("原操作已使用或执行结果待核对，禁止重复执行",409);
  }
  if(Date.now()-row.created_at>30*60000)throw workError("确认编号已过期",409);
+ if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"connector",r?"github":c.kind);
  const claim=await dbRun(env.DB,"UPDATE imai_deep_plans SET state='executing' WHERE user_id=? AND id=? AND state='pending'",user.id,id);
  if(!claim.meta?.changes)throw workError("操作已提交，禁止重复执行",409);
  try{
@@ -2200,6 +2208,7 @@ async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,par
  const typed=typeof body.message==="string"?body.message.trim():"",longPersonal=personalLongChat(body),textLimit=longPersonal?PERSONAL_CHAT_REQUEST_BYTES:ATTACHMENT_TEXT_MAX;
  if((body.chatMode!=="personal"||provider==="free")&&(body.repositoryId||body.repositoryFiles||body.repositoryConsent||body.agent||body.agentTaskId||body.agentConnectorIds?.length||body.deepWork||body.connectorRequest===true))throw workError("仅个人模式开放仓库、连接器和工作任务",403);
  const customRoute=customModelId(provider);
+ if(!customRoute&&typeof body.model==="string"&&env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"model",provider+":"+body.model);
  if(customRoute&&(body.chatMode!=="personal"||body.agent||body.deepWork||body.outputImages||body.imageOnly))throw customModelError("自定义模型仅支持个人模式文字聊天",403);
  if(body.agent)return chatAgentTurn(req,env,user,body,markMutation);
  if(body.connectorRequest===true||/^连接器[：:]/.test(typed))throw workError("请从聊天输入框选择已授权的连接器",400);
@@ -2374,6 +2383,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    const persistRound=messageId?reads=>deepSaveCheckpoint(env,user,chatId,messageId,deepCtx,model,reads,body.requestId).catch(()=>false):null;
    result=await deepAgent(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan?.parts||[],recordAttempt,onActivity,persistRound);primarySucceeded=true;
   }else if(provider==="free"){
+   if(sharedModel&&env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"model","openrouter:"+sharedModel);
    result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,forward,remaining,recordQuota,recordAttempt):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,remaining(),false,replyLevel,false,true,true,forward,recordQuota,null,null,recordAttempt);
   }else if(customConnection){
    const key=await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext),started=Date.now();
@@ -2674,8 +2684,8 @@ async function archiveAttachmentText(obj,type){
 
 function attachmentType(name,declared){
  const mime=String(declared||"").toLowerCase().split(";")[0].trim(),ext=String(name||"").toLowerCase().split(".").pop();
- if(ext==="xlsx"&&(!mime||[XLSX_MIME,ZIP_MIME,"application/x-zip-compressed","application/octet-stream","application/vnd.ms-excel"].includes(mime)))return XLSX_MIME;
- if(ext==="zip"&&(!mime||[ZIP_MIME,"application/x-zip-compressed","application/x-zip","application/octet-stream"].includes(mime)))return ZIP_MIME;
+ if(ext==="xlsx")return !mime||[XLSX_MIME,ZIP_MIME,"application/x-zip-compressed","application/octet-stream","application/vnd.ms-excel"].includes(mime)?XLSX_MIME:null;
+ if(ext==="zip")return !mime||[ZIP_MIME,"application/x-zip-compressed","application/x-zip","application/octet-stream"].includes(mime)?ZIP_MIME:null;
  const mapped=Object.hasOwn(ATTACHMENT_TEXT_EXTENSIONS,ext)?ATTACHMENT_TEXT_EXTENSIONS[ext]:null;
  if(mapped){
   if(!mime||mime==="application/octet-stream"||ATTACHMENT_TEXT_TYPES.has(mime)||mime==="application/x-javascript"||mime==="application/typescript"||mime==="video/mp2t"&&ext==="ts")return mapped;
@@ -4588,8 +4598,9 @@ async function adminOverview(env,params){
  const users=dbGet(env.DB,"SELECT COUNT(*) total,COUNT(CASE WHEN created_at>=? AND created_at<? THEN 1 END) registeredToday FROM users",fixed.today.start,fixed.today.end);
  const activity=dbGet(env.DB,"SELECT COUNT(DISTINCT user_id) n FROM model_usage_receipts"+(active.length?" WHERE started_at>=? AND started_at<?":""),...active);
  const tasks=dbGet(env.DB,"SELECT COUNT(*) total,COUNT(CASE WHEN lower(state) IN ('running','processing','in_progress','working') THEN 1 END) running,COUNT(CASE WHEN lower(state) IN ('complete','completed','succeeded') THEN 1 END) completed,COUNT(CASE WHEN lower(state) IN ('failed','error') THEN 1 END) failed,COUNT(CASE WHEN lower(state)='paused' THEN 1 END) paused FROM imai_work_tasks");
- const [userRows,activeRows,taskRows,...usage]=await Promise.all([users,activity,tasks,...Object.values(fixed).map(x=>adminUsage(env.DB,x)),adminUsage(env.DB,w)]);
- return response({ok:true,timezone:"Asia/Shanghai",window:w,users:{...userRows,modelActive:activeRows.n,online:null},visits:{total:null,unique:null,sources:null},tasks:{...taskRows,source:"imai_work_tasks"},usage:{today:usage[0],week:usage[1],month:usage[2],all:usage[3],selected:usage[4],remainingQuota:null}});
+ const observed=env.AIGZT_ADMIN_VISIT_METRICS==="1"?adminVisitSummary(env,w,now):{online:null,visits:{total:null,unique:null,sources:null}};
+ const [userRows,activeRows,taskRows,visits,...usage]=await Promise.all([users,activity,tasks,observed,...Object.values(fixed).map(x=>adminUsage(env.DB,x)),adminUsage(env.DB,w)]);
+ return response({ok:true,timezone:"Asia/Shanghai",window:w,users:{...userRows,modelActive:activeRows.n,online:visits.online},visits:visits.visits,tasks:{...taskRows,source:"imai_work_tasks"},usage:{today:usage[0],week:usage[1],month:usage[2],all:usage[3],selected:usage[4],remainingQuota:null}});
 }
 async function adminUsers(env,params){
  const search=String(params.get("q")||"").trim().slice(0,150).toLowerCase();
@@ -4736,13 +4747,57 @@ async function adminPage(req,env,path){
  const item=assets.get(path==="/admin/"?"/admin":path);if(!item)return fail("管理页面不存在",404);
  return new Response(req.method==="HEAD"?null:item[1](),{headers:secureHeaders({"content-type":item[0]+"; charset=utf-8","cache-control":"no-store","x-robots-tag":"noindex,nofollow"})});
 }
+/* BUILD_ADMIN_VISITS */
+/* BUILD_ADMIN_TOOL_OVERRIDES */
+const managedToolsSeed=()=>__MANAGED_TOOLS_SEED__;
+const ADMIN_CONNECTOR_IDS=new Set(["github","worker","pages","supabase","d1","manus","jules"]);
+const adminRoutingOn=env=>env.AIGZT_ADMIN_ROUTE_CONTROLS==="1";
+async function adminRoutingAllowed(env,kind,key){
+ if(!adminRoutingOn(env))return true;
+ const row=await dbGet(env.DB,"SELECT 1 AS denied FROM aigzt_admin_route_controls WHERE kind=? AND enabled=0 AND (key=? OR (?='model' AND key=substr(?,1,instr(?,':'))||'*')) LIMIT 1",kind,key,kind,key,key);
+ return !row;
+}
+async function requireAdminRoute(env,kind,key){
+ if(!await adminRoutingAllowed(env,kind,key))throw Object.assign(workError(kind==="model"?"该模型已由站点所有者停用":"该连接器已由站点所有者停用",409),{code:"ROUTE_DISABLED"});
+}
+async function adminRouting(env){
+ if(!adminRoutingOn(env))return response({ok:true,active:false,items:[],modelSources:[],connectorIds:[]});
+ const items=await env.DB.prepare("SELECT kind,key,enabled,revision,updated_at FROM aigzt_admin_route_controls ORDER BY kind,key LIMIT 300").bind().all();
+ return response({ok:true,active:true,items:items.results.map(x=>({...x,enabled:x.enabled===1})),modelSources:["free",...Object.keys(HOSTS)],connectorIds:[...ADMIN_CONNECTOR_IDS]});
+}
+async function adminSetRouting(req,env,user){
+ if(!adminRoutingOn(env))return fail("平台路由管理尚未启用",503);
+ const b=await parseJSON(req,2048),kind=b?.kind;let key;
+ if(typeof b?.enabled!=="boolean"||!Number.isSafeInteger(b.revision)||b.revision<0)return fail("状态或版本参数无效",400);
+ if(kind==="connector"&&ADMIN_CONNECTOR_IDS.has(b.connector))key=b.connector;
+ if(kind==="model"&&typeof b.provider==="string"&&(b.provider==="free"||Object.hasOwn(HOSTS,b.provider))&&typeof b.model==="string"&&(b.model==="*"||/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,175}$/.test(b.model)))key=b.provider+":"+b.model;
+ if(!key)return fail("模型或连接器不在现有路由范围",400);
+ const row=await dbGet(env.DB,"SELECT enabled,revision FROM aigzt_admin_route_controls WHERE kind=? AND key=?",kind,key);
+ if((row?.revision??0)!==b.revision)return fail("该设置已被修改，请刷新后再操作",409);
+ const value=Number(b.enabled);if((row?.enabled??1)===value)return response({ok:true,changed:false,key,revision:b.revision});
+ const at=Date.now(),result=row?await dbRun(env.DB,"UPDATE aigzt_admin_route_controls SET enabled=?,revision=revision+1,changed_by=?,updated_at=? WHERE kind=? AND key=? AND revision=?",value,user.id,at,kind,key,b.revision):
+  await dbRun(env.DB,"INSERT INTO aigzt_admin_route_controls(kind,key,enabled,revision,changed_by,updated_at) VALUES(?,?,?,1,?,?) ON CONFLICT(kind,key) DO NOTHING",kind,key,value,user.id,at);
+ if(result.meta?.changes!==1)return fail("该设置已被修改，请刷新后再操作",409);
+ return response({ok:true,changed:true,key,revision:b.revision+1});
+}
+async function managedToolsAdmin(req,env,user){
+ if(env.AIGZT_ADMIN_TOOL_CONTROLS!=="1")return fail("免费工具管理尚未启用",503);
+ const seed=managedToolsSeed();
+ if(req.method==="GET")return response({ok:true,items:await AdminToolOverrides.list(env.DB,seed)});
+ if(req.method!=="POST")return fail("不支持此管理操作",405);
+ const b=await parseJSON(req,14000);
+ if(["视频","动图","贴纸"].includes(b?.patch?.category)&&!seed.some(x=>x.category===b.patch.category&&"site:"+x.url===b.key))return fail("此分类需要已核验的入口，不能由未验证链接直接发布",400);
+ return response({ok:true,item:await AdminToolOverrides.mutate(env.DB,seed,user.id,b)});
+}
 async function adminApi(req,env,user,url){
- const path=url.pathname,rights=await adminAccess(env,user,["/api/admin/users","/api/admin/roles","/api/admin/audit","/api/admin/tasks","/api/admin/connectors","/api/admin/users/state"].includes(path));
+ const path=url.pathname,rights=await adminAccess(env,user,["/api/admin/users","/api/admin/roles","/api/admin/audit","/api/admin/tasks","/api/admin/connectors","/api/admin/users/state","/api/admin/routing","/api/admin/free-tools","/api/admin/login-history"].includes(path));
  if(!rights.role)return fail(rights.error,rights.status);
+ if(path==="/api/admin/free-tools")return managedToolsAdmin(req,env,user);
  if(req.method==="POST"&&path==="/api/admin/roles")return adminSetRole(req,env,user);
  if(req.method==="POST"&&path==="/api/admin/users/state")return adminSetUserState(req,env,user);
+ if(req.method==="POST"&&path==="/api/admin/routing")return adminSetRouting(req,env,user);
  if(req.method!=="GET")return fail("不支持此管理操作",405);
- if(path==="/api/admin/session")return response({ok:true,role:rights.role,version:VERSION});
+ if(path==="/api/admin/session")return response({ok:true,role:rights.role,version:VERSION,capabilities:{toolControls:env.AIGZT_ADMIN_TOOL_CONTROLS==="1",routing:adminRoutingOn(env),loginHistory:env.AIGZT_ADMIN_LOGIN_HISTORY==="1"}});
  if(path==="/api/admin/audit"){
   const page=Number(url.searchParams.get("page")||1);if(!Number.isSafeInteger(page)||page<1||page>4000)return fail("分页参数无效",400);
   const data=await env.DB.prepare("SELECT id,actor_user_id,target_user_id,action,created_at FROM aigzt_admin_audit ORDER BY created_at DESC,id ASC LIMIT 51 OFFSET ?").bind((page-1)*50).all();
@@ -4753,6 +4808,8 @@ async function adminApi(req,env,user,url){
  if(path==="/api/admin/usage/export")return adminUsageExport(env,url.searchParams);
  if(path==="/api/admin/tasks")return adminTasks(env,url.searchParams);
  if(path==="/api/admin/connectors")return adminConnectors(env);
+ if(path==="/api/admin/routing")return adminRouting(env);
+ if(path==="/api/admin/login-history")return env.AIGZT_ADMIN_LOGIN_HISTORY==="1"?adminLoginHistory(env,user,url.searchParams):fail("登录历史未启用",503);
  if(path==="/api/admin/users")return adminUsers(env,url.searchParams);
  return fail("管理接口不存在",404);
 }
@@ -4773,7 +4830,7 @@ async function main(req,env,ctx){
   const document=staticResponse(HTML,"text/html; charset=utf-8");
   // Only the explicit IM entry point may be framed, and only by the canonical IM origin.
   // CSP remains the enforcement boundary; ordinary pages and all other assets retain DENY.
-  if(url.searchParams.get("embed")!=="im")return document;
+  if(url.searchParams.get("embed")!=="im")return env.AIGZT_ADMIN_VISIT_METRICS==="1"?adminRecordNavigation(req,env,ctx,document):document;
   const headers=new Headers(document.headers);
   headers.delete("x-frame-options");
   headers.set("content-security-policy",headers.get("content-security-policy").replace("frame-ancestors 'none'","frame-ancestors https://youxuansi.online"));
@@ -4813,6 +4870,7 @@ async function main(req,env,ctx){
  }
  const user=await getUser(req,env);
  if(path.startsWith("/api/admin/"))return adminApi(req,env,user,url);
+ if(path==="/api/free-tools/overrides"&&req.method==="GET")return response({ok:true,...(env.AIGZT_ADMIN_TOOL_CONTROLS==="1"?await AdminToolOverrides.publicChanges(env.DB):{updates:[],hiddenKeys:[]})});
  if(path==="/api/catalog-favorites"&&req.method==="POST")return catalogFavorites(req,env,user);
  if(path==="/api/models"&&req.method==="GET")return response(await listModels(env));
  if(path==="/api/free/status"&&req.method==="GET")return response({ok:true,routes:await freeRouteCatalog(env)});
@@ -4827,7 +4885,7 @@ async function main(req,env,ctx){
   try{const result=await issueEmailCode(email,mode);return response({ok:true,challenge:result.challenge,expiresIn:result.expires_in,resendAfter:result.resend_after})}catch(error){return fail(error.message==="send_too_frequent"?"发送过于频繁，请稍后再试":"验证码发送失败",error.status||502)}
  }
  if(path==="/api/reset-password"&&req.method==="POST")return resetPassword(req,env);
- if(path==="/api/login"&&req.method==="POST")return authentication(req,env,"login");
+ if(path==="/api/login"&&req.method==="POST")return authentication(req,env,"login",ctx);
  if(path==="/api/logout"&&req.method==="POST"){
   const match=(req.headers.get("cookie")||"").match(/aigzt_session=([a-f0-9]{64})/);
   if(match)await dbRun(env.DB,"DELETE FROM sessions WHERE tokenhash=?",await sha(match[1]));
@@ -5129,6 +5187,7 @@ async function main(req,env,ctx){
  return fail("接口不存在",404);
 }
 export default {
+ async scheduled(_event,env,ctx){if(env.AIGZT_ADMIN_ANALYTICS_RETENTION==="1")ctx.waitUntil(adminPurgeVisitMetrics(env));},
  async fetch(req,env,ctx){
   try{
    const pending=main(req,env,ctx);
