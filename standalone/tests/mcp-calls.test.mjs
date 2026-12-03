@@ -50,7 +50,8 @@ test("You.com one user-initiated call, plain bounded output and durable replay g
  assert.deepEqual(h.calls.map(x=>x.parsed.method),["initialize","notifications/initialized","tools/list","tools/call"]);
  assert.ok(h.calls.every(x=>!x.opt.headers.has("Authorization")&&x.opt.redirect==="manual"));
  assert.equal(h.calls.at(-1).opt.headers.get("Mcp-Session-Id"),"public-session");
- assert.equal(h.calls.at(-1).opt.headers.get("X-Allowed-Tools"),"you-search");
+ assert.ok(h.calls.every(x=>!x.opt.headers.has("X-Allowed-Tools")));
+ assert.equal(h.calls.at(-1).opt.headers.get("Mcp-Name"),"you-search");
  assert.deepEqual(h.calls.at(-1).parsed.params,{name:"you-search",arguments:{query:"Cloudflare Worker documentation",count:3,safesearch:"strict"}});
  h.advance();assert.equal((await h.call(h.input())).status,409);assert.equal(h.calls.length,4);
 });

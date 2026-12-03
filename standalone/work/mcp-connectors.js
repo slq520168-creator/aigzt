@@ -96,7 +96,6 @@ async function mcpDetect(endpoint,token,selected=null){
   const id=notification?undefined:++seq;
   const headers=new Headers({"Content-Type":"application/json","Accept":"application/json, text/event-stream","Mcp-Method":method});
   if(token)headers.set("Authorization","Bearer "+token);
-  if(selected&&endpoint.url==="https://api.you.com/mcp/free")headers.set("X-Allowed-Tools","you-search");
   if(method==="tools/call")headers.set("Mcp-Name",selected.name);
   if(endpoint.url==="https://api.githubcopilot.com/mcp/")headers.set("X-MCP-Readonly","true");
   if(revision)headers.set("MCP-Protocol-Version",revision);
