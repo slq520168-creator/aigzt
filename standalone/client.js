@@ -5937,8 +5937,8 @@ function closeChatToolsPanel(){
 }
 function syncChatToolsOwner(){
  const owner=S.user?.id||null;if(chatTools.owner===owner)return;
- closeChatToolsPanel();
- Object.assign(chatTools,{links:[],linkIds:[],owner,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,epoch:chatTools.epoch+1,loaded:{repo:false,connector:false},flights:{},busy:false});
+ closeChatToolsPanel();clearRepoCatalogMemory();
+ Object.assign(chatTools,{repoCatalogValidated:false,links:[],linkIds:[],owner,repos:[],repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,epoch:chatTools.epoch+1,loaded:{repo:false,connector:false},flights:{},busy:false});
  $("chatToolsBody")?.replaceChildren();toolNotice("");syncChatToolsBadge();
 }
 function syncChatToolsBadge(){
@@ -5968,7 +5968,12 @@ async function refreshChatToolList(panel,force=false){
   try{
    const d=await api(panel==="repo"?"/api/work/repos":"/api/chat/connectors",undefined,20000);
    if(epoch!==t.epoch||owner!==S.user?.id)return;
-   if(panel==="repo"){t.repos=d.repos||[];if(!t.repos.some(x=>x.id===t.repoId)){t.repoId="";t.repositoryConsent=false}}
+   if(panel==="repo"){
+    if(!Array.isArray(d.repos))throw Error("已连接仓库授权未确认");
+    t.repos=d.repos;t.repoCatalogValidated=true;
+    if(rememberedRepoCatalog&&rememberedRepoCatalog.signature!==repoCatalogMemorySignature(t.repos))clearRepoCatalogMemory();
+    if(!t.repos.some(x=>x.id===t.repoId)){t.repoId="";t.repositoryConsent=false}
+   }
    else{t.manusConnected=d.manusConnected===true;t.connectors=d.connectors||[];t.links=d.links||[];t.linkIds=t.linkIds.filter(id=>t.links.some(x=>x.id===id));t.ids=t.ids.filter(id=>t.connectors.some(x=>x.id===id));if(!t.manusConnected)t.agent=""}
    t.loaded[panel]=true;syncChatToolsBadge();
    if(t.panel===panel){toolNotice(panel==="connector"&&d.manusError?"Manus 授权读取失败："+d.manusError:"");renderChatTools()}
@@ -5984,6 +5989,7 @@ async function openChatTools(panel){
  if(S.busy||!chatToolVisible(panel))return;
  syncChatToolsOwner();if(chatTools.panel===panel){closeChatToolsPanel();syncMobileHeight();return}
  hideAttachMenu();closeReplyLevel();$("prompt").blur();clearRepoDiscovery();chatTools.panel=panel;
+ if(panel==="repo")chatTools.repoCatalogValidated=false;
  $("chatToolsTitle").replaceChildren(brandHeading(panel==="repo"?"仓库":"连接器",panel==="repo"?githubBrand():skillIconMark("link")));
  show("chatToolsPanel");
  $("chatRepoButton").setAttribute("aria-expanded",String(panel==="repo"));$("chatConnectorButton").setAttribute("aria-expanded",String(panel==="connector"));
@@ -5995,7 +6001,10 @@ async function chatToolMutation(path,body){
  t.busy=true;toolNotice("处理中…");
  try{
   await api(path,body,30000);if(owner!==S.user?.id||epoch!==t.epoch)return;
-  if(path==="/api/work/repos/delete"&&body.id===t.repoId){t.repoId="";t.repositoryConsent=false}
+  if(path==="/api/work/repos/delete"){
+   clearRepoCatalogMemory();clearRepoDiscovery();t.repoCatalogValidated=false;
+   if(body.id===t.repoId){t.repoId="";t.repositoryConsent=false}
+  }
   if(path==="/api/work/disconnect"){t.manusConnected=false;t.agent="";t.ids=[];t.connectors=[];updateModelTitle()}
   if(t.flights[panel])await t.flights[panel];t.loaded[panel]=false;
   await refreshChatToolList(panel,true);if(t.panel===panel)toolNotice(t.loaded[panel]?"":"连接已保存，列表读取未确认");
@@ -6388,13 +6397,14 @@ async function requestRepoCatalogPage(owner,body,isCurrent,read){
  repoCatalogFlights.set(owner,flight);
  try{return await flight}finally{if(repoCatalogFlights.get(owner)===flight)repoCatalogFlights.delete(owner)}
 }
-function newRepoCatalogScan(saved){
- return {sources:saved.filter(r=>r.has_token).map(r=>({params:{savedId:r.id},page:1})),verified:new Set(),publicQueued:false,publicLogins:new Set()};
+function newRepoCatalogScan(saved,memory=null){
+ return {sources:memory?.authorized?[]:saved.filter(r=>r.has_token).map(r=>({params:{savedId:r.id},page:1})),verified:new Set(memory?.authorized?.verified||[]),publicQueued:false,publicLogins:new Set(),memory};
 }
 async function readRepoCatalogSources(scan,findLogins,read,isCurrent,receive,onError){
  const queuePublic=login=>{
   if(!login||scan.publicLogins.has(login))return;
-  scan.publicLogins.add(login);scan.sources.push({params:{username:login},page:1});
+  scan.publicLogins.add(login);
+  if(!scan.memory?.public?.logins.includes(login))scan.sources.push({params:{username:login},page:1});
  };
  for(let i=0;isCurrent();i++){
   if(i>=scan.sources.length){
@@ -6421,6 +6431,43 @@ async function readRepoCatalogSources(scan,findLogins,read,isCurrent,receive,onE
 }
 function repoCatalogAuthSignature(saved){
  return JSON.stringify(saved.filter(r=>r.has_token).map(r=>[r.id,r.updated_at??null]).sort((a,b)=>a[0].localeCompare(b[0])));
+}
+const REPO_CATALOG_PUBLIC_TTL=120000,REPO_CATALOG_AUTH_TTL=30000,REPO_CATALOG_MEMORY_MAX=1500;
+let rememberedRepoCatalog=null;
+function repoCatalogMemorySignature(saved){
+ return JSON.stringify(saved.map(r=>[r.id,r.full_name,r.branch,r.private?1:0,r.has_token?1:0,r.updated_at??null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+}
+function clearRepoCatalogMemory(){rememberedRepoCatalog=null;}
+function readRepoCatalogMemory(owner,saved,now=Date.now()){
+ const memory=rememberedRepoCatalog; if(!memory)return null;
+ if(memory.owner!==owner||memory.signature!==repoCatalogMemorySignature(saved)){clearRepoCatalogMemory();return null;}
+ if(memory.public&&memory.public.expiresAt<=now)memory.public=null;
+ if(memory.authorized&&memory.authorized.expiresAt<=now)memory.authorized=null;
+ if(!memory.public&&!memory.authorized){clearRepoCatalogMemory();return null;}
+ return memory;
+}
+function repoCatalogMemoryRows(rows,publicOnly){
+ if(!Array.isArray(rows)||rows.length>REPO_CATALOG_MEMORY_MAX)return null;
+ const byRepo=new Map();
+ for(const r of rows){
+  if(![true,false,0,1].includes(r?.private)||publicOnly&&r.private||
+     typeof r.full_name!=="string"||r.full_name.length>205||typeof r.branch!=="string"||r.branch.length>200||
+     typeof r.url!=="string"||r.url!=="https://github.com/"+r.full_name)continue;
+  byRepo.set(repoCatalogKey(r),{full_name:r.full_name,url:r.url,branch:r.branch,private:!!r.private});
+ }
+ return [...byRepo.values()];
+}
+function saveRepoCatalogMemory(owner,saved,data,scan,now=Date.now()){
+ if(!owner||scan.sources.some(s=>s.page!==null))return;
+ const publicRows=repoCatalogMemoryRows(data.publicRows,true),authorizedRows=repoCatalogMemoryRows(data.authorizedRows,false);
+ const stableAuth=saved.some(r=>r.has_token)&&saved.filter(r=>r.has_token).every(r=>Number.isSafeInteger(r.updated_at)&&r.updated_at>0);
+ // Carry the original expiry if no new pages were fetched; simply reopening never refreshes it.
+ const publicOld=scan.memory?.public,authorizedOld=scan.memory?.authorized;
+ const publicExpiry=publicOld?.expiresAt??now+REPO_CATALOG_PUBLIC_TTL;
+ const authorizedExpiry=authorizedOld?.expiresAt??now+REPO_CATALOG_AUTH_TTL;
+ rememberedRepoCatalog={owner,signature:repoCatalogMemorySignature(saved),
+  public:publicRows&&scan.publicLogins.size&&publicExpiry>now?{rows:publicRows,logins:[...scan.publicLogins],expiresAt:publicExpiry}:null,
+  authorized:stableAuth&&authorizedRows&&authorizedExpiry>now?{rows:authorizedRows,verified:[...scan.verified],expiresAt:authorizedExpiry}:null};
 }
 /* End repository discovery helpers */
 function repoCatalogNamespaces(saved,verified){
@@ -6466,10 +6513,14 @@ function renderRepositoryPicker(root,t){
   options.append(form);root.append(options);
  }
  const authSig=repoCatalogAuthSignature(t.repos);
- if(t.repoDiscovery&&t.repoDiscovery.authSig!==authSig){
-  const old=t.repoDiscovery;clearRepoDiscovery();t.repoDiscovery={publicRows:old.publicRows,authorizedRows:[],phase:"",errors:0,paint:null,pending:null,authSig};
- }
+ if(t.repoDiscovery&&t.repoDiscovery.authSig!==authSig){clearRepoDiscovery();clearRepoCatalogMemory();}
  const d=t.repoDiscovery??={publicRows:[],authorizedRows:[],phase:"",errors:0,paint:null,pending:null,authSig};
+ // Reopen checks the local owner/authorization metadata first, not GitHub.
+ if(!d.initialized&&t.repoCatalogValidated){
+  d.initialized=true;d.memory=readRepoCatalogMemory(t.owner,t.repos);d.authSig=authSig;
+  d.publicRows=d.memory?.public?.rows.slice()||[];
+  d.authorizedRows=d.memory?.authorized?.rows.slice()||[];
+ }
  const current=()=>t.repoDiscovery===d&&t.panel==="repo"&&t.owner===S.user?.id;
  const message=node("div","chat-tool-form"),list=node("div","chat-tool-form"),auth=node("div","chat-tool-form");
  message.setAttribute("aria-live","polite");
@@ -6488,6 +6539,7 @@ function renderRepositoryPicker(root,t){
    const saved=(await api("/api/work/repos/connect",{url:repo.url,branch:repo.branch,token},30000)).repo;
    if(owner!==S.user?.id||epoch!==t.epoch)return;
    if(!saved?.id||repoCatalogKey(saved)!==repoCatalogKey(repo))throw Error("仓库已保存，返回的仓库信息未确认");
+   clearRepoCatalogMemory();
    t.repos=[saved,...t.repos.filter(r=>r.id!==saved.id)];t.loaded.repo=true;d.authSig=repoCatalogAuthSignature(t.repos);syncChatToolsBadge();
    if(validSelection()){d.pending=null;renderChatTools();toolNotice("已连接 "+saved.full_name+"，可在聊天中直接下达任务。");}
   }catch(e){
@@ -6519,11 +6571,11 @@ function renderRepositoryPicker(root,t){
  }
  handleSavedPick=pick;
  function start(manual=false){
-  if(!current()||!t.loaded.repo||d.phase==="loading")return;
+  if(!current()||!t.loaded.repo||!t.repoCatalogValidated||d.phase==="loading")return;
   const owner=t.owner,limit=repoCatalogTry(owner,manual);
   if(limit){d.phase="limited";d.paint?.();return}
   d.phase="loading";d.errors=0;d.paint?.();
-  const scan=d.scan??=newRepoCatalogScan(t.repos);
+  const scan=d.scan??=newRepoCatalogScan(t.repos,d.memory);
   const running=()=>current()&&d.phase==="loading";
   const load=body=>requestRepoCatalogPage(owner,body,running,params=>api("/api/work/repos/catalog",params,28000));
   void readRepoCatalogSources(scan,verified=>repoCatalogNamespaces(t.repos,verified),load,running,(params,rows)=>{
@@ -6531,7 +6583,9 @@ function renderRepositoryPicker(root,t){
    d.paint?.();
   },()=>{d.errors++}).then(()=>{
    if(!running())return;
-   d.phase=scan.publicLogins.size||d.authorizedRows.length?"done":"unknown";d.paint?.();
+   d.phase=scan.publicLogins.size||d.authorizedRows.length?"done":"unknown";
+   if(d.phase==="done"&&!d.errors&&d.authSig===repoCatalogAuthSignature(t.repos))saveRepoCatalogMemory(owner,t.repos,d,scan);
+   d.paint?.();
   }).catch(error=>{
    if(!current())return;
    if(error?.code==="REPO_RATE_LIMIT"){if(!error.catalogPaused&&!repoCatalogCooldown(owner))noteRepoCatalogLimit(owner,error);d.phase="limited";}
@@ -6544,7 +6598,8 @@ function renderRepositoryPicker(root,t){
   message.replaceChildren();list.replaceChildren();
   const rows=mergeRepoCatalog(t.repos,d.publicRows,d.authorizedRows);
   for(const r of rows)chatToolChoice(list,r.full_name+" · "+r.branch+(r.private?" · 私有":""),d.pending&&repoCatalogKey(d.pending)===repoCatalogKey(r),()=>pick(r),githubBrand());
-  if(d.phase==="loading")message.append(node("p","small-note","正在读取 GitHub 仓库…"));
+  if(!t.repoCatalogValidated)message.append(node("p","small-note","正在核对已连接仓库的授权…"),toolButton("重新核对授权",()=>void refreshChatToolList("repo",true)));
+  else if(d.phase==="loading")message.append(node("p","small-note","正在读取 GitHub 仓库…"));
   else if(d.phase==="limited")message.append(node("p","small-note",repoCatalogRateMessage(repoCatalogCooldown(t.owner))),toolButton("重新读取",()=>start(true)));
   else if(d.errors){message.append(node("p","small-note","部分 GitHub 仓库未能读取。已连接的仓库不受影响。"),toolButton("重新读取",()=>start(true)));}
   else if(d.phase==="unknown")message.append(node("p","small-note","现有授权未提供可识别的 GitHub 账户，无法列出其他仓库。"));
@@ -6554,7 +6609,7 @@ function renderRepositoryPicker(root,t){
   }
  };
  showAuthorization(d.pending);d.paint();
- if(!d.phase&&t.loaded.repo)start();
+ if(!d.phase&&t.loaded.repo&&t.repoCatalogValidated)start();
 
 }
 

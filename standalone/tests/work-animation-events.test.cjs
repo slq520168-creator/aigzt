@@ -2,7 +2,7 @@ const assert=require("node:assert/strict"),test=require("node:test"),fs=require(
 const source=fs.readFileSync(require.resolve("../worker.js"),"utf8");
 function area(a,b){const i=source.indexOf(a),j=source.indexOf(b,i+1);assert.ok(j>i&&i>=0);return source.slice(i,j)}
 const read=(ctx,overrides={})=>vm.runInNewContext(area("async function deepRun","async function deepVerifyCommitOnBranch")+";deepRun",{
- workError:(s,status)=>Object.assign(Error(s),{status}),deepRepoKey:async()=>"test-key",deepHead:async()=>"sha",
+ deepRepoCacheScope:async()=>null,workError:(s,status)=>Object.assign(Error(s),{status}),deepRepoKey:async()=>"test-key",deepHead:async()=>"sha",
  deepPath:p=>p,deepOffset:()=>0,deepTree:async()=>({items:[{path:"README.md",type:"blob"}]}),deepSource:async()=>[],deepReadPage:()=>({text:"read"}),
  deepWorkflowActivity:(repo,workflow)=>"tools",deepTaskActivity:(_,op)=>ctx.push(op),...overrides
 });

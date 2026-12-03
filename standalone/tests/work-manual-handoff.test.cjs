@@ -1,5 +1,6 @@
 const assert=require("node:assert/strict"),{test}=require("node:test"),fs=require("node:fs"),vm=require("node:vm");
 const src=fs.readFileSync(require.resolve("../worker.js"),"utf8");
+const workDispatchPolicy=fs.readFileSync(require.resolve("../work/work-dispatch-policy.js"),"utf8");
 const model="particle-ai/particle-1:free",tag="particle-ai/us";
 const user={id:"owner"};
 const endpoint={tag,pricing:{prompt:"0",completion:"0",discount:0},supported_parameters:["tools","tool_choice"]};
@@ -8,7 +9,7 @@ const form={chatMode:"personal",chatId:"chat",continueFrom:"reply",requestId:"re
 function stage(stubs={}){
  const a=src.indexOf("const WORK_HANDOFF_MODEL="),b=src.indexOf("async function deepWorkModelAdapter(",a);assert.ok(a>=0&&b>a);
  const c={DEEP_UUID:/^(chat|reply|request)$/,workSensitive:s=>s.includes("SEC_SECRET"),workError:(s,status=400)=>Object.assign(Error(s),{status}),Response,AbortSignal,fetch:async()=>{throw Error("unexpected I/O")},...stubs};
- return vm.runInNewContext(src.slice(a,b)+";({deepHandoffRequested,verifiedHandoffEndpoint,deepHandoffPayload,deepHandoffQuota,checkDeepHandoffOutput,deepHandoffEvidence,prepareDeepHandoffRoute})",c);
+ return vm.runInNewContext(workDispatchPolicy+"\n"+src.slice(a,b)+";({deepHandoffRequested,verifiedHandoffEndpoint,deepHandoffPayload,deepHandoffQuota,checkDeepHandoffOutput,deepHandoffEvidence,prepareDeepHandoffRoute})",c);
 }
 test("manual intent is exact, original chat/reply only, without injected key, repo, connector, or file",()=>{
  const {deepHandoffRequested}=stage();

@@ -6,7 +6,7 @@ const beta={id:"2",full_name:"acct/beta",branch:"main",private:1,ciphertext:"opa
 function sandbox(overrides={}){
  return vm.runInNewContext(part("function deepTaskScope","async function assertDeepGithub")+part("async function deepLoadCheckpoint","async function deepEdits")+part("function deepReadCallKey","function deepParseTextCalls")+ 
  ';({deepDefs,deepTaskScope,deepTargetContext,deepPinRepoSet,deepLoadCheckpoint,deepReadCallKey})',
- {DEEP_MODELS:new Set(["deepseek-chat","deepseek-reasoner"]),DEEP_REVIEW_CACHE_BYTES:16*2**20,sha:async s=>crypto.createHash("sha256").update(s).digest("hex"),assertDeepGithub:async()=>{},deepRepoKey:async(_,u,r)=>u.id+':'+r.id,deepHead:async r=>r.id.repeat(40),workError:(s,status)=>Object.assign(Error(s),{status}),deepCheckpointEntries:items=>items,...overrides});
+ {DEEP_MODELS:new Set(["deepseek-chat","deepseek-reasoner"]),DEEP_REVIEW_CACHE_BYTES:16*2**20,sha:async s=>crypto.createHash("sha256").update(s).digest("hex"),assertDeepGithub:async()=>{},deepRepoCacheScope:async()=>null,deepRepoKey:async(_,u,r)=>u.id+':'+r.id,deepHead:async r=>r.id.repeat(40),workError:(s,status)=>Object.assign(Error(s),{status}),deepCheckpointEntries:items=>items,...overrides});
 }
 test("multi-repo tools require a repo scope; unselected aliases, absent target and tokenless writes fail before I/O",async()=>{
  const {deepDefs,deepTargetContext,deepPinRepoSet}=sandbox(),ctx={repos:[alpha,beta],links:[]};

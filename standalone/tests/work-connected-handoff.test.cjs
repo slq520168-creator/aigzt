@@ -1,10 +1,11 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
 const s=fs.readFileSync(require.resolve("../worker.js"),"utf8");
+const workDispatchPolicy=fs.readFileSync(require.resolve("../work/work-dispatch-policy.js"),"utf8");
 const openai="gpt-4.1-mini",groq="openai/gpt-oss-20b",chat="11111111-1111-4111-8111-111111111111",message="22222222-2222-4222-8222-222222222222",request="33333333-3333-4333-8333-333333333333";
 const form={allowPaid:true,chatMode:"personal",chatId:chat,continueFrom:message,requestId:request,attachments:[],deepWork:{consent:true,autoRepo:true,links:[],handoff:"connected-work"}};
 function runtime(overrides={}){
  const a=s.indexOf("const CONNECTED_WORK_MODELS="),b=s.indexOf("function verifiedHandoffEndpoint",a);assert(a>=0&&b>a);
- return vm.runInNewContext(s.slice(a,b)+";({deepConnectedWorkRequested,prepareConnectedWorkRoute,deepHandoffScope,deepHandoffPendingRepoPlan,deepConnectedOutput})",{
+ return vm.runInNewContext(workDispatchPolicy+"\n"+s.slice(a,b)+";({deepConnectedWorkRequested,prepareConnectedWorkRoute,deepHandoffScope,deepHandoffPendingRepoPlan,deepConnectedOutput})",{
   Response,AbortSignal,DEEP_UUID:/^[a-f0-9-]{36}$/,handoffError:(code,message,status)=>Object.assign(Error(message),{code,status}),
   loadUserProvider:async()=>({verified:1,consent:1,iv:"sealed",ciphertext:"sealed"}),
   revealKey:async()=> "model-key",deepRepoList:ctx=>ctx.repos,dbGet:async()=>null,
