@@ -64,11 +64,11 @@ function adminInlineAction(label,perform,done){
  slot.append(entry);return slot;
 }
 function users(){
- const panel=make("div");let params=new URLSearchParams();
+ const panel=make("div");let params=new URLSearchParams(),historyTurn=0;
  filters(surface,f=>{field(f,"input","q","邮箱或账号",{type:"search",maxLength:150});dateFields(f);field(f,"select","sort","排序",[["newest","最新注册"],["oldest","最早注册"],["email","邮箱"]]);},p=>{params=p;void query(1);});
  surface.append(panel);void query(1);
  async function query(page){
-  params.set("page",String(page));for(const key of ["first","last"])if(params.get(key)==="")params.delete(key);
+  ++historyTurn;params.set("page",String(page));for(const key of ["first","last"])if(params.get(key)==="")params.delete(key);
   const j=await load("users?"+params,panel,"users");if(!j)return;
   table(panel,"用户（"+j.total+"）",["邮箱","账号编号","注册时间","最近保留的会话时间","账号状态","管理角色","权限操作"],j.items.map(u=>{
    const actions=make("div");actions.className="row-actions";
@@ -76,28 +76,39 @@ function users(){
     const next=u.role==="analyst"?null:"analyst";
     const repeat=()=>{if(view==="users")void query(page);};
     actions.append(adminInlineAction(next?"授予分析员":"撤销分析员",()=>api("roles",{userId:u.id,role:next}),repeat));
-    if(principal.capabilities?.loginHistory){
-     actions.append(button("登录记录",async()=>{
-      try{const history=await api("login-history?userId="+encodeURIComponent(u.id));if(view!=="users")return;
-       panel.querySelector(".login-history")?.remove();const target=make("div");target.className="login-history";
-       table(target,"该账号最近登录（保留 "+history.retentionDays+" 天）",["时间","IP","国家","地区","设备"],history.items.map(x=>[time(x.at),x.ip,x.country,x.region,x.device]));panel.append(target);
-      }catch(e){note(e.message,true);}
-     }));
-    }
     if(u.status==="enabled"||u.status==="disabled"){
      const disable=u.status==="enabled";
      actions.append(adminInlineAction(disable?"停用账号":"启用账号",()=>api("users/state",{userId:u.id,disabled:disable}),repeat));
     }
    }else actions.textContent="不可修改";
+   if(principal.capabilities?.loginHistory){
+    actions.append(button("登录记录",async()=>{
+     const current=++historyTurn;
+     try{const history=await api("login-history?userId="+encodeURIComponent(u.id));if(view!=="users"||current!==historyTurn||!panel.isConnected)return;
+      panel.querySelector(".login-history")?.remove();const target=make("div");target.className="login-history";
+      table(target,"该账号最近登录（保留 "+history.retentionDays+" 天）",["时间","IP","国家","地区","设备"],history.items.map(x=>[time(x.at),x.ip,x.country,x.region,x.device]));panel.append(target);
+     }catch(e){if(view==="users"&&current===historyTurn&&panel.isConnected)note(e.message,true);}
+    }));
+   }
    return [u.email,u.id,time(u.created_at),time(u.retainedSessionAt),u.status==="enabled"?"启用":u.status==="disabled"?"停用":null,roles[u.role]||"无后台权限",actions];
   }));pager(panel,page,page*j.limit<j.total,query);
  }
 }
 function audit(){
- const panel=make("div");surface.append(panel);void query(1);
+ const panel=make("div"),scopeSelector=make("div");let scope="accounts";
+ const choices=[["accounts","账号与权限"],...(principal.capabilities?.routing?[["routing","模型与连接器"]]:[]),...(principal.capabilities?.toolControls?[["tools","免费工具"]]:[])];
+ const titles={accounts:"权限变更记录",routing:"路由变更记录",tools:"免费工具变更记录"};
+ const verbs={grant_analyst:"授予分析员",revoke_analyst:"撤销分析员",disable_user:"停用账号",enable_user:"启用账号",enable:"启用",disable:"停用",create:"创建",edit:"编辑",unpublish:"下架",republish:"上架"};
+ const select=field(scopeSelector,"select","scope","审计类型",choices);
+ scopeSelector.className="pager";
+ select.addEventListener("change",()=>{scope=select.value;void query(1);});
+ surface.append(scopeSelector,panel);void query(1);
  async function query(page){
-  const j=await load("audit?page="+page,panel,"audit");if(!j)return;
-  table(panel,"权限变更记录",["时间","操作者账号","目标账号","操作","记录编号"],j.items.map(a=>[time(a.created_at),a.actor_user_id,a.target_user_id,({grant_analyst:"授予分析员",revoke_analyst:"撤销分析员",disable_user:"停用账号",enable_user:"启用账号"})[a.action]||a.action,a.id]));pager(panel,page,j.more,query);
+  const currentScope=scope;
+  const j=await load("audit?"+new URLSearchParams({page:String(page),scope:currentScope}),panel,"audit");if(!j||scope!==currentScope)return;
+  table(panel,titles[currentScope],["时间","操作者账号",currentScope==="accounts"?"目标账号":"目标","操作",currentScope==="accounts"?"记录编号":"修订号"],
+   j.items.map(a=>[time(a.created_at),a.actor_user_id,a.target_user_id??a.target,verbs[a.action]||a.action,a.revision??a.id]));
+  pager(panel,page,j.more,query);
  }
 }
 function usage(){
@@ -136,27 +147,43 @@ async function connectors(){
  table(panel,"已登记的连接器",["服务","已登记连接","涉及用户","最近变更","实时状态"],j.items.map(x=>[x.label,x.configured,x.users,time(x.updatedAt),x.liveStatus??"未检测"]));
 }
 function routing(){
- const panel=make("div");surface.append(panel);void query();
- async function query(){
-  const state=await load("routing",panel,"routing");if(!state)return;
-  const current=(kind,key)=>state.items.find(x=>x.kind===kind&&x.key===key);
-  const confirm=(payload,label)=>adminInlineAction(label,()=>{const {key,...params}=payload;return api("routing",{...params,revision:current(payload.kind,key)?.revision||0});},()=>{void query();});
-  const controls=make("div");
+ const panel=make("div");let selectedTarget=null,selectionVersion=0;
+ surface.append(panel);void query(1);
+ async function query(page){
+  const state=await load("routing?page="+page,panel,"routing");if(!state)return;
+  const confirm=(payload,label)=>adminInlineAction(label,()=>api("routing",payload),()=>{if(view==="routing")void query(page);});
+  const selectedState=x=>!x.effectiveEnabled?(x.blockedBy?"受 "+x.blockedBy+" 禁用":"禁止新调用"):"允许新调用";
+  const controls=make("div"),details=make("div");
   filters(controls,f=>{
-   field(f,"select","provider","供应商",state.modelSources.map(x=>[x,x]));
-   field(f,"input","model","现有模型 ID（* 为整个供应商）",{type:"text",required:true,maxLength:176,value:"*"});
+   const provider=field(f,"select","provider","供应商",state.modelSources.map(x=>[x,x]));
+   if(selectedTarget)provider.value=selectedTarget.provider;
+   field(f,"input","model","现有模型 ID（* 为整个供应商）",{type:"text",required:true,maxLength:176,value:selectedTarget?.model??"*"});
   },params=>{
-   const provider=params.get("provider"),model=params.get("model").trim(),key=provider+":"+model,record=current("model",key);
-   controls.querySelector(".selected-control")?.remove();
-   const chosen=make("div");chosen.className="selected-control";chosen.append(make("span",key+"："),confirm({kind:"model",provider,model,key,enabled:record?.enabled===false},record?.enabled===false?"启用":"停用"));controls.append(chosen);
+   selectedTarget={provider:params.get("provider"),model:params.get("model").trim()};
+   void showSelection(selectedTarget);
   });
-  panel.append(controls);
-  table(panel,"已设置的模型控制",["模型或供应商","状态","更新时间","操作"],state.items.filter(x=>x.kind==="model").map(x=>{
-   const i=x.key.indexOf(":"),provider=x.key.slice(0,i),model=x.key.slice(i+1);return [x.key,x.enabled?"启用":"停用",time(x.updated_at),confirm({kind:"model",provider,model,key:x.key,enabled:!x.enabled},x.enabled?"停用":"启用")];
+  details.className="selected-control";controls.append(details);panel.append(controls);
+  async function showSelection(target){
+   const generation=++selectionVersion;
+   details.replaceChildren(make("span","读取当前设置…"));
+   try{
+    const {selected:x}=await api("routing?"+new URLSearchParams(target));
+    if(generation!==selectionVersion||!details.isConnected||view!=="routing")return;
+    const payload={kind:"model",...target,enabled:!x.enabled,revision:x.revision};
+    details.replaceChildren(make("span",x.key+"："+selectedState(x)+" "),confirm(payload,x.enabled?"停用本项":"启用本项"));
+   }catch(err){
+    if(generation===selectionVersion&&details.isConnected&&view==="routing")details.replaceChildren(make("span",err.message));
+   }
+  }
+  if(selectedTarget)void showSelection(selectedTarget);
+  table(panel,"已设置的模型控制",["模型或供应商","本项设置","实际状态","更新时间","操作"],state.items.filter(x=>x.kind==="model").map(x=>{
+   const i=x.key.indexOf(":"),provider=x.key.slice(0,i),model=x.key.slice(i+1);
+   return [x.key,x.enabled?"启用":"停用",selectedState(x),time(x.updated_at),confirm({kind:"model",provider,model,enabled:!x.enabled,revision:x.revision},x.enabled?"停用本项":"启用本项")];
   }));
+  pager(panel,state.page,state.more,query);
   table(panel,"连接器平台开关",["连接器","新调用","操作"],state.connectorIds.map(id=>{
-   const enabled=current("connector",id)?.enabled!==false;
-   return [id,enabled?"允许":"禁止",confirm({kind:"connector",connector:id,key:id,enabled:!enabled},enabled?"停用":"启用")];
+   const control=state.items.find(x=>x.kind==="connector"&&x.key===id),enabled=control?.enabled!==false;
+   return [id,enabled?"允许":"禁止",confirm({kind:"connector",connector:id,enabled:!enabled,revision:control?.revision??0},enabled?"停用":"启用")];
   }));
  }
 }

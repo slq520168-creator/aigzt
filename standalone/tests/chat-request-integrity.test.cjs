@@ -4,10 +4,19 @@ const helpers=new Function(worker.slice(worker.indexOf("function truncate("),wor
 test("direct and free routes preserve full current user turn",()=>{
  const body="测试".repeat(12000)+"END";
  const history=helpers.chatProviderHistory([{role:"user",body:"old".repeat(3000)},{role:"assistant",body:"previous"},{role:"user",body}]);
- assert.equal(history.at(-1).content,body);assert.equal(history[0].content.length,3000);
+ assert.equal(history[0].role,"system");assert.match(history[0].content,/北京时间 UTC\+8/);
+ const turns=history.slice(1);assert.deepEqual(turns.map(x=>x.role),["user","assistant","user"]);
+ assert.equal(turns.at(-1).content,body);assert.equal(turns[0].content,"old".repeat(1000));
  assert.equal(helpers.legacyQueryPrompt(history),null);
- assert.match(worker,/const history=chatProviderHistory\(messages\);/);
- assert.match(worker,/const history=chatProviderHistory\(messages.slice\(-14\)\);/);
+ for(const route of ["callExternal","freeText"]){
+  const start=worker.indexOf("async function "+route+"(");assert.notEqual(start,-1);
+  const end=worker.indexOf("\nasync function ",start+1);assert.ok(end>start);
+  const code=worker.slice(start,end);
+  assert.match(code,/const history=chatProviderHistory\(messages\);/);
+  assert.doesNotMatch(code,/chatProviderHistory\(messages\.slice\(/);
+ }
+ assert.match(worker,/WHERE chat_id=\? AND user_id=\? ORDER BY created_at DESC LIMIT 12/);
+ assert.match(worker,/current\.body=message;current\.fullContext=true/);
  assert.doesNotMatch(html,/id="prompt"[^>]*maxlength="8000"/);
  assert.doesNotMatch(worker,/if\(typed.length>8000\)/);
 });

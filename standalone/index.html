@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(theme==="breathing")r.dataset.backgroundTheme="breathing";if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var rainbow=true;try{rainbow=localStorage.getItem("aigzt:rainbow")!=="0"}catch(e){}if(theme==="rainbow"&&rainbow&&!dark)r.classList.add("pwa-boot-rainbow");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=707-managed-tools"><script src="/app.js?v=707-managed-tools" defer></script>
+ <link rel="stylesheet" href="/style.css?v=708-admin-guide"><script src="/app.js?v=708-admin-guide" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -249,6 +249,20 @@
        <button class="settings-row settings-direct" type="button" id="settingsExportChat"><span class="ui-icon" data-icon="share"></span>导出当前聊天<span class="settings-chevron ui-icon" data-icon="chevron-down"></span></button>
        </div>
      </div>
+    </div>
+   </section>
+
+   <section class="settings-section" aria-label="使用指南">
+    <div class="settings-card">
+     <details class="settings-entry" id="settingsGuide">
+      <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="info" aria-hidden="true"></span></span><span class="settings-row-text"><strong>使用指南</strong><small>消息、快捷操作与备份</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
+      <div class="settings-entry-body">
+       <details><summary>消息折叠与展开</summary><p>较长的已发送消息默认只预览前五行。点「展开全文」查看，点「收起」折回。折叠只改变显示，不会删掉消息或附件。个人模式的超长消息如果显示「长消息原文.txt」，请点文件下载原文，展开的是聊天中的预览。</p></details>
+       <details><summary>快捷操作与容易错过的功能</summary><p>有键盘时，Enter 发送，Shift + Enter 换行。手动滚动长聊天后，可点短暂显示的上下箭头跳到顶部或底部。AI 回复下的「更多」按消息类型提供收藏、下载 TXT 或继续生成；收藏的消息可在设置中找回。历史聊天的「更多」可置顶、归档或导出，归档不是删除。</p></details>
+       <details><summary>数据保留多久</summary><p>本站访问统计和成功登录记录保留 30 天。聊天内容和文件没有统一承诺的永久保存期限，第三方文件链接也可能过期。退出登录或清理浏览器缓存不等于删除服务器数据；仅保存在本机的内容可能因清理缓存而丢失。</p></details>
+       <details><summary>自行备份聊天与附件</summary><p>打开聊天，再用「设置 → 导出当前聊天」，或用历史聊天的「分享 / 导出聊天」保存 TXT。TXT 保存该聊天的文字记录，不打包图片或附件，也不是网站导入文件。超长消息原文、上传文件和重要图片请另行下载，把文件保存在自己可访问的设备或备份位置。</p></details>
+      </div>
+     </details>
     </div>
    </section>
 

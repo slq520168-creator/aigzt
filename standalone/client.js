@@ -1008,10 +1008,26 @@ function showHistoryRename(chatId,title,anchor){
  });
  positionHistoryActions();input.focus({preventScroll:true});input.select();
 }
+async function readChatExport(api,id){
+ const path="/api/chats/"+encodeURIComponent(id)+"?export=text";
+ let title="聊天",cursor=null,first=true;const parts=[],seen=new Set();
+ do{
+  const d=await api(path+(cursor?"&cursor="+encodeURIComponent(cursor):""));
+  if(!Array.isArray(d?.messages)||!("nextCursor" in d))throw Error("聊天导出未完成，请稍后重试");
+  if(first){title=d.chat?.title||"聊天";first=false}
+  for(const msg of d.messages){
+   if(parts.length)parts.push("\n\n");
+   parts.push((msg.role==="assistant"?"AI":"我")+"："+msg.body);
+  }
+  cursor=d.nextCursor;
+  if(cursor!==null&&(typeof cursor!=="string"||!cursor||!d.messages.length||seen.has(cursor)))throw Error("聊天导出未完成，请稍后重试");
+  if(cursor)seen.add(cursor);
+ }while(cursor);
+ return {title,parts};
+}
 async function exportChat(id){
- const d=await api("/api/chats/"+id),title=d.chat?.title||"聊天";
- const text=d.messages.map(x=>(x.role==="assistant"?"AI":"我")+"："+x.body).join("\n\n");
- const file=new File([text],title.replace(/[\\/:*?"<>|]/g,"_")+".txt",{type:"text/plain"});
+ const {title,parts}=await readChatExport(api,id);
+ const file=new File(parts,title.replace(/[\\/:*?"<>|]/g,"_")+".txt",{type:"text/plain"});
  if(navigator.share&&navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title}).catch(e=>{if(e.name!=="AbortError")throw e});return}
  const link=document.createElement("a"),url=URL.createObjectURL(file);link.href=url;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

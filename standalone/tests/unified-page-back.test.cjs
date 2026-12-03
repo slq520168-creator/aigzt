@@ -39,8 +39,8 @@ test('workspace return uses history and work composer has separate draft',()=>{
 test('connection page returns to actual parent',()=>{
  const code=js.slice(js.indexOf("function backDialog(id){"),js.indexOf("function goBack(){"));
  for(const parent of ["modelDialog","workModelDialog","settingsDialog",null]){
-  const calls=[];new Function("hide","show","closeHistoryActions","initial","let keyBackPage=initial;"+code+";backDialog('keyDialog');")(id=>calls.push("hide:"+id),id=>calls.push("show:"+id),()=>{},parent);
-  assert.deepEqual(calls,parent?["hide:keyDialog","show:"+parent]:["hide:keyDialog"]);
+  const calls=[];new Function("hide","show","closeHistoryActions","restoreLayerScroll","$","initial","let keyBackPage=initial;"+code+";backDialog('keyDialog');")(id=>calls.push("hide:"+id),id=>calls.push("show:"+id),()=>{},el=>calls.push("restore:"+el.id),id=>({id}),parent);
+  assert.deepEqual(calls,parent?["hide:keyDialog","show:"+parent,"restore:"+parent]:["hide:keyDialog"]);
  }
 });
 test('free draw state is not cleared by reopening',()=>{

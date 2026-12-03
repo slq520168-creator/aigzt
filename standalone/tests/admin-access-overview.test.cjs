@@ -176,3 +176,39 @@ test("built catalog manages real tools under the same owner gate and never publi
   assert.doesNotMatch(JSON.stringify(visible),/aigzt-directory|目录测试记录/);
  }finally{fs.rmSync(dir,{force:true,recursive:true});}
 });
+
+test("owner route lookup resolves exact revisions outside the current page and distinguishes wildcard blocking",async()=>{
+ const {call,db}=await fixture(),cfg={AIGZT_ADMIN_ROUTE_CONTROLS:"1"},routing="/api/admin/routing";
+ const add=db.prepare("INSERT INTO aigzt_admin_route_controls(kind,key,enabled,revision,changed_by,updated_at) VALUES('model',?,?,1,?,?)");
+ for(let i=0;i<301;i++)add.run("groq:a"+String(i).padStart(3,"0"),0,owner,at);
+ add.run("groq:*",0,owner,at);
+ add.run("groq:z901",1,owner,at);
+ const b=await (await call(routing+"?page=1",1,cfg)).json();
+ assert.equal(b.more,true);assert.equal(b.page,1);assert.ok(!b.items.some(x=>x.key==="groq:z901"));
+ const look=routing+"?provider=groq&model=z901";
+ assert.equal((await call(look,2,cfg)).status,403);
+ const {selected}=await (await call(look,1,cfg)).json();
+ assert.deepEqual(selected,{key:"groq:z901",enabled:true,effectiveEnabled:false,blockedBy:"groq:*",revision:1,updated_at:at});
+ const {selected:unset}=await (await call(routing+"?provider=groq&model=unset",1,cfg)).json();
+ assert.equal(unset.revision,0);assert.equal(unset.effectiveEnabled,false);
+ const {selected:wildcard}=await (await call(routing+"?provider=groq&model=*",1,cfg)).json();
+ assert.equal(wildcard.revision,1);assert.equal(wildcard.blockedBy,null);assert.equal(wildcard.effectiveEnabled,false);
+ for(const suffix of ["?provider=wrong&model=*", "?provider=groq", "?page=0", "?page=1.5"])assert.equal((await call(routing+suffix,1,cfg)).status,400);
+});
+
+test("owner can see existing routing and tool audit without exposing private tool payloads or granting analyst access",async()=>{
+ const {call,db}=await fixture(),cfg={AIGZT_ADMIN_TOOL_CONTROLS:"1",AIGZT_ADMIN_ROUTE_CONTROLS:"1"},audit="/api/admin/audit";
+ db.prepare("INSERT INTO aigzt_admin_route_controls(kind,key,enabled,revision,changed_by,updated_at) VALUES('model','groq:*',0,1,?,?)").run(owner,at);
+ db.prepare("INSERT INTO aigzt_admin_tool_audit(tool_key,revision,actor_id,action,new_enabled,new_patch_json,created_at) VALUES('site:https://example.com/',1,?,'create',1,?,?)").run(owner,'{"name":"private metadata for admin mutation"}',at);
+ for(const scope of ["routing","tools"]){
+  assert.equal((await call(audit+"?scope="+scope,2,cfg)).status,403);
+  const r=await call(audit+"?scope="+scope,1,cfg),s=await r.text();
+  assert.equal(r.status,200);assert.equal(JSON.parse(s).items.length,1);assert.doesNotMatch(s,/private metadata|patch_json/);
+ }
+ const route=(await (await call(audit+"?scope=routing",1,cfg)).json()).items[0];
+ assert.equal(route.target,"groq:*");assert.equal(route.action,"disable");
+ const tool=(await (await call(audit+"?scope=tools",1,cfg)).json()).items[0];
+ assert.equal(tool.target,"site:https://example.com/");assert.equal(tool.action,"create");
+ assert.equal((await call(audit+"?scope=bogus",1,cfg)).status,400);
+ assert.equal((await call(audit+"?scope=tools",1)).status,503);
+});
