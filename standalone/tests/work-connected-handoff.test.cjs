@@ -44,3 +44,17 @@ test("private scope stays bound to existing token and owner, and confirmed/pendi
  assert.equal(deepHandoffScope({repos:[{private:0}],links:[{}]}),false);
  assert.equal(await deepHandoffPendingRepoPlan({}, {id:"owner"},chat,"发送以下完整指令确认：\n确认执行 "+request,{repos:[{id:"known"}]}),true);
 });
+test("new Groq models are manual only and require account-specific active catalogue before any prompt is sent",async()=>{
+ const calls=[],routeModel="meta-models/muse-spark-open";
+ let active=false;
+ const {prepareConnectedWorkRoute:prep,deepConnectedWorkRequested:eligible}=runtime({
+  fetch:async(u,o)=>{calls.push([u,o]);return Response.json({data:[{id:routeModel,active}]})}
+ });
+ assert.equal(eligible(form,"groq",routeModel),true);
+ assert.throws(()=>eligible({...form,allowPaid:false},"groq",routeModel),{code:"WORK_HANDOFF_SCOPE"});
+ await assert.rejects(prep({}, {id:"owner"},"groq",routeModel,{repos:[]}),{code:"WORK_HANDOFF_NOT_READY"});
+ assert.equal(calls[0][0],"https://api.groq.com/openai/v1/models");assert.equal(calls[0][1].body,undefined);
+ active=true;
+ const route=await prep({}, {id:"owner"},"groq",routeModel,{repos:[]});assert.equal(route.provider,"groq");
+ assert.equal(calls.every(([,o])=>!o.body),true);
+});

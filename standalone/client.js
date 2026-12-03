@@ -4361,7 +4361,9 @@ const CONNECTED_WORK_HANDOFF_MODELS=Object.freeze([
  Object.freeze({id:"groq:llama-3.1-8b-instant",provider:"groq",providerName:"Groq",model:"llama-3.1-8b-instant",label:"Groq · Llama 3.1 8B"}),
  Object.freeze({id:"openai:gpt-4.1",provider:"openai",providerName:"OpenAI",model:"gpt-4.1",label:"OpenAI · GPT-4.1"}),
  Object.freeze({id:"openai:gpt-4o",provider:"openai",providerName:"OpenAI",model:"gpt-4o",label:"OpenAI · GPT-4o"}),
- Object.freeze({id:"openai:gpt-4o-mini",provider:"openai",providerName:"OpenAI",model:"gpt-4o-mini",label:"OpenAI · GPT-4o mini"})
+ Object.freeze({id:"openai:gpt-4o-mini",provider:"openai",providerName:"OpenAI",model:"gpt-4o-mini",label:"OpenAI · GPT-4o mini"}),
+ Object.freeze({id:"groq:minimaxai/minimax-m2.7",provider:"groq",providerName:"Groq",model:"minimaxai/minimax-m2.7",label:"Groq · MiniMax M2.7"}),
+ Object.freeze({id:"groq:meta-models/muse-spark-open",provider:"groq",providerName:"Groq",model:"meta-models/muse-spark-open",label:"Groq · Muse Spark Open"})
 ]);
 function workConnectedHandoffScope(task){
  const scope=task?.scope;
@@ -6356,7 +6358,7 @@ function freeWorkHandoffGrant(){
  return {key:chatModelStorageKey(owner)+":auto-free-work",revision:link.updatedAt};
 }
 function freeWorkHandoffEnabled(){
- const g=freeWorkHandoffGrant();return g&&readModelPref(g.key)===g.revision?g.revision:null;
+ const g=freeWorkHandoffGrant();return g&&readModelPref(g.key)!==false?g.revision:null;
 }
 function renderConnectorSelection(root,t){
  const toolbar=node("div","connector-selection-toolbar");
@@ -6364,10 +6366,10 @@ function renderConnectorSelection(root,t){
  const manage=node("button","outline","管理连接");manage.type="button";manage.addEventListener("click",()=>{closeChatToolsPanel();openConnectorManager()});toolbar.append(manage);root.append(toolbar);
  const grant=freeWorkHandoffGrant();
  if(grant){
-  const check=node("input"),label=node("label","settings-switch-line");check.type="checkbox";check.checked=freeWorkHandoffEnabled();
-  check.addEventListener("change",()=>{const current=freeWorkHandoffGrant();if(current?.key===grant.key&&current.revision===grant.revision)writeModelPref(grant.key,check.checked?grant.revision:null)});
+  const check=node("input"),label=node("label","settings-switch-line");check.type="checkbox";check.checked=!!freeWorkHandoffEnabled();
+  check.addEventListener("change",()=>{const current=freeWorkHandoffGrant();if(current?.key===grant.key&&current.revision===grant.revision)writeModelPref(grant.key,check.checked?grant.revision:false)});
   label.append(check,node("span","","公开只读任务限额时允许 OpenRouter 免费接替"));
-  root.append(label,node("p","small-note","仅本浏览器。启用后，限额时允许将原指令和公开仓库证据发给已授权的 OpenRouter；不会使用付费路线，也不会修改仓库。"));
+  root.append(label,node("p","small-note","默认开启，可在本浏览器关闭。限额时仅向已授权的 OpenRouter 免费线路转交公开仓库只读任务；不转付费，不修改仓库。"));
  }else root.append(node("p","small-note","免费自动接替：尚未验证个人 OpenRouter 授权。OpenAI 和 Groq 仍可按授权手动接替。"));
  const rows=managerEntries({repos:[],links:t.links,official:t.connectors}).filter(x=>x.links.length||x.official.length).sort((a,b)=>a.name.localeCompare(b.name));
  for(const entry of rows){

@@ -53,25 +53,45 @@ test("actual work loop switches once, carries read evidence, and never repeats a
  assert.equal(result.actualModel,model);assert.equal(result.automaticHandoff,true);assert.equal(result.incomplete,false);
  assert.equal(out.length,2);assert.deepEqual(queries,[]);assert.ok(evidence.some(([label,status])=>label==="核实免费自动接替"&&status==="done"));
 });
-test("automatic preflight uses matching saved credential revision and actual daily request quota only",async()=>{
+test("automatic preflight selects a proven alternate with identical owner scope, charges zero and stops on authority or quota errors",async()=>{
  const i=src.indexOf('function verifiedHandoffEndpoint'),j=src.indexOf('async function selectDeepWorkRoute',i),calls=[];
- const endpoints={data:{id:model,endpoints:[{tag:"particle-ai/us",pricing:{prompt:"0",completion:"0",request:"0",image:"0"},supported_parameters:["tools","tool_choice"]}]}};
- const fixture=vm.runInNewContext(policy+"\n"+src.slice(i,j)+";prepareDeepHandoffRoute",{
+ const registry=src.slice(src.indexOf("const WORK_HANDOFF_MODEL"),src.indexOf("function handoffError"));
+ const alt="google/gemma-4-31b-it:free";
+ const endpoints=(m,tag,provider)=>({data:{id:m,endpoints:[{tag,provider_name:provider,pricing:{prompt:"0",completion:"0",request:"0",image:"0"},supported_parameters:["tools","tool_choice"]}]}});
+ let deny=false,providerLimit=false,quota=4;
+ const fixture=vm.runInNewContext(policy+"\n"+registry+"\n"+src.slice(i,j)+";prepareDeepHandoffRoute",{
   WORK_HANDOFF_MODEL:model,WORK_HANDOFF_ENDPOINT:"particle-ai/us",AbortSignal,crypto,Response,
   loadUserProvider:async()=>({verified:true,updated_at:15,iv:grant,ciphertext:"sealed"}),revealKey:async()=>"personally-authorized-key",
   handoffError:(code,s)=>Object.assign(Error(s),{code}),
   fetch:async (url,options)=>{
    calls.push(url);
-   if(url.endsWith("/endpoints")){assert.equal(options.headers.authorization,undefined);return Response.json(endpoints)}
+   if(url.endsWith("/endpoints")){
+    assert.equal(options.headers.authorization,undefined);
+    if(url.includes(model))return Response.json(endpoints(model,"particle-ai/us","Particle AI"));
+    if(url.includes(alt))return Response.json(endpoints(alt,"google-ai-studio","Google AI Studio"));
+    return new Response("{}",{status:404});
+   }
    assert.equal(options.headers.authorization,"Bearer personally-authorized-key");
-   if(url.endsWith("/key"))return Response.json({data:{free_model_daily_requests:{limit:50,used:47,remaining:3}}});
+   if(url.endsWith("/key"))return Response.json({data:{free_model_daily_requests:{limit:50,used:50-quota,remaining:quota}}});
    const b=JSON.parse(options.body);
-   assert.equal(b.model,model);assert.equal(b.provider.allow_fallbacks,false);assert.equal(b.provider.max_price.prompt,0);assert.equal(b.tool_choice,"required");
-   return Response.json({model,provider:"Particle AI",usage:{cost:0},choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",function:{name:b.tools[0].function.name,arguments:"{}"}}]}}]});
+   assert.equal(b.provider.allow_fallbacks,false);assert.equal(b.provider.max_price.prompt,0);assert.equal(b.tool_choice,"required");
+   if(b.model===model)return deny?new Response("{}",{status:429}):providerLimit?Response.json({error:{metadata:{limit_source:"upstream_provider_shared_pool"}}},{status:429}):Response.json({model,provider:"Particle AI",usage:{cost:0},choices:[{finish_reason:"stop",message:{content:"not a tool call"}}]});
+   assert.equal(b.model,alt);
+   return Response.json({model:alt,provider:"Google AI Studio",usage:{cost:0},choices:[{finish_reason:"tool_calls",message:{tool_calls:[{type:"function",function:{name:b.tools[0].function.name,arguments:"{}"}}]}}]});
   }
  });
  await assert.rejects(fixture({}, {id:owner},{automatic:true,revision:14}),{code:"WORK_HANDOFF_PERMISSION"});
  assert.equal(calls.length,0);
  const accepted=await fixture({}, {id:owner},{automatic:true,revision:15});
- assert.equal(accepted.remaining,2);assert.equal(calls.length,3);
+ assert.equal(accepted.model,alt);assert.equal(accepted.remaining,2);
+ assert.equal(calls.filter(x=>x.endsWith("/chat/completions")).length,2);
+ deny=true;calls.length=0;
+ await assert.rejects(fixture({}, {id:owner},{automatic:true,revision:15}),{code:"WORK_HANDOFF_NO_QUOTA"});
+ assert.equal(calls.filter(x=>x.endsWith("/chat/completions")).length,1);
+ deny=false;providerLimit=true;calls.length=0;
+ assert.equal((await fixture({}, {id:owner},{automatic:true,revision:15})).model,alt);
+ assert.equal(calls.filter(x=>x.endsWith("/chat/completions")).length,2);
+ providerLimit=false;quota=2;calls.length=0;
+ await assert.rejects(fixture({}, {id:owner},{automatic:true,revision:15,minWorkRounds:2}),{code:"WORK_HANDOFF_NO_QUOTA"});
+ assert.deepEqual(calls,["https://openrouter.ai/api/v1/key"]);
 });
