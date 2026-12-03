@@ -2,6 +2,7 @@ const {readFileSync}=require("node:fs");
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const vm=require("node:vm");
+const {webcrypto}=require("node:crypto");
 
 const worker=readFileSync("standalone/worker.js","utf8");
 const client=readFileSync("standalone/client.js","utf8");
@@ -11,10 +12,10 @@ const id="22222222-2222-4222-8222-222222222222";
 const env={AGNES_FREE_API_KEY:"test",AGNES_FREE_ACCOUNT:"default-no-billing",BIGMODEL_FREE_VIDEO_API_KEY:"test"};
 
 function run(overrides={}){
- const context=vm.createContext({URL,AbortSignal,Response,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
+ const context=vm.createContext({URL,URLSearchParams,AbortSignal,Response,TextEncoder,crypto:webcrypto,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
   response:body=>new Response(JSON.stringify(body)),fail:(message,status)=>new Response(message,{status}),
   nativeAttachmentImage:type=>type==="image/png",recordModelUsage:async()=>{},...overrides});
- return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages})",context);
+ return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference})",context);
 }
 
 test("Free media requires automatic mode, a dedicated no-billing account and owned reference images",async()=>{
@@ -63,7 +64,7 @@ test("Unconfirmed generation is never sent twice and untrusted output URLs are b
  }
 });
 
-test("Video only uses the BigModel key and reads a private reference as Base64",async()=>{
+test("BigModel reads a private reference as Base64 without exposing its file URL",async()=>{
  const {prepareAutoMedia,autoMediaRequestBody,autoMediaInputImages}=run();
  const body={chatMode:"auto",mode:"video",requestId:id,imageIds:[id]};
  await assert.rejects(prepareAutoMedia({AGNES_FREE_API_KEY:"test",AGNES_FREE_ACCOUNT:"default-no-billing"},{id:owner},body,"animate"),{status:503});
@@ -75,8 +76,50 @@ test("Video only uses the BigModel key and reads a private reference as Base64",
  const images=await autoMediaInputImages(videoEnv,{id:owner},ref);
  assert.equal(images[0],"AQID");
  assert.equal(autoMediaRequestBody(ref,images).image_url,"AQID");
- assert.doesNotMatch(worker,/api\/chat\/media-reference/);
 });
+test("Agnes video submits only Flash at 720P and resumes the same provider task",async()=>{
+ const calls=[];
+ const job={id,user_id:owner,status:"pending",created_at:Date.now(),checked_at:0};
+ const account={AGNES_FREE_API_KEY:"test",AGNES_FREE_VIDEO_ACCOUNT:"default-no-billing"};
+ let ref;
+ const routes=run({
+  dbRun:async(_db,sql,...args)=>{
+   if(sql.includes("external_id=?")){ref=JSON.parse(args[0]);job.status=args[1]}
+   return {meta:{changes:1}};
+  },
+  fetch:async(url,init)=>{
+   calls.push([url,init]);
+   return Response.json(init.method==="POST"?{video_id:"video-123"}:{status:"completed",url:"https://storage.googleapis.com/agnes-aigc/clip.mp4"});
+  }
+ });
+ ref=await routes.prepareAutoMedia(account,{id:owner},{chatMode:"auto",mode:"video",requestId:id},"Water under a bridge");
+ assert.equal(ref.version,3);
+ assert.equal((await (await routes.autoMediaStatus(account,{id:owner},{...job},ref)).json()).done,false);
+ assert.equal(calls[0][0],"https://apihub.agnes-ai.com/v1/videos");
+ assert.deepEqual(JSON.parse(calls[0][1].body),{model:"agnes-video-2.5-flash",prompt:"Water under a bridge",seconds:"5",size:"720P",aspect_ratio:"16:9",mode:"text"});
+ assert.equal((await (await routes.autoMediaStatus(account,{id:owner},{...job},ref)).json()).video,"/api/chat/media-result/"+id);
+ assert.equal(calls[1][0],"https://apihub.agnes-ai.com/agnesapi?video_id=video-123&model_name=agnes-video-2.5-flash");
+ await assert.rejects(routes.prepareAutoMedia(account,{id:owner},{chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]},"Edit"),{status:503});
+});
+test("Agnes can open only the time-limited reference requested by the file owner",async()=>{
+ const account={AGNES_FREE_API_KEY:"test",AGNES_FREE_VIDEO_ACCOUNT:"default-no-billing",KEY_ENCRYPTION_SECRET:"test",
+  MEDIA:{get:async key=>{
+   assert.equal(key,owner+"/"+id);
+   return {size:3,httpMetadata:{contentType:"image/png"},body:"png"};
+  }}
+ };
+ const routes=run();
+ const ref=await routes.prepareAutoMedia(account,{id:owner},{chatMode:"auto",mode:"video",requestId:id,imageIds:[id]},"Move");
+ const [source]=await routes.autoMediaInputImages(account,{id:owner},ref);
+ const body=routes.autoMediaRequestBody(ref,[source]);
+ assert.equal(body.mode,"keyframe");
+ assert.equal(body.first_frame,source);
+ const url=new URL(source);
+ assert.equal((await routes.agnesVideoReference({method:"GET"},account,url,id)).status,200);
+ url.searchParams.set("owner",id);
+ assert.equal((await routes.agnesVideoReference({method:"GET"},account,url,id)).status,404);
+});
+
 test("Old unfinished videos never invoke Agnes or any paid video model",async()=>{
  const {autoMediaStatus}=run({dbRun:async()=>({meta:{changes:1}}),fetch:async()=>assert.fail("retired video provider called")});
  const job={id,status:"pending",created_at:Date.now(),checked_at:0};
