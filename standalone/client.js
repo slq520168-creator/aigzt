@@ -5876,28 +5876,80 @@ async function managerMcpMutation(action,body,button){
   if(m.owner===owner&&owner===S.user?.id)managerStatus(error||(m.errors.length?m.errors.join("；"):action==="remove"?"已解除连接":"MCP 检测完成，仅验证工具目录"));
  }finally{if(m.owner===owner)m.busy=false;button.disabled=false}
 }
+function mcpManualAction(c){
+ if(c?.status!=="verified"||!Array.isArray(c.tools))return null;
+ if(c.endpoint==="https://api.you.com/mcp/free"&&c.tools.includes("you-search"))return {label:"搜索公开网页",field:"query",hint:"例如：MCP 官方规范",max:160};
+ if(c.endpoint==="https://mcp.deepwiki.com/mcp"&&c.tools.includes("read_wiki_structure"))return {label:"读取公开仓库文档目录",field:"repoName",hint:"例如：modelcontextprotocol/typescript-sdk",max:120};
+ return null;
+}
+function renderMcpManualCall(c){
+ const spec=mcpManualAction(c);if(!spec)return null;
+ const owner=S.user?.id,detail=node("details","chat-tool-add"),form=node("form","chat-tool-form"),input=toolInput("text",spec.hint),agree=node("input"),run=node("button","outline",spec.label),status=node("p","small-note"),output=node("pre","small-note");
+ input.required=true;input.maxLength=spec.max;input.autocomplete="off";agree.type="checkbox";agree.required=true;run.type="submit";
+ status.setAttribute("role","status");output.hidden=true;output.style.whiteSpace="pre-wrap";output.style.overflowWrap="anywhere";
+ detail.append(node("summary","","运行只读工具"),form);
+ form.append(toolLabel(spec.label,input),toolLabel("我同意把这条公开查询发给 "+c.name+"。不要输入密钥、私有网址或账号资料。",agree),run,status,output);
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const value=input.value.trim();if(!value||!agree.checked||run.disabled||!owner||owner!==S.user?.id)return;
+  run.disabled=true;agree.checked=false;status.textContent="请求中…";output.textContent="";output.hidden=true;
+  try{
+   const d=await api("/api/mcp/connections/call",{owner,id:c.id,confirm:true,requestId:crypto.randomUUID(),input:{[spec.field]:value}},25000);
+   if(owner!==S.user?.id||!form.isConnected)return;
+   if(typeof d.output!=="string"||!d.output)throw Error("服务未返回文本结果");
+   output.textContent=d.output;output.hidden=false;
+   status.textContent=d.truncated?"服务已返回，结果超过显示上限。":"已收到服务返回。";
+  }catch(err){if(owner===S.user?.id&&form.isConnected)status.textContent=humanError(err)}
+  finally{run.disabled=false}
+ });
+ return detail;
+}
+let mcpOAuthNotice=null;
+function restoreMcpOAuthReturn(){
+ const url=new URL(location.href),result=url.searchParams.get("mcpAuth");
+ if(result===null)return;
+ url.searchParams.delete("mcpAuth");history.replaceState(history.state,"",url.pathname+url.search+url.hash);
+ if(!S.user)return;
+ mcpOAuthNotice={owner:S.user.id,message:result==="ok"?"OAuth 授权完成，已检测连接。":"OAuth 未完成或链接已过期，请重新授权。"};
+ openConnectorManager();connectorManager.mcpExpanded=true;renderConnectorManager();
+}
+async function managerMcpOAuth(body,button){
+ const m=connectorManager,owner=m.owner;if(m.busy||owner!==S.user?.id)return;
+ mcpOAuthNotice=null;m.busy=true;button.disabled=true;managerStatus("正在前往官方授权…");
+ try{
+  const d=await api("/api/mcp/oauth/start",{...body,owner},15000);
+  if(owner!==S.user?.id||m.owner!==owner)return;
+  const url=new URL(d.authorizeUrl);if(url.protocol!=="https:"||url.username||url.password||url.hash)throw Error("OAuth 授权地址无效");
+  location.assign(url.href);
+ }catch(e){if(owner===S.user?.id)managerStatus(humanError(e))}
+ finally{if(m.owner===owner)m.busy=false;button.disabled=false}
+}
 function renderMcpConnections(){
  const m=connectorManager,section=node("details","connector-manager-item connector-manager-detail"),title=node("summary","","MCP 连接器"+(m.mcp.length?" · "+m.mcp.length:""));
  section.open=m.mcpExpanded;
  section.addEventListener("toggle",()=>{if(section.isConnected)m.mcpExpanded=section.open});
- section.append(title,node("p","small-note","检测服务提供的工具目录，不执行工具或提交任务。仅限已批准的 HTTPS 地址。"));
+ section.append(title,node("p","small-note","仅连接已批准的 HTTPS 端点。已启用的只读工具须由你手动发起，不会执行任务。"));
+ if(mcpOAuthNotice?.owner===m.owner)section.append(node("p","small-note",mcpOAuthNotice.message));
  for(const c of m.mcp){
-  const row=node("div","connector-manager-resource"),text=node("div","connector-manager-copy"),status={verified:"上次检测通过",unverified:"最近检测未通过",disabled:"地址已停用"}[c.status]||"当前状态未知";
+  const row=node("div","connector-manager-resource"),text=node("div","connector-manager-copy"),status={verified:"上次检测通过",unverified:"最近检测未通过",disabled:"地址已停用",expired:"OAuth 已过期，请重新授权"}[c.status]||"当前状态未知";
   const details=c.status==="verified"?(c.protocol+" · "+c.tools.length+(c.truncated?"+":"")+" 个工具"+(c.capabilities.length?" · "+c.capabilities.join(" / "):"")):(c.hasToken?"令牌已保存":"无令牌");
   text.append(node("strong","",c.name),node("small","",status+" · "+details));
   if(c.status==="verified"&&c.tools.length){const tools=node("details","chat-tool-add");tools.append(node("summary","","查看工具名称"),node("p","small-note",c.tools.join("、")));text.append(tools)}
-  const again=toolButton("检测",()=>void managerMcpMutation("recheck",{id:c.id},again));again.disabled=m.busy||c.status==="disabled";
+  const again=toolButton("检测",()=>void managerMcpMutation("recheck",{id:c.id},again));again.disabled=m.busy||c.status==="disabled"||c.status==="expired";
   const remove=toolButton("解除",()=>{if(confirm("解除此 MCP 连接并删除本站保存的令牌？"))void managerMcpMutation("remove",{id:c.id},remove)});remove.disabled=m.busy;
   row.append(text,again,remove);section.append(row);
+  const manual=renderMcpManualCall(c);if(manual)section.append(manual);
  }
  if(m.mcpEndpoints.length){
   const form=node("form","chat-tool-form"),name=toolInput("text","例如：我的知识库"),endpoint=node("select"),token=toolInput("password","最小权限的 Bearer 令牌"),agree=node("input"),send=node("button","outline full","检测并保存");
   name.required=true;name.maxLength=60;endpoint.required=true;token.maxLength=4096;agree.type="checkbox";send.type="submit";send.disabled=m.busy;
   for(const e of m.mcpEndpoints){const option=node("option","",e.name===e.url?e.url:e.name+" · "+e.url);option.value=e.url;endpoint.append(option)}
-  const keyLabel=toolLabel("服务令牌",token),consent=toolLabel("我授权将此令牌发送至所选 HTTPS 地址，仅用于能力检测",agree);
-  function update(){const key=m.mcpEndpoints.find(x=>x.url===endpoint.value)?.auth==="bearer";keyLabel.hidden=!key;consent.hidden=!key;token.required=key;agree.required=key;token.value="";agree.checked=false}
+  const keyLabel=toolLabel("服务令牌",token),consent=toolLabel("我同意所选服务使用授权凭证检测连接",agree);
+  const oauth=node("button","outline","使用 OAuth 授权（只读）");oauth.type="button";
+  function update(){const service=m.mcpEndpoints.find(x=>x.url===endpoint.value),key=service?.auth==="bearer";keyLabel.hidden=!key;consent.hidden=!key;token.required=key;agree.required=key;token.value="";agree.checked=false;oauth.hidden=service?.oauth!==true;oauth.disabled=m.busy}
   endpoint.addEventListener("change",update);update();
-  form.append(toolLabel("连接名称",name),toolLabel("已批准的服务端点",endpoint),keyLabel,consent,send);
+  form.append(toolLabel("连接名称",name),toolLabel("已批准的服务端点",endpoint),keyLabel,consent,send,oauth);
+  oauth.addEventListener("click",()=>{if(!name.value.trim()){name.reportValidity();return}if(!agree.checked){managerStatus("请先勾选授权同意。");return}token.value="";void managerMcpOAuth({name:name.value.trim(),url:endpoint.value,accept:true},oauth)});
   form.addEventListener("submit",e=>{e.preventDefault();const body={name:name.value,url:endpoint.value,token:token.value.trim(),accept:agree.checked};token.value="";void managerMcpMutation("add",body,send)});
   section.append(form);
  }
@@ -6047,6 +6099,6 @@ document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();
  showWelcome();updateModelTitle();restoreWorkspaceRoute();
- restorePublicCatalog();await fetchMe();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
+ restorePublicCatalog();await fetchMe();restoreMcpOAuthReturn();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
 });
