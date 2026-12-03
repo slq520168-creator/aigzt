@@ -20,3 +20,7 @@ Cloudflare Worker：aigzt-standalone；独立 D1 与 R2，禁止复用 IM、YOUX
 
 ## 5.133 统一聊天连接器
 原聊天输入框增加仓库与连接器入口。GitHub 仓库代码按真实提交和选定行段读取；Manus 使用个人 Key、真实已授权 connector.list，任务状态保存在原聊天中。普通模型不执行数据库、部署或仓库写入；Manus 具体能力受官方连接器授权与任务结果约束。独立 /work 页面继续下线。未确认的任务禁止自动重试。
+
+
+## 个人模式自定义文字模型
+在模型大厅的个人模式列表底部点击「＋ 添加模型」。支持已登记官方 HTTPS 端点的 OpenAI Chat Completions 兼容协议，以及 Anthropic Messages（Anthropic、You.com）。You.com 选 OpenAI 兼容，API 地址填 `https://api.you.com/v1`；模型以账号实际目录为准。未登记域名、私网地址、不受信任跳转不可用。测试会发实际请求并可能消耗用户上游额度；测试及后续请求记入个人用量，未返回的 Token 或费用显示为未知。密钥沿用 Worker 的 AES-GCM 保管绑定，列表和响应不返回密钥。新模型不进入自由或自动模式，不接收图片或原生 PDF。

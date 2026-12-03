@@ -1,7 +1,7 @@
 // AIGZT standalone Cloudflare Worker. Own hosting + D1 + R2 + external free model routing.
 // Does not depend on Tiniest Cloud SDK or embed its branding.
 // All passwords are PBKDF2-hashed; sessions stored as SHA-256 hashes.
-// API keys are request-scoped, never saved in logs, cookies or the database.
+// Personal API keys are AES-GCM sealed at rest and never returned to clients or logged.
 const HTML=__HTML__;
 const CSS=__CSS__;
 const CLIENT=__CLIENT__;
@@ -13,8 +13,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="iVBORw0KGgoAAAANSUhEUgAAASAAAACACAMAAACcNkToAAAAYFBMVEUAAALk5fqhpOUUI1tkbeNnmumm2vcVofIS3/rYrPIeY+FdYqUmUaJk5PoeNZKaZOYNFfBUKpoVT3aYmLTZbfdmaXphNttkkrOTN96Ubbgck7T/AP9EKXX/AAn/f38AAABTb1BTAAAAIHRSTlP/////////////////////////////////////////AFxcG+0AAB3NSURBVHja7V1rc+ssrzUYsDHYbpI23e08M/3///JoSWBj52anzYd35vhDd3ebCrR0QUgCVz/7Huec+nnh4149wN6n2jf9vu+d8y/jAPR7p/3L2FWu3ymAXQC51inntPYv4sC1vZIBXimAXusXAdS3GaDXqFDfE0Cut1or/zoBACD/MoBaEoDV42tUqJcBrH0RfUcCcCQAu0cAOwBqMf+2ofmP7++vYIAHIPqGBnitAMaXANS0DR5jzIsAkgE68zKAkoDBgH8FQDR5PK8DSAbYNf+nBLCHgWoXA91LGehfDVCmf96hodVuBmAB42tW4ZZZIPr6JeRtBujf+2sAYh16ezu/aP7sJbq37jy+KgyyEADNfw8D1c4h3kjA7z+ve7o3WsReRr3vSQBvuwSwF6Cus+a1AHXd+Lqtxo+5Q79HoP1bgAYy4tdJ+Mexk3jhAGa4Td8p2ug8CxBvU5USgDxRUn+t/CCv9BtJmJzcn9PPm9XuAUDPaZDjJATm3w1kw2cDBv4QJIr/nRDU0SDQ/WP6swDcAAkbfVUCblKgfhdA0/SJ6mfQeNT0/FUK6Nbzd0kmfmin7YSTK9RdVqC+UKRqi3EJdfcSDmbteRVCmwXgkgL1rjC1ahs8d4b4HQsT/K+C6JEAVAlQn/GZEaq2zP+eCH7HAdG/qZt/gtAGBuZV3k2+WrltALm+fYzPLzhwkoKb6OtTCB+1PCF8af9bhJIACg40xuDntCYvQVC/wOc+QK5tFvMvyWP++pcIuSbRlyUy1JU8DNCBn9+FFCQANQ9AI3zUyxEuybPCbVzFnG3sVfIzB9X4C4QIHzuJd0JHiBP187/xffz3b/wjAVzgfz7/o4chKvFxrt8aB9HebsZ/SV7ojzT/f/pZgJztJvp6gqeA/zy+ez8yC8/hY7MAaICQSJf0/xH996UEetdvDhR11034hzUDMn9hgAZ4ZvekbZcV9JSmvkaINt40yPgc/VkAigVwoaJM/318/3dPArcB0tp0if6C/HL+RP/931M6JGYr9DP5WmCqLxFSzwjAZgHoQneW9MnMRtC/Enn39wGS2DDjU1+YgNAn8kR/3I9Q3lpoyLeuEi4xMgsywH9DZ6xGgvqffwKhWQBOywBE81gXz4HI65FFsCIvscFdgHJkLuQnXEqE/jucjTHkhYQBtd8/CwcqyPSPn5jV58TDYGRxO4uj3odQjq3AgAoyaRrAORsngKKswkDIL+MhYf4eQK7Rk4RDRuV4PNb1jNBg6JeaIBpFhfbkGZu+79IITon6xLxdikmHbIohLCHkd9J3fRIAENJJPacNcRKATjEqLTXvC4DUY4DaXhACQAmTSKwI/oLQkGaAMhavldpsTz4TPt2QdsAy/4gpWQslOtbMD/7f4QdGlsp9ArBdl0SMJWA9ACsQzT3GjgdYLPbcgODcPYDamX6af/2Z5PmZ/ajNWzRC6ODVtVzK7eSDawggEQELuK41pgszwBD4CX0Th3ogBvT58MXc7RRAUlG2sLqmqcJ8I9G1DNAnK+sQeQAwYFZe+i5ATZ6/+pzhAPwyfRaIiywAZygixWfbfvv8AVDIANVMzopgvxNA0TEfQ6fccAADbrsAWhZAnABK+lKzan4mI47JHUWlDwd9S8DVjfQSAWRk/mGCg+Qbec3JApb5K3OomddmM0C0hyEGBjGBBBBPm1mZ1jFxFSEeapZwuxOgLGIGiPQl6/5iKcOAQSTc91sBYgmLADSHoFCgDLc6Jp8qPxisDv/VAQw07WYNaicGnNYCSywXgMVzSAA1+zS0EDEWeNKXajHAcSJPD2y4b7cDxAxkgGroy3ctAj4eZz74yzD8VycN2gdQZIB0Aqieoohjb/H0tph/UF75HfS5xplsWDiY6dcRDQyWNhWJ/r9/BBBJwO4FSMNBaMaf4a7m7UwRM2L+NTPQNTsASgPgwfQZBiEdnTw9C+RAQcr7IXivdLOdvjDQTTYs80w29j0NwD/3tF8igLyyzR4Tg5eWZ1b6QkMngAIt8qE+eWJ2O0CuZRVi8oa22fVBj370wsESIIKGACL6Xjc/+wCivaRmGWDCiJjHOrn/S4A0fd0O0A8PQN5FBExmVAiYPDVFjDEtZiDvq5o+5vdJGBwwPoZGGALBM46D0EyBrGVuyAJGWoWJvt0BkGMV7YQBBQl40sRRJHssBgBC43g4KJKA2QdQ09lJwMG/Z/wxf8b/iA0CqBP9oEattzNAcVCLARJAxMAhSaAuQq5Y58RBDfo7ABIVTRIYWcZhPIc0QJVj9FhnJzF8QdG67QCJDQAgywJm/czkZf62nn1Qrf3XLoBaBxVq6G80NowKrn4Ypr22lelPy31QYHM7+ayiImF8nejLrs8JB9MT1E0Trm7qaMv0TSA3TSZWkCcnNwVd8pzUSB/bHugmhCwSEjx/GMEiMrGf854y0GL3ZfbgnyXAAAUSsdMFcSDUWPud/kcL0Ildud0BEA/Q0PwJIHsxfXih4n8UA3nMYlehE92gwIcAIpyIgxCXY6Tl4ONE8HiFeuUe+m2rwABRtgFezqlTWBLO/4YHA1S3rZgZMCA/bYAvn0Doe6+D3tkz1At52xlAhMZTjliK53TSOWekwm76LYm4ZwnTY6UYzAWHjyOyEuUIHgzeHKC6yUDLDEQ4IVA4hYXaHD/C5ylt+LWKZndPlSww5q2Dl2CI9LXikgwe9+Lzo3u2YG0Hw7TxXC1eSSW9vsnA7ZSrw58SfV3M/qJAlpbR+FTPGa9hbyQAmxC6/ihNAcdO0hOxt4Hprymu/h9va+i9qobCItZZXc4+twDMD5J0z1f2tEFLFklZzghceZyOdi9V8gvW/PAizL0cvHXpnbshAbLgJ5L2OfNtxAJuTF8797vaOQ3QyHMVI/cUfYNe36n00ImGWqTBQHE9ggl3SFWPGeg6zJ5lvJ4+fvo7eJgK0ceiLKO4iQPm6imy3RBjZ5KngJe2TSau0z5DzAC2cTmhXQBJAVFETE8i7341/7ky4DMWDR8SoOg3xsgp1/gb6pHCwsgA6WkEGmDydadPWsTsJQNkLtEsjWJrC94EES2UH1jOwi/BEfU3JrkB1+AcxVRBqQ42yaZ1m1VxnlAHhGA4XrYa7DiZvo05LXQpAcIuxhRybATI8fEGCDdVrHOFtQ4Zt9apJ72QMdy431nx/DwQl2ikt0PMm5jqXcEC4kp3yy3PDEcOx9kB0dPIECyCzySBK36ZQrIOFkjB00aAnGO9EYiweznGaXtUWzDQ8K7nuUOUBFDE00mFxoko1EmGqCiEJ5PjAzpu4kAPsbu6LnTRcEgoLgWB7YCEIjQmHmOUIUoRsASgobktiDx7rDsOZ2yYVai6q7UdO+gmqRFaGDhAHxCohxAFHux5/E7bEoAInPgd8/Rtk5UoySDylpA2tcmR0ooNE0Bof8XrMNa85MKQBikoIFTj+LazWQY9ktO8syQFS0MKDfohbF5po7YA5GkLPVrbzAhh8iTgvKcZml4OGDU05z0IWVkoDNAHiUjWAE7yQLST75CiJtkK/bTRG5ABR62yNIEZIZRwIimSRbqPdTMZb99+pzKqyMChdsUiEA6ahqdvrFC3wRWF3JsAaT+aEd7TzviIGmmMPWD+4qEA0B6EeP+FMM52DS1c3017rBghmxFyilTg6Fy/JG/JBLCM6hiuFKJ5ToxRy3oHsEKQwLZpjjX0KY1ATBhIwPaTBDybmLGO2Fu0PFU39ccDHzFJTt4UENH06w9IJjEAtd9eOzcAeExJvaajBfm7rjrtlURcMoYOJX3tvSIJU3hDLp0iu+tnKiN7ngEANdAhMjipJhDTDWeZdB6ARDDUThUSUIgN0KUd1SaASIHGcdpapEBodkYQTQKMAdJI2m8FiCYSTd7MkV8Zvr+rI4FAAHWxmYxZvkH4yAkJckFIAtPOwZhbDUOGV69GSUYaPqsWDmz8riLFRHCqiQetMj44RUkOBTk1UsOwDSBeE+YmxBwrTjaQFp1WoiPmYKsKWYhqyKRpdY51c6wEoIE8WytKJPQjOuM1F+bJVZEJ0ModkWG5MW1yjV2jUBaLAlDil1UIANVDFoHLEqCtiEJRgzx77vmYD3bf1CAyhKZJAQQ9HE7wj5IEGJw2Vh3NxUpa5R4odorhyf65NWTCnlbXGCkuQe6DVsdhWjgbeCecrfBcl9c1TEBjDb4ASKfcFa+MjeuTBoG0jBIoQGGA0gBZvG3AAJqTWtoMZKI1b5CnAarbrrRr2PdYz1kNHo52ALMe0T/Hqu6Evmvs/ZiHYzzkn0m85E2jmQ58pKYpAYh3GZO6Ml7d6BGlaoX5Gzhotb7awGLfbmaAXJvOFpo62RiFDqSkI6koDdVNAzQxSYA0+UdpXv9PHNo/BAgx1PcxfhMRzp/AQQzVYvoNBxgdnHnfdncBSiEh4pSeFhhej9PUOeypGKDzUHMpY0gbG/qO5s8ZKRIqeQkwAHtbrZkMvwwB8+1aEgIf7jRmmACqCCDTSQwXlxIwKBpa7mQkDUL2VX09BogQ4jaC43f85OQfAcSijt2ED32gg6siMO/vzHji8mCN4SAlu8MM0Hg+o0QfKQINvPsOYSCAiHtytZqMXfMixbbqV9Q7hkYCwCE2WJ8aXp2gQdivBtFRkoDBtIeMD9ovSMLIP0qRmrw0f9xv2WqkdqmaQWV9jYjRI2dwNH3DseeoI4nk0f4aDJCJxKFxEsZNK0yoWe9Hcz7UA5ejoSPwfijJ1eeRvvIWTNH4ApD3F/AndCBAUiHaIEp5GyUjLQBFDQ6GGCTDSDpDLMAbkop+c/zNrURE4QOFoC0A6bSrqOFCR5CvQX2aP9yH+ac/pr3r3WdAP1RdN44bF6IEKV4noIM5G64glWldEukwQqycGVeabI7r1eNqxQyinPwNWRvpOHdhwsV8MkBgnCR8qLjPIndWcTveQBI+1hQCsIMMUgkKfgtA5BVjKt8RQiMJmOVRpqRZwDRtsy0IImowMQII/gjTYHYNuwuaPgThisNX3taHUXIrOvMZQvjv1u0qNjtquIGePBE2XKl8HmAC1QUHpLoj/Ri1J3HO9AWdDFtMTLMdgOjA+LMipex96lEd6lGEs2mrYQb4+LTEAKC09rN64pds/7K0HXsxvzNLPSfFQ2o3uBVMWEaHF0lDWvRdyRBhOBxCsoBc3aB4UkTMKhqnzL6ELH7Lbj6kLrXIBSvo5zR/2okJQAPgH1CcexwgGtpWAKB8QYEAlNahwO51sDJ9iyYPHoCTE2auGnyNN68vsljrO3bW2O7FtpURLONvDuyfQuLgsxIW6mEkBoawLH34LQAFnjHhw3EY+7PaZOpVZPIxCGMx5VfuhYpIXpE77XolrRddXeR/A/dTwsPwAEeCpcU3X0w/rOo2t2Itw+464Dte9QPDQ/MfGZ6a1ygxAXKtKKGr4+FQJd+arEz3TWEPtxvJnSOt4aSAqBO5szx/hx83coSGRc+SudfrLYEcZwF4EeYF5qNklXSIfpvwsWhkYxF4llPQUh4VfdC3Yy0EE0hcwFMHU4BpZK8/5BFgGWzF+pAaACZ8nHsMUHaSnxkfqECIM3VSmWPLW8ifwCMHfe9cFEe6aTEmhOA+GwQ3JasjBSkhOehjxO8b50nVyTlRtJfwsc5afyfWGmKOG82q2j4Gg71WlsARrurboXGNlyHRtYRPOUR1PddRLFN6qv9wnwWNYKN1ztbfPZqneAtdhbunD1GmgnURjhwKdggW1+0CWA8wfYdKLbd7RxmAtoXJ12o00N+NtebA2lzZXtbSbIqOXXjo5tg69BXUKXpIAPWdflDVUL6MRGaXXUvR1qEZ2LlYgzxtUek3oVg6b200WLq83yA/1Np1sRfz/BR8LNos+z4eRYWw+slqjebLLVWxjiRy6RKxX5UmBgftJE2hcdAXBKnVUx2RPNADgJSeAfL5w0hHJzHq78ZOFSYwEEJ5lN7fqlPx1Dt2RJe1akjyQ+cqVqq9Oe7sY+1iE7DbeiRyzWc1Aocp2LRrJ/W9HuEz9Jj2NOwQk4E9KBwSKIvmhKlOXxRriwo9bAC1J3cfoZxkIlc0hOt9AMUAU18EkfZzDWF73TBeY4unu+jzyAPYkHTUXtjwFYC0ugToSkvBFDL8SPuEuotQiuOsuR4OXFTkJ27+6jaqVUfHLIOR89FBjIwE+Kg279ftLcmAQ26InAGCieFCOWlVfXxfBetPuBV0HQmPca7J29Se91cAjWHUudI9DZA5gITCYK8paXVlhVelC0p/YuvqK2ET5wdXKiIOkwry3I90y3l2Md5qkah5I4Y8OBkIPshfMMD4JwAhXDslfHLmBVvm8cGdgdUlPijun/KeJJsYLZEV+zFJxUo2DpsQHdSPljY0h/UAOzN/cxmOdxIrR2RsRlNTrM0J6Z724lF78zcXgmmk4pgDCkibntOifYe9/P0b2S4BkvPldf0RdOGCBs4FEfq08bUOl4o6S9uk4DlzIhsZBBTx8/RR775CSvG0eQDsrNEJ0NMigwDuq/6Tm115mxshgpAGQNWftnxhDHoPQN58cEohisongKBWn5Hof+HH3MNDS2XNh0SC0j/sjwLSl7zLP+1ug4HTJNuSw7cU9oODfAhCqz9x0Z8sgipMA9AIgTdodyVQXSBNesjnK6NkN2YGOPFdc+6Es8Qhz99LuyGnROIz9wwk+jIAp6d5AES4Q31UfwMQp8dS80UaIHVP37279wKg+pRqDbTk5N7PnIOTrgLC7USP5uwBmtTTKlAhd9mFJ66qUDkwSW0L5ARpKxXknLhWv78bWKUsmYtD2pryGYLEwS6A4Hh4m97xBlMX+CcRH2XF50NMqEN6pk9eCvUHkyqCTykQ55nqTD8p6En9we3MKseGOjfvn04WqeIaEr57OfCFBiVt0eROdNrxTQxobiUhRTnpJGuU5SQ9ieUNHTbDfhUqADoRQNLDm3tg1B8ApOY064kTuCyBD+7kiczwnlXM5ZMexLBdA0QSSJrGunpUE0C0ine2S4WrXQC5Wb7A5accIMgAvwXI6alrP9RxWtago+qBBK4s8zxdXrKzBjk97VzCkKLiIGFFsbeABmEF5NzZU/LlIKXsQ5Aswe8BynE+OMhbQalfMP3dAHERkxbtKEmDdG7PCUJzZDpt4gUgKQ3Ct3/ovQB9JM+pi/RKTFkC/aX+ysI40k0jILT7yBzsAChtJ6zlXHNIA3DseCrTwVp8qaK4MJVpkS1H+Saiertv/qzsVZmjRn8qb/bQshh+D1BIEjhNI6AQIcoQgt8JUKAIHGXblDVgBnLkOOfnOOeLlaA2U/9S2uPs4kingEf2MkUCEDu8E0JR82uAPuTmHVq9pqgwb+8/qrsSqK6k14VRY4a0dQpBGEBCrpAwAOKBQ9ElyE1IO/H55MNEEgCVPwdAvNb/crsqEogp9VxkWE5JwuFrD0Ch5hp6kfeTKFSUtFh8cJwVkUTIHgd1j6Heic+cOgj/rQCSYCv8+mJXewynTzmwVyZ6ScQnibbueYTqWnGAC85Zf+ZEz1ddHnuCDVc57p4yeQTQPo+Rl0j4+qGcKJo85mrArxQop9eXULCPoxFOd9vjruSkQ0qVLLYxyww+J6CgsuskYoj7/YNCo4Xlb8IqgVOdpMXgN++CKaJEv0hnhoA2jrQO7wFIICrDXO7WWSHkiYEPjkKR6/BPz54odE2P+5AIhbFcLcKRT9ty/7RVv8HHYYpQVV8ChBQXzrjLqU+1B6BVZK25jiV9fMt4iWavLNh7UsKil02vVIMST/lGFiVlKh7A0QDqeYC4fxyH0Gn+40ICSFw4bgW/KeJqg4QtrmuECvnZxZXzJ/aelDBmx+QVa9BYTNOlRLf2tqVfP5sUYu1AuxCuMfClqfqJg6Z1t0X8CCDN9NF5KSWl4hcmVR641v6UG5WNcdOCPB/S9wuArORxAWD73AAiYFbRVhjwqzBCAIIEngJIDAkEcAi97A1ESi1VN2h495QJiO3n6SMfvTSx3K7AtXz/rAS0asQCVs2NiQHYQMsarPYDJGe+LSOAIqSZFT0DpLMAnrpqciIvABUXPhaFNwzgnhoAMQRhg5bFdg2QnhhINuCfBch1/Pdy0YkqXURqWoMAWuvVc/gk8rkBbqLv8mFEmIgjLfC/k4BcdFIQKaqIrAF6P0BCH2uYSBh1vYkB2yUO1F0BbCKfDbgIc53j89y/szGpjs8SKFU0LQI6+5BbNlY9op8tTC05IIA6szCBvQykzJOQ71JvVAFQsx7gmVoAnCQk0F9IQM8M0DrpYAN+J0ApNZQEwN32MwfceZ9USBb6vaFQAqgTD+rFhGeAbDMN4HkAs18CIuCOfZy6BlDWIbDYXc+bVRtMgFbhJOElQAsbM96r3fiAvJ3Ij6acfwHQPQa2SkCtJCAMJM8NLe6u72eqRxxAAKqRmZoSoKagj9sm/T4VmgDCQUAByKwBShLwHtdZds8OIAJmCzD2Z8lAVlHwOO4FyLEADC71NqO6ClCij8+YfRvK3OYwGr7s1K/Ig/4kAc+TMOMvJGDW82cbnhjQlidxTUWrRxwY4yhi8ElDrwLEXI7jLgnn4gB3vBDvF/PvbWPSAB4T8M8MAAGbScDjbYBwgvy6DTwEiK8vG7nPo9RQJ+fXZP4ed1Z7tWf+OpFX7+/vuEz4AiAZIGmQIvrvSu0HCPOnheys9aUGTQyQ7uMw+LgLIGmRcsLBe7pko6Sv7aRAXDnx/GV7EsvNWRqfm71KE2MG0jKcP7QDIJ0B8iJgvbaABUD0KZGw3wGQ4OP93Ep1AZAu34SEll21AyC5kuvrXUbwq1UYVz8bWw6Avf72ZYwl4NQkvHUPegJoEkDmYTtARnE/VH04fMEELhhITVPsB78Oh+pwGA7b+4Jwr1u+5/FwCKM0VzpdWkhxPgOXLA7D7VMstyxAhy95tYhax4l8mngWAKQ7fl2TwG2AdGKAS8D/jRcATQ/qAoPcU6i3A2SDlMblPgCpGvq1C8ln4fgYRwj1Qe8BKOSb7g5fei1gP1+j5XGdsbAZ9phYyLVOHYbcTVWma/L0+Xp1mxoUt5tAkPZ/9LNO9Mtb2SeAjhVfn68enqxeV6+IKN92l8sZ41jObwZIBMD34v037tCgOhS9rot+s5IBKZu43e9Bskhoz8UAoe8vljmwOR8E2TEA2iymewYhgdroJUBZAtzGo292MN8EaIZH4UBAqKvl4YoCH/3Em6LM/Ed4Pzt6AczyWv95+uGJV1HpcFJLCdRm2eWrJgMYPu+Qr24vk4t+YNx7vug35dMBl/hsZWBF3vuhXl2WGOqr+GwcoJyU47Oo1aD9su6WHcTnPfLVJgZg/fWygj0OlTjxT/cEQlcufBwGs7LxdAX6xQ2RTwzg0Ry3bCg29UcI6Uj3HfLVw2pbFnE4LDzYCK094PUdq09u6ii8wMf7uGyvNuigMkFO5S4+qLbRL1HFddpxKQAcIarqxSnWNH+1AaDUD1Qoqaf9SgmQxTE3k8+d6p0MrPEn+mr1BmbQD7iq2i8H8Jvi9aKrT6XS7Hhe/B0YGMZ80MqV8/cPAZKGqSUD3iwAMt3bMJzN+WyWA3jvH6/FXEtYKZA2izNwFsfKhnG6Js/NH9xw7EctBex4w7sUAK6aCUQ/+PUASwlfB4iv35zPPnGuplvctwz6YOB8Puc9JZ8OwWHU8SFAcrtnJu/k4oumW9InEWC3lAZIp09wJ8fDwwl6tYOQq12WhxD5vRIQwJhP5+QDQEtVvg5Q102XQTXpNfb4QfERfnPF2zjS7N/w8O/l848ZsDP5tiBf0nd8PYkBB2chP0+oewiQ6fL1oenYEF9J2KznMPD8WQI4Zy8XgjbLVx1XtxlopyumhIPFi0tAre9Gsmxm4K34g6bRj/YZMz4z+Wb53g98oIn+fcz0u/nSnycFUM5frh0z7/P8Zwk35hFAq4vdMAZJo19eYAIJ8GX3STxNuo+SvjxgwF3Q7zqzJg/6HZ/FGSf6bY9LS/r+wc2Wzi7lKwitBmAIO/LdSwHwOSP36NQzX2wr7350zDJuQTXdlU++QT/HEfdNy5/gfQr2UU/hTD+T19eOKeNJ+q/5quBEv3lEn2n2SVx80SMc3vqCGiwzSQBG7vKVd9b2vX4cBxUmkERwZz7d5ESaZuO7NRYmBvp3Py0W0G2mjxs880vCwLB4oRt7HpOu8LT9NJ/tzQv/w0/hg5ruZ6vUdtbm///5+fk/VJ7/ybLKlNUAAAAASUVORK5CYII=";
-const VERSION="aigzt-cf-5.177-continuation-budget";
-const ASSET_VERSION="699-continuation-recovery";
+const VERSION="aigzt-cf-5.178-personal-models";
+const ASSET_VERSION="700-personal-models";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -201,7 +201,7 @@ function normalizeModelPreference(input){
  if(mode!=="chat"||typeof provider!=="string"||typeof model!=="string"||typeof title!=="string"||title.length>240)return null;
  if(mode==="chat"&&provider==="free"){
   if(model!=="free:auto"&&(!sharedFreeModelId(model)||!model.endsWith(":free")||!validModelIdentifier(model)))return null;
- }else if(!Object.hasOwn(HOSTS,provider)||!validModelIdentifier(model))return null;
+ }else if(!(Object.hasOwn(HOSTS,provider)||customModelId(provider))||!validModelIdentifier(model))return null;
  return {mode,provider,model,title};
 }
 function requireModelId(model){if(!validModelIdentifier(model))throw Error("模型编号不合法")}
@@ -839,6 +839,120 @@ async function saveUserProvider(env,user,body){
   await dbRun(env.DB,"INSERT INTO user_api_keys(user_id,provider,iv,ciphertext,model_id,consent,updated_at,verified) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,provider) DO NOTHING",user.id,provider,sealed.iv,sealed.ciphertext,model,consent,now,verified?1:0);
  if(saved?.meta?.changes===0)throw Object.assign(Error("连接已在其他页面更新，请刷新后重试"),{status:409});
  return {ok:true,connection:{provider,model,consent:consent===1,updatedAt:now,verified},models,warning};
+}
+
+const CUSTOM_MODEL_ORIGINS=Object.freeze({
+ "api.you.com":["/v1","/v1"],"api.openai.com":["/v1"],"api.anthropic.com":[null,"/v1"],
+ "api.deepseek.com":["/v1"],"api.groq.com":["/openai/v1"],"openrouter.ai":["/api/v1"],
+ "generativelanguage.googleapis.com":["/v1beta/openai"],"api.mistral.ai":["/v1"],
+ "api.x.ai":["/v1"],"api.together.xyz":["/v1"],"api.fireworks.ai":["/inference/v1"],
+ "api.cerebras.ai":["/v1"],"dashscope.aliyuncs.com":["/compatible-mode/v1"],
+ "dashscope-intl.aliyuncs.com":["/compatible-mode/v1"]
+});
+const customModelId=id=>typeof id==="string"&&/^custom-[a-f0-9]{28}$/.test(id);
+const customModelError=(message,status=400,code)=>Object.assign(Error(message),{status,code});
+function customModelEndpoint(value,protocol){
+ if(!["openai","anthropic"].includes(protocol))throw customModelError("请选择支持的 API 协议");
+ let u;try{u=new URL(String(value||"").trim())}catch{throw customModelError("请填写官方 HTTPS API 地址")}
+ const base=Object.hasOwn(CUSTOM_MODEL_ORIGINS,u.hostname)?CUSTOM_MODEL_ORIGINS[u.hostname][protocol==="anthropic"?1:0]:null;
+ const path=u.pathname.replace(/\/+$/,""),method=protocol==="anthropic"?"/messages":"/chat/completions";
+ if(u.protocol!=="https:"||u.username||u.password||u.port||u.search||u.hash||!base||!["",base,base+method,base+"/models"].includes(path))
+  throw customModelError("该协议或地址不是已支持的官方 HTTPS 接口");
+ return u.origin+base;
+}
+const CUSTOM_MODELS_SCHEMA="CREATE TABLE IF NOT EXISTS personal_custom_models (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, model_id TEXT NOT NULL, iv TEXT NOT NULL, ciphertext TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(user_id,provider))";
+const customSchemaReady=new WeakMap();
+function ensureCustomModelSchema(db){
+ if(!customSchemaReady.has(db))customSchemaReady.set(db,db.prepare(CUSTOM_MODELS_SCHEMA).run().catch(e=>{customSchemaReady.delete(db);throw e}));
+ return customSchemaReady.get(db);
+}
+async function customModelRow(env,user,provider){
+ await ensureCustomModelSchema(env.DB);
+ return dbGet(env.DB,"SELECT * FROM personal_custom_models WHERE user_id=? AND provider=?",user.id,provider);
+}
+const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true});
+async function listCustomModels(env,user){
+ await ensureCustomModelSchema(env.DB);
+ return (await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all()).results.map(exposeCustomModel);
+}
+async function customUpstream(row,key,body=null,timeout=12000){
+ const base=customModelEndpoint(row.base_url,row.protocol),anthropic=row.protocol==="anthropic";
+ const headers={accept:"application/json",...(anthropic?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key})};
+ if(body)headers["content-type"]="application/json";
+ let res;
+ try{res=await fetch(base+(body?(anthropic?"/messages":"/chat/completions"):"/models"),{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(timeout)})}
+ catch(e){throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
+ if(!res.ok)throw await externalModelFailure(res);
+ const reader=res.body?.getReader(),decoder=new TextDecoder();let text="",bytes=0;
+ if(!reader)throw customModelError("服务商未返回数据",502,"UPSTREAM_EMPTY");
+ try{
+  for(;;){
+   const chunk=await reader.read();if(chunk.done)break;
+   bytes+=chunk.value.byteLength;
+   if(bytes>4*1024*1024){void reader.cancel().catch(()=>{});throw Error("size")}
+   text+=decoder.decode(chunk.value,{stream:true});
+  }
+  const data=JSON.parse(text+decoder.decode());if(!data||typeof data!=="object"||data.error)throw Error("invalid");
+  return data;
+ }catch{throw customModelError("服务商返回了无效或过大的响应",502,"UPSTREAM_EMPTY")}
+ finally{reader.releaseLock()}
+}
+async function callCustomModel(row,key,history,limit,timeout){
+ const messages=chatProviderHistory(history);const anthropic=row.protocol==="anthropic";
+ const modernOpenAI=row.base_url==="https://api.openai.com/v1"&&/^(?:gpt-5|o[134])/.test(row.model_id);
+ const body=anthropic?{model:row.model_id,max_tokens:limit,system:messages.filter(m=>m.role==="system").map(m=>m.content).join("\n\n"),messages:messages.filter(m=>m.role!=="system")}:
+  {model:row.model_id,messages,[modernOpenAI?"max_completion_tokens":"max_tokens"]:limit,stream:false};
+ const p=await customUpstream(row,key,body,timeout),choice=p.choices?.[0],parts=anthropic?p.content:choice?.message?.content;
+ const content=(typeof parts==="string"?parts:Array.isArray(parts)?parts.filter(x=>x?.type==="text"&&typeof x.text==="string").map(x=>x.text).join(""):"").trim();
+ if(!content)throw Object.assign(customModelError("所选模型没有返回可用文字，请核对模型 ID 和账号权限",502,"UPSTREAM_EMPTY"),{usage:verifiedTokenUsage(p)});
+ return {content:truncate(content,CHAT_REPLY_CHARS),actualModel:typeof p.model==="string"&&validModelIdentifier(p.model)?p.model:row.model_id,usage:verifiedTokenUsage(p),images:[],incomplete:content.length>CHAT_REPLY_CHARS||["length","max_tokens"].includes(anthropic?p.stop_reason:choice?.finish_reason),costUsd:row.base_url==="https://openrouter.ai/api/v1"?measuredUsageBilling("openrouter",p):null};
+}
+async function customModelAction(req,env,user){
+ const b=await parseJSON(req,8192);
+ if(!b||typeof b!=="object"||Array.isArray(b))throw customModelError("自定义模型请求无效");
+ const provider=typeof b.provider==="string"?b.provider:"";
+ if(b.owner!==user.id)throw customModelError("账号已切换，请重新打开表单",409);
+ if(!["models","save","delete"].includes(b.action)||provider&&!customModelId(provider))throw customModelError("自定义模型请求无效");
+ const old=provider?await customModelRow(env,user,provider):null;
+ if(provider&&!old)throw customModelError("找不到此模型",404);
+ if(old&&old.updated_at!==b.revision)throw customModelError("模型已在其他页面更新，请刷新后重试",409);
+ if(b.action==="delete"){
+  if(!old)throw customModelError("请选择要删除的模型");
+  const status=await dbRun(env.DB,"DELETE FROM personal_custom_models WHERE user_id=? AND provider=? AND updated_at=?",user.id,provider,b.revision);
+  if(!status.meta?.changes)throw customModelError("模型已在其他页面更新，请刷新后重试",409);
+  return {ok:true};
+ }
+ const protocol=b.protocol,base=customModelEndpoint(b.baseUrl,protocol),key=typeof b.apiKey==="string"?b.apiKey.trim():"";
+ if(key&&(!/^[!-~]{8,1500}$/.test(key)))throw customModelError("API Key 格式无效");
+ if(!key&&(!old||old.base_url!==base||old.protocol!==protocol))throw customModelError("首次添加或更换 API 地址、协议时必须输入 API Key");
+ const plain=key||await revealKey(env,user.id,provider,old.iv,old.ciphertext);
+ const row={base_url:base,protocol,model_id:typeof b.model==="string"?b.model.trim():""};
+ if(b.action==="models"){
+  const catalog=await customUpstream(row,plain);
+  const models=[...new Set((Array.isArray(catalog.data)?catalog.data:[]).map(m=>m?.id).filter(validModelIdentifier))].slice(0,500);
+  if(!models.length)throw customModelError("未返回可用模型 ID，可手动填写后测试");
+  return {ok:true,models};
+ }
+ const name=typeof b.name==="string"?b.name.trim():"";
+ if(!name||name.length>64||/[\u0000-\u001f\u007f]/.test(name))throw customModelError("请输入 1 至 64 字的服务商名称");
+ if(!validModelIdentifier(row.model_id)||isAudioOnlyModel(row.model_id))throw customModelError("请填写有效的文字模型 ID");
+ if(b.confirmTest!==true)throw customModelError("请确认测试和调用可能消耗服务商额度");
+ await ensureCustomModelSchema(env.DB);
+ const id=provider||"custom-"+crypto.randomUUID().replaceAll("-","").slice(0,28);
+ const sealed=await protectKey(env,user.id,id,plain),now=Math.max(Date.now(),(old?.updated_at||0)+1);
+ if(!old){
+  const count=await dbGet(env.DB,"SELECT COUNT(*) AS n FROM personal_custom_models WHERE user_id=?",user.id);
+  if(count.n>=30)throw customModelError("每个账号最多添加 30 个自定义模型",409);
+ }
+ const started=Date.now();
+ let verified;
+ try{verified=await callCustomModel(row,plain,[{role:"user",body:"Reply with just OK."}],128,18000)}
+ catch(e){await recordModelUsage(env,user,id,row.model_id,"short",started,{actualModel:row.model_id,failed:true,usage:e.usage},id,"personal",["model-test"]);throw e}
+ await recordModelUsage(env,user,id,row.model_id,"short",started,verified,id,"personal",["model-test"]);
+ const sql=old?"UPDATE personal_custom_models SET name=?,base_url=?,protocol=?,model_id=?,iv=?,ciphertext=?,updated_at=? WHERE user_id=? AND provider=? AND updated_at=?":"INSERT INTO personal_custom_models(name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM personal_custom_models WHERE user_id=?)<30";
+ const saved=await dbRun(env.DB,sql,name,base,protocol,row.model_id,sealed.iv,sealed.ciphertext,now,user.id,id,old?b.revision:user.id);
+ if(!saved.meta?.changes)throw customModelError(old?"模型已在其他页面更新，请刷新后重试":"每个账号最多添加 30 个自定义模型",409);
+ return {ok:true,connection:exposeCustomModel({...row,provider:id,name,updated_at:now})};
 }
 
 /* GigaChat authorization keys are exchanged on demand and held in isolate memory only. */
@@ -1978,6 +2092,8 @@ async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,par
  const body=parsedBody||await parseChatRequest(req),provider=body.provider==="free"?"free":String(body.provider||"free");
  const typed=typeof body.message==="string"?body.message.trim():"",longPersonal=personalLongChat(body),textLimit=longPersonal?PERSONAL_CHAT_REQUEST_BYTES:ATTACHMENT_TEXT_MAX;
  if((body.chatMode!=="personal"||provider==="free")&&(body.repositoryId||body.repositoryFiles||body.repositoryConsent||body.agent||body.agentTaskId||body.agentConnectorIds?.length||body.deepWork||body.connectorRequest===true))throw workError("仅个人模式开放仓库、连接器和工作任务",403);
+ const customRoute=customModelId(provider);
+ if(customRoute&&(body.chatMode!=="personal"||body.agent||body.deepWork||body.outputImages||body.imageOnly))throw customModelError("自定义模型仅支持个人模式文字聊天",403);
  if(body.agent)return chatAgentTurn(req,env,user,body,markMutation);
  if(body.connectorRequest===true||/^连接器[：:]/.test(typed))throw workError("请从聊天输入框选择已授权的连接器",400);
  if(body.chatMode==="auto"&&(provider!=="free"||body.model!=="free:auto")||body.chatMode==="free"&&!isPersonalFreeChoice(provider,body.model)||body.chatMode==="personal"&&provider==="free")throw Object.assign(Error("所选模式与模型不匹配"),{status:400,code:"MODE_MODEL_MISMATCH"});
@@ -2021,7 +2137,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const sharedModel=provider==="free"&&sharedFreeModelId(model)?await verifiedSharedFreeModel(env,model):null;
  if(provider==="free"&&!sharedModel&&!FREE_MODELS.some(m=>m.id===model))throw Error("免费模型选择无效");
  if(sharedModel&&(body.outputImages||body.imageOnly))throw Object.assign(Error("该共享模型不支持图片生成"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
- if(provider!=="free"&&!HOSTS[provider])throw Error("服务商不支持");
+ if(provider!=="free"&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
+ const customConnection=customRoute?await customModelRow(env,user,provider):null;
+ if(customRoute&&(!customConnection||customConnection.model_id!==model))throw customModelError("自定义模型已修改或删除，请重新选择",409);
+ if(customRoute&&nativeFiles.length)throw customModelError("自定义模型暂不接收图片或 PDF，请选择已有识图或文件分析模型",400,"ATTACHMENT_UNSUPPORTED");
  const deepCtx=await deepContext(env,user,body,provider,model);
  const deepApproval=typed.match(/^确认执行\s+([a-f0-9-]{36})$/i)?.[1];
  if(deepApproval&&(!deepCtx||!body.chatId||attachments.length||body.continueFrom))throw workError("请在原聊天选择原授权资源后确认执行",403);
@@ -2142,6 +2261,12 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    result=await deepAgent(env,user,model,selectedMessages,deepCtx,chatId,replyLevel,nativePlan?.parts||[],recordAttempt,onActivity);primarySucceeded=true;
   }else if(provider==="free"){
    result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,forward,remaining,recordQuota,recordAttempt):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,remaining(),false,replyLevel,false,true,true,forward,recordQuota,null,null,recordAttempt);
+  }else if(customConnection){
+   const key=await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext),started=Date.now();
+   try{result=await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()))}
+   catch(e){await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage});throw e}
+   await recordAttempt(provider,model,started,result);
+   primarySucceeded=true;
   }else{
    const connected=await keyForProvider(env,user,provider,body.apiKey);
    const capacity=await cachedChatCapacity(env,provider,model);
@@ -4189,7 +4314,7 @@ async function main(req,env,ctx){
  if(path==="/api/model-preferences"&&req.method==="POST"){
   const b=await parseJSON(req),pref=normalizeModelPreference(b);
   if(b.owner!==user.id)return fail("账号已切换，请重新选择模型",409);
-  if(!pref)return fail("模型偏好设置无效",400);
+  if(!pref||customModelId(pref.provider)&&(await customModelRow(env,user,pref.provider))?.model_id!==pref.model)return fail("模型偏好设置无效",400);
   const current=await dbGet(env.DB,"SELECT updated_at FROM user_model_preferences WHERE user_id=? AND mode=?",user.id,pref.mode);
   const base=b.baseRevision;
   if(base!==undefined&&base!==(current?.updated_at||0))return fail("其他设备已更新模型选择",409);
@@ -4202,10 +4327,12 @@ async function main(req,env,ctx){
   }else await dbRun(env.DB,"INSERT INTO user_model_preferences(user_id,mode,provider,model,title,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,mode) DO UPDATE SET provider=excluded.provider,model=excluded.model,title=excluded.title,updated_at=excluded.updated_at",user.id,pref.mode,pref.provider,pref.model,pref.title,now);
   return response({ok:true,owner:user.id,preference:{provider:pref.provider,model:pref.model,title:pref.title,updatedAt:now}});
  }
+ if(path==="/api/connections/custom"&&req.method==="POST")return response(await customModelAction(req,env,user));
  if(path==="/api/connections"&&req.method==="GET"){
   requireUser(user);
   const res=await env.DB.prepare("SELECT provider,model_id,consent,updated_at,verified FROM user_api_keys WHERE user_id=? ORDER BY updated_at DESC LIMIT 30").bind(user.id).all();
-  return response({ok:true,connections:(res.results||[]).map(r=>({provider:r.provider,model:r.model_id,consent:r.consent===1,updatedAt:r.updated_at,verified:r.verified===1}))});
+  const custom=await listCustomModels(env,user).catch(()=>null);
+   return response({ok:true,connections:(res.results||[]).map(r=>({provider:r.provider,model:r.model_id,consent:r.consent===1,updatedAt:r.updated_at,verified:r.verified===1})).concat(custom||[]),...(custom?{}:{customUnavailable:true})});
  }
  if(path==="/api/connections"&&req.method==="POST")return response(await saveUserProvider(env,user,await parseJSON(req)));
  const providerAction=path.match(/^\/api\/connections\/([a-z0-9_-]+)\/(delete|consent|selected|models)$/);
