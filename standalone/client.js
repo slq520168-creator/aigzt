@@ -2342,7 +2342,7 @@ async function transcribeRecordedAudio(audio,lang,signal){
  const route=voiceRoutes.asr==="xiaomi"?"xiaomi":"groq";if(route==="xiaomi"){if(!mimoVoiceAllowed())throw Error("MiMo 语音额度未授权");if(!/^audio\/(wav|mpeg|mp3)$/i.test(audio.type))audio=await voiceAsWav(audio)}
  if(!audio.size||audio.size>2000000)throw Error("录音为空或超过大小限制");
  const owner=S.user?.id;
- const response=await fetch("/api/voice/transcribe",{method:"POST",headers:{"content-type":audio.type||"audio/mp4","x-voice-lang":lang,"x-voice-provider":route},body:audio,credentials:"same-origin",cache:"no-store",signal});
+ const response=await fetch("/api/voice/transcribe",{method:"POST",headers:{"content-type":audio.type||"audio/mp4","x-voice-lang":lang,"x-voice-provider":route,"x-chat-mode":selectedChatMode},body:audio,credentials:"same-origin",cache:"no-store",signal});
  invalidateUsageOverview(owner);
  const data=await response.json().catch(()=>null);if(!response.ok||!data?.ok||!String(data.text||"").trim())throw Object.assign(Error(data?.error||"未识别到语句"),{status:response.status});
  return String(data.text).trim();
@@ -2531,7 +2531,7 @@ function voiceCloudSpeak(value,button,continueAfter,onComplete){
  const token=voiceSession.token;voiceSession.reading=true;voiceSession.button=button;voicePlaybackButton(button,true);
  const ctrl=new AbortController();voiceSession.cloudAbort=ctrl;
  void (async()=>{try{for(const part of chunks){if(token!==voiceSession.token)return;
-  sayStatus("正在生成语音…");const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider,text:part,voice:voiceSession.mimoVoice,confirmed:true}),signal:ctrl.signal});
+  sayStatus("正在生成语音…");const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider,text:part,voice:voiceSession.mimoVoice,confirmed:true,chatMode:selectedChatMode}),signal:ctrl.signal});
   if(!r.ok){const err=await r.json().catch(()=>null);throw Error(err?.error||"语音生成失败")}
   const bytes=await r.arrayBuffer();if(token!==voiceSession.token)return;
   const audio=await ctx.decodeAudioData(bytes);if(token!==voiceSession.token)return;await ctx.resume();if(token!==voiceSession.token)return;if(ctx.state!=="running")throw Error("设备音频未激活，请点击播放回答");
@@ -2623,7 +2623,7 @@ async function readerCloud(p){
  const load=async part=>{
   const ctrl=new AbortController();p.abort=ctrl;const timer=setTimeout(()=>ctrl.abort(),45000);
   const owner=S.user?.id;
-  try{const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:p.provider,text:part,voice:voiceSession.mimoVoice,confirmed:true}),signal:ctrl.signal});
+  try{const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:p.provider,text:part,voice:voiceSession.mimoVoice,confirmed:true,chatMode:selectedChatMode}),signal:ctrl.signal});
   invalidateUsageOverview(owner);
   if(!r.ok){const e=await r.json().catch(()=>null);throw Error(e?.error||"语音服务 HTTP "+r.status)}
   if(!/^audio\//i.test(r.headers.get("content-type")||""))throw Error("服务商未返回音频");const bytes=await r.arrayBuffer();if(!bytes.byteLength)throw Error("语音数据为空");
@@ -2860,7 +2860,7 @@ async function continueMessageTranslation(row,state,button){
    const source=part.slice(leading.length,part.length-trailing.length);
    state.panel.textContent=state.chunks.length>1?"正在翻译 "+(i+1)+"/"+state.chunks.length+"…":"正在翻译…";
    if(!source){state.parts[i]=part;state.nextIndex=i+1;continue}
-   const result=await api("/api/message/translate",{text:source,target:state.target});
+   const result=await api("/api/message/translate",{text:source,target:state.target,chatMode:selectedChatMode});
    if(messageTranslations.get(row)!==state||!row.isConnected)return;
    const translated=typeof result?.translation==="string"?result.translation:"";
    if(!translated.trim())throw Error("翻译来源未返回完整译文");
@@ -4349,8 +4349,7 @@ function workHandoffPublicTask(task){
  return Array.isArray(repos)&&repos.length>0&&repos.length<=4&&repos.every(repo=>typeof repo?.id==="string"&&repo.id&&!repo.private&&!repo.has_token&&!repo.ciphertext);
 }
 function workHandoffRequest(task,{personalView,verified,incomplete}){
- if(!personalView||!verified||!incomplete||!workHandoffPublicTask(task))return null;
- return {provider:"openrouter",model:WORK_HANDOFF_OPENROUTER_MODEL,allowPaid:false,deepWork:{consent:true,autoRepo:true,links:[],handoff:"openrouter-free"}};
+ return null; // Shared free work lanes are not available.
 }
 const CONNECTED_WORK_HANDOFF_MODELS=Object.freeze([
  Object.freeze({id:"groq:openai/gpt-oss-20b",provider:"groq",providerName:"Groq",model:"openai/gpt-oss-20b",label:"Groq · GPT-OSS 20B"}),
@@ -4398,7 +4397,7 @@ function workHandoffRowState(row){
  return {personalView:workAnimationVisible()&&!S.freeToolsMode&&!!S.user?.id&&chatTools.agent!=="manus",verified:S.savedProviders.openrouter?.verified===true,providers:S.savedProviders,incomplete:row.dataset.incomplete==="1"};
 }
 function appendWorkHandoffControls(line,row,text){
- if(!workHandoffPublicTask(workContinuationTask(row)))return;
+ if(!workHandoffRequest(workContinuationTask(row),workHandoffRowState(row)))return;
  const label="同意免费接替";
  const notice=node("span","",WORK_HANDOFF_DISCLOSURE);
  notice.dataset.workHandoffNotice="";notice.id="work-handoff-notice-"+row.dataset.messageId;
@@ -4501,7 +4500,7 @@ async function continueTextReply(row,original,button,handoff=false){
  if(!taskContext)setPortraitState(row,"thinking");
  revealContinuationStatus(row);
  try{
-  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?route.allowPaid===true:S.allowPaid,...(taskContext?{deepWork:!handoff&&freeWorkHandoffEnabled()?{...taskContext,autoFreeHandoff:freeWorkHandoffEnabled()}:taskContext}:{})});
+  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?route.allowPaid===true:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
   let frame=0;
   const showTail=()=>{if(!taskContext||frame)return;frame=requestAnimationFrame(()=>{frame=0;if(row.isConnected&&S.chatId===chatId&&S.user?.id===owner)updateAssistantText(bubble,original+(tail?"\n\n"+tail:""));})};
   let result;
@@ -4679,7 +4678,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{}),...(!approvalCommand&&freeWorkHandoffEnabled()?{autoFreeHandoff:freeWorkHandoffEnabled()}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
@@ -6352,25 +6351,11 @@ function manusAuthorizationLink(label){const a=node("a","outline full connector-
 function refreshManusAfterReturn(){if(document.hidden||!manusAuthReturnOwner)return;const owner=manusAuthReturnOwner;manusAuthReturnOwner=null;if(owner===S.user?.id&&chatTools.panel==="connector")void refreshChatToolList("connector",true)}
 function manusConnectorRow(root,x,t){const row=node("div","chat-tool-choice manus-connector-row");const link=manusAuthorizationLink(x.name);link.className="manus-connector-name";link.replaceChildren(connectorBrand(x.name),node("span","chat-tool-choice-name",x.name));link.setAttribute("aria-label",x.name+" · 官方授权管理");const selected=t.ids.includes(x.id),pick=node("button","chat-tool-check manus-connector-pick",selected?"✓":"选择");pick.type="button";pick.setAttribute("aria-pressed",String(selected));pick.setAttribute("aria-label",x.name+(selected?" 取消本轮选择":" 选择用于本轮任务"));pick.addEventListener("click",()=>{if(t.ids.includes(x.id))t.ids=t.ids.filter(v=>v!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.linkIds=[];t.repositoryConsent=false}updateModelTitle();syncChatToolsBadge();renderChatTools()});row.append(link,pick);root.append(row)}
 
-function freeWorkHandoffGrant(){
- const owner=S.user?.id,link=S.savedProviders.openrouter;
- if(!owner||link?.verified!==true||!Number.isSafeInteger(link.updatedAt))return null;
- return {key:chatModelStorageKey(owner)+":auto-free-work",revision:link.updatedAt};
-}
-function freeWorkHandoffEnabled(){
- const g=freeWorkHandoffGrant();return g&&readModelPref(g.key)!==false?g.revision:null;
-}
 function renderConnectorSelection(root,t){
  const toolbar=node("div","connector-selection-toolbar");
  toolbar.append(node("span","",t.ids.length+t.linkIds.length+" 个已选"));
  const manage=node("button","outline","管理连接");manage.type="button";manage.addEventListener("click",()=>{closeChatToolsPanel();openConnectorManager()});toolbar.append(manage);root.append(toolbar);
- const grant=freeWorkHandoffGrant();
- if(grant){
-  const check=node("input"),label=node("label","settings-switch-line");check.type="checkbox";check.checked=!!freeWorkHandoffEnabled();
-  check.addEventListener("change",()=>{const current=freeWorkHandoffGrant();if(current?.key===grant.key&&current.revision===grant.revision)writeModelPref(grant.key,check.checked?grant.revision:false)});
-  label.append(check,node("span","","公开只读任务限额时允许 OpenRouter 免费接替"));
-  root.append(label,node("p","small-note","默认开启，可在本浏览器关闭。限额时仅向已授权的 OpenRouter 免费线路转交公开仓库只读任务；不转付费，不修改仓库。"));
- }else root.append(node("p","small-note","免费自动接替：尚未验证个人 OpenRouter 授权。OpenAI 和 Groq 仍可按授权手动接替。"));
+ root.append(node("p","small-note","个人模式与工作任务使用独立授权额度。额度不足时保存断点，不占用自动模式公共额度。"));
  const rows=managerEntries({repos:[],links:t.links,official:t.connectors}).filter(x=>x.links.length||x.official.length).sort((a,b)=>a.name.localeCompare(b.name));
  for(const entry of rows){
   const section=node("section","connector-selection-service"),multiple=entry.links.length+entry.official.length>1;

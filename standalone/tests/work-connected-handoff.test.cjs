@@ -5,7 +5,7 @@ const openai="gpt-4.1-mini",groq="openai/gpt-oss-20b",chat="11111111-1111-4111-8
 const form={allowPaid:true,chatMode:"personal",chatId:chat,continueFrom:message,requestId:request,attachments:[],deepWork:{consent:true,autoRepo:true,links:[],handoff:"connected-work"}};
 function runtime(overrides={}){
  const a=s.indexOf("const CONNECTED_WORK_MODELS="),b=s.indexOf("function verifiedHandoffEndpoint",a);assert(a>=0&&b>a);
- return vm.runInNewContext(workDispatchPolicy+"\n"+s.slice(a,b)+";({deepConnectedWorkRequested,prepareConnectedWorkRoute,deepHandoffScope,deepHandoffPendingRepoPlan,deepConnectedOutput})",{
+ return vm.runInNewContext(workDispatchPolicy+"\n"+s.slice(s.indexOf("function requireIndependentModelKey"),s.indexOf("async function loadUserProvider"))+s.slice(a,b)+";({deepConnectedWorkRequested,prepareConnectedWorkRoute,deepHandoffScope,deepHandoffPendingRepoPlan,deepConnectedOutput})",{
   Response,AbortSignal,DEEP_UUID:/^[a-f0-9-]{36}$/,handoffError:(code,message,status)=>Object.assign(Error(message),{code,status}),
   loadUserProvider:async()=>({verified:1,consent:1,iv:"sealed",ciphertext:"sealed"}),
   revealKey:async()=> "model-key",deepRepoList:ctx=>ctx.repos,dbGet:async()=>null,

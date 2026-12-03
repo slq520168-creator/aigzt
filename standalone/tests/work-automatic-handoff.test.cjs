@@ -27,31 +27,10 @@ test("fresh, authoritative OpenRouter request quota can admit read-only work wit
  assert.equal(decide([r],{...q,minimumTokens:5},now).selected,null);
  assert.equal(decide([r],{...q,required:["commitPlan"]},now).selected,null);
 });
-test("actual work loop switches once, carries read evidence, and never repeats a known read or enables writes",async()=>{
- const a=src.indexOf("async function deepAgent"),b=src.indexOf("async function chat(req",a),out=[],queries=[],evidence=[];
- const tools=["repo_read","repo_commit_plan","repo_deploy_plan"].map(name=>({function:{name}}));
- const modelRequest=async data=>{
-  out.push(data);
-  assert.ok(data.tools.every(x=>x.function.name==="repo_read"));
-  assert.ok(JSON.stringify(data.messages).includes("cached README evidence"));
-  return Response.json({model,choices:[{finish_reason:"stop",message:out.length===1?
-   {tool_calls:[{id:"tool1",function:{name:"repo_read",arguments:'{"path":"README.md"}'}},{id:"tool2",function:{name:"repo_commit_plan",arguments:"{}"}}]}:{content:"已核对 README"}}]});
- };
- const agent=vm.runInNewContext(src.slice(a,b)+";deepAgent",{
-  Date,workTraceStep:(_,op,label)=>status=>evidence.push([label,status]),workAutoHandoffReason:runtime().workAutoHandoffReason,
-  selectDeepWorkRoute:async()=>({provider:"deepseek",request:async()=>new Response("{}",{status:429})}),
-  deepDefs:()=>tools,chatProviderHistory:x=>x,attachNativeChatParts:x=>x,deepToolOutputBudget:()=>500,
-  externalModelFailure:async()=>Object.assign(Error("rate"),error),deepWorkRateError:e=>e,
-  prepareDeepHandoffRoute:async(_e,_u,o)=>{assert.equal(o.automatic,true);assert.equal(o.revision,4);return {provider:"openrouter",remaining:4,request:modelRequest}},
-  confirmedFreeWorkOutput:()=>true,checkDeepHandoffOutput:()=>{},WORK_HANDOFF_MODEL:model,
-  deepHandoffEvidence:(_prompt,values)=>[...values.values()].join(" "),
-  deepTargetContext:c=>c,deepReadCallKey:(_n,args)=>args.path,assertDeepGithub:async()=>{},deepRun:(...x)=>queries.push(x),deepRepoLabel:()=>"",
-  WORK_TRACE_TOOLS:{},deepData:JSON.stringify,deepCheckpointEntries:x=>[...x],verifiedTokenUsage:()=>null,mergeMeasuredUsage:()=>null,replyWasLimited:()=>false,
-  workError:s=>Error(s),truncate:x=>x,CHAT_REPLY_CHARS:60000
- });
- const result=await agent({}, {id:owner},"deepseek-flash",[],{...base,autoHandoff:{...base.autoHandoff,revision:4},resumeReads:[["README.md","cached README evidence"]]},"chat","normal",[],async()=>{},()=>{});
- assert.equal(result.actualModel,model);assert.equal(result.automaticHandoff,true);assert.equal(result.incomplete,false);
- assert.equal(out.length,2);assert.deepEqual(queries,[]);assert.ok(evidence.some(([label,status])=>label==="核实免费自动接替"&&status==="done"));
+test("actual work loop never invokes the retired OpenRouter automatic route",()=>{
+ const code=src.slice(src.indexOf("async function deepAgent"),src.indexOf("async function chat(req"));
+ assert.doesNotMatch(code,/prepareDeepHandoffRoute|workAutoHandoffReason|WORK_FREE_ROUTES/);
+ assert.match(code,/原任务及已取得的断点已保留/);
 });
 test("automatic preflight selects a proven alternate with identical owner scope, charges zero and stops on authority or quota errors",async()=>{
  const i=src.indexOf('function verifiedHandoffEndpoint'),j=src.indexOf('async function selectDeepWorkRoute',i),calls=[];

@@ -1,6 +1,6 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const w=fs.readFileSync("standalone/worker.js","utf8"),c=fs.readFileSync("standalone/client.js","utf8");
-const src=w.slice(w.indexOf("const CHAT_REPLY_CHARS="),w.indexOf("const SHARED_FREE_PREFIX="))+"\n"+w.slice(w.indexOf("async function readChatCompletionStream("),w.indexOf("async function callExternal("))+w.slice(w.indexOf("async function freeText("),w.indexOf("/* Reuse the site's existing free text providers"));
+const src=w.slice(w.indexOf("const CHAT_REPLY_CHARS="),w.indexOf("const SHARED_FREE_PREFIX="))+"\n"+w.slice(w.indexOf("async function readChatCompletionStream("),w.indexOf("async function callExternal("))+w.slice(w.indexOf('const SITE_AUTO_TEXT='),w.indexOf("/* Reuse the site's existing free text providers"));
 function sse(lines){let i=0;return {ok:true,headers:{get:()=>null},body:{getReader:()=>({read:async()=>i<lines.length?{done:false,value:new TextEncoder().encode(lines[i++])}:{done:true},cancel:async()=>{}})}}}
 const token=x=>"data: "+JSON.stringify({choices:[{delta:{content:x}}]})+"\n";
 async function scenario(kind,level="standard"){
@@ -9,7 +9,7 @@ async function scenario(kind,level="standard"){
  const args={freeSources:()=>[route],automaticFreeSources:async()=>{directory.push(1);return [alt,route]},freeRouteStates:async()=>new Map(),freeRouteRecover:async()=>{},freeRouteFailure:async()=>{},chatProviderHistory:m=>m.map(x=>({role:x.role,content:x.body})),chatOutputBudget:()=>3500,groqRequestPlan:(m,n)=>({messages:m,maxTokens:n}),verifiedTokenUsage:()=>null,replyWasLimited:()=>false,
  setTimeout:(fn,ms)=>{const t={fn,ms,cleared:false};timers.push(t);return t},clearTimeout:t=>{if(t)t.cleared=true},
  fetch:async(url,opt)=>{const b=JSON.parse(opt.body);calls.push(b.model);if(b.model===route.model){if(kind==="timeout"){timers.find(x=>x.ms===6000&&!x.cleared).fn();assert.equal(opt.signal.aborted,true);throw Error("aborted")}if(kind==="empty")return sse(["data: [DONE]\n"]);if(kind==="partial")return sse([token("partial")]);if(kind==="429")return {ok:false,status:429,headers:{get:()=>null}}}return sse([token("answer"),"data: [DONE]\n"])}};
- const f=new Function(...Object.keys(args),src+";return freeText")(...Object.values(args));
+ const f=new Function(...Object.keys(args),src+";return (...a)=>freeText(...a, null, null, null, null, SITE_AUTO_TEXT)")(...Object.values(args));
  const result=await f({},[{role:"user",body:"hello"}],"general","free:auto",50000,false,level,false,true,true,x=>deltas.push(x));return {result,calls,deltas,timers,directory};
 }
 test("auto first-token timeout aborts and advances once to a distinct route",async()=>{const r=await scenario("timeout");assert.equal(r.calls.length,2);assert.notEqual(r.calls[0],r.calls[1]);assert.deepEqual(r.deltas,["answer"]);assert.ok(r.timers.every(t=>t.cleared));});
