@@ -20,6 +20,8 @@ test("one settings surface preserves every control in the intended four visible 
  assert.match(client,/\$\("settingsUsage"\)\.after\(panel\)/);
  assert.match(client,/panel\.id="deviceMediaSettings"/);
  assert.doesNotMatch(view,/settings-about|高级设置/);
+ assert.match(css,/\.page-back \.ui-icon svg\{[^}]*stroke:currentColor/);
+ assert.doesNotMatch(css,/\.settings-dialog \.settings-back \.ui-icon svg\{[^}]*stroke:/);
  assert.match(css,/\.settings-dialog\[data-appearance-guest\] .settings-section:not\(:has\(#settingsAppearance\)\)/);
 });
 test("direct controls use shared text and icon layout; current version matches the Worker",()=>{
