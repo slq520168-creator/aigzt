@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=717-mcp-call-oauth"><script src="/app.js?v=717-mcp-call-oauth" defer></script>
+ <link rel="stylesheet" href="/style.css?v=718-isolated-build-jobs"><script src="/app.js?v=718-isolated-build-jobs" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -221,6 +221,25 @@
       <div class="settings-entry-body"><label class="settings-select-label" for="settingsDictationLang">语音识别语言</label><select id="settingsDictationLang" aria-label="语音识别语言"><option value="auto">自动检测设备语言</option><option value="zh-CN">简体中文</option><option value="zh-TW">繁体中文</option><option value="en-US">英语</option><option value="ja-JP">日语</option></select></div>
      </details>
      <button type="button" class="settings-entry settings-row settings-direct" id="settingsOpenCoding"><span class="settings-entry-icon"><span class="ui-icon" data-icon="code-2" aria-hidden="true"></span></span><span class="settings-row-text"><strong>编程助手</strong><small>在当前界面开启编程对话</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
+<details class="settings-entry" id="isolatedBuildPanel">
+ <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="code-2" aria-hidden="true"></span></span><span class="settings-row-text"><strong>隔离构建任务</strong><small>构建 AIGZT main，保存 GitHub 的真实结果</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
+ <div class="settings-entry-body">
+  <p class="small-note">只运行 AIGZT 的固定构建。容器不联网，任务不修改代码、不提交、不部署。</p>
+  <form id="buildJobsDispatch" class="chat-tool-form">
+   <label for="buildJobsToken">GitHub 细粒度令牌（仅本仓库 Actions 写权限；本站不保存）</label>
+   <input id="buildJobsToken" type="password" autocomplete="off" maxlength="300" required>
+   <label><input type="checkbox" id="buildJobsConfirm" required> 我授权 GitHub 执行一次 AIGZT main 免费隔离构建</label>
+   <button type="submit" class="outline">提交隔离构建</button>
+  </form>
+  <form id="buildJobsImport" class="chat-tool-form">
+   <label for="buildJobsRunInput">导入已有构建的 GitHub 运行编号或链接</label>
+   <input id="buildJobsRunInput" type="text" maxlength="150" placeholder="https://github.com/slq520168-creator/aigzt/actions/runs/…" required>
+   <button type="submit" class="outline">保存真实结果</button>
+  </form>
+  <p id="buildJobsStatus" class="small-note" role="status"></p>
+  <div id="buildJobsList" class="result-list"></div>
+ </div>
+</details>
     </div>
    </section>
 

@@ -5548,6 +5548,7 @@ function wire(){
   try{localStorage.setItem("aigzt:dictation-language",lang)}catch{flashError("语音语言设置未保存，请检查浏览器权限")}
  });
  $("settingsOpenConnections").addEventListener("click",()=>{hide("settingsDialog");openKeyPanel(undefined,"settingsDialog")});
+ initIsolatedBuildPanel();
  $("settingsConnectorManager").addEventListener("click",openConnectorManager);
  $("connectorManagerRefresh").addEventListener("click",()=>void loadConnectorManager());
  $("connectorManagerSearch").addEventListener("input",renderConnectorManager);
@@ -5924,6 +5925,73 @@ async function managerMcpOAuth(body,button){
  }catch(e){if(owner===S.user?.id)managerStatus(humanError(e))}
  finally{if(m.owner===owner)m.busy=false;button.disabled=false}
 }
+function readIsolatedBuildId(value){
+ const s=String(value||"").trim();
+ return /^(?:https:\/\/github\.com\/slq520168-creator\/aigzt\/actions\/runs\/)?([1-9][0-9]{0,17})\/?$/i.exec(s)?.[1]||null;
+}
+function initIsolatedBuildPanel(){
+ const panel=$("isolatedBuildPanel"),list=$("buildJobsList"),notice=$("buildJobsStatus"),token=$("buildJobsToken"),consent=$("buildJobsConfirm"),
+  dispatch=$("buildJobsDispatch"),importForm=$("buildJobsImport"),runInput=$("buildJobsRunInput");
+ if(!panel||!list||!notice||!token||!consent||!dispatch||!importForm||!runInput)return;
+ let generation=0,busy=false;
+ const current=(owner,epoch)=>panel.open&&S.user?.id===owner&&epoch===generation;
+ const base="/api/build-jobs";
+ const status={dispatching:"正在向 GitHub 提交",submitted:"GitHub 已接收，待刷新状态",dispatch_unknown:"提交结果待核对，未重复发送",dispatch_rejected:"GitHub 未接受提交",queued:"已排队",requested:"已请求",waiting:"等待",pending:"待执行",in_progress:"构建中",completed:"GitHub 已结束"};
+ const conclusion={success:"成功",failure:"失败",cancelled:"取消",timed_out:"超时",skipped:"跳过",neutral:"中性",action_required:"需要操作",startup_failure:"启动失败",stale:"失效"};
+ function close(){generation++;busy=false;token.value="";consent.checked=false;list.replaceChildren();notice.textContent="";}
+ async function load(owner,epoch){
+  const d=await api(base,undefined,12000);if(!current(owner,epoch)||d.owner!==owner)return;
+  const out=document.createDocumentFragment();
+  if(!Array.isArray(d.jobs)||!d.jobs.length)out.append(node("p","small-note","还没有保存的构建任务。"));
+  for(const job of d.jobs||[]){
+   const item=node("div","connector-manager-resource"),copy=node("div","connector-manager-copy");
+   const title=job.runId?"GitHub 构建 #"+job.runId:"隔离构建";
+   const state=status[job.status]||"GitHub 尚未确认状态",t=job.conclusion?(" · "+(conclusion[job.conclusion]||"结果未确认")):"";
+   const rev=/^[a-f0-9]{40}$/i.test(job.sha||"")?" · "+job.sha.slice(0,7):"";
+   const proof=job.isolated===true?" · 断网隔离构建已通过":"";
+   copy.append(node("strong","",title),node("small","",state+t+rev+proof));item.append(copy);
+   if(/^https:\/\/github\.com\/slq520168-creator\/aigzt\/actions\/runs\/[1-9][0-9]{0,17}$/.test(job.url||"")){
+    const a=node("a","outline","查看运行");a.href=job.url;a.target="_blank";a.rel="noopener noreferrer";item.append(a);
+   }
+   const refresh=toolButton("刷新",()=>void act("refresh",{id:job.id},refresh));
+   if(job.status!=="dispatch_rejected")item.append(refresh);
+   out.append(item);
+  }
+  list.replaceChildren(out);
+ }
+ async function act(action,body,button){
+  const owner=S.user?.id,epoch=generation;
+  if(!owner||!current(owner,epoch)||busy)return;
+  busy=true;button.disabled=true;notice.textContent=action==="dispatch"?"正在提交一次构建，不会自动重试…":"正在核对 GitHub…";
+  let message;
+  try{const d=await api(base+"/"+action,{...body,owner},25000);
+   message=d.job?.status==="dispatch_unknown"?"GitHub 提交结果待核对；请刷新这条记录，不要再次提交。":"已保存 GitHub 返回的状态。";
+  }catch(e){message=humanError(e)}
+  try{if(current(owner,epoch))await load(owner,epoch)}
+  catch(e){if(current(owner,epoch)&&!message)message=humanError(e)}
+  finally{if(current(owner,epoch)){notice.textContent=message||"";busy=false}button.disabled=false}
+ }
+ panel.addEventListener("toggle",()=>{
+  if(!panel.open){close();return}
+  const owner=S.user?.id,epoch=++generation;list.replaceChildren();
+  if(!owner){notice.textContent="请登录后查看。";return}
+  notice.textContent="读取已保存的任务…";
+  void load(owner,epoch).then(()=>{if(current(owner,epoch))notice.textContent=""},e=>{if(current(owner,epoch))notice.textContent=humanError(e)});
+ });
+ $("settingsDialog")?.addEventListener("close",()=>{panel.open=false;close()});
+ dispatch.addEventListener("submit",e=>{
+  e.preventDefault();if(busy||!consent.checked)return;
+  const value=token.value.trim();if(!value)return;
+  token.value="";consent.checked=false;
+  void act("dispatch",{requestId:crypto.randomUUID(),confirmed:true,token:value},dispatch.querySelector("button"));
+ });
+ importForm.addEventListener("submit",e=>{
+  e.preventDefault();const id=readIsolatedBuildId(runInput.value);
+  if(!id){notice.textContent="请输入 AIGZT GitHub 运行编号或链接。";return}
+  void act("import",{runId:id},importForm.querySelector("button"));
+ });
+}
+
 function renderMcpConnections(){
  const m=connectorManager,section=node("details","connector-manager-item connector-manager-detail"),title=node("summary","","MCP 连接器"+(m.mcp.length?" · "+m.mcp.length:""));
  section.open=m.mcpExpanded;
@@ -5931,11 +5999,11 @@ function renderMcpConnections(){
  section.append(title,node("p","small-note","仅连接已批准的 HTTPS 端点。已启用的只读工具须由你手动发起，不会执行任务。"));
  if(mcpOAuthNotice?.owner===m.owner)section.append(node("p","small-note",mcpOAuthNotice.message));
  for(const c of m.mcp){
-  const row=node("div","connector-manager-resource"),text=node("div","connector-manager-copy"),status={verified:"上次检测通过",unverified:"最近检测未通过",disabled:"地址已停用",expired:"OAuth 已过期，请重新授权"}[c.status]||"当前状态未知";
+  const row=node("div","connector-manager-resource"),text=node("div","connector-manager-copy"),status={verified:"上次检测通过",unverified:"最近检测未通过",disabled:"地址已停用",expired:"OAuth 已过期，请重新授权",paused_quota:"上游 402，已暂停调用"}[c.status]||"当前状态未知";
   const details=c.status==="verified"?(c.protocol+" · "+c.tools.length+(c.truncated?"+":"")+" 个工具"+(c.capabilities.length?" · "+c.capabilities.join(" / "):"")):(c.hasToken?"令牌已保存":"无令牌");
   text.append(node("strong","",c.name),node("small","",status+" · "+details));
   if(c.status==="verified"&&c.tools.length){const tools=node("details","chat-tool-add");tools.append(node("summary","","查看工具名称"),node("p","small-note",c.tools.join("、")));text.append(tools)}
-  const again=toolButton("检测",()=>void managerMcpMutation("recheck",{id:c.id},again));again.disabled=m.busy||c.status==="disabled"||c.status==="expired";
+  const again=toolButton("检测",()=>void managerMcpMutation("recheck",{id:c.id},again));again.disabled=m.busy||c.status==="disabled"||c.status==="expired"||c.status==="paused_quota";
   const remove=toolButton("解除",()=>{if(confirm("解除此 MCP 连接并删除本站保存的令牌？"))void managerMcpMutation("remove",{id:c.id},remove)});remove.disabled=m.busy;
   row.append(text,again,remove);section.append(row);
   const manual=renderMcpManualCall(c);if(manual)section.append(manual);
@@ -5943,7 +6011,7 @@ function renderMcpConnections(){
  if(m.mcpEndpoints.length){
   const form=node("form","chat-tool-form"),name=toolInput("text","例如：我的知识库"),endpoint=node("select"),token=toolInput("password","最小权限的 Bearer 令牌"),agree=node("input"),send=node("button","outline full","检测并保存");
   name.required=true;name.maxLength=60;endpoint.required=true;token.maxLength=4096;agree.type="checkbox";send.type="submit";send.disabled=m.busy;
-  for(const e of m.mcpEndpoints){const option=node("option","",e.name===e.url?e.url:e.name+" · "+e.url);option.value=e.url;endpoint.append(option)}
+  for(const e of m.mcpEndpoints){const option=node("option","",e.name===e.url?e.url:e.name+" · "+e.url);option.value=e.url;option.disabled=e.paused===true;if(e.paused)option.textContent+="（上游 402，已暂停）";endpoint.append(option)}
   const keyLabel=toolLabel("服务令牌",token),consent=toolLabel("我同意所选服务使用授权凭证检测连接",agree);
   const oauth=node("button","outline","使用 OAuth 授权（只读）");oauth.type="button";
   function update(){const service=m.mcpEndpoints.find(x=>x.url===endpoint.value),key=service?.auth==="bearer";keyLabel.hidden=!key;consent.hidden=!key;token.required=key;agree.required=key;token.value="";agree.checked=false;oauth.hidden=service?.oauth!==true;oauth.disabled=m.busy}

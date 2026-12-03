@@ -1,14 +1,20 @@
 name: AIGZT isolated build
+run-name: AIGZT isolated build ${{ inputs.request_id }}
 on:
   push:
     branches: [main]
     paths: ['standalone/**', '.github/workflows/isolated-build.yml']
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: AIGZT request receipt ID
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
   offline-worker-build:
-    if: github.ref == 'refs/heads/main' && github.repository == 'slq520168-creator/aigzt'
+    if: github.ref == 'refs/heads/main' && github.repository == 'slq520168-creator/aigzt' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

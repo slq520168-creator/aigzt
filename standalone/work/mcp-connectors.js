@@ -13,6 +13,11 @@ const MCP_PUBLIC_READ_TOOLS=new Map([
 const MCP_CALL_TTL=86400000,MCP_CALL_OUTPUT_LIMIT=12000;
 // Obvious secret formats are rejected before egress; callers still must supply public input only.
 const MCP_SECRET=/-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:^|[^a-z0-9])(?:gh[pousr]_[a-z0-9_]{12,}|github_pat_[a-z0-9_]{12,}|sk[_-][a-z0-9_-]{16,}|AIza[a-z0-9_-]{24,}|AKIA[a-z0-9]{16}|xox[baprs]-[a-z0-9-]{10,}|eyJ[a-z0-9_-]{12,}\.[a-z0-9_-]{12,}\.[a-z0-9_-]{12,})|(?:api[ _-]?key|client[ _-]?secret|token|password|passwd|authorization|cookie|secret)\s*[:=]\s*[^\s,;]{4,}|Bearer\s+[a-z0-9._~+\/=-]{12,}/i;
+const MCP_PAUSED_YOU="https://api.you.com/mcp/free";
+function mcpPausedQuota(url){return url===MCP_PAUSED_YOU}
+function mcpRequireOpenEndpoint(url){
+ if(mcpPausedQuota(url))throw Object.assign(mcpError("MCP_QUOTA_PAUSED","You.com 上次正式搜索被上游拒绝（HTTP 402），已暂停发送请求，不自动付费。",402),{upstreamStatus:402,upstreamCode:"payment_required"});
+}
 const MCP_REVISIONS=new Set(["2025-11-25","2025-06-18","2025-03-26"]);
 const MCP_MAX_BYTES=96000,MCP_MAX_TOOLS=100,MCP_COOLDOWN=30000,MCP_MAX_CONNECTIONS=12;
 const MCP_SCHEMA=new WeakMap();
@@ -107,6 +112,7 @@ async function mcpReadReply(res,id){
  throw mcpResponseError("MCP_BAD_RESPONSE","未收到匹配的 MCP 协议响应","unmatched_response");
 }
 async function mcpDetect(endpoint,token,selected=null){
+ mcpRequireOpenEndpoint(endpoint.url);
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
  let revision="",sessionId="",seq=0,phase=null,upstreamStatus=null;
  async function request(method,params,notification=false){
@@ -237,9 +243,9 @@ async function mcpConnectionAuthMeta(env,row,uid){
  return {authMode:"oauth",expiresAt:Number.isSafeInteger(found.expiresAt)?found.expiresAt:null,expired:found.expired===true};
 }
 function mcpPresent(row,allowed){
- const live=allowed.has(row.endpoint)&&row.status==="verified";
+ const paused=mcpPausedQuota(row.endpoint),live=!paused&&allowed.has(row.endpoint)&&row.status==="verified";
  const parse=value=>{try{return JSON.parse(value)}catch{return []}};
- return {id:row.id,name:row.name,endpoint:row.endpoint,hasToken:!!row.ciphertext,status:!allowed.has(row.endpoint)?"disabled":row.status,checkedAt:row.checked_at,
+ return {id:row.id,name:row.name,endpoint:row.endpoint,hasToken:!!row.ciphertext,status:paused?"paused_quota":!allowed.has(row.endpoint)?"disabled":row.status,checkedAt:row.checked_at,...(paused?{upstreamStatus:402}:{}),
   protocol:live?row.protocol:null,capabilities:live?parse(row.capabilities):[],tools:live?parse(row.tools):[],truncated:live&&row.truncated===1};
 }
 async function mcpRoute(req,env,user,path){
@@ -257,13 +263,13 @@ async function mcpRoute(req,env,user,path){
     if(!meta||record.status==="disabled")return record;
     return {...record,...meta,...(meta.expired?{status:"expired",protocol:null,capabilities:[],tools:[],truncated:false}:{})};
    });
-   const endpoints=[...allowed.values()].map(x=>({...x,oauth:typeof mcpOAuthAvailable==="function"&&mcpOAuthAvailable(env,x.url)}));
+   const endpoints=[...allowed.values()].map(x=>({...x,paused:mcpPausedQuota(x.url),oauth:typeof mcpOAuthAvailable==="function"&&mcpOAuthAvailable(env,x.url)}));
    return response({ok:true,owner:uid,endpoints,connections});
   }
   const b=await parseJSON(req,8000);
   if(b?.owner!==uid)throw mcpError("MCP_OWNER_CHANGED","账号已切换，请重新打开连接器后操作",409);
   if(path===base+"/add"){
-   const {endpoint,name,token}=mcpInput(env,b);
+   const {endpoint,name,token}=mcpInput(env,b);mcpRequireOpenEndpoint(endpoint.url);
    const prev=await dbGet(db,"SELECT id FROM imai_mcp_connections WHERE user_id=? AND endpoint=?",uid,endpoint.url),id=prev?.id||crypto.randomUUID();
    if(!prev&&(await dbGet(db,"SELECT COUNT(*) AS c FROM imai_mcp_connections WHERE user_id=?",uid))?.c>=MCP_MAX_CONNECTIONS)throw mcpError("MCP_LIMIT","每个账号最多保存 12 个 MCP 连接",409);
    const sealed=token?await protectKey(env,uid,"mcp:"+id+":"+endpoint.url,token):{iv:"",ciphertext:""};
@@ -284,6 +290,7 @@ async function mcpRoute(req,env,user,path){
   if(!row)throw mcpError("MCP_NOT_FOUND","未找到此连接",404);
   const endpoint=allowed.get(row.endpoint);
   if(!endpoint||(endpoint.auth==="public"&&row.ciphertext)||(endpoint.auth==="bearer"&&!row.ciphertext))throw mcpError("MCP_ENDPOINT_DENIED","该地址或授权方式已不在批准清单内",400);
+  mcpRequireOpenEndpoint(endpoint.url);
   if(path===base+"/call")return await mcpPublicToolRoute(db,uid,row,endpoint,b,now);
   if((await mcpConnectionAuthMeta(env,row,uid))?.expired)throw mcpError("MCP_OAUTH_EXPIRED","OAuth 授权已过期，请重新授权",401);
   await mcpTakeCheck(db,uid,now);
