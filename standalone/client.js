@@ -391,7 +391,7 @@ async function api(path,body,timeoutMs=0){
   try{resp=await fetch(path,options)}catch(e){throw Error(e?.name==="AbortError"?"连接超时，请重试":"网络连接失败，请检查当前网络")}
   const data=await resp.json().catch(()=>null);
   if(path==="/api/message/translate"||path.startsWith("/api/image/task/")&&data?.done)invalidateUsageOverview(owner);
-  if(!resp.ok||!data?.ok)throw Object.assign(Error(data?.error||"请求失败，HTTP "+resp.status),{code:data?.code||null,upstreamStatus:data?.upstreamStatus||null});
+  if(!resp.ok||!data?.ok)throw Object.assign(Error(data?.error||"请求失败，HTTP "+resp.status),{code:data?.code||null,upstreamStatus:data?.upstreamStatus||null,retryAt:Number.isSafeInteger(data?.retryAt)?data.retryAt:null});
   return data;
  }finally{if(timer!==null)clearTimeout(timer)}
 }
@@ -1418,7 +1418,7 @@ function setPortraitState(row,state){
  if(!avatar)return;
  // Keep the reply indicator beside the portrait, outside Markdown and media rendering.
  let indicator=row.querySelector(":scope > .assistant-reply-dots");
- if(state==="thinking"||state==="speaking"){
+ if((state==="thinking"||state==="speaking")&&!row.dataset.workStage){
   if(!indicator){indicator=node("span","assistant-reply-dots thinking-dots");indicator.setAttribute("aria-hidden","true");indicator.append(node("i"),node("i"),node("i"));avatar.after(indicator);}
  }else indicator?.remove();
  if(avatar.dataset.state===state)return;
@@ -1427,6 +1427,64 @@ function setPortraitState(row,state){
   if(avatar.isConnected&&avatar.dataset.state==="finished")setPortraitState(row,"idle");
  },900);
 }
+/* Work animation controller */
+const WORK_TOOL_ANIMATION_OPERATIONS=new Set(["read","edit","check","organize","test","deploy"]);
+let activeWorkAnimation=null;
+function workStageFromActivity(event){
+ const stage=event?.stage;
+ if(stage==="tool")return WORK_TOOL_ANIMATION_OPERATIONS.has(event.operation)?event.operation:"tools";
+ if(stage==="model")return "thinking";
+ if(stage==="save-reply")return "organize";
+ if(stage==="output"||stage==="reply")return "reply";
+ return null;
+}
+function workAnimationVisible(){
+ const conversation=$("conversation");
+ return selectedChatMode==="personal"&&S.composerMode==="text"&&!S.freeToolsMode&&!!conversation&&!conversation.hidden;
+}
+function workAnimationScope(){return [S.user?.id,S.provider,S.model,chatTools.agent,chatOpenEpoch].join("\n")}
+function workAnimationPortraitState(stage){return stage==="idle"?"idle":stage==="reply"?"speaking":"thinking"}
+function clearWorkAnimation(){
+ const run=activeWorkAnimation;if(!run)return;
+ activeWorkAnimation=null;run.indicator.remove();delete run.row.dataset.workStage;
+ setPortraitState(run.row,"idle");
+}
+function syncWorkAnimation(){
+ const visible=workAnimationVisible(),top=$("workAgentTop");
+ if(activeWorkAnimation&&(!visible||!activeWorkAnimation.row.isConnected||activeWorkAnimation.scope!==workAnimationScope()))clearWorkAnimation();
+ if(!top)return;
+ top.hidden=!visible;
+ if(!visible){delete top.dataset.workStage;top.querySelector(":scope > .avatar-ai")?.setAttribute("data-state","idle");return}
+ let avatar=top.querySelector(":scope > .avatar-ai");
+ if(!avatar){avatar=makeAssistantPortrait();top.append(avatar)}
+ const stage=activeWorkAnimation?.stage||"idle";
+ if(top.dataset.workStage!==stage)top.dataset.workStage=stage;
+ const portrait=workAnimationPortraitState(stage);
+ if(avatar.dataset.state!==portrait)avatar.dataset.state=portrait;
+}
+function startWorkAnimation(row){
+ if(!row?.isConnected||!workAnimationVisible())return null;
+ const avatar=row.querySelector(":scope > .avatar-ai");if(!avatar)return null;
+ clearWorkAnimation();
+ const indicator=node("span","work-agent-reply");indicator.setAttribute("aria-hidden","true");avatar.after(indicator);
+ const run={row,indicator,scope:workAnimationScope(),stage:"thinking"};
+ activeWorkAnimation=run;row.dataset.workAnimated="true";row.dataset.workStage=run.stage;
+ setPortraitState(row,"thinking");syncWorkAnimation();return run;
+}
+function updateWorkAnimation(run,event){
+ if(!run||activeWorkAnimation!==run)return;
+ if(event?.stage==="recover"){stopWorkAnimation(run);return}
+ if(!workAnimationVisible()||!run.row.isConnected||run.scope!==workAnimationScope()){stopWorkAnimation(run);return}
+ const stage=workStageFromActivity(event);if(!stage||stage===run.stage)return;
+ run.stage=stage;run.row.dataset.workStage=stage;
+ setPortraitState(run.row,workAnimationPortraitState(stage));syncWorkAnimation();
+}
+function stopWorkAnimation(run=activeWorkAnimation){
+ if(!run||activeWorkAnimation!==run)return;
+ clearWorkAnimation();syncWorkAnimation();
+}
+/* End work animation controller */
+
 function createImageWaitingFrame(){
  const frame=node("div","image-loading-card");frame.setAttribute("role","img");frame.setAttribute("aria-label","七彩图片生成中");
  frame.append(node("span","image-loading-glow"),node("span","image-loading-shimmer"));return frame;
@@ -3200,7 +3258,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
 }
 let chatOpenEpoch=0,chatOpenLoading=false;
 function newChat(keepDrawer=false){
- closeChatToolsPanel();chatTools.taskId="";chatTools.taskChatId=null;
+ stopWorkAnimation();closeChatToolsPanel();chatTools.taskId="";chatTools.taskChatId=null;
  ++chatOpenEpoch;chatOpenLoading=false;
  stopDictation(true);
  closeMessageMore();
@@ -3222,7 +3280,7 @@ function startCoding(){
 }
 async function loadChat(id){
  if(S.busy)return;
- closeChatToolsPanel();
+ stopWorkAnimation();closeChatToolsPanel();
  
  const epoch=++chatOpenEpoch,owner=S.user?.id;chatOpenLoading=true;
  stopDictation(true);
@@ -3346,6 +3404,7 @@ function renderQuickModels(){
  for(const m of unique){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});menu.append(button)}
 }
 function updateComposerModel(){
+ syncWorkAnimation();
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel");
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
@@ -4071,7 +4130,7 @@ function setFreeToolsMode(enabled){
   $("freeToolsBoard").hidden=true;$("composerArea").hidden=false;$("navFreeTools").classList.remove("active");
   $("conversation").hidden=false;syncWorkspaceRoute("");
  }
- closeMenu();syncHomeAmbient();
+ closeMenu();syncHomeAmbient();syncWorkAnimation();
 }
 function restoreWorkspaceRoute(){
  const next=location.hash==="#tools"?"tools":"";
@@ -4195,7 +4254,7 @@ async function apiChatStream(payload,onDelta,onActivity=null){
     let event;try{event=JSON.parse(data.slice(5).trim())}catch{continue}
     if(event.type==="delta"&&typeof event.text==="string"){onActivity?.({stage:"output"});onDelta(event.text);}
     else if(event.type==="activity")onActivity?.(event);
-    else if(event.type==="error")throw Object.assign(Error(event.error||"回复中断"),{code:event.code||null,upstreamStatus:event.upstreamStatus||null,savedTurn:event.savedTurn||null});
+    else if(event.type==="error")throw Object.assign(Error(event.error||"回复中断"),{code:event.code||null,upstreamStatus:event.upstreamStatus||null,savedTurn:event.savedTurn||null,retryAt:Number.isSafeInteger(event.retryAt)?event.retryAt:null});
     else if(event.type==="done"){
      if(!event.chatId||typeof event.reply!=="string")throw Object.assign(Error("回复中断，未收到完整结果"),{code:"STREAM_DISCONNECTED"});
      return event;
@@ -4263,21 +4322,24 @@ async function continueTextReply(row,original,button){
  if(provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){setStatus("请检查模型连接及额度授权");openKeyPanel(provider);return}
  const owner=S.user?.id;
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
- button.setAttribute("aria-busy","true");setStatus(row._continuationPending?"正在查询续写结果…":"正在继续生成…");
+ button.setAttribute("aria-busy","true");setStatus(row._continuationPending?"正在查询续写结果…":taskContext?"":"正在继续生成…");
  const bubble=row.querySelector(".bubble");
  let tail="";
- setPortraitState(row,"thinking");
+ const workRun=taskContext&&!row._continuationPending?startWorkAnimation(row):null;
+ if(!taskContext)setPortraitState(row,"thinking");
  revealContinuationStatus(row);
  try{
   const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
-  const result=row._continuationPending?await recoverChatReceipt(payload,owner):await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim()){setPortraitState(row,"speaking");setStatus("正在生成后续内容…")}tail+=token},event=>{if(event.stage==="recover")setStatus("正在恢复续写结果…");else if(event.stage==="save-reply")setStatus("正在保存续写…")});
+  const result=row._continuationPending?await recoverChatReceipt(payload,owner):await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim()){if(!taskContext){setPortraitState(row,"speaking");setStatus("正在生成后续内容…")}}tail+=token},event=>{updateWorkAnimation(workRun,event);if(event.stage==="recover")setStatus("正在恢复续写结果…");else if(event.stage==="save-reply"&&!taskContext)setStatus("正在保存续写…")});
+  stopWorkAnimation(workRun);
   if(!row.isConnected||S.chatId!==chatId)return;
   if(result.assistantMessageId!==row.dataset.messageId)throw Error("续写消息编号不一致");
   delete row._continuationPayload;delete row._continuationPending;
   delete row.dataset.usage;
   appendMessage("assistant",result.reply,result.usedModel||result.model||null,row,Boolean(result.incomplete),result.assistantMessageId,row.dataset.saved==="1",Number(row.dataset.feedback)||0,result.usage||null,result.createdAt);
-  setPortraitState(row,"finished");void fetchChats();
+  if(!taskContext)setPortraitState(row,"finished");void fetchChats();
  }catch(e){
+  stopWorkAnimation(workRun);
   if(row.isConnected&&S.chatId===chatId){
    let saved=null;
    try{const data=await api("/api/chats/"+chatId,undefined,7000);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
@@ -4295,7 +4357,7 @@ async function continueTextReply(row,original,button){
     }
    }
   }
- }finally{S.busy=false;button.disabled=false;button.removeAttribute("aria-busy");$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
+ }finally{stopWorkAnimation(workRun);S.busy=false;button.disabled=false;button.removeAttribute("aria-busy");$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
@@ -4397,8 +4459,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  loading.dataset.automaticTurn=automaticTurn?"1":"0";
  if(isImageMessage){loading.dataset.messageKind=submittedMode==="video"?"video":"image";markImageMessage(loading,true)}
  if(retryContext){loading.querySelector(":scope > .message-copy-bar")?.remove();assistantTextState.delete(loading.querySelector(".bubble"));}
-  setPortraitState(loading,isImageMessage?"creating":"thinking");
-  let receivedStreamingText=false,streamedContent="";
+ let workRun=null,workTurn=false;
+ setPortraitState(loading,isImageMessage?"creating":"thinking");
+ let receivedStreamingText=false,streamedContent="";
  const loadingBubble=loading.querySelector(".bubble");
  const nativeAnalysis=submittedMode==="text"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf");
  const creationLabel=submittedMode==="video"?"视频生成中":"作图中";
@@ -4423,7 +4486,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     const onDelta=token=>{
      if(!active||!loading.isConnected||S.user?.id!==mediaOwner)return;
      const first=!receivedStreamingText;
-     if(first)setPortraitState(loading,"speaking");
+     if(first&&!workTurn)setPortraitState(loading,"speaking");
       receivedStreamingText=true;
       streamedContent+=token;
      if(voiceTurn!==null)voiceStreamFeed(voiceTurn,streamedContent);
@@ -4439,8 +4502,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);result=await apiChatStream(submittedPayload,onDelta,event=>{if(S.user?.id!==mediaOwner||!loading.isConnected)return;if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
-    finally{active=false;pending="";}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}});}
+    finally{stopWorkAnimation(workRun);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
     submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);
@@ -4455,7 +4518,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   if(submittedPayload?.deepWork&&loading.isConnected)clearWorkReceipt(mediaOwner,requestId);
   // A completed response never changes the user's selected model.
-  if(loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner)}
+  if(!workTurn&&loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner)}
   if(loading.isConnected&&S.user?.id===mediaOwner){
    S.chatId=result.chatId;
    if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}
@@ -4469,7 +4532,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);
      if(result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId);
      if(result.images?.length){void cacheReplyImages(mediaOwner,result.assistantMessageId,result.images).catch(()=>false).then(saved=>{if(!saved&&loading.isConnected&&S.user?.id===mediaOwner&&loading.dataset.messageId===result.assistantMessageId)mediaCacheWarning(loading.querySelector(".bubble"))})}
-    if(submittedMode==="text")setPortraitState(loading,"finished");
+    if(submittedMode==="text"&&!workTurn)setPortraitState(loading,"finished");
   }
   if(VOICE_CHAT_ENABLED&&voiceTurn===voiceSession.turn&&submittedMode==="text"&&voiceSession.active&&voiceSession.pending){
    voiceSession.pending=false;voiceSession.lastReply=result.reply;$("voiceReply").textContent=result.reply;$("voiceReplay").disabled=false;voiceTranscript("assistant",result.reply);
@@ -4549,7 +4612,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   bubble.append(status);if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
- finally{S.busy=false;$("sendBtn").disabled=false;if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
+ finally{stopWorkAnimation(workRun);S.busy=false;$("sendBtn").disabled=false;if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
 }
 // Keep confirmed failures scoped to the current account, provider and exact model.
 const unavailableChatModels=new Map();
@@ -6166,6 +6229,72 @@ function mergeRepoCatalog(connected,publicRows,authorizedRows){
  }
  return [...byRepo.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.branch.localeCompare(b.branch));
 }
+const repoCatalogCooldowns=new Map(),repoCatalogFlights=new Map();
+function repoCatalogCooldown(owner){return repoCatalogCooldowns.get(owner)}
+function noteRepoCatalogLimit(owner,error,now=Date.now()){
+ if(!owner||error?.code!=="REPO_RATE_LIMIT")return null;
+ const retryAt=error.retryAt;
+ const reportedRetryAt=Number.isSafeInteger(retryAt)&&retryAt>now&&retryAt-now<=7*86400000?retryAt:null;
+ const nextAttempt=reportedRetryAt??now+60000,old=repoCatalogCooldown(owner);
+ if(old&&old.nextAttempt>=nextAttempt)return old;
+ if(repoCatalogCooldowns.size>=30&&!repoCatalogCooldowns.has(owner))repoCatalogCooldowns.delete(repoCatalogCooldowns.keys().next().value);
+ const state={reportedRetryAt,nextAttempt};repoCatalogCooldowns.set(owner,state);return state;
+}
+function repoCatalogTry(owner,manual,now=Date.now()){
+ const rate=repoCatalogCooldown(owner);
+ if(!rate||!manual||now<rate.nextAttempt)return rate;
+ repoCatalogCooldowns.delete(owner);
+}
+function repoCatalogRateMessage(rate){
+ const prefix="GitHub 请求限流，已读取的仓库仍可查看，现有连接不受影响。";
+ if(!rate?.reportedRetryAt)return prefix+" GitHub 未提供恢复时间；可稍后手动重新读取，无需更换 Token。";
+ const stamp=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(rate.reportedRetryAt);
+ return prefix+" 可在 "+stamp+"（北京时间）后手动重新读取，无需更换 Token。";
+}
+async function requestRepoCatalogPage(owner,body,isCurrent,read){
+ // An open/close cycle must not race a still-running prior lookup of this account.
+ while(repoCatalogFlights.has(owner))await repoCatalogFlights.get(owner).catch(()=>{});
+ if(!isCurrent())return null;
+ const limited=repoCatalogCooldown(owner);
+ if(limited)throw Object.assign(Error(repoCatalogRateMessage(limited)),{code:"REPO_RATE_LIMIT",catalogPaused:true});
+ const flight=Promise.resolve(read(body)).catch(error=>{noteRepoCatalogLimit(owner,error);throw error});
+ repoCatalogFlights.set(owner,flight);
+ try{return await flight}finally{if(repoCatalogFlights.get(owner)===flight)repoCatalogFlights.delete(owner)}
+}
+function newRepoCatalogScan(saved){
+ return {sources:saved.filter(r=>r.has_token).map(r=>({params:{savedId:r.id},page:1})),verified:new Set(),publicQueued:false,publicLogins:new Set()};
+}
+async function readRepoCatalogSources(scan,findLogins,read,isCurrent,receive,onError){
+ const queuePublic=login=>{
+  if(!login||scan.publicLogins.has(login))return;
+  scan.publicLogins.add(login);scan.sources.push({params:{username:login},page:1});
+ };
+ for(let i=0;isCurrent();i++){
+  if(i>=scan.sources.length){
+   if(scan.publicQueued)break;
+   scan.publicQueued=true;
+   for(const login of findLogins([...scan.verified]))queuePublic(login);
+  }
+  const source=scan.sources[i];if(!source||source.page===null)continue;
+  try{
+   await readRepoCatalogPages(read,source.params,isCurrent,(rows,next,data)=>{
+    source.page=next;
+    if(source.params.savedId&&data.githubLogin&&!scan.verified.has(data.githubLogin)){
+     scan.verified.add(data.githubLogin);
+     if(scan.publicQueued)for(const login of findLogins([...scan.verified]))queuePublic(login);
+    }
+    receive(source.params,rows);
+   },source.page);
+  }catch(error){
+   if(!isCurrent())return;
+   if(error?.code==="REPO_RATE_LIMIT")throw error;
+   onError(error);
+  }
+ }
+}
+function repoCatalogAuthSignature(saved){
+ return JSON.stringify(saved.filter(r=>r.has_token).map(r=>[r.id,r.updated_at??null]).sort((a,b)=>a[0].localeCompare(b[0])));
+}
 /* End repository discovery helpers */
 function repoCatalogNamespaces(saved,verified){
  const valid=v=>typeof v==="string"&&/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(v);
@@ -6209,7 +6338,11 @@ function renderRepositoryPicker(root,t){
   form.append(toolButton("断开所选仓库",()=>{if(confirm("断开仓库授权？不会删除 GitHub 仓库。"))void chatToolMutation("/api/work/repos/delete",{id:t.repoId})}));
   options.append(form);root.append(options);
  }
- const d=t.repoDiscovery??={publicRows:[],authorizedRows:[],phase:"",errors:0,paint:null,pending:null};
+ const authSig=repoCatalogAuthSignature(t.repos);
+ if(t.repoDiscovery&&t.repoDiscovery.authSig!==authSig){
+  const old=t.repoDiscovery;clearRepoDiscovery();t.repoDiscovery={publicRows:old.publicRows,authorizedRows:[],phase:"",errors:0,paint:null,pending:null,authSig};
+ }
+ const d=t.repoDiscovery??={publicRows:[],authorizedRows:[],phase:"",errors:0,paint:null,pending:null,authSig};
  const current=()=>t.repoDiscovery===d&&t.panel==="repo"&&t.owner===S.user?.id;
  const message=node("div","chat-tool-form"),list=node("div","chat-tool-form"),auth=node("div","chat-tool-form");
  message.setAttribute("aria-live","polite");
@@ -6218,6 +6351,8 @@ function renderRepositoryPicker(root,t){
  async function connect(repo,token){
   if(t.busy||!validSelection())return;
   const owner=t.owner,epoch=t.epoch;
+  const wait=repoCatalogCooldown(owner);
+  if(wait&&Date.now()<wait.nextAttempt){toolNotice(repoCatalogRateMessage(wait));return;}
   t.busy=true;toolNotice("正在验证仓库…");
   try{
    // Do not let a pending pre-connect list response replace a freshly saved row.
@@ -6226,10 +6361,12 @@ function renderRepositoryPicker(root,t){
    const saved=(await api("/api/work/repos/connect",{url:repo.url,branch:repo.branch,token},30000)).repo;
    if(owner!==S.user?.id||epoch!==t.epoch)return;
    if(!saved?.id||repoCatalogKey(saved)!==repoCatalogKey(repo))throw Error("仓库已保存，返回的仓库信息未确认");
-   t.repos=[saved,...t.repos.filter(r=>r.id!==saved.id)];t.loaded.repo=true;syncChatToolsBadge();
+   t.repos=[saved,...t.repos.filter(r=>r.id!==saved.id)];t.loaded.repo=true;d.authSig=repoCatalogAuthSignature(t.repos);syncChatToolsBadge();
    if(validSelection()){d.pending=null;renderChatTools();toolNotice("已连接 "+saved.full_name+"，可在聊天中直接下达任务。");}
-  }catch(e){if(current())toolNotice(humanError(e))}
-  finally{if(epoch===t.epoch)t.busy=false}
+  }catch(e){
+   const rate=noteRepoCatalogLimit(owner,e);
+   if(current()){if(rate){d.phase="limited";d.paint?.();toolNotice(repoCatalogRateMessage(rate))}else toolNotice(humanError(e))}
+  }finally{if(epoch===t.epoch)t.busy=false}
  }
  function showAuthorization(repo){
   auth.replaceChildren();
@@ -6247,41 +6384,33 @@ function renderRepositoryPicker(root,t){
  function pick(repo){
   if(!validSelection()||t.busy)return;
   if(repositoryNeedsToken(repo)){
+   const wait=repoCatalogCooldown(t.owner);
+   if(wait&&Date.now()<wait.nextAttempt){toolNotice(repoCatalogRateMessage(wait));return;}
    d.pending=repo;showAuthorization(repo);$("chatRepoSelectionToken")?.focus({preventScroll:true});d.paint?.();
   }else if(repo.id)chooseChatRepository(repo);
   else void connect(repo,"");
  }
  handleSavedPick=pick;
- function start(){
+ function start(manual=false){
   if(!current()||!t.loaded.repo||d.phase==="loading")return;
-  d.phase="loading";d.errors=0;d.publicRows=[];d.authorizedRows=[];d.paint?.();
-  const load=body=>api("/api/work/repos/catalog",body,28000);
-  const allPublic=new Map();
-  const queryPublic=login=>{
-   if(!login||allPublic.has(login)||!current())return;
-   const run=readRepoCatalogPages(load,{username:login},current,rows=>{d.publicRows.push(...rows);d.paint?.()})
-    .catch(()=>{if(current())d.errors++});
-   allPublic.set(login,run);
-  };
-  void (async()=>{
-   const verified=new Set();
-   for(const repo of t.repos.filter(r=>r.has_token)){
-    if(!current())return;
-    try{
-     await readRepoCatalogPages(load,{savedId:repo.id},current,(rows,_,data)=>{
-      d.authorizedRows.push(...rows);
-      if(data.githubLogin&&!verified.has(data.githubLogin)){verified.add(data.githubLogin);queryPublic(data.githubLogin)}
-      d.paint?.();
-     });
-    }catch{if(current())d.errors++}
-   }
-   if(!current())return;
-   for(const login of repoCatalogNamespaces(t.repos,[...verified]))queryPublic(login);
-   await Promise.all(allPublic.values());
-   if(!current())return;
-   d.phase=allPublic.size||d.authorizedRows.length?"done":"unknown";
+  const owner=t.owner,limit=repoCatalogTry(owner,manual);
+  if(limit){d.phase="limited";d.paint?.();return}
+  d.phase="loading";d.errors=0;d.paint?.();
+  const scan=d.scan??=newRepoCatalogScan(t.repos);
+  const running=()=>current()&&d.phase==="loading";
+  const load=body=>requestRepoCatalogPage(owner,body,running,params=>api("/api/work/repos/catalog",params,28000));
+  void readRepoCatalogSources(scan,verified=>repoCatalogNamespaces(t.repos,verified),load,running,(params,rows)=>{
+   if(params.savedId)d.authorizedRows.push(...rows);else d.publicRows.push(...rows);
    d.paint?.();
-  })();
+  },()=>{d.errors++}).then(()=>{
+   if(!running())return;
+   d.phase=scan.publicLogins.size||d.authorizedRows.length?"done":"unknown";d.paint?.();
+  }).catch(error=>{
+   if(!current())return;
+   if(error?.code==="REPO_RATE_LIMIT"){if(!error.catalogPaused&&!repoCatalogCooldown(owner))noteRepoCatalogLimit(owner,error);d.phase="limited";}
+   else{d.errors++;d.phase="done";}
+   d.paint?.();
+  });
  }
  d.paint=()=>{
   if(!current())return;
@@ -6289,7 +6418,8 @@ function renderRepositoryPicker(root,t){
   const rows=mergeRepoCatalog(t.repos,d.publicRows,d.authorizedRows);
   for(const r of rows)chatToolChoice(list,r.full_name+" · "+r.branch+(r.private?" · 私有":""),d.pending&&repoCatalogKey(d.pending)===repoCatalogKey(r),()=>pick(r),githubBrand());
   if(d.phase==="loading")message.append(node("p","small-note","正在读取 GitHub 仓库…"));
-  else if(d.errors){message.append(node("p","small-note","部分 GitHub 仓库未能读取。已连接的仓库不受影响。"),toolButton("重新读取",start));}
+  else if(d.phase==="limited")message.append(node("p","small-note",repoCatalogRateMessage(repoCatalogCooldown(t.owner))),toolButton("重新读取",()=>start(true)));
+  else if(d.errors){message.append(node("p","small-note","部分 GitHub 仓库未能读取。已连接的仓库不受影响。"),toolButton("重新读取",()=>start(true)));}
   else if(d.phase==="unknown")message.append(node("p","small-note","现有授权未提供可识别的 GitHub 账户，无法列出其他仓库。"));
   else if(d.phase==="done"){
    if(!rows.length)message.append(node("p","small-note","没有其他可显示的仓库。"));
@@ -6342,5 +6472,6 @@ document.addEventListener("DOMContentLoaded",async()=>{
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();
  showWelcome();updateModelTitle();restoreWorkspaceRoute();
  restorePublicCatalog();await fetchMe();restoreMcpOAuthReturn();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
+ window.addEventListener("pagehide",()=>stopWorkAnimation());
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
 });
