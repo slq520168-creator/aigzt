@@ -1245,6 +1245,11 @@ function compactQuotaTable(items,kind,rows){
    const stale=usageSnapshotHistorical(snap,now),stamp=Number.isFinite(snap.at)?new Date(snap.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"}):"时间未提供";
    cell.append(node("p",stale?"small-note usage-stale":"small-note",(snap.model||"账号")+" · "+stamp+(stale?" · 历史快照（非当前余额）":"")));
    if(snap.source==="key"&&Number.isFinite(snap.creditRemaining))cell.append(node("p","small-note","额度快照余额 USD "+usageNum(snap.creditRemaining)));
+   if(snap.source==="deepseek-balance"){
+    const balances=Array.isArray(snap.balances)?snap.balances.filter(b=>["CNY","USD"].includes(b?.currency)&&[b.granted,b.toppedUp].every(v=>typeof v==="string"&&/^\d{1,18}(?:\.\d{1,8})?$/.test(v))):[];
+    for(const b of balances)cell.append(node("p","small-note",b.currency+" · API 赠金 "+b.granted+" · 充值余额 "+b.toppedUp));
+    if(balances.length)cell.append(node("p","small-note","恢复时间未提供"));
+   }
    if(snap.fields?.length){const detailTable=usageTable(["额度项目","总量","已用","剩余"],snap.fields.map(f=>[f.label+(usageFieldHistorical(snap,f,now)?"（历史/无效）":""),usageNum(f.limit),Number.isSafeInteger(f.limit)&&Number.isSafeInteger(f.remaining)&&f.limit>0&&f.remaining>=0&&f.remaining<=f.limit?usageNum(f.limit-f.remaining):"未提供",usageNum(f.remaining)]));const detailRows=detailTable.querySelectorAll("tbody tr");snap.fields.forEach((f,i)=>{if(usageFieldHistorical(snap,f,now))detailRows[i]?.classList.add("usage-stale")});cell.append(detailTable)}
   }
   const mr=rows.filter(r=>(r.actual_provider||r.provider)===p);if(mr.length)cell.append(usageTable(["模型","调用","Tokens"],mr.map(r=>[r.actual_model||r.model,usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)])));
@@ -4225,7 +4230,8 @@ async function continueTextReply(row,original,button){
  if(isToolTask){
   if(!task?.scope){flashError("旧工具回复没有任务绑定，请在正确仓库中明确发起新任务");return}
   const scope=task.scope,selectedLinks=[...chatTools.linkIds].sort();
-  if(!deepWorkSelected()||S.model!==scope.model||(chatTools.repoId||"")!==(scope.repo?.id||"")||JSON.stringify(selectedLinks)!==JSON.stringify(scope.links.map(x=>x.id).sort())){flashError("请切回原任务的仓库、连接器及 DeepSeek 模型后继续");return}
+  const portable=task.portableReadOnly===true&&!!scope.repo&&Array.isArray(scope.links)&&scope.links.length===0;
+  if(!deepWorkSelected()||(S.model!==scope.model&&!portable)||(chatTools.repoId||"")!==(scope.repo?.id||"")||!Array.isArray(scope.links)||JSON.stringify(selectedLinks)!==JSON.stringify(scope.links.map(x=>x.id).sort())){flashError("请切回原任务的仓库、连接器及 DeepSeek 模型后继续");return}
   if(chatTools.repoId&&!chatTools.repositoryConsent){flashError("请在仓库入口确认读取授权，再继续工具任务");return}
   if($("prompt").value.trim()){flashError("输入框已有草稿，请发送或清空后再继续任务");return}
  }
@@ -5589,7 +5595,7 @@ function wire(){
  
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
  $("chatToolsClose").addEventListener("click",closeChatToolsPanel);
- $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
+ $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
  $("attachButton").addEventListener("click",()=>{if($("attachMenu").hidden){showAttachMenu()}else hideAttachMenu()});
  // Native <label for=file-input> activation is a real iPhone user gesture.
  for(const id of ["cameraAction","photosAction","filesAction"]){
@@ -5698,7 +5704,7 @@ function chatToolVisible(panel){
  return !!chatToolVisibility(selectedChatMode,S.composerMode,S.freeToolsMode,!!S.user,manualModel,agent)[panel];
 }
 function closeChatToolsPanel(){
- chatTools.panel="";const el=$("chatToolsPanel");if(el?.open){el.close();queueLayerSync();}
+ clearRepoDiscovery();chatTools.panel="";const el=$("chatToolsPanel");if(el?.open){el.close();queueLayerSync();}
  for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false");
 }
 function syncChatToolsOwner(){
@@ -5749,7 +5755,7 @@ async function openChatTools(panel){
  if(!S.user){show("authDialog");return}
  if(S.busy||!chatToolVisible(panel))return;
  syncChatToolsOwner();if(chatTools.panel===panel){closeChatToolsPanel();syncMobileHeight();return}
- hideAttachMenu();closeReplyLevel();$("prompt").blur();chatTools.panel=panel;
+ hideAttachMenu();closeReplyLevel();$("prompt").blur();clearRepoDiscovery();chatTools.panel=panel;
  $("chatToolsTitle").replaceChildren(brandHeading(panel==="repo"?"仓库":"连接器",panel==="repo"?githubBrand():skillIconMark("link")));
  show("chatToolsPanel");
  $("chatRepoButton").setAttribute("aria-expanded",String(panel==="repo"));$("chatConnectorButton").setAttribute("aria-expanded",String(panel==="connector"));
@@ -6103,33 +6109,138 @@ function appendManusAccount(root){
  root.append(section);
 }
 
+/* Repository discovery helpers */
+function repoCatalogKey(repo){return String(repo.full_name).toLowerCase()+"\n"+repo.branch}
+async function readRepoCatalogPages(read,params,isCurrent,receive,firstPage=1){
+ for(let page=firstPage;isCurrent();page++){
+  const data=await read({...params,page});if(!isCurrent())return false;
+  if(!Array.isArray(data.repos)||data.nextPage!==null&&data.nextPage!==page+1)throw Error("GitHub 仓库分页未确认");
+  receive(data.repos,data.nextPage);
+  if(data.nextPage===null)return true;
+ }
+ return false;
+}
+function mergeRepoCatalog(connected,publicRows,authorizedRows){
+ const saved=new Set(connected.map(repoCatalogKey)),byRepo=new Map();
+ for(const [rows,authorized] of [[publicRows,false],[authorizedRows,true]])for(const repo of rows){
+  if(typeof repo?.full_name!=="string"||typeof repo.branch!=="string")continue;
+  const key=repoCatalogKey(repo);if(!saved.has(key))byRepo.set(key,{...repo,authorized});
+ }
+ return [...byRepo.values()].sort((a,b)=>a.full_name.localeCompare(b.full_name)||a.branch.localeCompare(b.branch));
+}
+/* End repository discovery helpers */
+function clearRepoDiscovery(){
+ const d=chatTools.repoDiscovery;chatTools.repoDiscovery=null;
+ if(d)for(const kind of ["public","authorized"]){clearTimeout(d[kind].timer);d[kind].value="";}
+ const token=$("chatRepoCatalogToken");if(token)token.value="";
+}
+function repoPickerModelScope(){return JSON.stringify([selectedChatMode,S.provider,S.model,chatTools.agent])}
+function chooseChatRepository(repo){
+ const t=chatTools;if(!t.repos.some(x=>x.id===repo.id))return;
+ t.repoId=repo.id;t.repoFiles="";
+ // This explicit action authorizes the displayed, currently selected provider only.
+ t.repositoryConsent=t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
+ syncChatToolsBadge();closeChatToolsPanel();syncMobileHeight();
+ $("prompt").focus({preventScroll:true});
+}
+function renderRepositoryPicker(root,t){
+ if(t.repos.length)root.append(node("h3","chat-tool-section-title","已连接仓库 · "+t.repos.length));
+ else root.append(node("p","small-note",t.loaded.repo?"暂无已连接仓库":"读取已保存仓库…"));
+ if(!t.loaded.repo&&!t.flights.repo)root.append(toolButton("重新读取已保存仓库",()=>void refreshChatToolList("repo",true)));
+ const scope=repoPickerModelScope(),modelAuth=t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
+ if(modelAuth)root.append(node("p","small-note","选择即允许当前 "+providerLabel(S.provider)+" 模型读取所选仓库，修改和部署仍需单独确认。"));
+ for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{if(!t.busy&&scope===repoPickerModelScope())chooseChatRepository(r)},githubBrand());
+ if(t.repoId){
+  const options=node("details","chat-tool-add"),form=node("div","chat-tool-form");
+  options.append(node("summary","","所选仓库选项"));
+  if(t.agent!=="manus"){
+   const paths=node("textarea");paths.rows=2;paths.placeholder="可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
+   const consent=toolInput("checkbox","");consent.checked=t.repositoryConsent;
+   paths.addEventListener("input",()=>{t.repoFiles=paths.value});consent.addEventListener("change",()=>{t.repositoryConsent=consent.checked});
+   form.append(toolLabel("指定文件（可选）",paths),toolLabel("允许本轮模型读取所选仓库代码",consent));
+  }
+  form.append(toolButton("取消本轮仓库选择",()=>{t.repoId="";t.repositoryConsent=false;t.repoFiles="";syncChatToolsBadge();closeChatToolsPanel();syncMobileHeight();$("prompt").focus({preventScroll:true})}));
+  form.append(toolButton("断开所选仓库",()=>{if(confirm("断开仓库授权？不会删除 GitHub 仓库。"))void chatToolMutation("/api/work/repos/delete",{id:t.repoId})}));
+  options.append(form);root.append(options);
+ }
+ function newSlot(){return {value:"",timer:null,rows:[],page:1,seq:0,phase:"",error:""}}
+ const d=t.repoDiscovery??={public:newSlot(),authorized:newSlot(),paint:null};
+ const current=()=>t.repoDiscovery===d&&t.panel==="repo"&&t.owner===S.user?.id;
+ const list=node("div","chat-tool-form"),heading=node("h3","chat-tool-section-title","可连接仓库");
+ root.append(heading);
+ function lookup(kind,restart=false){
+  if(!current())return;
+  const slot=d[kind],value=slot.value.trim();
+  if(!value||slot.phase==="loading"||slot.phase==="done"&&!restart)return;
+  if(kind==="public"&&!/^[a-z0-9][a-z0-9-]{0,38}$/i.test(value)){slot.phase="error";slot.error="GitHub 用户名格式无效";d.paint?.();return;}
+  if(restart){slot.page=1;slot.rows=[];}
+  const seq=++slot.seq,params=kind==="public"?{username:value}:{token:value};
+  const live=()=>current()&&slot.seq===seq;
+  slot.phase="loading";slot.error="";d.paint?.();
+  void readRepoCatalogPages(body=>api("/api/work/repos/catalog",body,22000),params,live,(rows,next)=>{
+   slot.rows.push(...rows);slot.page=next;d.paint?.(true);
+  },slot.page).then(complete=>{
+   if(complete&&live()){slot.phase="done";d.paint?.();}
+  }).catch(error=>{
+   if(live()){slot.phase="error";slot.error=humanError(error);d.paint?.();}
+  });
+ }
+ for(const [kind,label,placeholder] of [["public","公开仓库","GitHub 用户名"],["authorized","Token 授权仓库","GitHub Token"]]){
+  const slot=d[kind],form=node("form","chat-tool-form"),input=toolInput(kind==="public"?"text":"password",placeholder);
+  input.id=kind==="public"?"chatRepoCatalogUsername":"chatRepoCatalogToken";
+  input.maxLength=kind==="public"?39:4096;input.spellcheck=false;input.autocapitalize="none";input.value=slot.value;input.required=true;
+  function schedule(){
+   if(!current()||slot.value===input.value)return;
+   clearTimeout(slot.timer);slot.value=input.value;slot.seq++;slot.rows=[];slot.page=1;slot.phase="";slot.error="";d.paint?.();
+   const value=slot.value.trim(),looksReady=kind==="public"?/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(value):/^(?:gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{75,}|[a-f0-9]{40})$/i.test(value);
+   if(looksReady)slot.timer=setTimeout(()=>lookup(kind),650);
+  }
+  input.addEventListener("input",schedule);
+  input.addEventListener("change",schedule);
+  form.addEventListener("submit",e=>{e.preventDefault();schedule();clearTimeout(slot.timer);lookup(kind,slot.phase==="error"&&slot.page===1)});
+  form.append(toolLabel(label,input));
+  if(kind==="authorized"){
+   const link=node("a","small-note","获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";form.append(link);
+  }
+  root.append(form);
+ }
+ const messages=node("div","chat-tool-form");messages.setAttribute("aria-live","polite");root.append(messages,list);
+ async function connect(repo){
+  if(t.busy||!current()||scope!==repoPickerModelScope())return;
+  const owner=t.owner,epoch=t.epoch,token=repo.authorized?d.authorized.value.trim():"";
+  if(repo.authorized&&!token)return;
+  t.busy=true;toolNotice("正在验证仓库…");
+  try{
+   if(t.flights.repo)await t.flights.repo;
+   if(!current()||scope!==repoPickerModelScope())return;
+   const saved=(await api("/api/work/repos/connect",{url:repo.url,branch:repo.branch,token},30000)).repo;
+   if(owner!==S.user?.id||epoch!==t.epoch)return;
+   if(!saved?.id||repoCatalogKey(saved)!==repoCatalogKey(repo))throw Error("仓库已保存，返回的仓库信息未确认");
+   t.repos=[saved,...t.repos.filter(r=>r.id!==saved.id)];t.loaded.repo=true;syncChatToolsBadge();
+   if(current()&&scope===repoPickerModelScope())chooseChatRepository(saved);
+  }catch(e){if(current())toolNotice(humanError(e))}
+  finally{if(epoch===t.epoch)t.busy=false}
+ }
+ d.paint=(progressOnly=false)=>{
+  messages.replaceChildren();
+  for(const [kind,label] of [["public","公开仓库"],["authorized","Token 授权仓库"]]){
+   const slot=d[kind];if(!slot.phase)continue;
+   const summary=slot.phase==="loading"?label+"读取中… 已读取 "+slot.rows.length+" 个":slot.phase==="done"?label+"已读取 "+slot.rows.length+" 个":label+"读取未完成："+slot.error;
+   messages.append(node("p","small-note",summary));
+   if(slot.phase==="error")messages.append(toolButton((slot.page>1?"继续读取":"重试读取")+label,()=>lookup(kind)));
+  }
+  if(progressOnly)return;
+  list.replaceChildren();
+  const rows=mergeRepoCatalog(t.repos,d.public.rows,d.authorized.rows);
+  for(const r of rows)chatToolChoice(list,r.full_name+" · "+r.branch+(r.private?" · 私有":""),false,()=>void connect(r),githubBrand());
+  if(!rows.length&&[d.public,d.authorized].some(slot=>slot.phase==="done"))list.append(node("p","small-note","没有其他可连接仓库。"));
+ };
+ d.paint();
+}
+
 function renderChatTools(){
  const t=chatTools,root=$("chatToolsBody");if(!t.panel)return;root.replaceChildren();
- if(t.panel==="repo"){
-  if(t.repos.length)root.append(node("h3","chat-tool-section-title","已连接仓库 · "+t.repos.length));
-  else root.append(node("p","small-note",t.loaded.repo?"暂无已连接仓库":"读取已保存仓库…"));
-  if(!t.loaded.repo&&!t.flights.repo)root.append(toolButton("重新读取已保存仓库",()=>void refreshChatToolList("repo",true)));
-  for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{
-   t.repoId=t.repoId===r.id?"":r.id;t.repositoryConsent=false;t.repoFiles="";syncChatToolsBadge();renderChatTools();
-  },githubBrand());
-  if(t.repoId){
-   if(t.agent!=="manus"){
-    const paths=node("textarea");paths.rows=2;paths.placeholder="可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
-    const consent=toolInput("checkbox","");consent.checked=t.repositoryConsent;
-    paths.addEventListener("input",()=>{t.repoFiles=paths.value});consent.addEventListener("change",()=>{t.repositoryConsent=consent.checked});
-    root.append(toolLabel("指定文件（可选）",paths),toolLabel("允许本轮模型读取所选仓库代码",consent));
-   }
-   root.append(toolButton("断开所选仓库",()=>{if(confirm("断开仓库授权？不会删除 GitHub 仓库。"))void chatToolMutation("/api/work/repos/delete",{id:t.repoId})}));
-  }
-  const more=node("details","chat-tool-add");more.open=t.loaded.repo&&!t.repos.length;const summary=node("summary");summary.append(brandHeading("添加仓库",githubBrand()));more.append(summary);
-  const url=toolInput("url","https://github.com/owner/repo"),branch=toolInput("text","默认分支"),token=toolInput("password","GitHub Token");
-  const form=node("form","chat-tool-form");form.append(node("p","small-note","已连接的仓库直接选择，不需要重新授权。公开仓库读取可不填 Token。"),toolLabel("仓库地址",url),toolLabel("分支（不填则自动识别）",branch),toolLabel("个人授权 Token（按需填写）",token));
-  const link=node("a","","私有仓库授权：获取 GitHub Token");link.href="https://github.com/settings/personal-access-tokens/new";link.target="_blank";link.rel="noopener noreferrer";
-  const save=node("button","outline full","验证并连接");save.type="submit";form.append(link,save);
-  form.addEventListener("submit",e=>{e.preventDefault();if(!url.value.trim())return toolNotice("请输入仓库链接");save.disabled=true;void chatToolMutation("/api/work/repos/connect",{url:url.value.trim(),branch:branch.value.trim(),token:token.value.trim()}).finally(()=>{token.value="";save.disabled=false})});more.append(form);root.append(more);
- }else{
-  renderConnectorSelection(root,t);
- }
+ if(t.panel==="repo")renderRepositoryPicker(root,t);else renderConnectorSelection(root,t);
 }
 function renderChatAgentTask(bubble,id){
  const status=node("p","","正在读取任务…"),result=node("div","chat-agent-result"),actions=node("div","chat-agent-actions");

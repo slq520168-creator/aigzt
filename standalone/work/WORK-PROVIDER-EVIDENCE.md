@@ -28,3 +28,11 @@ The previous Worker translated this into a generic 502. The Worker now returns a
 never retries through a paid route, and does not promise a quota reset time that the provider did not report.
 The free profile is documented for evaluation, not a guaranteed production entitlement:
 [You.com authentication](https://you.com/docs/using-the-api/authentication).
+
+## 5.203 scheduling and quota boundaries
+
+- [DeepSeek account balance](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/) reports API grants and topped-up funds separately; it does not promise a restore time. [Pricing](https://api-docs.deepseek.com/quick_start/pricing/) says grants are consumed first, not that a call can be forced to consume grants only. A snapshot is evidence, not a spending cap or authorization to send another request.
+- [Manus user identity](https://open.manus.im/docs/v2/user.me) and [task credit usage](https://open.manus.im/docs/v2/task.detail) do not establish unspent free API credits. Web credits and API availability are not interchangeable. Keep its existing user-directed workflow; do not enroll it in automatic handoff.
+- [Google's Jules announcement](https://jules.google/docs/changelog/2026-10-29) states that Jules becomes read-only after 2026-11-11 and winds down on 2026-12-31. Do not add it as a scheduling candidate.
+- Qwen Go remains manual. The existing self-host adapter does not demonstrate a production binding or guaranteed no-cost capacity. No automatic claims, provider switch, or transfer of private checkpoints is enabled by these findings.
+- A public, tokenless GitHub read-only checkpoint may resume under another verified model of the **same DeepSeek authorization**. The original user, chat, message, exact repository authorization revision and pinned HEAD must match. No other provider, connector data, private repository, attached repo token, or write/deploy step participates.
