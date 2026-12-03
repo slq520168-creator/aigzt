@@ -1,0 +1,141 @@
+"use strict";
+const nav=document.getElementById("nav"),title=document.getElementById("title"),surface=document.getElementById("surface"),status=document.getElementById("status");
+const date=new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",dateStyle:"short",timeStyle:"short"});
+const roles={owner:"所有者",analyst:"数据分析员"},number=new Intl.NumberFormat("zh-CN"),usd=new Intl.NumberFormat("zh-CN",{style:"currency",currency:"USD",maximumFractionDigits:8});
+const cell=x=>x==null?"未统计":typeof x==="number"?number.format(x):x;
+const time=x=>x==null?"未记录":date.format(new Date(x));
+function make(tag,text){const e=document.createElement(tag);if(text!=null)e.textContent=text;return e;}
+function note(text="",err=false){status.textContent=text;status.dataset.error=String(err);}
+let turn=0,view="overview",principal=null;
+async function api(path,body){
+ const r=await fetch("/api/admin/"+path,{credentials:"same-origin",cache:"no-store",...(body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{})});
+ const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||"操作未完成");return j;
+}
+function table(dest,heading,headers,rows){
+ if(heading)dest.append(make("h2",heading));const shell=make("div"),t=make("table"),thead=make("thead"),header=make("tr"),tb=make("tbody");
+ shell.className="scroll";shell.tabIndex=0;shell.setAttribute("aria-label",heading||title.textContent);shell.setAttribute("role","region");
+ headers.forEach(h=>{const th=make("th",h);th.scope="col";header.append(th);});thead.append(header);
+ for(const row of rows){const tr=make("tr");for(const value of row){const td=make("td");if(value instanceof Node)td.append(value);else td.textContent=cell(value);tr.append(td);}tb.append(tr);}
+ if(!rows.length){const tr=make("tr"),td=make("td","没有匹配记录");td.colSpan=headers.length;tr.append(td);tb.append(tr);}
+ t.append(thead,tb);shell.append(t);dest.append(shell);
+}
+function field(form,tag,name,label,opts){
+ const group=make("label",label),input=make(tag);input.name=name;
+ if(tag==="select")for(const [v,t] of opts){const o=make("option",t);o.value=v;input.append(o);}
+ else Object.assign(input,opts);
+ group.append(input);form.append(group);return input;
+}
+function button(text,action){const b=make("button",text);b.type="button";b.addEventListener("click",action);return b;}
+function filters(host,edit,submit){
+ const form=make("form"),b=make("button","查询");edit(form);form.append(b);
+ form.addEventListener("submit",e=>{e.preventDefault();submit(new URLSearchParams(new FormData(form)));});host.append(form);
+}
+function pager(host,page,more,load){
+ const bar=make("div");bar.className="pager";const back=button("上一页",()=>load(page-1)),next=button("下一页",()=>load(page+1));back.disabled=page<=1;next.disabled=!more;
+ bar.append(back,make("span","第 "+page+" 页"),next);host.append(bar);
+}
+function dateFields(form){field(form,"input","first","开始日期",{type:"date"});field(form,"input","last","结束日期",{type:"date"});}
+async function load(path,result,active){
+ const n=++turn;result.replaceChildren();note("读取中…");
+ try{const data=await api(path);if(n!==turn||view!==active)return null;note();return data;}
+ catch(e){if(n===turn&&view===active)note(e.message,true);return null;}
+}
+function overview(){
+ const panel=make("div"),h=["范围","调用","成功","失败","Token","Token 未知次数","已知费用","费用未知次数"];
+ filters(surface,f=>{field(f,"select","range","统计期",[["today","今日"],["yesterday","昨日"],["7","近 7 天"],["30","近 30 天"],["week","本周"],["month","本月"],["all","累计"],["custom","自定义"]]);dateFields(f);},query);
+ surface.append(panel);void query(new URLSearchParams());
+ async function query(q){
+  const j=await load("overview?"+q,panel,"overview");if(!j)return;
+  table(panel,"用户与访问",["项目","数值"],[["累计注册",j.users.total],["今日新增",j.users.registeredToday],["所选期有可计量模型调用的用户",j.users.modelActive],["当前在线",j.users.online],["累计访客",j.visits.total],["独立访客",j.visits.unique],["访问来源",j.visits.sources]]);
+  table(panel,"模型用量",h,[["today","今日"],["week","本周"],["month","本月"],["all","累计"],["selected","所选期"]].map(([key,label])=>{const v=j.usage[key];return [label,v.calls,v.succeeded,v.failed,v.tokens,v.tokenUnknown,v.costUsd==null?null:usd.format(v.costUsd),v.costUnknown];}));
+  table(panel,"已记录的工作任务",["总数","执行中","已完成","失败","暂停"],[[j.tasks.total,j.tasks.running,j.tasks.completed,j.tasks.failed,j.tasks.paused]]);
+  const desc=make("p","时间：北京时间。用量和费用只展示现有记录；未计量不当成零。");desc.className="muted";panel.append(desc);
+ }
+}
+function adminInlineAction(label,perform,done){
+ const slot=make("span"),entry=button(label,()=>{
+  const yes=button("确认"+label,async()=>{
+   yes.disabled=true;no.disabled=true;
+   try{await perform();done();}catch(e){note(e.message,true);yes.disabled=false;no.disabled=false;}
+  }),no=button("取消",()=>slot.replaceChildren(entry));slot.replaceChildren(yes,no);
+ });
+ slot.append(entry);return slot;
+}
+function users(){
+ const panel=make("div");let params=new URLSearchParams();
+ filters(surface,f=>{field(f,"input","q","邮箱或账号",{type:"search",maxLength:150});dateFields(f);field(f,"select","sort","排序",[["newest","最新注册"],["oldest","最早注册"],["email","邮箱"]]);},p=>{params=p;void query(1);});
+ surface.append(panel);void query(1);
+ async function query(page){
+  params.set("page",String(page));for(const key of ["first","last"])if(params.get(key)==="")params.delete(key);
+  const j=await load("users?"+params,panel,"users");if(!j)return;
+  table(panel,"用户（"+j.total+"）",["邮箱","账号编号","注册时间","最近保留的会话时间","账号状态","管理角色","权限操作"],j.items.map(u=>{
+   const actions=make("div");actions.className="row-actions";
+   if(u.role!=="owner"){
+    const next=u.role==="analyst"?null:"analyst";
+    const repeat=()=>{if(view==="users")void query(page);};
+    actions.append(adminInlineAction(next?"授予分析员":"撤销分析员",()=>api("roles",{userId:u.id,role:next}),repeat));
+    if(u.status==="enabled"||u.status==="disabled"){
+     const disable=u.status==="enabled";
+     actions.append(adminInlineAction(disable?"停用账号":"启用账号",()=>api("users/state",{userId:u.id,disabled:disable}),repeat));
+    }
+   }else actions.textContent="不可修改";
+   return [u.email,u.id,time(u.created_at),time(u.retainedSessionAt),u.status==="enabled"?"启用":u.status==="disabled"?"停用":null,roles[u.role]||"无后台权限",actions];
+  }));pager(panel,page,page*j.limit<j.total,query);
+ }
+}
+function audit(){
+ const panel=make("div");surface.append(panel);void query(1);
+ async function query(page){
+  const j=await load("audit?page="+page,panel,"audit");if(!j)return;
+  table(panel,"权限变更记录",["时间","操作者账号","目标账号","操作","记录编号"],j.items.map(a=>[time(a.created_at),a.actor_user_id,a.target_user_id,({grant_analyst:"授予分析员",revoke_analyst:"撤销分析员",disable_user:"停用账号",enable_user:"启用账号"})[a.action]||a.action,a.id]));pager(panel,page,j.more,query);
+ }
+}
+function usage(){
+ const panel=make("div"),modes=[["","全部"],["auto","自动"],["free","自由"],["personal","个人"],["work","工作"],["shared","共享"],["voice-asr","语音识别"],["voice-tts","语音合成"]];
+ filters(surface,f=>{
+  field(f,"select","range","统计期",[["today","今日"],["yesterday","昨日"],["7","近 7 天"],["30","近 30 天"],["month","本月"],["all","累计"],["custom","自定义"]]);
+  field(f,"select","mode","模式",modes);dateFields(f);
+ },query);surface.append(panel);void query(new URLSearchParams());
+ async function query(q){
+  const j=await load("usage?"+q,panel,"usage");if(!j)return;
+  const exports=make("div");exports.className="pager";
+  for(const [format,label] of [["csv","导出 CSV"],["xlsx","导出 Excel"]]){
+   const download=make("a",label),params=new URLSearchParams(q);params.set("format",format);
+   download.href="/api/admin/usage/export?"+params;download.download="aigzt-model-usage."+format;exports.append(download);
+  }
+  if(!j.groupsLimited)panel.append(exports);
+  table(panel,"模型调用（共 "+number.format(j.totals.calls)+" 次）",["模式","供应商","模型","调用","成功","失败","Token"],j.groups.map(a=>[modes.find(([id])=>id===a.mode)?.[1]||a.mode,a.service,a.model_id,a.calls,a.succeeded,a.failed,a.tokens]));
+  if(j.groupsLimited)panel.append(make("p","只展示前 500 个分组，可缩小日期或模式范围。"));
+  table(panel,"功能覆盖（一次调用可以包含多项功能）",["功能","调用","成功","已有费用回执","已知费用"],j.features.map(f=>[f.kind,f.calls,f.succeeded,f.measuredCostCalls,f.costUsd==null?null:usd.format(f.costUsd)]));
+ }
+}
+function tasks(){
+ const panel=make("div");let params=new URLSearchParams();
+ const states=[["","全部"],["running","运行中"],["in_progress","执行中"],["paused","暂停"],["completed","完成"],["failed","失败"],["cancelled","取消"]];
+ filters(surface,f=>{field(f,"input","q","任务或用户编号",{type:"search",maxLength:80});field(f,"select","state","状态",states);},p=>{params=p;void query(1);});
+ surface.append(panel);void query(1);
+ async function query(page){
+  params.set("page",String(page));const j=await load("tasks?"+params,panel,"tasks");if(!j)return;
+  table(panel,"已记录的工作任务（"+j.total+"）",["任务编号","用户编号","服务商","类型","已记录状态","创建","更新"],j.items.map(t=>[t.id,t.user_id,t.provider,t.role,states.find(([id])=>id===t.state.toLowerCase())?.[1]||t.state,time(t.created_at),time(t.updated_at)]));
+  pager(panel,page,page*j.limit<j.total,query);
+ }
+}
+async function connectors(){
+ const panel=make("div");surface.append(panel);
+ const j=await load("connectors",panel,"connectors");if(!j)return;
+ table(panel,"已登记的连接器",["服务","已登记连接","涉及用户","最近变更","实时状态"],j.items.map(x=>[x.label,x.configured,x.users,time(x.updatedAt),x.liveStatus??"未检测"]));
+}
+function go(key,label,paint){
+ ++turn;view=key;title.textContent=label;surface.replaceChildren();
+ for(const b of nav.querySelectorAll("button"))b.setAttribute("aria-current",b.dataset.key===key?"page":"false");
+ paint();
+}
+async function start(){
+ try{
+  principal=await api("session");document.getElementById("version").textContent=roles[principal.role]+" · "+principal.version;
+  const sections=[["overview","数据概览",overview],...(principal.role==="owner"?[["users","用户管理",users],["tasks","工作任务",tasks],["connectors","连接器",connectors]]:[]),["usage","统计与分析",usage],...(principal.role==="owner"?[["audit","权限审计",audit]]:[])];
+  for(const [key,label,paint] of sections){const b=button(label,()=>go(key,label,paint));b.dataset.key=key;nav.append(b);}
+  go(...sections[0]);
+ }catch(e){note(e.message,true);}
+}
+void start();

@@ -1,0 +1,140 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const {DatabaseSync}=require("node:sqlite");
+const worker=fs.readFileSync(path.join(__dirname,"../worker.js"),"utf8");
+const migrations=path.join(__dirname,"../migrations");
+const owner="4dd84000-00f1-4d05-a820-000000000001",staff="4dd84000-00f1-4d05-a820-000000000002",outsider="4dd84000-00f1-4d05-a820-000000000003";
+const at=Date.parse("2026-12-03T01:00:00Z"),email="owner@example.test",dirname=path.join(__dirname,"..");
+async function fixture(){
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,passhash TEXT,salt TEXT,created_at INTEGER);CREATE TABLE sessions(tokenhash TEXT PRIMARY KEY,user_id TEXT,expires_at INTEGER,created_at INTEGER);CREATE TABLE messages(id TEXT,user_id TEXT,created_at INTEGER);CREATE TABLE imai_work_tasks(id TEXT,user_id TEXT,provider TEXT,role TEXT,state TEXT,created_at INTEGER,updated_at INTEGER,prompt TEXT,result TEXT);CREATE TABLE imai_deep_links(user_id TEXT,kind TEXT,scope TEXT,ciphertext TEXT,updated_at INTEGER);CREATE TABLE imai_work_repositories(user_id TEXT,full_name TEXT,ciphertext TEXT,updated_at INTEGER);CREATE TABLE imai_work_connections(user_id TEXT,provider TEXT,ciphertext TEXT,updated_at INTEGER);");
+ for(const f of ["20261128-daily-model-usage.sql","20261202-model-usage-receipts.sql","20261203-admin-roles.sql"])db.exec(fs.readFileSync(path.join(migrations,f),"utf8"));
+ const assets=worker.replace("__ADMIN_HTML__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/index.html"),"utf8"))).replace("__ADMIN_CSS__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/style.css"),"utf8"))).replace("__ADMIN_JS__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/app.js"),"utf8")));
+ const route=new Function(assets.replace("const HTML=__HTML__;","const HTML='chat';").replace("const CSS=__CSS__;","const CSS='';").replace("const CLIENT=__CLIENT__;","const CLIENT='';").replace("export default {","return {"))();
+ const DB={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:db.prepare(sql).run(...args)})}}}},batch:async stmts=>{db.exec("BEGIN");try{const out=[];for(const stmt of stmts)out.push(await stmt.run());db.exec("COMMIT");return out;}catch(e){db.exec("ROLLBACK");throw e}}};
+ const env={DB,AIGZT_ADMIN_OWNER_ID:owner};
+ for(const [id,mail] of [[owner,email],[staff,"staff@example.test"],[outsider,"ordinary@example.test"]])
+  db.prepare("INSERT INTO users VALUES(?,?, 'never-send-hash','never-send-salt', ?)").run(id,mail,at-1000);
+ db.prepare("INSERT INTO aigzt_admin_roles VALUES(?,?,?)").run(staff,"analyst",at);
+ for(const [i,id] of [owner,staff,outsider].entries()){
+  const token=String(i+1).repeat(64),hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
+  db.prepare("INSERT INTO sessions VALUES(?,?,?,?)").run(Buffer.from(hash).toString("hex"),id,Date.now()+1000000,at);
+ }
+ db.prepare("INSERT INTO imai_deep_links VALUES(?,'worker','private scope','sealed secret',?)").run(outsider,at);
+ db.prepare("INSERT INTO imai_work_repositories VALUES(?,'private owner/repo','sealed private repo key',?)").run(outsider,at);
+ const put=db.prepare("INSERT INTO model_usage_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+ put.run("known",owner,"bj:2026-12-03","auto","free","auto","groq","model","short",'["chat"]',at,1,10,4,14,null);
+ put.run("paid",staff,"bj:2026-12-03","personal","x","model","x","model","short",'["chat"," vision"]',at,1,2,3,5,.00005);
+ db.prepare("INSERT INTO imai_work_tasks VALUES('id',?,'manus','executeA','running',?,?, 'private prompt','private repository')").run(outsider,at,at);
+ function call(url,n,extra={},method="GET",body=null,origin="https://aigzt.example"){
+  return route.fetch(new Request("https://aigzt.example"+url,{method,headers:n?{origin,"content-type":"application/json",cookie:"aigzt_session="+String(n).repeat(64)}:{},...(body?{body:JSON.stringify(body)}:{})}),{...env,...extra},{});
+ }
+ return {call,db,env,route};
+}
+test("admin API is denied without a session, owner configuration or correct server role; analysts cannot list users",async()=>{
+ const {call}=await fixture();
+ for(const [n,status,env] of [[null,401,{}],[3,403,{}],[1,503,{AIGZT_ADMIN_OWNER_ID:""}]])assert.equal((await call("/api/admin/overview",n,env)).status,status);
+ assert.equal((await call("/api/admin/overview",2)).status,200);
+ assert.equal((await call("/api/admin/users",2)).status,403);
+ assert.equal((await call("/api/admin/overview",1,{},"POST")).status,405);
+});
+test("admin overview uses existing D1 receipt aggregates, Beijing date ranges and null for unmeasured visitors",async()=>{
+ const {call}=await fixture(),r=await call("/api/admin/overview?range=custom&first=2026-12-03&last=2026-12-03",1);
+ assert.equal(r.status,200);assert.equal(r.headers.get("cache-control"),"no-store");const j=await r.json();
+ assert.equal(j.timezone,"Asia/Shanghai");assert.equal(j.usage.selected.calls,2);assert.equal(j.usage.selected.tokens,19);
+ assert.equal(j.usage.selected.costUnknown,1);assert.equal(j.usage.selected.costUsd,.00005);assert.equal(j.visits.total,null);assert.equal(j.users.online,null);
+ assert.equal(j.tasks.total,1);assert.doesNotMatch(JSON.stringify(j),/private prompt|private repository|owner@example/);
+ assert.equal((await call("/api/admin/overview?range=custom&first=2026-02-30&last=2026-03-02",1)).status,400);
+});
+test("owner listing is paginated, searches literals and never returns passwords or session tokens",async()=>{
+ const {call}=await fixture();
+ const found=await call("/api/admin/users?q=ordinary&limit=1",1);
+ assert.equal(found.status,200);const j=await found.json();assert.equal(j.total,1);assert.equal(j.items[0].email,"ordinary@example.test");
+ assert.doesNotMatch(JSON.stringify(j),/never-send|tokenhash|ciphertext/);
+ assert.equal((await (await call("/api/admin/users?q=%25",1)).json()).total,0);
+});
+
+test("only the configured owner can grant or revoke analyst access, with one audit record per change",async()=>{
+ const {call,db}=await fixture(),route="/api/admin/roles",payload={userId:outsider,role:"analyst"};
+ assert.equal((await call(route,2,{},"POST",payload)).status,403);
+ assert.equal((await call(route,1,{},"POST",{userId:owner,role:null})).status,409);
+ assert.equal((await call(route,1,{},"POST",payload,"https://unrelated.example")).status,403);
+ for(let i=0;i<2;i++)assert.equal((await call(route,1,{},"POST",payload)).status,200);
+ assert.equal((await call("/api/admin/overview",3)).status,200);
+ assert.equal((await call("/api/admin/users",3)).status,403);
+ assert.equal((await call(route,1,{},"POST",{...payload,role:null})).status,200);
+ assert.equal((await call("/api/admin/overview",3)).status,403);
+ assert.deepEqual(db.prepare("SELECT actor_user_id,target_user_id,action FROM aigzt_admin_audit ORDER BY rowid").all().map(x=>[x.actor_user_id,x.target_user_id,x.action]),[[owner,outsider,"grant_analyst"],[owner,outsider,"revoke_analyst"]]);
+});
+
+test("admin HTML and its assets are session-gated, non-cacheable and not linked from public chat",async()=>{
+ const {call}=await fixture();
+ assert.equal((await call("/admin",null)).status,401);
+ assert.equal((await call("/admin/app.js",3)).status,403);
+ const shell=await call("/admin",1);assert.equal(shell.status,200);
+ assert.match(shell.headers.get("content-security-policy"),/frame-ancestors 'none'/);assert.equal(shell.headers.get("cache-control"),"no-store");
+ assert.match(await shell.text(),/<script src="\/admin\/app.js" defer>/);
+ assert.equal((await call("/admin/style.css",2)).status,200);
+ assert.doesNotMatch(fs.readFileSync(path.join(dirname,"index.html"),"utf8"),/href=["']\/admin/);
+});
+
+test("task management metadata omits private content and the analyst cannot access list or execute any operation",async()=>{
+ const {call}=await fixture();
+ assert.equal((await call("/api/admin/tasks",2)).status,403);
+ assert.equal((await call("/api/admin/tasks",1,{},"POST",{taskId:"id",operation:"execute"})).status,405);
+ const raw=await (await call("/api/admin/tasks?state=running",1)).text();
+ assert.doesNotMatch(raw,/private prompt|private repository/);const j=JSON.parse(raw);assert.equal(j.total,1);assert.equal(j.items[0].provider,"manus");
+});
+test("model usage analysis reports request totals once and keeps feature coverage separate",async()=>{
+ const {call}=await fixture(),r=await call("/api/admin/usage?range=custom&first=2026-12-03&last=2026-12-03",2);
+ assert.equal(r.status,200);const j=await r.json();
+ assert.equal(j.totals.calls,2);assert.equal(j.groups.length,2);
+ assert.equal(j.features.find(x=>x.kind==="chat").calls,2);
+ assert.doesNotMatch(JSON.stringify(j),/owner@example|private prompt/);
+});
+
+test("traffic export returns valid Excel and CSV attachments only to authorized users",async()=>{
+ const {call}=await fixture(),base="/api/admin/usage/export?range=custom&first=2026-12-03&last=2026-12-03";
+ assert.equal((await call(base+"&format=csv",3)).status,403);
+ const csv=await call(base+"&format=csv",2);assert.match(csv.headers.get("content-disposition"),/\.csv/);assert.equal(csv.headers.get("cache-control"),"no-store");
+ assert.match(await csv.text(),/auto.*free.*auto.*1/);
+ const xlsx=await call(base+"&format=xlsx",2);assert.match(xlsx.headers.get("content-type"),/spreadsheetml/);const b=Buffer.from(await xlsx.arrayBuffer());
+ assert.equal(b.readUInt32LE(0),0x04034b50);assert.ok(b.includes(Buffer.from("xl/worksheets/sheet1.xml")));assert.ok(b.includes(Buffer.from("Token")));
+});
+
+test("connection registry reports only enrolled records and never returns scopes, repo names or credentials",async()=>{
+ const {call}=await fixture();
+ assert.equal((await call("/api/admin/connectors",2)).status,403);
+ const r=await call("/api/admin/connectors",1);assert.equal(r.status,200);
+ const raw=await r.text();assert.doesNotMatch(raw,/private scope|private owner|sealed secret|ciphertext/);
+ const rows=JSON.parse(raw).items;
+ assert.equal(rows.find(x=>x.kind==="worker").configured,1);
+ assert.equal(rows.find(x=>x.kind==="worker").liveStatus,null);
+ assert.equal(rows.find(x=>x.kind==="github").configured,1);
+});
+
+test("owner-gated suspension revokes existing sessions, rejects the owner target, and records real state",async()=>{
+ const {call,db}=await fixture(),cfg={AIGZT_ADMIN_ACCOUNT_CONTROLS:"1"},payload={userId:outsider,disabled:true};
+ const endpoint="/api/admin/users/state";
+ assert.equal((await call(endpoint,2,cfg,"POST",payload)).status,403);
+ assert.equal((await call(endpoint,1,cfg,"POST",{userId:owner,disabled:true})).status,409);
+ for(let i=0;i<2;i++)assert.equal((await call(endpoint,1,cfg,"POST",payload)).status,200);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM sessions WHERE user_id=?").get(outsider).n,0);
+ assert.equal((await (await call("/api/me",3,cfg)).json()).user,null);
+ assert.equal((await (await call("/api/admin/users?q=ordinary",1,cfg)).json()).items[0].status,"disabled");
+ assert.equal((await call(endpoint,1,cfg,"POST",{...payload,disabled:false})).status,200);
+ assert.equal((await (await call("/api/admin/users?q=ordinary",1,cfg)).json()).items[0].status,"enabled");
+ assert.deepEqual(db.prepare("SELECT action FROM aigzt_admin_audit ORDER BY rowid").all().map(x=>x.action),["disable_user","enable_user"]);
+});
+
+test("suspended account cannot obtain a new session with a valid password; enabling does not resurrect revoked sessions",async()=>{
+ const {call,db}=await fixture(),cfg={AIGZT_ADMIN_ACCOUNT_CONTROLS:"1"},password="test-passphrase-47",salt="f1".repeat(16);
+ const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Buffer.from(salt,"hex"),iterations:100000},k,256);
+ db.prepare("UPDATE users SET salt=?,passhash=? WHERE id=?").run(salt,Buffer.from(bits).toString("hex"),outsider);
+ await call("/api/admin/users/state",1,cfg,"POST",{userId:outsider,disabled:true});
+ const login={email:"ordinary@example.test",password};
+ const rejected=await call("/api/login",1,cfg,"POST",login);assert.equal(rejected.status,403);assert.equal(rejected.headers.get("set-cookie"),null);
+ await call("/api/admin/users/state",1,cfg,"POST",{userId:outsider,disabled:false});
+ assert.equal((await (await call("/api/me",3,cfg)).json()).user,null);
+ const accepted=await call("/api/login",1,cfg,"POST",login);assert.equal(accepted.status,200);assert.match(accepted.headers.get("set-cookie"),/HttpOnly; Secure; SameSite=Lax/);
+});
