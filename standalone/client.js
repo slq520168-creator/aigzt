@@ -1584,7 +1584,7 @@ function renderImageJob(bubble,id){
  window.setTimeout(()=>void pollImageJob(bubble,id,false),0);
 }
 const CHAT_VIDEO_MODELS=new Set(["cogvideox-flash","agnes-video-2.5-flash"]);
-const autoMediaJobModel=model=>CHAT_VIDEO_MODELS.has(model)||model==="agnes-image-2.5-flash";
+const autoMediaJobModel=model=>CHAT_VIDEO_MODELS.has(model)||model==="agnes-image-2.5-flash"||model==="FLUX.2 Klein 4B";
 function showImageRetry(bubble){
  delete bubble.dataset.imageTask;delete bubble.dataset.imageFinalizing;bubble.classList.remove("chat-image-task");
  const row=bubble.closest(".message");

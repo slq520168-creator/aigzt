@@ -12,21 +12,25 @@ const id="22222222-2222-4222-8222-222222222222";
 const env={AGNES_FREE_API_KEY:"test",AGNES_FREE_ACCOUNT:"default-no-billing",BIGMODEL_FREE_VIDEO_API_KEY:"test"};
 
 function run(overrides={}){
- const context=vm.createContext({URL,URLSearchParams,AbortSignal,Response,TextEncoder,crypto:webcrypto,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
+ const context=vm.createContext({URL,URLSearchParams,AbortSignal,Response,TextEncoder,FormData,Blob,crypto:webcrypto,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
   response:body=>new Response(JSON.stringify(body)),fail:(message,status)=>new Response(message,{status}),
   nativeAttachmentImage:type=>type==="image/png",recordModelUsage:async()=>{},...overrides});
- return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError})",context);
+ return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError,fluxEditSubmit})",context);
 }
 
 test("Free media requires automatic mode, a dedicated no-billing account and owned reference images",async()=>{
- const {prepareAutoMedia}=run();
+ const {prepareAutoMedia}=run({fetch:async url=>{
+  assert.equal(url,"https://huggingface.co/api/whoami-v2");
+  return Response.json({type:"user",isPro:false});
+ }});
+ const freeEnv={HF_IMAGE_EDIT_TOKEN:"hf_01234567890123456789"};
  const body={chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]};
  let key;
  const media={get:async path=>{key=path;return {size:100,httpMetadata:{contentType:"image/png"}}}};
  await assert.rejects(prepareAutoMedia({}, {id:owner},body,"edit"),{status:503});
- await assert.rejects(prepareAutoMedia(env,{id:owner},{...body,chatMode:"personal"},"edit"),{status:400});
- await assert.rejects(prepareAutoMedia(env,{id:owner},{...body,imageIds:[]},"edit"),{status:400});
- await prepareAutoMedia({...env,MEDIA:media},{id:owner},body,"edit");
+ await assert.rejects(prepareAutoMedia(freeEnv,{id:owner},{...body,chatMode:"personal"},"edit"),{status:400});
+ await assert.rejects(prepareAutoMedia(freeEnv,{id:owner},{...body,imageIds:[]},"edit"),{status:400});
+ assert.equal((await prepareAutoMedia({...freeEnv,MEDIA:media},{id:owner},body,"edit")).version,4);
  assert.equal(key,owner+"/"+id);
 });
 
@@ -56,7 +60,7 @@ test("Video submit is followed by polling the same Flash task and never falls ba
 test("Unconfirmed generation is never sent twice and untrusted output URLs are blocked",async()=>{
  const {autoMediaStatus,autoMediaResultUrl}=run({dbRun:async()=>({meta:{changes:1}}),fetch:async()=>assert.fail("must not resubmit")});
  const job={id,status:"recovering",created_at:Date.now(),checked_at:Date.now()-71000};
- const result=await (await autoMediaStatus(env,{id:owner},job,{kind:"edit",phase:"new"})).json();
+ const result=await (await autoMediaStatus(env,{id:owner},job,{kind:"video",version:2,phase:"new"})).json();
  assert.equal(result.failed,true);
  assert.match(result.error,/未重复提交/);
  for(const url of ["https://storage.googleapis.com/other/image.png","https://127.0.0.1/image.png","http://storage.googleapis.com/agnes-aigc/image.png"]){
@@ -143,4 +147,31 @@ test("Agnes video errors preserve the HTTP status and classify billing without e
  assert.doesNotMatch(billing.message,/internal request details/);
  const badRequest=await agnesVideoError(new Response(null,{status:400}));
  assert.match(badRequest.message,/参数.*HTTP 400/);
+});
+
+test("A paid account cannot start a free-edit task",async()=>{
+ const {prepareAutoMedia}=run({fetch:async()=>Response.json({type:"user",isPro:true})});
+ await assert.rejects(prepareAutoMedia({HF_IMAGE_EDIT_TOKEN:"hf_01234567890123456789"},{id:owner},{chatMode:"auto",mode:"edit",requestId:id,imageIds:[id]},"Edit"),{status:403});
+});
+
+test("Open FLUX submits the owned reference through the official Space",async()=>{
+ const calls=[];
+ const fluxKey="hf_01234567890123456789";
+ const fluxEnv={MEDIA:{get:async key=>{
+  assert.equal(key,owner+"/"+id);
+  return {size:3,httpMetadata:{contentType:"image/png"},arrayBuffer:async()=>Uint8Array.of(1,2,3).buffer};
+ }}};
+ const {fluxEditSubmit,autoMediaResultUrl}=run({fetch:async (url,req)=>{
+  calls.push([url,req]);
+  return Response.json(calls.length===1?["/tmp/gradio/testfixture/photo.png"]:{event_id:"flux-checked-42"});
+ }});
+ const flux={kind:"edit",version:4,ids:[id],prompt:"Make the hull green"};
+ assert.equal(await fluxEditSubmit(fluxEnv,{id:owner},flux,fluxKey),"flux-checked-42");
+ assert.equal(calls[0][1].headers.authorization,"Bearer "+fluxKey);
+ assert.equal(calls[0][0],"https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/upload");
+ const result=JSON.parse(calls[1][1].body).data;
+ assert.equal(result[1][0].image.path,"/tmp/gradio/testfixture/photo.png");
+ assert.equal(result[2],"Distilled (4 steps)");
+ assert.equal(autoMediaResultUrl("https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/file=/tmp/gradio/example/result.png",fluxEnv,flux),"https://black-forest-labs-flux-2-klein-4b.hf.space/gradio_api/file=/tmp/gradio/example/result.png");
+ assert.throws(()=>autoMediaResultUrl("https://untrusted.test/gradio_api/file=/tmp/gradio/example/result.png",fluxEnv,flux),/来源未通过验证/);
 });
