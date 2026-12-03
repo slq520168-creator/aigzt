@@ -9,18 +9,38 @@ permissions:
 jobs:
   offline-worker-build:
     if: github.ref == 'refs/heads/main' && github.repository == 'slq520168-creator/aigzt'
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
+    env:
+      BUILD_IMAGE: node@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
     steps:
       - name: Checkout exact source without retaining credentials
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Select Node.js 22
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-      - name: Confirm hosted namespace bootstrap
-        run: sudo --non-interactive /usr/bin/unshare --mount --pid --net --fork /usr/bin/true
-      - name: Build as unprivileged user in read-only networkless namespace
-        run: sudo --non-interactive /usr/bin/env "PATH=$PATH" GITHUB_ACTIONS=true /bin/bash standalone/scripts/verify-isolated-linux.sh hosted-build
+      - name: Pull the pinned public Node runtime
+        run: docker pull "$BUILD_IMAGE"
+      - name: Verify the exact Worker builds in a networkless unprivileged container
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d "$RUNNER_TEMP/aigzt-source.XXXXXXXX")"
+          canary="$(mktemp "$RUNNER_TEMP/aigzt-host.XXXXXXXX")"
+          trap 'rm -f -- "$canary"; rm -rf -- "$stage"' EXIT
+          git archive --format=tar "$GITHUB_SHA" standalone | tar -xf - -C "$stage"
+          chmod -R a+rX "$stage"
+          printf 'host-only canary\n' >"$canary"
+          docker run --rm --pull=never --network none --read-only --user 65534:65534 \
+            --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 64 --memory 512m \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=96m,mode=1777 \
+            --mount "type=bind,source=$stage,target=/repo,readonly" \
+            --env HOME=/tmp --env "HOST_CANARY=$canary" --workdir /repo --entrypoint /bin/sh "$BUILD_IMAGE" -ec '
+            test "$(id -u)" -eq 65534
+            test ! -e "$HOST_CANARY"
+            test -z "${GITHUB_TOKEN:-}"
+            ! mkdir /repo/.aigzt-isolated-proof
+            node -e "const n=require(\"node:fs\").readdirSync(\"/sys/class/net\");if(n.length!==1||n[0]!==\"lo\")process.exit(1)"
+            node standalone/build.mjs /tmp/worker.mjs
+            node --check /tmp/worker.mjs
+            sha256sum /tmp/worker.mjs
+          '
