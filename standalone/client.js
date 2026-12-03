@@ -3121,7 +3121,7 @@ function appendMessageCopy(row,content){
    if(!retiredImageMessage(row)&&text.trim()&&text.length<480000&&!row.dataset.messageKind&&!/^!\[/.test(text)){
     const next=messageTool("continue-write","继续生成",b=>continueTextReply(row,text,b));
     next.classList.add("message-continue-btn");
-    if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));row.append(line);}else bar.append(next);
+    if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));appendWorkHandoffControls(line,row,text);row.append(line);}else bar.append(next);
    }
   }
  }
@@ -3404,7 +3404,7 @@ function renderQuickModels(){
  for(const m of unique){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});menu.append(button)}
 }
 function updateComposerModel(){
- syncWorkAnimation();
+ syncWorkAnimation();syncWorkHandoffActions();
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel");
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
@@ -4302,26 +4302,85 @@ function deepContinuationContext(task,model){
 }
 /* End chat work routing helpers */
 
+/* OpenRouter work handoff UI */
+const WORK_HANDOFF_OPENROUTER_MODEL="particle-ai/particle-1:free";
+const WORK_HANDOFF_DISCLOSURE="原指令和公开仓库证据将发送给 OpenRouter。只读分析，不修改仓库、不部署。";
+function workHandoffPublicTask(task){
+ const scope=task?.scope;
+ if(task?.portableReadOnly!==true||task.pendingPlan||!scope||!Array.isArray(scope.links)||scope.links.length!==0)return false;
+ const repos=scope.repos?.length?scope.repos:scope.repo?[scope.repo]:[];
+ return Array.isArray(repos)&&repos.length>0&&repos.length<=4&&repos.every(repo=>typeof repo?.id==="string"&&repo.id&&!repo.private&&!repo.has_token&&!repo.ciphertext);
+}
+function workHandoffRequest(task,{personalView,verified,incomplete}){
+ if(!personalView||!verified||!incomplete||!workHandoffPublicTask(task))return null;
+ return {provider:"openrouter",model:WORK_HANDOFF_OPENROUTER_MODEL,allowPaid:false,deepWork:{consent:true,autoRepo:true,links:[],handoff:"openrouter-free"}};
+}
+function workContinuationSameLane(payload,chatId,messageId,handoff){
+ return !payload||(payload.chatId===chatId&&payload.continueFrom===messageId&&(payload.deepWork?.handoff==="openrouter-free")===handoff);
+}
+function workContinuationTask(row){
+ try{return JSON.parse(row.dataset.usage||"null")?.deepTask||null}catch{return null}
+}
+function workHandoffRowState(row){
+ return {personalView:workAnimationVisible()&&!S.freeToolsMode&&!!S.user?.id&&chatTools.agent!=="manus",verified:S.savedProviders.openrouter?.verified===true,incomplete:row.dataset.incomplete==="1"};
+}
+function appendWorkHandoffControls(line,row,text){
+ if(!workHandoffPublicTask(workContinuationTask(row)))return;
+ const label="同意免费接替";
+ const notice=node("span","",WORK_HANDOFF_DISCLOSURE);
+ notice.dataset.workHandoffNotice="";notice.id="work-handoff-notice-"+row.dataset.messageId;
+ const action=messageTool("continue-write",label,button=>continueTextReply(row,text,button,true));
+ action.classList.add("message-continue-btn");action.dataset.workHandoff="";
+ action.append(node("span","",label));action.setAttribute("aria-describedby",notice.id);
+ line.append(notice,action);syncWorkHandoffRow(line,row);
+}
+function syncWorkHandoffActions(){
+ $("messageList")?.querySelectorAll(".message-continuation:has(>[data-work-handoff])").forEach(line=>syncWorkHandoffRow(line,line.parentElement));
+}
+function syncWorkHandoffRow(line,row){
+ const action=line?.querySelector(":scope > [data-work-handoff]");if(!action)return;
+ const notice=line.querySelector(":scope > [data-work-handoff-notice]"),primary=line.querySelector(":scope > button:not([data-work-handoff])");
+ const current=row._continuationPayload,locked=!!current;
+ const pendingHandoff=current?.deepWork?.handoff==="openrouter-free",checking=!!row._continuationPending&&pendingHandoff;
+ const context=workHandoffRowState(row),eligible=!!workHandoffRequest(workContinuationTask(row),context);
+ action.hidden=notice.hidden=!(eligible||(checking&&context.personalView));
+ action.disabled=line.dataset.continuationBusy==="1"||locked&&!pendingHandoff;
+ if(primary)primary.disabled=line.dataset.continuationBusy==="1"||locked&&pendingHandoff;
+ const label=checking?"查询接替结果":"同意免费接替";
+ action.setAttribute("aria-label",label);action.querySelector(":scope > span:last-child").textContent=label;
+ if(!action.disabled)action.title=label;
+}
+/* End OpenRouter work handoff UI */
+
 // One user click, one continuation request; retain the original row and draft.
-async function continueTextReply(row,original,button){
- const statusLabel=row.querySelector(":scope > .message-continuation > span");
+async function continueTextReply(row,original,button,handoff=false){
+ const line=row.querySelector(":scope > .message-continuation"),statusLabel=line?.querySelector(":scope > span");
  const setStatus=text=>{if(statusLabel)statusLabel.textContent=text;button.title=text;};
  if(S.busy||chatOpenLoading){setStatus("当前请求尚在处理");return}
  if(S.freeToolsMode||!S.chatId||!row.dataset.messageId){setStatus("请返回原聊天后继续");flashError("请返回原聊天后继续");return}
  // Resume only the original saved task using its authorized resources.
- let task=null;try{task=JSON.parse(row.dataset.usage||"null")?.deepTask||null}catch{}
+ const task=workContinuationTask(row);
  const isToolTask=!!task||String(original||"").includes("实际工具记录");
+ const chatId=S.chatId;
+ const bound=row._continuationPayload;
+ if(!workContinuationSameLane(bound,chatId,row.dataset.messageId,handoff)){setStatus("请先查询原续写结果，避免重复执行");return;}
  let taskContext=null;
- if(isToolTask){
+ const checkingHandoff=handoff&&!!row._continuationPending&&bound?.deepWork?.handoff==="openrouter-free";
+ const route=handoff?(checkingHandoff?bound:workHandoffRequest(task,workHandoffRowState(row))):null;
+ if(handoff){
+  if(!route){setStatus("仅已授权 OpenRouter 的公开只读工作可免费接替");return;}
+  taskContext=route.deepWork;
+ }else if(isToolTask){
   if(!task?.scope){flashError("旧工具回复没有任务绑定，请在正确仓库中明确发起新任务");return}
   taskContext=deepContinuationContext(task,S.model);
   if(!deepWorkSelected()||!taskContext){flashError("请使用原任务已授权的 DeepSeek 模型继续");return}
-  if($("prompt").value.trim()){flashError("输入框已有草稿，请发送或清空后再继续任务");return}
  }
- const chatId=S.chatId,provider=S.provider,model=S.model;
- if(provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){setStatus("请检查模型连接及额度授权");openKeyPanel(provider);return}
+ if(isToolTask&&!row._continuationPending&&$("prompt").value.trim()){flashError("输入框已有草稿，请发送或清空后再继续任务");return}
+ const provider=route?.provider||S.provider,model=route?.model||S.model;
+ if(!handoff&&provider!=="free"&&(!connected(provider)||(!isFreeModel(provider,model)&&!S.allowPaid))){setStatus("请检查模型连接及额度授权");openKeyPanel(provider);return}
  const owner=S.user?.id;
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
+ if(line)line.dataset.continuationBusy="1";syncWorkHandoffRow(line,row);
  button.setAttribute("aria-busy","true");setStatus(row._continuationPending?"正在查询续写结果…":taskContext?"":"正在继续生成…");
  const bubble=row.querySelector(".bubble");
  let tail="";
@@ -4329,7 +4388,7 @@ async function continueTextReply(row,original,button){
  if(!taskContext)setPortraitState(row,"thinking");
  revealContinuationStatus(row);
  try{
-  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
+  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?false:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
   const result=row._continuationPending?await recoverChatReceipt(payload,owner):await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim()){if(!taskContext){setPortraitState(row,"speaking");setStatus("正在生成后续内容…")}}tail+=token},event=>{updateWorkAnimation(workRun,event);if(event.stage==="recover")setStatus("正在恢复续写结果…");else if(event.stage==="save-reply"&&!taskContext)setStatus("正在保存续写…")});
   stopWorkAnimation(workRun);
   if(!row.isConnected||S.chatId!==chatId)return;
@@ -4345,7 +4404,7 @@ async function continueTextReply(row,original,button){
    try{const data=await api("/api/chats/"+chatId,undefined,7000);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
    if(saved){delete row._continuationPayload;delete row._continuationPending;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
    else {
-    if(e?.code==="REQUEST_RETRYABLE"){delete row._continuationPayload;delete row._continuationPending;}
+    if(e?.code==="REQUEST_RETRYABLE"||handoff&&["WORK_HANDOFF_SCOPE","WORK_HANDOFF_NOT_READY","WORK_HANDOFF_NO_QUOTA"].includes(e?.code)){delete row._continuationPayload;delete row._continuationPending;}
     else if(["REQUEST_PENDING","REQUEST_UNCERTAIN","UPSTREAM_NETWORK","STREAM_DISCONNECTED"].includes(e?.code))row._continuationPending=true;
     const reason=String(e?.message||"续写未完成").slice(0,150);
     setStatus(row._continuationPending?"续写结果未确认，点击查询":reason);
@@ -4357,7 +4416,7 @@ async function continueTextReply(row,original,button){
     }
    }
   }
- }finally{stopWorkAnimation(workRun);S.busy=false;button.disabled=false;button.removeAttribute("aria-busy");$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
+ }finally{stopWorkAnimation(workRun);S.busy=false;button.disabled=false;button.removeAttribute("aria-busy");$("sendBtn").disabled=false;if(line)delete line.dataset.continuationBusy;syncWorkHandoffRow(row.querySelector(":scope > .message-continuation"),row);if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
