@@ -3121,7 +3121,7 @@ function appendMessageCopy(row,content){
    if(!retiredImageMessage(row)&&text.trim()&&text.length<480000&&!row.dataset.messageKind&&!/^!\[/.test(text)){
     const next=messageTool("continue-write","继续生成",b=>continueTextReply(row,text,b));
     next.classList.add("message-continue-btn");
-    if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));appendWorkHandoffControls(line,row,text);row.append(line);}else bar.append(next);
+    if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));appendWorkHandoffControls(line,row,text);appendConnectedWorkHandoffControls(line,row,text);row.append(line);}else bar.append(next);
    }
   }
  }
@@ -4315,14 +4315,42 @@ function workHandoffRequest(task,{personalView,verified,incomplete}){
  if(!personalView||!verified||!incomplete||!workHandoffPublicTask(task))return null;
  return {provider:"openrouter",model:WORK_HANDOFF_OPENROUTER_MODEL,allowPaid:false,deepWork:{consent:true,autoRepo:true,links:[],handoff:"openrouter-free"}};
 }
+const CONNECTED_WORK_HANDOFF_MODELS=Object.freeze([
+ Object.freeze({id:"groq:openai/gpt-oss-20b",provider:"groq",providerName:"Groq",model:"openai/gpt-oss-20b",label:"Groq · GPT-OSS 20B"}),
+ Object.freeze({id:"groq:openai/gpt-oss-120b",provider:"groq",providerName:"Groq",model:"openai/gpt-oss-120b",label:"Groq · GPT-OSS 120B"}),
+ Object.freeze({id:"openai:gpt-4.1-mini",provider:"openai",providerName:"OpenAI",model:"gpt-4.1-mini",label:"OpenAI · GPT-4.1 mini"})
+]);
+function workConnectedHandoffScope(task){
+ const scope=task?.scope;
+ if(!scope||!Array.isArray(scope.links)||scope.links.length!==0)return false;
+ const repos=scope.repos?.length?scope.repos:scope.repo?[scope.repo]:[];
+ return Array.isArray(repos)&&repos.length>0&&repos.length<=4&&repos.every(repo=>typeof repo?.id==="string"&&!!repo.id);
+}
+function workConnectedHandoffOptions(task,{personalView,incomplete,providers}){
+ if(!personalView||!incomplete||!workConnectedHandoffScope(task))return [];
+ return CONNECTED_WORK_HANDOFF_MODELS.filter(x=>providers?.[x.provider]?.verified===true&&providers[x.provider].consent===true);
+}
+function workConnectedHandoffRequest(task,context,id){
+ const option=workConnectedHandoffOptions(task,context).find(x=>x.id===id);if(!option)return null;
+ return {provider:option.provider,model:option.model,allowPaid:true,deepWork:{consent:true,autoRepo:true,links:[],handoff:"connected-work"}};
+}
+function workConnectedHandoffDisclosure(option){
+ return "原指令和已授权代码（可能含私有仓库）将发送给 "+option.providerName+"，可能扣费。GitHub Token 不发送；修改、CI 和部署仍须单独确认。";
+}
+function workContinuationLane(payload){
+ const method=payload?.deepWork?.handoff;
+ if(method==="openrouter-free")return true;
+ if(method==="connected-work")return CONNECTED_WORK_HANDOFF_MODELS.find(x=>x.provider===payload.provider&&x.model===payload.model)?.id??null;
+ return method==null?false:null;
+}
 function workContinuationSameLane(payload,chatId,messageId,handoff){
- return !payload||(payload.chatId===chatId&&payload.continueFrom===messageId&&(payload.deepWork?.handoff==="openrouter-free")===handoff);
+ return !payload||(payload.chatId===chatId&&payload.continueFrom===messageId&&workContinuationLane(payload)===handoff);
 }
 function workContinuationTask(row){
  try{return JSON.parse(row.dataset.usage||"null")?.deepTask||null}catch{return null}
 }
 function workHandoffRowState(row){
- return {personalView:workAnimationVisible()&&!S.freeToolsMode&&!!S.user?.id&&chatTools.agent!=="manus",verified:S.savedProviders.openrouter?.verified===true,incomplete:row.dataset.incomplete==="1"};
+ return {personalView:workAnimationVisible()&&!S.freeToolsMode&&!!S.user?.id&&chatTools.agent!=="manus",verified:S.savedProviders.openrouter?.verified===true,providers:S.savedProviders,incomplete:row.dataset.incomplete==="1"};
 }
 function appendWorkHandoffControls(line,row,text){
  if(!workHandoffPublicTask(workContinuationTask(row)))return;
@@ -4334,21 +4362,61 @@ function appendWorkHandoffControls(line,row,text){
  action.append(node("span","",label));action.setAttribute("aria-describedby",notice.id);
  line.append(notice,action);syncWorkHandoffRow(line,row);
 }
+function appendConnectedWorkHandoffControls(line,row,text){
+ if(!workConnectedHandoffScope(workContinuationTask(row)))return;
+ const picker=node("select");picker.dataset.connectedWorkPicker="";picker.setAttribute("aria-label","选择已授权接替模型");
+ picker.addEventListener("change",()=>syncWorkHandoffRow(line,row));
+ const notice=node("span");notice.dataset.connectedWorkNotice="";notice.id="connected-work-notice-"+row.dataset.messageId;
+ const action=messageTool("continue-write","同意接替",button=>{const id=picker.value;if(id)return continueTextReply(row,text,button,id)});
+ action.classList.add("message-continue-btn");action.dataset.workHandoff="connected";action.append(node("span","","同意接替"));
+ action.setAttribute("aria-describedby",notice.id);
+ line.append(picker,notice,action);syncWorkHandoffRow(line,row);
+}
+function syncConnectedWorkHandoff(line,row,task,context){
+ const picker=line.querySelector(":scope > [data-connected-work-picker]");if(!picker)return;
+ const notice=line.querySelector(":scope > [data-connected-work-notice]"),action=line.querySelector(':scope > [data-work-handoff="connected"]');
+ const current=row._continuationPayload,lane=workContinuationLane(current),busy=line.dataset.continuationBusy==="1";
+ const waiting=!!row._continuationPending&&typeof lane==="string";
+ const options=workConnectedHandoffOptions(task,context);
+ const retained=waiting&&context.personalView?CONNECTED_WORK_HANDOFF_MODELS.find(x=>x.id===lane):null;
+ const choices=retained&&!options.some(x=>x.id===retained.id)?[...options,retained]:options;
+ const signature=choices.map(x=>x.id).join("\n"),value=retained?.id||picker.value;
+ if(picker.dataset.options!==signature){
+  const placeholder=node("option","","选择已授权接替模型");placeholder.value="";picker.replaceChildren(placeholder);
+  for(const item of choices){const option=node("option","",item.label);option.value=item.id;picker.append(option)}
+  picker.dataset.options=signature;
+ }
+ const chosen=choices.find(x=>x.id===value);
+ picker.value=chosen?.id||"";
+ picker.hidden=!choices.length;picker.disabled=busy||!!current;
+ const show=!!chosen&&(retained||options.includes(chosen));
+ action.hidden=notice.hidden=!show;
+ action.disabled=busy||!show||!!current&&lane!==chosen?.id;
+ notice.textContent=chosen?workConnectedHandoffDisclosure(chosen):"";
+ const label=waiting&&retained?"查询接替结果":"同意由 "+(chosen?.providerName||"该模型")+" 接替";
+ action.setAttribute("aria-label",label);action.querySelector(":scope > span:last-child").textContent=label;
+ if(!action.disabled)action.title=label;
+}
 function syncWorkHandoffActions(){
  $("messageList")?.querySelectorAll(".message-continuation:has(>[data-work-handoff])").forEach(line=>syncWorkHandoffRow(line,line.parentElement));
 }
 function syncWorkHandoffRow(line,row){
- const action=line?.querySelector(":scope > [data-work-handoff]");if(!action)return;
+ if(!line)return;
+ const action=line.querySelector(':scope > [data-work-handoff=""]'),picker=line.querySelector(":scope > [data-connected-work-picker]");
+ if(!action&&!picker)return;
  const notice=line.querySelector(":scope > [data-work-handoff-notice]"),primary=line.querySelector(":scope > button:not([data-work-handoff])");
- const current=row._continuationPayload,locked=!!current;
- const pendingHandoff=current?.deepWork?.handoff==="openrouter-free",checking=!!row._continuationPending&&pendingHandoff;
- const context=workHandoffRowState(row),eligible=!!workHandoffRequest(workContinuationTask(row),context);
- action.hidden=notice.hidden=!(eligible||(checking&&context.personalView));
- action.disabled=line.dataset.continuationBusy==="1"||locked&&!pendingHandoff;
- if(primary)primary.disabled=line.dataset.continuationBusy==="1"||locked&&pendingHandoff;
- const label=checking?"查询接替结果":"同意免费接替";
- action.setAttribute("aria-label",label);action.querySelector(":scope > span:last-child").textContent=label;
- if(!action.disabled)action.title=label;
+ const current=row._continuationPayload,locked=!!current,lane=workContinuationLane(current);
+ const context=workHandoffRowState(row),task=workContinuationTask(row),busy=line.dataset.continuationBusy==="1";
+ if(action){
+  const pendingHandoff=lane===true,checking=!!row._continuationPending&&pendingHandoff,eligible=!!workHandoffRequest(task,context);
+  action.hidden=notice.hidden=!(eligible||(checking&&context.personalView));
+  action.disabled=busy||locked&&!pendingHandoff;
+  const label=checking?"查询接替结果":"同意免费接替";
+  action.setAttribute("aria-label",label);action.querySelector(":scope > span:last-child").textContent=label;
+  if(!action.disabled)action.title=label;
+ }
+ if(primary)primary.disabled=busy||locked&&lane!==false;
+ if(picker)syncConnectedWorkHandoff(line,row,task,context);
 }
 /* End OpenRouter work handoff UI */
 
@@ -4365,10 +4433,10 @@ async function continueTextReply(row,original,button,handoff=false){
  const bound=row._continuationPayload;
  if(!workContinuationSameLane(bound,chatId,row.dataset.messageId,handoff)){setStatus("请先查询原续写结果，避免重复执行");return;}
  let taskContext=null;
- const checkingHandoff=handoff&&!!row._continuationPending&&bound?.deepWork?.handoff==="openrouter-free";
- const route=handoff?(checkingHandoff?bound:workHandoffRequest(task,workHandoffRowState(row))):null;
+ const checkingHandoff=handoff&&!!row._continuationPending&&!!bound;
+ const route=handoff?(checkingHandoff?bound:handoff===true?workHandoffRequest(task,workHandoffRowState(row)):workConnectedHandoffRequest(task,workHandoffRowState(row),handoff)):null;
  if(handoff){
-  if(!route){setStatus("仅已授权 OpenRouter 的公开只读工作可免费接替");return;}
+  if(!route){setStatus(handoff===true?"仅已授权 OpenRouter 的公开只读工作可免费接替":"接替需要已验证且同意使用个人额度的模型");return;}
   taskContext=route.deepWork;
  }else if(isToolTask){
   if(!task?.scope){flashError("旧工具回复没有任务绑定，请在正确仓库中明确发起新任务");return}
@@ -4388,7 +4456,7 @@ async function continueTextReply(row,original,button,handoff=false){
  if(!taskContext)setPortraitState(row,"thinking");
  revealContinuationStatus(row);
  try{
-  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?false:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
+  const payload=row._continuationPayload||(row._continuationPayload={requestId:crypto.randomUUID(),chatId,provider,model,message:"请继续原任务，从中断处直接写，不重复已完成内容。",continueFrom:row.dataset.messageId,attachments:[],mode:S.code?"code":"general",chatMode:handoff?"personal":selectedChatMode,freeFallback:false,outputImages:false,imageOnly:false,replyLevel:"long",allowPaid:handoff?route.allowPaid===true:S.allowPaid,...(taskContext?{deepWork:taskContext}:{})});
   const result=row._continuationPending?await recoverChatReceipt(payload,owner):await apiChatStream(payload,token=>{if(row.isConnected&&S.chatId===chatId&&token.trim()){if(!taskContext){setPortraitState(row,"speaking");setStatus("正在生成后续内容…")}}tail+=token},event=>{updateWorkAnimation(workRun,event);if(event.stage==="recover")setStatus("正在恢复续写结果…");else if(event.stage==="save-reply"&&!taskContext)setStatus("正在保存续写…")});
   stopWorkAnimation(workRun);
   if(!row.isConnected||S.chatId!==chatId)return;
@@ -4404,7 +4472,7 @@ async function continueTextReply(row,original,button,handoff=false){
    try{const data=await api("/api/chats/"+chatId,undefined,7000);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
    if(saved){delete row._continuationPayload;delete row._continuationPending;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
    else {
-    if(e?.code==="REQUEST_RETRYABLE"||handoff&&["WORK_HANDOFF_SCOPE","WORK_HANDOFF_NOT_READY","WORK_HANDOFF_NO_QUOTA"].includes(e?.code)){delete row._continuationPayload;delete row._continuationPending;}
+    if(e?.code==="REQUEST_RETRYABLE"||handoff&&["WORK_HANDOFF_SCOPE","WORK_HANDOFF_NOT_READY","WORK_HANDOFF_NO_QUOTA","WORK_HANDOFF_PERMISSION"].includes(e?.code)){delete row._continuationPayload;delete row._continuationPending;}
     else if(["REQUEST_PENDING","REQUEST_UNCERTAIN","UPSTREAM_NETWORK","STREAM_DISCONNECTED"].includes(e?.code))row._continuationPending=true;
     const reason=String(e?.message||"续写未完成").slice(0,150);
     setStatus(row._continuationPending?"续写结果未确认，点击查询":reason);
