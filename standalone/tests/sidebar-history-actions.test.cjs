@@ -1,6 +1,12 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const c=fs.readFileSync("standalone/client.js","utf8"),h=fs.readFileSync("standalone/index.html","utf8"),s=fs.readFileSync("standalone/style.css","utf8");
-test("all loaded histories render without show more",()=>{assert.match(c,/reconcile\(recent,normal,empty\)/);assert.doesNotMatch(c+h+s,/historyToggle|historyExpanded|history-show-more/);});
+test("Drawer keeps pinned chats visible and expands the recent list on request",()=>{
+ assert.match(c,/reconcile\(pinned,hasPinned\?rows\.filter\(x=>x\.pinned_at\)/);
+ assert.match(c,/const RECENT_CHAT_LIMIT=5;/);
+ assert.match(c,/compact&&!expanded\?normal\.slice\(0,RECENT_CHAT_LIMIT\):normal/);
+ assert.match(c,/expandedHistoryScope!==scope\)return/);
+ assert.match(h,/id="historyToggle"[^>]+aria-controls="history"[^>]+aria-expanded="false"/);
+});
 test("sidebar actions stay anchored and preserve drawer",()=>{
  assert.match(c,/openChatActions\(x.id,more\)/);
  assert.match(c,/if\(anchor\)showHistoryActions\(anchor\)/);

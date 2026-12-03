@@ -821,7 +821,8 @@ async function fetchMe(){
   if(owner){void hydrateModelPreferences(owner);if(!S.connectionsLoaded)void fetchConnections();if($("modelDialog").open)void syncCatalogFavorites("models");if(S.freeToolsMode)void syncCatalogFavorites("tools")}
  }catch(e){if(epoch!==accountFetchEpoch)return;chatModelPreferenceReady=true;updateModelTitle();flashError("账号状态读取失败："+humanError(e))}
 }
-let chatFetchSerial=0,historyScope="",historyNextCursor=null,historyLoading=false;
+const RECENT_CHAT_LIMIT=5;
+let chatFetchSerial=0,historyScope="",historyNextCursor=null,historyLoading=false,expandedHistoryScope=null;
 function chatHistoryScope(){return JSON.stringify([S.user?.id||"",S.activeProjectId||"",!!S.archivedView])}
 function chatHistoryUrl(cursor=null){
  const params=new URLSearchParams();
@@ -846,6 +847,12 @@ function renderHistory(){
  const recent=$("history"),pinned=$("pinnedHistory"),pinHeading=$("pinHeading"),scroller=$("sidebarChatScroll");
  const rows=combinedHistoryRows(S.chats||[],[]),hasPinned=!S.archivedView&&rows.some(x=>!!x.pinned_at);
  const normal=rows.filter(x=>!hasPinned||!x.pinned_at);
+ const compact=!S.archivedView&&!S.activeProjectId;
+ const expanded=compact&&expandedHistoryScope===chatHistoryScope();
+ const historyToggle=$("historyToggle");
+ historyToggle.hidden=!compact||!S.user||(normal.length<=RECENT_CHAT_LIMIT&&!historyNextCursor);
+ historyToggle.textContent=expanded?"收起":"查看全部";
+ historyToggle.setAttribute("aria-expanded",String(expanded));
  const heading=S.archivedView?"已归档聊天":S.activeProjectId?"项目聊天":"最近记录";
  if($("historyHeading").textContent!==heading)$("historyHeading").textContent=heading;
  const navHidden=!(S.activeProjectId||S.archivedView);
@@ -895,7 +902,7 @@ function renderHistory(){
  const top=scroller.scrollTop;
  reconcile(pinned,hasPinned?rows.filter(x=>x.pinned_at):[],"");
  const empty=!S.user?"登录后查看聊天记录":!rows.length?(S.archivedView?"暂无归档聊天":"暂无记录"):"";
- reconcile(recent,normal,empty);
+ reconcile(recent,compact&&!expanded?normal.slice(0,RECENT_CHAT_LIMIT):normal,empty);
  if(scroller.scrollTop!==top)scroller.scrollTop=top;
  if(historyActionAnchor)positionHistoryActions();
 }
@@ -916,15 +923,16 @@ async function fetchChats(){
   }while(cursor&&rows.length<targetCount);
   if(!currentHistoryRequest(seq,scope))return;
   historyScope=scope;historyNextCursor=cursor;
-  if(!sameScope)$("sidebarChatScroll").scrollTop=0;
+  if(!sameScope){expandedHistoryScope=null;$("sidebarChatScroll").scrollTop=0;}
   S.chats=rows;renderHistory();
  }catch(e){if(currentHistoryRequest(seq,scope))flashError("聊天列表读取失败："+humanError(e))}
  finally{if(seq===chatFetchSerial)historyLoading=false}
 }
-async function loadOlderHistory(){
+async function loadOlderHistory(explicit=false){
  const scope=chatHistoryScope(),seq=chatFetchSerial,cursor=historyNextCursor,box=$("sidebarChatScroll");
 
- if(!S.user||historyLoading||!cursor||historyScope!==scope||!sidebarIsVisible()||box.scrollHeight-box.clientHeight-box.scrollTop>120)return;
+ if(!S.user||historyLoading||!cursor||historyScope!==scope||!sidebarIsVisible()||(!explicit&&box.scrollHeight-box.clientHeight-box.scrollTop>120))return;
+ if(!S.archivedView&&!S.activeProjectId&&expandedHistoryScope!==scope)return;
  historyLoading=true;
  try{
 
@@ -4097,7 +4105,7 @@ async function continueTextReply(row,original,button){
  const owner=S.user?.id;
  S.busy=true;button.disabled=true;$("sendBtn").disabled=true;
  button.setAttribute("aria-busy","true");setStatus(row._continuationPending?"正在查询续写结果…":"正在继续生成…");
- const bubble=row.querySelector(".bubble"),status=node("span","message-send-pending");
+ const bubble=row.querySelector(".bubble");
  let tail="";
  setPortraitState(row,"thinking");
  revealContinuationStatus(row);
@@ -4107,11 +4115,10 @@ async function continueTextReply(row,original,button){
   if(!row.isConnected||S.chatId!==chatId)return;
   if(result.assistantMessageId!==row.dataset.messageId)throw Error("续写消息编号不一致");
   delete row._continuationPayload;delete row._continuationPending;
-  status.remove();delete row.dataset.usage;
+  delete row.dataset.usage;
   appendMessage("assistant",result.reply,result.usedModel||result.model||null,row,Boolean(result.incomplete),result.assistantMessageId,row.dataset.saved==="1",Number(row.dataset.feedback)||0,result.usage||null,result.createdAt);
   setPortraitState(row,"finished");void fetchChats();
  }catch(e){
-  status.remove();
   if(row.isConnected&&S.chatId===chatId){
    let saved=null;
    try{const data=await api("/api/chats/"+chatId,undefined,7000);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
@@ -4120,8 +4127,13 @@ async function continueTextReply(row,original,button){
     if(e?.code==="REQUEST_RETRYABLE"){delete row._continuationPayload;delete row._continuationPending;}
     else if(["REQUEST_PENDING","REQUEST_UNCERTAIN","UPSTREAM_NETWORK","STREAM_DISCONNECTED"].includes(e?.code))row._continuationPending=true;
     const reason=String(e?.message||"续写未完成").slice(0,150);
-    setStatus(row._continuationPending?"续写结果未确认，点击查询":reason);flashError(reason+"；原回复已保留");
-    if(tail.trim()){const notice=node("div","message-send-pending","收到的续写未确认保存");notice.append(messageTool("copy","复制未保存内容",b=>copyMessageText(tail,b)));bubble.append(notice)}
+    setStatus(row._continuationPending?"续写结果未确认，点击查询":reason);
+    if(tail.trim()&&bubble){
+     bubble.querySelector(":scope > .continuation-unsaved")?.remove();
+     const notice=node("div","message-send-pending continuation-unsaved","续写未保存");
+     notice.append(messageTool("copy","复制未保存的续写",b=>copyMessageText(tail,b)));
+     bubble.append(notice);
+    }
    }
   }
  }finally{S.busy=false;button.disabled=false;button.removeAttribute("aria-busy");$("sendBtn").disabled=false;if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
@@ -5346,6 +5358,13 @@ function wire(){
  else sidebarBreakpoint.addListener?.(syncSidebarViewport);
  $("sideShade").addEventListener("click",closeMenu);
  $("navChat").addEventListener("click",()=>{S.activeProjectId=null;S.archivedView=false;newChat();void fetchChats()});
+ $("historyToggle").addEventListener("click",()=>{
+  const scope=chatHistoryScope();
+  const expanding=expandedHistoryScope!==scope;
+  expandedHistoryScope=expanding?scope:null;
+  renderHistory();
+  if(expanding&&$("history").children.length<=RECENT_CHAT_LIMIT)void loadOlderHistory(true);
+ });
  $("navFreeTools").addEventListener("click",()=>enterWorkspace("tools"));
  $("navDraw").addEventListener("click",()=>{openCreate()});
  $("freeToolsClose").addEventListener("click",returnWorkspace);
