@@ -11,6 +11,11 @@ Cloudflare Worker：aigzt-standalone；独立 D1 与 R2，禁止复用 IM、YOUX
 ## 部署与验收
 只更新 standalone 四个运行文件的内嵌构建；保留现有 Worker 绑定和独立数据库。新增表见 migrations/20261128-workbench-stability.sql，Worker 有幂等初始化保护。禁止提交密钥。正式手机端真实登录、生成、录音和网络切换必须单独验证；源码测试不等于端到端通过。
 
+## 发布观察
+- `GET /health` 只验证 Worker 存活，不访问 D1、R2 或上游。旧 `database` / `storage` 布尔值只表示是否绑定，判断就绪请读 `GET /health/readiness`。
+- 就绪检查只做 D1 `SELECT 1` 与 R2 对公开资源的 `HEAD`，不读取对象正文、不写入、不调用模型；并发合并，结果按边缘节点缓存 5 分钟。成功是读可达，不证明业务数据正确或具备写权限；失败用 503 并按依赖报告。不要高频轮询。
+- 访客统计继续使用本站既有 D1 口径及 DNT/GPC 规则。Cloudflare 自动 RUM 注入仅对 `aigzt.youxuansi.online` 禁用，原有记录、其他域名和 CSP 均不改变。
+
 ## 安全与缓存
 - 自动聊天只使用已配置合法密钥的 Groq / OpenRouter，不向未授权公共聊天中转发送消息。未配置时不能承诺自动聊天可用。
 - 个人 API Key 按账户 AES-GCM 加密存储，Worker 持有服务端主密钥，调用时可以解密；不是仅用户可解密。不得将密钥写入代码或日志。

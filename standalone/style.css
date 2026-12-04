@@ -1652,7 +1652,7 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 
 #workRepoLabel{font:inherit;color:inherit;border:0;background:transparent;padding:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
 
-.settings-dialog[data-appearance-guest] .settings-section:not(:has(#settingsAppearance)),.settings-dialog[data-appearance-guest] .settings-entry:not(#settingsAppearance){display:none}
+.settings-dialog[data-appearance-guest] .settings-section:not(:has(#settingsAppearance,#settingsLegal)),.settings-dialog[data-appearance-guest] .settings-entry:not(#settingsAppearance,#settingsLegal){display:none}
 .appearance-options{margin-bottom:8px}
 
 /* Shared composer, account-scoped connector selectors and inline agent result. */

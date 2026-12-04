@@ -6192,6 +6192,11 @@ function wire(){
  document.addEventListener("click",e=>{if(!$("attachMenu").hidden&&!$("attachMenu").contains(e.target)&&!$("attachButton").contains(e.target))hideAttachMenu()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){hideAttachMenu();closeChatToolsPanel()}});
  for(const btn of els("[data-close]"))btn.addEventListener("click",()=>backDialog(btn.dataset.close));
+ $("authLegal").addEventListener("click",()=>{
+  void openSettings();
+  const legal=$("settingsLegal");legal.open=true;
+  requestAnimationFrame(()=>{if($("settingsDialog").open)legal.scrollIntoView({block:"start"})});
+ });
  $("authForm").addEventListener("submit",e=>void login(e));
  $("switchAuth").addEventListener("click",toggleAuth);
  $("authEmail").addEventListener("input",clearAuthCode);
