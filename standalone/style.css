@@ -631,13 +631,19 @@ html.image-viewing,body.image-viewing{overflow:hidden}
 #filesDialog>.page-heading{position:relative;z-index:2;flex-shrink:0;color:var(--ink)}
 
 /* Settings: four open groups in the existing settings dialog. */
-.workspace-view.settings-dialog[open]{background:var(--aigzt-page-bg,var(--appearance-soft,#f7f8fa)) center top/100vw 100dvh fixed;display:flex;flex-direction:column;align-items:center;gap:0;padding:0;overflow:hidden}
+.workspace-view.settings-dialog[open]{background:var(--aigzt-page-bg,var(--appearance-soft,#f7f8fa)) center top/100vw 100dvh no-repeat;display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;gap:0;padding:0;overflow:hidden}
 html.aigzt-ios-pwa .workspace-view.settings-dialog[open]{top:var(--aigzt-ios-safe-top);bottom:0;height:calc(var(--aigzt-visible-height,100dvh) - var(--aigzt-ios-safe-top));max-height:calc(var(--aigzt-visible-height,100dvh) - var(--aigzt-ios-safe-top));padding:0}
 .settings-dialog .settings-back{width:36px;height:36px;margin:0;align-self:center}
 .settings-dialog .settings-back .ui-icon svg{width:22px;height:22px}
 .settings-intro{width:min(100%,820px);box-sizing:border-box;padding:.5rem 24px;gap:.5rem;margin:0;position:relative;z-index:9}
 .settings-intro h2{font-size:1.25rem;font-weight:600}
-.settings-dialog .settings-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;width:min(100%,820px);padding:1.5rem 24px calc(2.25rem + env(safe-area-inset-bottom,0px));box-sizing:border-box;display:flex;flex-direction:column;gap:2.75rem}
+/* A bounded block scrollport avoids sizing a scrolling flex box to its settings sections. */
+.settings-dialog .settings-scroll{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;width:min(100%,820px);padding:1.5rem 24px calc(2.25rem + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+.settings-dialog .settings-scroll> :not([hidden])~:not([hidden]){margin-block-start:2.75rem}
+.settings-dialog[data-appearance-guest] .settings-scroll>.settings-section:has(#settingsAppearance){margin-block-start:0}
+@media(orientation:landscape) and (pointer:coarse){
+ .settings-dialog .settings-intro,.settings-dialog .settings-scroll{padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+}
 .settings-dialog .settings-section{flex:none;margin:0;min-width:0}
 .settings-dialog .settings-group-title{margin:0 0 1.125rem;padding:0;font-size:1.125rem;line-height:1.4;font-weight:600;color:var(--appearance-ink,#28373d)}
 .settings-dialog .settings-entry{border:0;min-width:0}
@@ -820,13 +826,15 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 #modelDialog .model-count{font-size:0.8125rem;color:var(--appearance-blue,#59708c);padding:0 3px;font-weight:600;justify-self:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 #modelDialog .model-list{flex:0 0 auto;width:100%;min-height:0;max-height:none;overflow:visible;grid-auto-rows:minmax(60px,auto);padding-bottom:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
 #modelDialog .model-action{padding:9px 12px;border-radius:11px}
-/* The existing non-automatic hall uses modelScroll as its only vertical scroller. */
-#modelDialog[open]:is([data-catalog-scope="free"],[data-catalog-scope="personal"]){
+/* The hall uses modelScroll as its only vertical scroller. */
+#modelDialog[open][data-catalog-scope]{
  height:calc(var(--aigzt-visible-height,100dvh) - var(--aigzt-ios-safe-top,0px));max-height:calc(var(--aigzt-visible-height,100dvh) - var(--aigzt-ios-safe-top,0px));
  padding-inline:max(clamp(11px,3vw,30px),env(safe-area-inset-left)) max(clamp(11px,3vw,30px),env(safe-area-inset-right))
 }
-#modelDialog:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-sticky-filters{position:static}
-#modelDialog:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-mode-tabs{margin-inline-start:auto}
+#modelDialog[data-catalog-scope] .model-sticky-filters{position:static}
+#modelDialog[data-catalog-scope="auto"] :is(.model-tools,.source-chips),
+#modelDialog[data-catalog-scope="auto"] .model-sticky-filters:not(:has(.model-catalog-head>:not([hidden]))){display:none}
+#modelDialog[data-catalog-scope] .model-mode-tabs{margin-inline-start:auto}
 #modelDialog:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-tools{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
 #modelDialog .model-tools>#modelSourceSelect,#modelDialog:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-tools>input,#modelDialog:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-tools>select{width:100%;max-width:none;min-width:0;min-height:2.5rem;margin:0;padding:.25rem .5rem}
 #modelDialog:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .source-chips{justify-content:space-between;gap:2px;overflow:visible;white-space:nowrap}
@@ -839,9 +847,9 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 #modelDialog #modelHallManusAuthorization summary{padding:4px 0}
 #modelDialog #modelHallManus>.personal-vibe-links{margin:0;padding:0;border:0}
 #modelDialog #modelHallManus .chat-tool-choice{border-radius:12px;background:var(--appearance-surface,#fff);padding:6px 9px}
-#modelDialog[open]:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-list{gap:6px;grid-auto-rows:auto;padding-bottom:4px}
-#modelDialog[open]:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-row{min-height:3.25rem;padding-block:5px}
-#modelDialog[open]:is([data-catalog-scope="free"],[data-catalog-scope="personal"]) .model-row.selected{padding-block:4px}
+#modelDialog[open][data-catalog-scope] .model-list{gap:6px;grid-auto-rows:auto;padding-bottom:4px}
+#modelDialog[open][data-catalog-scope] .model-row{min-height:3.25rem;padding-block:5px}
+#modelDialog[open][data-catalog-scope] .model-row.selected{padding-block:4px}
 #modelDialog .model-provider-links{display:flex;flex-wrap:wrap;gap:0 .8rem;margin-top:2px;font-size:.75rem;line-height:1.55}
 #modelDialog .model-provider-links a{color:var(--appearance-blue,#2875a6);font-weight:600;text-decoration:none}
 #modelDialog .model-provider-links a:is(:hover,:focus-visible){text-decoration:underline}

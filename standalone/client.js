@@ -5483,7 +5483,7 @@ function openHomeBrand(brand){
 function openModels(preserveFilter=false,modeScope=null){
  composerCatalogMode=modeScope||selectedChatMode;
  restorePublicCatalog();
- if(!preserveFilter||composerCatalogMode==="auto"&&!["all","favorites","recent"].includes(S.source)){S.source="all";S.filter="all";S.query=""}
+ if(!preserveFilter||composerCatalogMode==="auto"){S.source="all";S.filter="all";S.query=""}
  if($("modelSourceSelect"))$("modelSourceSelect").value=[...$("modelSourceSelect").options].some(o=>o.value===S.source)?S.source:"";
  $("modelSearch").value=S.query;$("modelFilter").value=S.filter;
  for(const el of els("#sourceChips .chip"))el.classList.toggle("active",el.dataset.source===S.source);
