@@ -657,6 +657,12 @@ body:has(> #settingsDialog[open])>#shell{visibility:hidden;opacity:0;pointer-eve
  .settings-dialog .settings-intro,.settings-dialog .settings-scroll{padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
 }
 .settings-dialog .settings-section{flex:none;margin:0;min-width:0}
+/* The drawer opens the original usage panel as its own view, without duplicating data or controls. */
+.settings-dialog[data-usage-only] .settings-scroll>:not(:has(> .settings-card > #settingsUsage)),
+.settings-dialog[data-usage-only] .settings-section>.settings-group-title,
+.settings-dialog[data-usage-only] .settings-card>:not(#settingsUsage),
+.settings-dialog[data-usage-only] #settingsUsage>summary{display:none}
+.settings-dialog[data-usage-only] .settings-scroll>.settings-section:has(#settingsUsage){margin-block-start:0}
 .settings-dialog .settings-group-title{margin:0 0 1.125rem;padding:0;font-size:1.125rem;line-height:1.4;font-weight:600;color:var(--appearance-ink,#28373d)}
 .settings-dialog .settings-entry{border:0;min-width:0}
 .settings-dialog .settings-direct{width:100%;text-align:left;background:transparent;border-radius:0;color:inherit}

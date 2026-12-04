@@ -1182,10 +1182,27 @@ async function persistPrefs(){
  if(!S.user)return;
  await api("/api/preferences",{memoryEnabled:S.memoryEnabled,theme:S.currentTheme});
 }
-let settingsStateOwner=null;
-async function openSettings(expandUsage=false){
- if(!S.user&&expandUsage){show("authDialog");return}
- const dialog=$("settingsDialog");dialog.toggleAttribute("data-appearance-guest",!S.user);
+let settingsStateOwner=null,settingsOverviewAfterUsage=null;
+function openUsageFromDrawer(){
+ if(!S.user){closeMenu();show("authDialog");return}
+ const dialog=$("settingsDialog"),usage=$("settingsUsage"),scroll=dialog.querySelector(".settings-scroll");
+ if(dialog.open)return;
+ if(settingsOverviewAfterUsage?.owner!==S.user.id)settingsOverviewAfterUsage={owner:S.user.id,open:settingsStateOwner===S.user.id&&usage.open,top:settingsStateOwner===S.user.id?scroll.scrollTop:0};
+ dialog.removeAttribute("data-appearance-guest");
+ dialog.setAttribute("data-usage-only","");
+ $("settingsPageTitle").textContent="用量与限额";
+ show("settingsDialog");
+ usage.open=true;scroll.scrollTop=0;void loadUsageOverview();
+}
+function resetUsageDrawerView(){
+ const dialog=$("settingsDialog");
+ if(dialog.open||!dialog.hasAttribute("data-usage-only"))return;
+ dialog.removeAttribute("data-usage-only");
+ $("settingsPageTitle").textContent="设置";
+ $("settingsUsage").open=Boolean(S.user&&settingsOverviewAfterUsage?.owner===S.user.id&&settingsOverviewAfterUsage.open);
+}
+async function openSettings(){
+ const dialog=$("settingsDialog");resetUsageDrawerView();dialog.toggleAttribute("data-appearance-guest",!S.user);
  show("settingsDialog");closeMenu();syncAppearance();
  if(!S.user){for(const item of dialog.querySelectorAll("details.settings-entry"))item.open=false;$("settingsAppearance").open=true;dialog.querySelector(".settings-scroll").scrollTop=0;return}
  $("settingsEmail").textContent=S.user.email;
@@ -1193,7 +1210,8 @@ async function openSettings(expandUsage=false){
  showDeviceMediaSettings();
  if(settingsStateOwner!==S.user.id){settingsStateOwner=S.user.id;for(const item of $("settingsDialog").querySelectorAll("details.settings-entry"))item.open=false;$("settingsDialog").querySelector(".settings-scroll").scrollTop=0;$("savedMessagesList").hidden=true;}
  $("settingsExportChat").disabled=!S.chatId;
- if(expandUsage){$("settingsUsage").open=true;void loadUsageOverview()}
+ if(settingsOverviewAfterUsage?.owner===S.user.id)dialog.querySelector(".settings-scroll").scrollTop=settingsOverviewAfterUsage.top;
+ settingsOverviewAfterUsage=null;
  $("settingsDictationLang").value=settingsDictationLanguage();
  updateTokenSettingsSummary();
  try{
@@ -6038,7 +6056,8 @@ function wire(){
  $("imageQuick").addEventListener("click",()=>{hide("modelDialog");setComposerMode("image");$("prompt").focus()});
  $("navFiles").addEventListener("click",()=>void openFiles());
  $("navKeys").addEventListener("click",()=>{closeMenu();openKeyPanel()});
- $("groqConnect").addEventListener("click",()=>void openSettings(true));
+ $("groqConnect").addEventListener("click",openUsageFromDrawer);
+ $("settingsDialog").addEventListener("close",resetUsageDrawerView);
  $("newChat").addEventListener("click",()=>newChat());
  $("headerNew").addEventListener("click",()=>newChat());
  $("prompt").addEventListener("input",saveNormalDraft);
