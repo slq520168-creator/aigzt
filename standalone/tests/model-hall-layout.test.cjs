@@ -1,0 +1,31 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const c=fs.readFileSync("standalone/client.js","utf8");
+const HTML=fs.readFileSync("standalone/index.html","utf8");
+function load(){
+ const make=(tag,cls,text)=>({tag,cls,textContent:text||"",children:[],setAttribute(k,v){this[k]=v},append(x){if(x.parentNode)x.parentNode.children=x.parentNode.children.filter(n=>n!==x);this.children.push(x);x.parentNode=this},after(x){const root=this.parentNode;if(x.parentNode)x.parentNode.children=x.parentNode.children.filter(n=>n!==x);root.children.splice(root.children.indexOf(this)+1,0,x);x.parentNode=root},querySelector(q){return this.children.find(x=>q.includes(x.source??"none"))}});
+ const page=make("dialog"),toolbar=make("div"),chips=make("div"),search=make("input"),filter=make("select"),count=make("div"),select=make("select");
+ page.dataset={};[search,filter,count].forEach(x=>toolbar.append(x));
+ for(const source of ["all","favorites","recent","connected"]){const x=make("button");x.source=source;chips.append(x)}
+ chips.append(select);
+ const deps={node:make,KEY_SITES:{cerebras:{url:"https://cloud.cerebras.ai/platform"}},providerLabel:p=>p,$:id=>({modelDialog:page,modelSourceSelect:select,modelCount:count,sourceChips:chips,modelFilter:filter})[id],modelRoute:m=>m.availableWith==="openrouter-key"?"openrouter":m.provider,modelHistoryKey:(p,id)=>p+":"+id,modelFavoriteKey:m=>m.id,modelHealth:(p,id)=>({last:id==="recent"?123:0}),connected:p=>p==="deepseek"};
+ const code=c.slice(c.indexOf("const MODEL_PROVIDER_DASHBOARDS="),c.indexOf("function renderModels(){"));
+ return {page,toolbar,chips,count,select,filter,...new Function(...Object.keys(deps),code+";return {arrangeModelHall,modelProviderDashboard}")( ...Object.values(deps))};
+}
+test("personal and free reuse existing controls and count unique, mode-scoped catalog entries",()=>{
+ const x=load(),models=[{provider:"deepseek",id:"recent"},{provider:"deepseek",id:"recent"},{provider:"openrouter",id:"xxx"}],fav=new Map([["recent",0],["other-scope",1]]);
+ assert.deepEqual(x.arrangeModelHall("personal",models,fav),{compact:true,total:2,favorites:1});
+ assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.children.at(-1),x.count);
+ assert.equal(x.chips.querySelector("recent").textContent,"常用 1");assert.equal(x.chips.querySelector("connected").textContent,"已连接 1");
+ x.arrangeModelHall("free",[],fav);assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.querySelector("recent").textContent,"常用 0");
+ x.arrangeModelHall("auto",[],fav);assert.equal(x.toolbar.children[2],x.count);assert.equal(x.chips.children.at(-1),x.select);
+ assert.equal(x.chips.querySelector("recent").textContent,"常用");
+ for(const id of ["modelSearch","modelFilter","modelSourceSelect","sourceChips","modelCount"])assert.equal(HTML.split('id="'+id+'"').length,2);
+});
+test("links use the known API route and never derive a billing URL from custom model text",()=>{
+ const x=load(),out=x.modelProviderDashboard("openrouter").children;
+ assert.deepEqual(out.map(a=>a.href),["https://openrouter.ai/","https://openrouter.ai/activity","https://openrouter.ai/settings/credits"]);
+ assert.ok(out.every(a=>a.target==="_blank"&&a.rel==="noopener noreferrer"));
+ assert.equal(x.modelProviderDashboard("cerebras").children.length,1);
+ for(const p of ["https://example.invalid","constructor","__proto__","custom_fake"])assert.equal(x.modelProviderDashboard(p),null);
+ assert.match(c,/if\(scope==="personal"\)\{const links=modelProviderDashboard\(via\)/);
+});

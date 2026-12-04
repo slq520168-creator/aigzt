@@ -5302,16 +5302,63 @@ function openCustomModelEditor(item=null,deleteFirst=false){
  form.scrollIntoView({block:"nearest"});(deleteFirst?remove:name)?.focus({preventScroll:true});
 }
 
+// Dashboard links follow the API connection, not the model's brand.
+const MODEL_PROVIDER_DASHBOARDS=Object.freeze({
+ openai:["https://openai.com/api/","https://platform.openai.com/usage","https://platform.openai.com/settings/organization/billing/overview"],
+ openrouter:["https://openrouter.ai/","https://openrouter.ai/activity","https://openrouter.ai/settings/credits"],
+ deepseek:["https://www.deepseek.com/","https://platform.deepseek.com/usage","https://platform.deepseek.com/top_up"],
+ claude:["https://claude.com/platform/api","https://platform.claude.com/spending/api-usage","https://platform.claude.com/settings/billing"],
+ gemini:["https://aistudio.google.com/","https://aistudio.google.com/usage","https://aistudio.google.com/billing"],
+ replicate:["https://replicate.com/","https://replicate.com/account/billing","https://replicate.com/account/billing","账单"],
+});
+function modelProviderDashboard(via){
+ const dashboard=Object.hasOwn(MODEL_PROVIDER_DASHBOARDS,via)?MODEL_PROVIDER_DASHBOARDS[via]:null;
+ const site=Object.hasOwn(KEY_SITES,via)?KEY_SITES[via]:null;
+ if(!dashboard&&!site)return null;
+ const [home,usage,billing,billingLabel="充值"]=dashboard||[site.url];
+ const links=node("div","model-provider-links");
+ for(const [label,href] of [["官网",home],["使用量",usage],[billingLabel,billing]]){
+  if(!href)continue;
+  const link=node("a","",label);link.href=href;link.target="_blank";link.rel="noopener noreferrer";
+  link.setAttribute("aria-label",providerLabel(via)+" · "+label);links.append(link);
+ }
+ return links;
+}
+function arrangeModelHall(scope,models,favoriteRank){
+ const page=$("modelDialog"),select=$("modelSourceSelect"),count=$("modelCount"),chips=$("sourceChips");
+ page.dataset.catalogScope=scope;
+ const compact=scope!=="auto";
+ if(compact&&select.parentNode===chips){
+  $("modelFilter").after(select);chips.append(count);
+ }else if(!compact&&select.parentNode!==chips){
+  $("modelFilter").after(count);chips.append(select);
+ }
+ const keys=new Set(),favorites=new Set();let recent=0,linked=0;
+ if(compact)for(const m of models){
+  const route=modelRoute(m),key=modelHistoryKey(route,m.id);
+  if(favoriteRank.has(modelFavoriteKey(m)))favorites.add(modelFavoriteKey(m));
+  if(keys.has(key))continue;
+  keys.add(key);
+  if(modelHealth(route,m.id).last)recent++;
+  if(connected(route))linked++;
+ }
+ for(const [source,label] of [["recent",compact?"常用 "+recent:"常用"],["connected",compact?"已连接 "+linked:"已连接"]]){
+  const chip=chips.querySelector('[data-source="'+source+'"]');if(chip.textContent!==label)chip.textContent=label;
+ }
+ return {compact,total:keys.size,favorites:favorites.size};
+}
 function renderModels(){
  refreshChatModeUI();
  const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);ensureModelHistory();renderCustomModelEditor(scope);
  $("modelExtra").hidden=scope==="auto";$("mistralOfficialLinks").hidden=scope!=="personal";$("bindProviderQuick").hidden=scope==="auto";$("bindProviderQuick").textContent=scope==="personal"?"连接现有服务商":"添加模型";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope==="auto";
  $("modelSourceSelect").hidden=scope==="auto";
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
- const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]');if(favoriteChip)favoriteChip.textContent="收藏 "+savedFavorites.length+"/40";
+ const layout=arrangeModelHall(scope,models,favoriteRank);
+ const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]'),favoriteText="收藏 "+(layout.compact?layout.favorites:savedFavorites.length+"/40");
+ if(favoriteChip.textContent!==favoriteText)favoriteChip.textContent=favoriteText;
+ renderModelHallManus(scope);
  if(S.source==="favorites"){const known=new Set(models.map(modelFavoriteKey));for(const entry of savedFavorites){if(!known.has(entry.key)&&entry.model?.id&&entry.model?.provider&&!customProviderId(entry.model.provider)&&!retiredVideoModel(entry.model.provider,entry.model.id)){models.push({...entry.model,unlisted:true,favoriteMissing:true});known.add(entry.key)}}}
  const history=Object.entries(modelHistoryRecords).filter(([,v])=>v.success).sort((a,b)=>b[1].success-a[1].success).slice(0,40);
- const recentChip=$("sourceChips").querySelector('[data-source="recent"]');if(recentChip)recentChip.textContent="常用";
  if(S.source==="recent"){const known=new Set(models.map(m=>modelHistoryKey(modelRoute(m),m.id)));for(const [key] of history){const [provider,id]=key.split("\0");if(!provider||!id||known.has(key)||customProviderId(provider)||retiredVideoModel(provider,id))continue;models.push({id,name:id,provider,type:"text",free:provider==="free",unlisted:true});known.add(key)}}
  if(scope==="auto")$("modelRegionLinks").hidden=true;else renderChinaBrands(models.filter(m=>!catalogModeRestriction(m)));
  let visible=models.filter(m=>modelMatches(m,favoriteRank)&&(!freeModeChoosing||m.id!=="free:auto"));
@@ -5325,19 +5372,24 @@ function renderModels(){
  visible.sort((a,b)=>{if(S.source==="favorites")return favoriteRank.get(modelFavoriteKey(a))-favoriteRank.get(modelFavoriteKey(b));const x=ranks.get(a),y=ranks.get(b);return (scope==="personal"&&S.source==="all"?Number(!!b.custom)-Number(!!a.custom):0)||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||(S.source==="recent"?y.health.last-x.health.last:0)||Number(modelIsSelected(b))-Number(modelIsSelected(a))||x.group-y.group||y.tier.score-x.tier.score||y.health.last-x.health.last||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||Number(providerRoute(modelRoute(b))==="official")-Number(providerRoute(modelRoute(a))==="official")||a.id.localeCompare(b.id)});
  const unique=new Set();visible=visible.filter(m=>{const key=modelRoute(m)+"\0"+m.id;if(unique.has(key))return false;unique.add(key);return true});
  const count=visible.length,shown=visible.slice(0,(S.modelPage+1)*60);
- const sharedCount=visible.filter(m=>m.free===true&&(m.provider==="free"||m.builtinVideo)).length,personalFree=visible.filter(m=>m.freeTier===true||(m.free===true&&m.provider!=="free"&&!m.builtinVideo)).length;
- $("modelCount").textContent=count+" 个";$("modelCount").title=chatModeLabel()+" · 当前筛选模型数量";
+ const countEl=$("modelCount"),countLabel=layout.compact?"总数 "+layout.total:count+" 个";
+ if(countEl.textContent!==countLabel)countEl.textContent=countLabel;
+ countEl.title=chatModeLabel()+" · "+(layout.compact?"模式目录总数，当前筛选 "+count+" 个":"当前筛选模型数量");
  const retry=$("modelCatalogRetry");retry.hidden=!catalogError;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
  $("moreModels").hidden=count<=shown.length;
  const list=$("modelList"),viewKey=[scope,S.source,S.filter,S.query].join("|");
- const signature=viewKey+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
+ const signature=viewKey+"|"+(S.user?.id||"")+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
  const dialog=$("modelScroll"),previousTop=list.dataset.viewKey===viewKey?dialog.scrollTop:0;
- list.replaceChildren();list.dataset.renderSignature=signature;list.dataset.viewKey=viewKey;
- if(scope==="personal"&&S.source==="all"&&(!S.query||/manus/i.test(S.query)))appendManusAccount(list);
+ const previousSignature=list.dataset.renderSignature,oldLength=list.childElementCount;
+ // "加载更多" retains rows already on screen if their ordered snapshot is unchanged.
+ const appendOnly=layout.compact&&oldLength>0&&oldLength<shown.length&&previousSignature&&signature.startsWith(previousSignature+"|")&&list.firstElementChild?.classList.contains("model-row");
+ list.dataset.renderSignature=signature;list.dataset.viewKey=viewKey;
+ if(!appendOnly)list.replaceChildren();
  if(!shown.length){list.append(node("p","hint",S.source==="favorites"?"暂无符合当前筛选的收藏模型":S.source==="recent"?"暂无成功记录，切换全部模型即可选择":!$("modelRegionLinks").hidden?"暂无符合当前筛选的已列出模型，可在上方连接对应服务商获取真实目录":catalogError?"目录暂未加载成功，请重试目录":S.loadedCatalog?"暂无符合条件的模型，请切换筛选":"模型目录加载中；免费自动仍可使用"));dialog.scrollTop=previousTop;return}
- for(const item of shown){
-  const via=item.availableWith==="openrouter-key"?"openrouter":item.provider,selected=modelIsSelected(item);
+ const rows=document.createDocumentFragment();
+ for(const item of (appendOnly?shown.slice(oldLength):shown)){
+  const via=modelRoute(item),selected=modelIsSelected(item);
   const row=node("div","model-row"+(selected?" selected":"")),info=node("div","model-info"),title=node("strong","",item.name||item.id);
   if(selected){row.setAttribute("aria-current","true");row.setAttribute("aria-label","当前聊天模型："+(item.name||item.id))}
   const saved=S.savedProviders[via],verified=!!saved?.verified,blocked=unavailableChatModel(via,item.id),rank=ranks.get(item);
@@ -5354,6 +5406,7 @@ function renderModels(){
    const detail=node("button","model-detail-link","详情");detail.type="button";detail.addEventListener("click",()=>modelDetail(item,via,priceLabel,rank,verified,saved,blocked));line.append(detail);
   }
   info.append(title,line);
+  if(scope==="personal"){const links=modelProviderDashboard(via);if(links)info.append(links)}
   const autoPool=scope==="auto"&&item.type==="text"&&item.id!=="free:auto";
   const voiceKind=via==="xiaomi"&&item.type==="audio"?({ "mimo-v2.5-asr":"asr","mimo-v2.5-tts":"tts"}[item.id]||""):"";
   const actionable=["text","image"].includes(item.type)||!!voiceKind,restriction=catalogModeRestriction(item);
@@ -5364,8 +5417,9 @@ function renderModels(){
   if(restriction)button.title="请在顶部切换至"+restriction;
   if(item.favoriteMissing&&!connected(via))button.textContent="待目录确认";
   if(actionable&&!blocked&&!restriction&&!autoPool&&(!item.favoriteMissing||connected(via)))button.addEventListener("click",()=>voiceKind?selectMiMoVoice(voiceKind):setModel(item));
-  row.append(info,favoriteButton("models",modelFavoriteEntry(item),renderModels,favoriteRank.has(modelFavoriteKey(item))),button);list.append(row);
+  row.append(info,favoriteButton("models",modelFavoriteEntry(item),renderModels,favoriteRank.has(modelFavoriteKey(item))),button);rows.append(row);
  }
+ list.append(rows);
  dialog.scrollTop=previousTop;
 }
 const domesticCatalogRequested=new Set();
@@ -6121,7 +6175,12 @@ function wire(){
  $("providerPicker").addEventListener("toggle",()=>{if($("providerPicker").open)renderProviderPicker()});
  $("bindProviderQuick").addEventListener("click",()=>{hide("modelDialog");openKeyPanel(undefined,"modelDialog");$("providerPicker").open=true;renderProviderPicker()});
  $("disconnectProvider").addEventListener("click",()=>void removeSavedKey());
- $("modelSearch").addEventListener("input",e=>{S.query=e.target.value;S.modelPage=0;renderModels()});
+ let modelSearchFrame=0;
+ $("modelSearch").addEventListener("input",e=>{
+  S.query=e.target.value;S.modelPage=0;
+  if((composerCatalogMode||selectedChatMode)==="auto"){renderModels();return}
+  if(!modelSearchFrame)modelSearchFrame=requestAnimationFrame(()=>{modelSearchFrame=0;if($("modelDialog").open)renderModels()});
+ });
  $("modelDialog").addEventListener("close",closeCustomModelEditor);
  $("modelFilter").addEventListener("change",e=>{S.filter=e.target.value;S.modelPage=0;renderModels()});
  for(const btn of els("#sourceChips .chip"))btn.addEventListener("click",()=>activateSource(btn.dataset.source));
@@ -6551,7 +6610,22 @@ function renderConnectorSelection(root,t){
  if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")root.append(toolButton("开始新任务",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
  renderIcons(root);
 }
-function appendManusAccount(root){
+function renderModelHallManus(scope){
+ const slot=$("modelHallManus"),account=$("modelHallManusAuthorization");
+ const visible=scope==="personal"&&S.source==="all"&&(!S.query||/manus/i.test(S.query));
+ slot.hidden=account.hidden=!visible;
+ if(!visible)return;
+ const owner=S.user?.id||"";
+ const key=JSON.stringify([owner,chatTools.agent,chatTools.manusConnected]);
+ if(slot.dataset.accountKey!==key){
+  const open=account.querySelector("details")?.open;
+  slot.replaceChildren();account.replaceChildren();
+  const details=appendManusAccount(slot,account);
+  details.open=Boolean(open&&slot.dataset.accountOwner===owner);
+  slot.dataset.accountKey=key;slot.dataset.accountOwner=owner;
+ }
+}
+function appendManusAccount(root,authorizationRoot){
  const section=node("section","personal-vibe-links");
  const row=node("div","chat-tool-choice"),title=node("span","chat-tool-choice-name","Manus Lite");
  const action=node("button","outline",chatTools.agent==="manus"?"已选择":chatTools.manusConnected?"使用":"连接");action.type="button";
@@ -6562,9 +6636,9 @@ function appendManusAccount(root){
  form.append(toolLabel("API Key",key),link,save,status);
  const change=async(path,body)=>{const owner=S.user?.id;if(!owner||save.disabled)return;save.disabled=true;status.textContent="正在验证…";try{await api(path,body,30000);if(S.user?.id!==owner)return;syncChatToolsOwner();chatTools.loaded.connector=false;await refreshChatToolList("connector",true);if(S.user?.id!==owner)return;if(path.endsWith("/disconnect")){chatTools.agent="";chatTools.ids=[];updateModelTitle()}action.textContent=chatTools.manusConnected?"使用":"连接";status.textContent=chatTools.loaded.connector?"已更新":"已保存，状态待刷新";}catch(e){if(S.user?.id===owner)status.textContent=humanError(e)}finally{save.disabled=false;key.value=""}};
  form.addEventListener("submit",e=>{e.preventDefault();if(key.value.trim())void change("/api/work/connect",{provider:"manus",credential:key.value.trim()})});
- account.append(form,toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));section.append(account);
+ account.append(form,toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));(authorizationRoot||section).append(account);
  action.addEventListener("click",async()=>{if(!S.user){show("authDialog");return}syncChatToolsOwner();if(!chatTools.loaded.connector)await refreshChatToolList("connector",true);if(!chatTools.manusConnected){account.open=true;return}if(selectedChatMode!=="personal"){switchChatMode("personal")}chatTools.agent=chatTools.agent==="manus"?"":"manus";chatTools.linkIds=[];chatTools.ids=[];chatTools.repositoryConsent=false;updateModelTitle();syncChatToolsBadge();hide("modelDialog")});
- root.append(section);
+ root.append(section);return account;
 }
 
 /* Repository discovery helpers */
