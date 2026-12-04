@@ -1,9 +1,16 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const w=fs.readFileSync("standalone/worker.js","utf8"),c=fs.readFileSync("standalone/client.js","utf8"),s=fs.readFileSync("standalone/style.css","utf8");
-test("upload has no arbitrary daily counters and retains authenticated bounded storage",()=>{
+test("upload has no arbitrary daily counters and retains authenticated bounded storage",async()=>{
  const f=w.slice(w.indexOf("async function uploadFile("),w.indexOf("async function avatarUpload("));
  assert.doesNotMatch(w,/uploadQuota|今日上传次数已用完|网站今日上传保护额度已用完/);
- assert.match(f,/requireUser\(user\)/);assert.match(f,/file.size>8000000/);assert.match(f,/env.MEDIA.put\(user.id/);assert.match(w,/env.RATE.limit\(\{key:ip\+":"\+path\}\)/);
+ assert.match(f,/requireUser\(user\)/);assert.match(f,/file.size>ATTACHMENT_UPLOAD_MAX/);assert.match(f,/total>\(ATTACHMENT_UPLOAD_MAX\+500000\)/);assert.match(f,/env.MEDIA.put\(user.id/);
+ assert.match(w,/const ATTACHMENT_UPLOAD_MAX=24000000/);assert.match(f,/file.size>PERSONAL_CHAT_REQUEST_BYTES/);
+ const worker=new Function(w.replace("export default {","return {").replace("__HTML__",JSON.stringify("")).replace("__CSS__",JSON.stringify("")).replace("__CLIENT__",JSON.stringify("")))();
+ const origin="https://fixture.invalid",seen=[];
+ const env={RATE:{async limit(x){seen.push(x.key);return {success:seen.length<2}}}};
+ const hit=()=>worker.fetch(new Request(origin+"/api/files/upload",{method:"POST",headers:{origin,"cf-connecting-ip":"192.0.2.5"}}),env);
+ assert.equal((await hit()).status,401);assert.equal((await hit()).status,429);
+ assert.deepEqual(seen,Array(2).fill("192.0.2.5:/api/files/upload"));
 });
 test("drawer releases composer keyboard without losing the draft, independent of main height",()=>{
  const fn=new Function("$","document","window","hideAttachMenu","syncMobileHeight","closeMessageMore","closeChatToolsPanel",c.slice(c.indexOf("function desktopLayout(){"),c.indexOf("function wireDrawerGestures(){"))+";return openMenu");
@@ -13,7 +20,8 @@ test("drawer releases composer keyboard without losing the draft, independent of
  fn(id=>els[id],{activeElement:focused},{matchMedia:()=>({matches:false})},()=>hidden++,()=>synced++,()=>closedMore++,()=>closedTools++)();
  assert.deepEqual([blurred,shown,hidden,synced],[1,1,1,1]);assert.deepEqual([closedMore,closedTools],[1,1]);assert.equal(focused.value,"未发送草稿");assert.equal(els.sideShade.hidden,false);
  for(const line of s.split("\n").filter(x=>/\.sidebar\{/.test(x)))assert.doesNotMatch(line,/--aigzt-visible-height/);
- assert.match(s,/\.sidebar-chat-scroll\{flex:1 1 0;min-height:96px/);
+ const sidebar=s.match(/\.sidebar-chat-scroll\{([^}]+)\}/)?.[1];
+ assert.match(sidebar,/flex:1 1 0;/);assert.match(sidebar,/min-height:(?:[4-9][0-9]|[1-9][0-9]{2})px/);assert.match(sidebar,/overflow-y:auto;/);
 });
 test("native attachment parts stay with latest user turn and same model",()=>{
  const f=new Function(w.slice(w.indexOf("function groqVisionModel"),w.indexOf("async function planNativeChatAttachments"))+";return {groqVisionModel,attachNativeChatParts}")();
@@ -37,9 +45,18 @@ test("attachment request carries real bytes, free routing stays free and text-on
  const p=await f(env,"groq","qwen/qwen3.8-27b",files);assert.equal(p.model,"qwen/qwen3.8-27b");assert.equal(p.parts[0].image_url.url,"data:image/png;base64,"+png);
  const free=await f(env,"free","free:auto",files);assert.equal(free.model,"free/vision:free");assert.equal(reads,2);
 });
-test("upload awaits reference conversion and protects unsent attachments",()=>{
+test("upload awaits whole-image normalization before sending, and invalidated views never upload",async()=>{
  assert.match(c,/if\(S.uploading\)\{flashError/);assert.match(c,/finally\{S.uploading=false/);
- assert.match(c,/const selected=await optimizeImageReference\(file,heic\|\|autoReference\);/);
- assert.match(c,/原附件和草稿已保留/);
+ assert.match(c,/await uploadChatAttachment\(file,current\)/);
+ const helper=c.slice(c.indexOf("async function uploadChatAttachment("),c.indexOf("async function repairSavedImageAttachments("));
+ let resolve,uploads=0,current=true;
+ const upload=new Function("normalizeImageAttachment","fetch",helper+"return uploadChatAttachment")(file=>new Promise(r=>{resolve=()=>r(file)}),async(_url,req)=>{uploads++;assert.equal(req.body.get("file").name,"original.png");return Response.json({ok:true})});
+ const file=new File(["original"],"original.png",{type:"image/png"});
+ const old=upload(file,()=>current);assert.equal(uploads,0);current=false;resolve();await assert.rejects(old,{name:"AbortError"});assert.equal(uploads,0);
+ current=true;const active=upload(file,()=>current);assert.equal(uploads,0);resolve();assert.equal((await active).ok,true);assert.equal(uploads,1);
+ const sendHead=c.slice(c.indexOf("async function sendMessage("),c.indexOf("syncChatToolsOwner();",c.indexOf("async function sendMessage(")))+"}";
+ const state={uploading:true,attachments:[{id:"already-selected"}],draft:"original draft"};const errors=[];
+ const trySend=new Function("S","flashError",sendHead+"return sendMessage")(state,m=>errors.push(m));
+ await trySend();assert.deepEqual(state.attachments,[{id:"already-selected"}]);assert.equal(state.draft,"original draft");assert.match(errors[0],/附件正在上传/);
  assert.doesNotThrow(()=>new Function(c));assert.doesNotThrow(()=>new Function(w.replace(/export default \{/,"return {")));
 });

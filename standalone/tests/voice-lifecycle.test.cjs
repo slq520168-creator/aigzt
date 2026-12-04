@@ -12,5 +12,7 @@ test("Message reader rejects silent start/end and preserves single audio owner",
  assert.match(reader,/p\.context\.close\(\)/);
 });
 test("Recorded dictation and voice session share authenticated STT; microphone is released and obsolete capture ignored",()=>{
- assert.match(c,/async function transcribeRecordedAudio/);assert.match(c,/async function startRecordedDictation/);assert.match(c,/state\.stream\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\)/);assert.match(c,/state\.owner===S\.user\?\.id&&state\.chat===S\.chatId/);assert.match(c,/function newChat\(keepDrawer=false\)\{\s*stopDictation\(true\)/);assert.doesNotThrow(()=>new Function(c));
+ assert.match(c,/async function transcribeRecordedAudio/);assert.match(c,/async function startRecordedDictation/);assert.match(c,/state\.stream\?\.getTracks\(\)\.forEach\(t=>t\.stop\(\)\)/);assert.match(c,/sameVoiceCapture\(state\)\)insertDictation/);
+ const newChat=c.slice(c.indexOf("function newChat("),c.indexOf("function startCoding("));
+ assert.ok(newChat.indexOf("stopDictation(true)")>=0&&newChat.indexOf("stopDictation(true)")<newChat.indexOf("S.chatId=null"));assert.doesNotThrow(()=>new Function(c));
 });

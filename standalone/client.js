@@ -2293,8 +2293,9 @@ function voiceRouteLoad(){try{const v=JSON.parse(localStorage.getItem("aigzt:voi
 function voiceRouteSave(){try{localStorage.setItem("aigzt:voice-routes:v1",JSON.stringify(voiceRoutes))}catch{}}
 function syncVoiceRoutes(){for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]]){const el=$(id);if(el){if(key==="tts"){const m=el.querySelector('option[value="melo"]');if(m){m.disabled=S.voiceMeloConfigured!==true;m.textContent=m.disabled?"MeloTTS（待启用）":"MeloTTS（平台限额）"}}el.value=voiceRoutes[key]}}
  const local=voiceRoutes.tts==="device";$("voiceVolume").disabled=local;voiceChoices()}
-function voiceCloudAllowed(provider){return provider==="xiaomi"?mimoVoiceAllowed():provider==="melo"&&S.voiceMeloConfigured===true}
-function voiceSelectedCloud(){return voiceCloudAllowed(voiceRoutes.tts)?voiceRoutes.tts:""}
+function voicePlaybackRoute(){return voiceRoutes.tts==="melo"&&selectedChatMode!=="auto"?"device":voiceRoutes.tts}
+function voiceCloudAllowed(provider){return provider==="xiaomi"?mimoVoiceAllowed():provider==="melo"&&selectedChatMode==="auto"&&S.voiceMeloConfigured===true}
+function voiceSelectedCloud(){const route=voicePlaybackRoute();return voiceCloudAllowed(route)?route:""}
 function voicePlaybackSession(){try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch{}}
 function voiceCaptureSession(){try{if(navigator.audioSession)navigator.audioSession.type="play-and-record"}catch{}}
 function voiceNormalizedGain(buffer,boost=1.5){
@@ -2306,7 +2307,13 @@ function voiceConnectOutput(ctx,source,buffer){const scale=voiceNormalizedGain(b
 
 function selectMiMoVoice(kind){if(!mimoVoiceAllowed()){hide("modelDialog");openKeyPanel("xiaomi","modelDialog");$("keyStatus").textContent="请确认个人语音服务及额度授权";return}
  voiceRouteLoad();voiceRoutes[kind]="xiaomi";voiceRouteSave();hide("modelDialog");voiceOpen(false);$("voiceDialog").querySelector(".voice-options").open=true}
-function useRecordedVoice(){if(voiceRoutes.asr==="device")return false;if(voiceRoutes.asr==="xiaomi")return mimoVoiceAllowed()&&voiceRecordSupported();return voiceRecordSupported()&&!preferNativeVoice&&S.voiceTranscriptionConfigured===true}
+function recordedVoiceRoute(mode=selectedChatMode){
+ if(voiceRoutes.asr==="xiaomi")return mimoVoiceAllowed()?"xiaomi":null;
+ return voiceRoutes.asr==="auto"&&mode==="auto"&&!preferNativeVoice&&S.voiceTranscriptionConfigured===true?"groq":null;
+}
+function useRecordedVoice(){return voiceRecordSupported()&&!!recordedVoiceRoute()}
+function voiceCaptureScope(){return {owner:S.user?.id,chat:S.chatId,mode:selectedChatMode,route:recordedVoiceRoute()}}
+function sameVoiceCapture(scope){return !!scope?.owner&&scope.owner===S.user?.id&&scope.chat===S.chatId&&scope.mode===selectedChatMode}
 function voiceWav16(samples,rate){const buf=new ArrayBuffer(44+samples.length*2),v=new DataView(buf);const label=(p,t)=>{for(let i=0;i<t.length;i++)v.setUint8(p+i,t.charCodeAt(i))};label(0,"RIFF");v.setUint32(4,36+samples.length*2,true);label(8,"WAVE");label(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);label(36,"data");v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return new Blob([buf],{type:"audio/wav"})}
 async function voiceAsWav(blob){const C=window.AudioContext||window.webkitAudioContext,O=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!C||!O)throw Error("设备不支持录音转换");const ctx=new C();try{const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());if(!decoded.duration||decoded.duration>45)throw Error("录音时长无效");const rate=16000,offline=new O(1,Math.ceil(decoded.duration*rate),rate),source=offline.createBufferSource();source.buffer=decoded;source.connect(offline.destination);source.start();const output=await offline.startRendering();return voiceWav16(output.getChannelData(0),rate)}finally{await ctx.close().catch(()=>{})}}
 
@@ -2340,11 +2347,14 @@ function insertDictation(text){
  const input=$("prompt"),value=String(text||"").trim();if(!value)return;
  const before=input.value;input.value=before+(before&&!/\s$/.test(before)?" ":"")+value;input.dispatchEvent(new Event("input",{bubbles:true}));
 }
-async function transcribeRecordedAudio(audio,lang,signal){
- const route=voiceRoutes.asr==="xiaomi"?"xiaomi":"groq";if(route==="xiaomi"){if(!mimoVoiceAllowed())throw Error("MiMo 语音额度未授权");if(!/^audio\/(wav|mpeg|mp3)$/i.test(audio.type))audio=await voiceAsWav(audio)}
+async function transcribeRecordedAudio(audio,lang,signal,scope=voiceCaptureScope()){
+ const route=scope.route;
+ const check=()=>{if(signal?.aborted||!sameVoiceCapture(scope)||!route||route!==recordedVoiceRoute(scope.mode))throw new DOMException("语音会话已切换","AbortError")};
+ check();
+ if(route==="xiaomi"&&!/^audio\/(wav|mpeg|mp3)$/i.test(audio.type)){audio=await voiceAsWav(audio);check()}
  if(!audio.size||audio.size>2000000)throw Error("录音为空或超过大小限制");
  const owner=S.user?.id;
- const response=await fetch("/api/voice/transcribe",{method:"POST",headers:{"content-type":audio.type||"audio/mp4","x-voice-lang":lang,"x-voice-provider":route,"x-chat-mode":selectedChatMode},body:audio,credentials:"same-origin",cache:"no-store",signal});
+ const response=await fetch("/api/voice/transcribe",{method:"POST",headers:{"content-type":audio.type||"audio/mp4","x-voice-lang":lang,"x-voice-provider":route,"x-chat-mode":scope.mode},body:audio,credentials:"same-origin",cache:"no-store",signal});
  invalidateUsageOverview(owner);
  const data=await response.json().catch(()=>null);if(!response.ok||!data?.ok||!String(data.text||"").trim())throw Object.assign(Error(data?.error||"未识别到语句"),{status:response.status});
  return String(data.text).trim();
@@ -2352,7 +2362,7 @@ async function transcribeRecordedAudio(audio,lang,signal){
 async function startRecordedDictation(){
  if(dictationCapture||dictationRecognition||!S.user)return;
  if(!voiceRecordSupported()){flashError("当前浏览器不支持录音，请使用键盘听写");return}
- const state={stream:null,recorder:null,request:null,timer:null,cancelled:false,chat:S.chatId,owner:S.user.id};dictationCapture=state;dictationButton(true);
+ const state={stream:null,recorder:null,request:null,timer:null,cancelled:false,...voiceCaptureScope()};dictationCapture=state;dictationButton(true);
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
   if(dictationCapture!==state||state.cancelled){stream.getTracks().forEach(t=>t.stop());return}
@@ -2364,7 +2374,7 @@ async function startRecordedDictation(){
    clearTimeout(state.timer);state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;
    if(dictationCapture!==state||state.cancelled)return;
    const ctrl=new AbortController();state.request=ctrl;dictationButton(false,true);state.timer=setTimeout(()=>ctrl.abort(),35000);
-   try{const audio=new Blob(chunks,{type:rec.mimeType||chunks[0]?.type||"audio/mp4"});const result=await transcribeRecordedAudio(audio,settingsDictationLanguage(),ctrl.signal);if(dictationCapture===state&&!state.cancelled&&state.owner===S.user?.id&&state.chat===S.chatId)insertDictation(result)}
+   try{const audio=new Blob(chunks,{type:rec.mimeType||chunks[0]?.type||"audio/mp4"});const result=await transcribeRecordedAudio(audio,settingsDictationLanguage(),ctrl.signal,state);if(dictationCapture===state&&!state.cancelled&&sameVoiceCapture(state))insertDictation(result)}
    catch(e){if(dictationCapture===state&&!state.cancelled)flashError(voiceRouteFailed(e)?"站点语音识别暂不可用，再点麦克风使用系统识别":e.name==="AbortError"?"语音识别超时，请重试":e.message)}
    finally{releaseDictationCapture(state)}
   };
@@ -2486,7 +2496,7 @@ function voiceLanguage(text){
 }
 function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
  stopMessageReader();
- if(voiceRoutes.tts!=="device"){if(!voiceSelectedCloud())return false;return voiceCloudSpeak(value,button,continueAfter,onComplete)}
+ if(voicePlaybackRoute()!=="device"){if(!voiceSelectedCloud())return false;return voiceCloudSpeak(value,button,continueAfter,onComplete)}
  const synth=window.speechSynthesis,t=speechContent(value);
  if(!synth||typeof window.SpeechSynthesisUtterance!=="function"||!t)return false;
  voiceCancel();const token=voiceSession.token,lang=voiceLanguage(t),voices=synth.getVoices();
@@ -2528,12 +2538,13 @@ function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
 }
 
 function voiceCloudSpeak(value,button,continueAfter,onComplete){
- const provider=voiceSelectedCloud(),chunks=readerCloudChunks(speechContent(value));if(!provider||!chunks.length)return false;
+ const provider=voiceSelectedCloud(),chunks=readerCloudChunks(speechContent(value)),scope=voiceCaptureScope();if(!provider||!chunks.length||!scope.owner)return false;
  voiceCancel();voicePlaybackSession();voiceAudioContext();const ctx=voiceSession.context;if(!ctx)return false;
  const token=voiceSession.token;voiceSession.reading=true;voiceSession.button=button;voicePlaybackButton(button,true);
  const ctrl=new AbortController();voiceSession.cloudAbort=ctrl;
  void (async()=>{try{for(const part of chunks){if(token!==voiceSession.token)return;
-  sayStatus("正在生成语音…");const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider,text:part,voice:voiceSession.mimoVoice,confirmed:true,chatMode:selectedChatMode}),signal:ctrl.signal});
+  if(!sameVoiceCapture(scope)||voiceSelectedCloud()!==provider)throw Error("播报授权或聊天已切换");
+  sayStatus("正在生成语音…");const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider,text:part,voice:voiceSession.mimoVoice,confirmed:true,chatMode:scope.mode}),signal:ctrl.signal});
   if(!r.ok){const err=await r.json().catch(()=>null);throw Error(err?.error||"语音生成失败")}
   const bytes=await r.arrayBuffer();if(token!==voiceSession.token)return;
   const audio=await ctx.decodeAudioData(bytes);if(token!==voiceSession.token)return;await ctx.resume();if(token!==voiceSession.token)return;if(ctx.state!=="running")throw Error("设备音频未激活，请点击播放回答");
@@ -2623,9 +2634,10 @@ async function readerCloud(p){
  const ctx=p.context,parts=readerCloudChunks(p.text);
  if(!ctx||!parts.length){readerFail(p,"设备音频引擎不可用");return}
  const load=async part=>{
+  if(!sameVoiceCapture(p.scope)||voiceSelectedCloud()!==p.provider)throw Error("播报授权或聊天已切换");
   const ctrl=new AbortController();p.abort=ctrl;const timer=setTimeout(()=>ctrl.abort(),45000);
   const owner=S.user?.id;
-  try{const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:p.provider,text:part,voice:voiceSession.mimoVoice,confirmed:true,chatMode:selectedChatMode}),signal:ctrl.signal});
+  try{const r=await fetch("/api/message/read-aloud",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"content-type":"application/json"},body:JSON.stringify({provider:p.provider,text:part,voice:voiceSession.mimoVoice,confirmed:true,chatMode:p.scope.mode}),signal:ctrl.signal});
   invalidateUsageOverview(owner);
   if(!r.ok){const e=await r.json().catch(()=>null);throw Error(e?.error||"语音服务 HTTP "+r.status)}
   if(!/^audio\//i.test(r.headers.get("content-type")||""))throw Error("服务商未返回音频");const bytes=await r.arrayBuffer();if(!bytes.byteLength)throw Error("语音数据为空");
@@ -2653,8 +2665,8 @@ function startMessageReader(row,text,button){
   if(old.phase==="paused"){if(old.local){window.speechSynthesis.resume();old.phase="playing";old.timer=setTimeout(()=>readerFail(old,"系统语音恢复失败"),Math.max(25000,(old.utterance?.text.length||130)*900));readerStatus(old,"暂停朗读")}else void old.context.resume().then(()=>{if(messageReader===old){old.phase="playing";readerStatus(old,"暂停朗读")}}).catch(()=>readerFail(old,"恢复播放失败"));return}
  }
  stopMessageReader();if(voiceSession.reading||voiceSession.active)voiceStop();stopDictation(true);
- voiceLoad();voiceRouteLoad();voicePlaybackSession();const provider=voiceSelectedCloud();if(voiceRoutes.tts!=="device"&&!provider){flashError("所选语音线路尚未启用或授权，请在语音设置切换");return}
- const p={row,button,text:speechContent(text),local:!provider,provider,phase:"loading",timer:null,utterance:null,context:null,source:null,abort:null};messageReader=p;readerStatus(p,"正在准备语音");
+ voiceLoad();voiceRouteLoad();voicePlaybackSession();const provider=voiceSelectedCloud();if(voicePlaybackRoute()!=="device"&&!provider){flashError("所选语音线路尚未启用或授权，请在语音设置切换");return}
+ const p={row,button,text:speechContent(text),local:!provider,provider,scope:voiceCaptureScope(),phase:"loading",timer:null,utterance:null,context:null,source:null,abort:null};messageReader=p;readerStatus(p,"正在准备语音");
  if(!p.text){readerFail(p,"这条消息没有可朗读文字");return}
  if(provider){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error("设备不支持音频播放");p.context=new C();p.unlocked=p.context.resume();void readerCloud(p)}catch(e){readerFail(p,e.message)}}
  else readerLocal(p)
@@ -2678,7 +2690,7 @@ function voiceStop(){
  voiceCancel();const context=voiceSession.context;voiceSession.context=null;if(context)void context.close().catch(()=>{});voiceReady("开始说话");sayStatus("已停止对话");
 }
 function voiceSendTranscript(text,turn){
- if(turn!==voiceSession.turn||!voiceSession.active)return;
+ if(turn!==voiceSession.turn||!voiceSession.active||!sameVoiceCapture(voiceSession.captureScope))return;
  const transcript=String(text||"").trim();
  if(!transcript){voiceReady("重新说话");sayStatus("没有识别到语句，请重新说话");return}
  $("voiceHeard").hidden=true;$("voiceHeard").textContent=transcript;
@@ -2688,7 +2700,7 @@ function voiceSendTranscript(text,turn){
 }
 function voiceRecordSupported(){return typeof window.MediaRecorder==="function"&&!!navigator.mediaDevices?.getUserMedia}
 function voiceRecognitionSupported(){return voiceRoutes.asr==="xiaomi"?mimoVoiceAllowed()&&voiceRecordSupported():useRecordedVoice()||nativeVoiceAvailable()}
-async function voiceRecord(turn){
+async function voiceRecord(turn,scope=voiceSession.captureScope){
  $("voiceStart").disabled=true;$("voiceStart").textContent="开启麦克风…";sayStatus("正在开启麦克风");
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
@@ -2710,7 +2722,7 @@ async function voiceRecord(turn){
    $("voiceStart").disabled=true;$("voiceStart").textContent="识别中…";sayStatus("正在识别语音…");
    const timeout=setTimeout(()=>request.abort(),35000);
    try{
-    const text=await transcribeRecordedAudio(audio,voiceSession.lang,request.signal);
+    const text=await transcribeRecordedAudio(audio,voiceSession.lang,request.signal,scope);
    if(voiceSession.request===request)voiceSession.request=null;
    voiceSendTranscript(text,turn);
    }catch(e){if(turn===voiceSession.turn&&voiceSession.active){voiceReady("重新说话");sayStatus(voiceRouteFailed(e)?"站点语音识别暂不可用，点击重新说话使用系统识别":e?.name==="AbortError"?"语音识别超时，请重试":String(e?.message||"识别失败，请重试"))}}
@@ -2758,8 +2770,8 @@ function voiceListen(auto=false){
  if(S.provider!=="free"&&!connected(S.provider)){sayStatus("模型未连接，请先选择可用模型");return}
  if(S.provider!=="free"&&!isFreeModel(S.provider,S.model)&&!S.allowPaid){sayStatus("当前模型未授权使用额度");return}
  stopDictation(true);stopMessageReader();voiceCancel();voiceSession.active=true;voiceSession.resumePending=false;
- if(!auto){voiceStreamReset();voiceCaptureSession();voiceAudioContext();if(voiceRoutes.tts==="device")voicePrime()}
- const turn=++voiceSession.turn;
+ if(!auto){voiceStreamReset();voiceCaptureSession();voiceAudioContext();if(voicePlaybackRoute()==="device")voicePrime()}
+ const turn=++voiceSession.turn;voiceSession.captureScope=voiceCaptureScope();
  voiceCaptureSession();if(useRecordedVoice()){voiceSession.opening=true;void voiceRecord(turn)}else voiceNativeListen(turn);
 }
 function voiceOpen(autoStart=true){
@@ -3390,6 +3402,7 @@ function restoreSuccessfulMode(mode){
  rememberChatModelSelection();updateModelTitle();return true;
 }
 function switchChatMode(mode){
+ if(mode!==selectedChatMode){stopDictation(true);stopMessageReader();if(voiceSession.active||voiceSession.opening||voiceSession.reading||voiceSession.request)voiceStop()}
  closeChatToolsPanel();chatTools.repositoryConsent=false;
  if(mode!=="personal"){chatTools.agent="";chatTools.ids=[];}
  const serial=++modeSwitchSerial,owner=S.user?.id;
@@ -3687,8 +3700,9 @@ async function normalizeImageAttachment(file){
   return new File([blob],attachmentImageName(file.name,"image/jpeg"),{type:"image/jpeg"});
  }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
 }
-async function uploadChatAttachment(file){
+async function uploadChatAttachment(file,stillCurrent=()=>true){
  const selected=await normalizeImageAttachment(file);
+ if(!stillCurrent())throw new DOMException("聊天或账户已切换","AbortError");
  if(!selected.size||selected.size>24000000)throw Error((!selected.size?"空文件：":"单文件最大24MB：")+file.name);
  const body=new FormData();body.append("file",selected);
  const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
@@ -3709,7 +3723,7 @@ async function repairSavedImageAttachments(items,owner){
   if(nativeAttachmentImage(actual)){result.push(item);continue}
   const normalized=await normalizeImageAttachment(file);
   if(S.user?.id!==owner)throw Error("账户已切换");
-  result.push(await uploadChatAttachment(normalized));
+  result.push(await uploadChatAttachment(normalized,()=>S.user?.id===owner));
  }
  return result;
 }
@@ -3725,7 +3739,7 @@ async function uploadSelected(files){
  for(const file of files){
   try{
    if(!current())break;
-   const d=await uploadChatAttachment(file);
+   const d=await uploadChatAttachment(file,current);
    if(!current())break;
    S.attachments.push(d);renderAttachments();
   }catch(e){if(current())flashError("上传失败："+humanError(e))}
@@ -6741,26 +6755,27 @@ function renderChatTools(){
 }
 function renderChatAgentTask(bubble,id){
  const status=node("p","","正在读取任务…"),result=node("div","chat-agent-result"),actions=node("div","chat-agent-actions");
- const owner=S.user?.id;
+ const owner=S.user?.id,chatId=S.chatId;
+ const current=()=>bubble.isConnected&&owner===S.user?.id&&chatId===S.chatId;
  let task=null,loading=false;
  const refresh=toolButton("刷新进度",()=>void load(true));
- const stop=toolButton("停止任务",()=>{if(task?.remote_id&&confirm("停止该 Manus 任务？"))void actStop()});stop.hidden=true;
+ const stop=toolButton("停止任务",()=>{if(current()&&task?.remote_id&&confirm("停止该 Manus 任务？"))void actStop()});stop.hidden=true;
  const official=node("a","","官方任务");official.target="_blank";official.rel="noopener noreferrer";official.hidden=true;
- const resume=toolButton("续接此任务",()=>{if(!S.user||!task?.remote_id)return;chatTools.taskId=id;chatTools.taskChatId=S.chatId;chatTools.agent="manus";switchChatMode("personal");updateModelTitle();syncChatToolsBadge();$("prompt").focus({preventScroll:true})});resume.hidden=true;
+ const resume=toolButton("续接此任务",()=>{if(!current()||!task?.remote_id)return;chatTools.taskId=id;chatTools.taskChatId=chatId;chatTools.agent="manus";switchChatMode("personal");updateModelTitle();syncChatToolsBadge();$("prompt").focus({preventScroll:true})});resume.hidden=true;
  actions.append(refresh,stop,resume,official);bubble.replaceChildren(status,result,actions);
  function display(t){
   task=t;resume.hidden=!t.remote_id;status.textContent="Manus · "+String(t.state||"状态未知");result.textContent=String(t.result||"");stop.hidden=!t.remote_id||/^(?:stopped|completed|failed|cancelled|停止|已完成)/i.test(t.state||"");
   if(t.url&&/^https:\/\/manus\.im\/app\//.test(t.url)){official.href=t.url;official.hidden=false}
  }
  async function load(remote){
-  if(loading||!bubble.isConnected||owner!==S.user?.id)return;
+  if(loading||!current())return;
   loading=true;refresh.disabled=true;stop.disabled=true;
-  try{if(remote&&task?.remote_id)await api("/api/work/status",{id},60000);const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,15000);if(bubble.isConnected&&owner===S.user?.id)display(d.task)}
-  catch(e){if(bubble.isConnected&&owner===S.user?.id)status.textContent="Manus · "+humanError(e)}
+  try{if(remote&&task?.remote_id)await api("/api/work/status",{id},60000);const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,15000);if(current())display(d.task)}
+  catch(e){if(current())status.textContent="Manus · "+humanError(e)}
   finally{loading=false;refresh.disabled=false;stop.disabled=false}
  }
  async function actStop(){
-  if(loading)return;loading=true;stop.disabled=true;
+  if(loading||!current())return;loading=true;stop.disabled=true;
   try{await api("/api/work/stop",{id,requestId:crypto.randomUUID()},30000)}
   catch(e){if(owner===S.user?.id)status.textContent=humanError(e)}
   finally{loading=false;stop.disabled=false}

@@ -6,22 +6,57 @@ test("voice entry exists and both features are enabled",()=>{
  assert.doesNotMatch(h,/id="voiceDialog"[^>]*\bhidden\b/);
  assert.match(c,/voiceReplay"\),true\)/);
 });
-test("recorder uses actual audio bytes and cancels stale turns",()=>{
- assert.match(c,/navigator\.mediaDevices\.getUserMedia/);assert.match(c,/new window\.MediaRecorder/);
- assert.match(c,/fetch\("\/api\/voice\/transcribe"/);assert.match(c,/voiceSession\.turn\+\+/);assert.match(c,/track\.stop\(\)/);
+test("recorder keeps real audio and pins owner, chat, mode and independently authorized speech route",async()=>{
+ const slice=(a,b)=>c.slice(c.indexOf(a),c.indexOf(b,c.indexOf(a)+a.length));
+ const route=slice("function recordedVoiceRoute(","function voiceWav16(");
+ const recorder=slice("function voiceRecorder(","function voiceRouteFailed(");
+ const asr=slice("async function transcribeRecordedAudio(","async function startRecordedDictation(");
+ const S={user:{id:"owner"},chatId:"chat",voiceTranscriptionConfigured:true},prefs={asr:"auto"};
+ let calls=[],converted,allowMiMo=false;
+ const f=new Function("S","voiceRoutes","fetch","mimoVoiceAllowed","voiceAsWav","invalidateUsageOverview","window","voiceRecordSupported",
+  'let selectedChatMode="personal",preferNativeVoice=false;'+route+recorder+asr+"return {useRecordedVoice,voiceCaptureScope,voiceRecorder,transcribeRecordedAudio,mode:v=>selectedChatMode=v};")(
+  S,prefs,async (url,req)=>{calls.push({url,req});return Response.json({ok:true,text:" record "})},()=>allowMiMo,
+  ()=>new Promise(r=>{converted=r}),()=>{},
+  {MediaRecorder:class {static isTypeSupported(t){return t==="audio/mp4"}constructor(stream,config){this.stream=stream;this.config=config}}},()=>true);
+ assert.deepEqual(f.voiceRecorder("stream").config,{mimeType:"audio/mp4",audioBitsPerSecond:64000});
+ const audio=new Blob([Uint8Array.of(1,2,3)],{type:"audio/mp4"});
+ for(const mode of ["personal","free"]){f.mode(mode);assert.equal(f.useRecordedVoice(),false);await assert.rejects(f.transcribeRecordedAudio(audio,"zh"),{name:"AbortError"});}
+ f.mode("auto");assert.equal(f.useRecordedVoice(),true);
+ const auto=f.voiceCaptureScope();assert.equal(await f.transcribeRecordedAudio(audio,"zh"),"record");
+ assert.equal(calls[0].url,"/api/voice/transcribe");assert.equal(calls[0].req.body,audio);assert.equal(calls[0].req.credentials,"same-origin");
+ assert.equal(calls[0].req.headers["x-chat-mode"],"auto");
+ f.mode("personal");await assert.rejects(f.transcribeRecordedAudio(audio,"zh",null,auto),{name:"AbortError"});
+ prefs.asr="xiaomi";assert.equal(f.useRecordedVoice(),false);allowMiMo=true;assert.equal(f.useRecordedVoice(),true);
+ const wav=new Blob([Uint8Array.of(1,2,3)],{type:"audio/wav"});
+ const pending=f.transcribeRecordedAudio(audio,"zh");S.chatId="replacement";converted(wav);
+ await assert.rejects(pending,{name:"AbortError"});assert.equal(calls.length,1);
+ assert.equal(await f.transcribeRecordedAudio(wav,"zh"),"record");
+ assert.equal(calls[1].req.headers["x-chat-mode"],"personal");assert.equal(calls[1].req.headers["x-voice-provider"],"xiaomi");
+ assert.equal(calls[1].req.body,wav);
+ assert.match(c,/voiceSession\.turn\+\+/);assert.match(c,/track\.stop\(\)/);
  assert.match(c,/voiceSession\.utterance=u/);assert.match(c,/u\.onstart=/);assert.match(c,/setTimeout\(fail,10000\)/);
 });
 test("voice text is split without losing Chinese characters",()=>{
  const chunks=new Function(c.slice(c.indexOf("function voiceChunks("),c.indexOf("function voiceLanguage("))+";return voiceChunks")();
  const text="这是一段中文语音。".repeat(100);assert.equal(chunks(text).join(""),text);assert.ok(chunks(text).every(x=>x.length<=131));
 });
-test("voice API requires authentication and uses only the existing rate-limited provider",()=>{
- assert.match(w,/async function transcribeVoice\(req,env,user\)\{\s*requireUser\(user\)/);
- assert.match(w,/whisper-large-v3-turbo/);assert.match(w,/max=1500000/);assert.match(w,/env\.GROQ_FREE_KEY/);
- assert.match(w,/path==="\/api\/voice\/transcribe"/);
+test("voice handler authenticates and enforces recording bounds, MIME and private/public routes",async()=>{
+ const voice=w.slice(w.indexOf("async function transcribeVoice("),w.indexOf("const WORK_CONNECT_JS",w.indexOf("async function transcribeVoice(")));
+ const f=new Function("requireUser","fail","response","fetch","keyForProvider","toB64",voice+"return transcribeVoice")(
+  user=>{if(!user)throw Object.assign(Error("not logged in"),{status:401})},
+  (message,status)=>({message,status}),obj=>({status:200,...obj}),
+  async()=>assert.fail("rejected requests must not reach any provider"),
+  async()=>({key:"fixture",consent:false}),()=>assert.fail());
+ const hit=(provider,mode,mime="audio/wav",size=96,user={id:"u"})=>f(new Request("https://fixture.invalid/api/voice/transcribe",{method:"POST",headers:{"x-voice-provider":provider,"x-chat-mode":mode,"content-type":mime},body:new Uint8Array(size)}),{GROQ_FREE_KEY:"fixture-only"},user,()=>assert.fail(),()=>assert.fail());
+ await assert.rejects(hit("groq","auto","audio/wav",96,null),{status:401});
+ for(const mode of ["free","personal","work"])assert.equal((await hit("groq",mode)).status,403);
+ assert.equal((await hit("groq","auto","audio/wav",2_000_001)).status,413);
+ assert.equal((await hit("groq","auto","text/html")).status,415);
+ assert.equal((await hit("xiaomi","personal")).status,403);
+ assert.equal((await hit("xiaomi","personal","audio/mp4")).status,415);
+ assert.match(w,/whisper-large-v3-turbo/);assert.match(w,/path==="\/api\/voice\/transcribe"/);
  assert.doesNotThrow(()=>new Function(c));assert.doesNotThrow(()=>new Function(w.replace("export default {","return {")));
 });
-
 test("voice silence detector sends only after actual speech and avoids silent requests",()=>{
  const f=new Function(c.slice(c.indexOf("function voiceSilenceStep("),c.indexOf("function voiceAutoNext("))+";return voiceSilenceStep")();
  const a={started:1,speechSince:0,lastLoud:0,heard:false};assert.equal(f(a,0,1000),"");assert.equal(f(a,0,15002),"idle");

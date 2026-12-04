@@ -90,7 +90,7 @@ test('authenticated routes save encrypted keys, route chat, record usage, and is
  assert.equal((await hit(route,{owner:'bob',action:'delete',provider:model.provider,revision:model.updatedAt},'bob')).status,404);
  const payload={chatMode:'personal',provider:model.provider,model:model.model,message:'Hello',requestId:randomUUID()};
  const before=calls;
- assert.equal((await hit('/api/chat',{...payload,chatMode:'free',requestId:randomUUID()})).status,403);
+ const wrongMode=await hit('/api/chat',{...payload,chatMode:'free',requestId:randomUUID()});assert.equal(wrongMode.status,400);assert.equal(wrongMode.data.code,"MODE_MODEL_MISMATCH");
  assert.equal((await hit('/api/chat',payload,'bob')).status,409);
  assert.equal(calls,before);
  const sent=await hit('/api/chat',payload);assert.equal(sent.status,200,sent.data.error);
