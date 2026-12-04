@@ -3796,6 +3796,9 @@ async function uploadSelected(files){
 
 
 function initDomesticProviderLinks(){
+ const panel=$("modelExtra");
+ // No thumbnails from the closed provider section on first paint.
+ if(!$("modelDialog").open||!panel.open||panel.hidden)return;
  const el=$("domesticProviderList"),options=Array.from($("keyProvider").options);
  const signature=options.map(o=>o.value+":"+Boolean(S.savedProviders[o.value])).join("|");
  if(el.dataset.signature===signature)return;el.dataset.signature=signature;el.replaceChildren();
@@ -5385,6 +5388,7 @@ function renderModels(){
  const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);ensureModelHistory();renderCustomModelEditor(scope);
  $("modelExtra").hidden=scope==="auto";$("mistralOfficialLinks").hidden=scope!=="personal";$("bindProviderQuick").hidden=scope==="auto";$("bindProviderQuick").textContent=scope==="personal"?"连接现有服务商":"添加模型";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope==="auto";
  $("modelSourceSelect").hidden=scope==="auto";
+ initDomesticProviderLinks();
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
  const layout=arrangeModelHall(scope,models,favoriteRank);
  const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]'),favoriteText="收藏 "+(layout.compact?layout.favorites:savedFavorites.length+"/40");
@@ -6050,7 +6054,7 @@ function wire(){
  $("freeToolsSearch").addEventListener("input",renderFreeTools);
  $("navCode").addEventListener("click",()=>{startCoding()});
  
- $("domesticProviderList");initDomesticProviderLinks();
+ $("modelExtra").addEventListener("toggle",initDomesticProviderLinks);
 
  $("groqQuick").addEventListener("click",()=>{hide("modelDialog");openKeyPanel("groq","modelDialog")});
  $("imageQuick").addEventListener("click",()=>{hide("modelDialog");setComposerMode("image");$("prompt").focus()});
@@ -7063,7 +7067,7 @@ document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();
  showWelcome();updateModelTitle();restoreWorkspaceRoute();
- restorePublicCatalog();await fetchMe();restoreMcpOAuthReturn();void fetchChats();void finishOpenRouterOAuth();void loadCatalog();
+ restorePublicCatalog();await fetchMe();restoreMcpOAuthReturn();void fetchChats();void finishOpenRouterOAuth();if(S.user)void loadCatalog();
  window.addEventListener("pagehide",()=>stopWorkAnimation());
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
 });
