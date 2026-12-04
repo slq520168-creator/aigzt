@@ -1638,7 +1638,16 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .chat-tools-body .outline.full{min-height:44px}
 #chatToolsStatus{flex:none;font-size:0.875rem;margin-block:4px;overflow-wrap:anywhere}
 #chatToolsStatus:empty{display:none}
-.chat-agent-result{white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-agent-superseded{display:none!important}
+.chat-agent-status{margin-block:.3em}
+.chat-agent-result,.chat-agent-step-detail{white-space:pre-wrap;overflow-wrap:anywhere}
+.chat-agent-timeline{margin-block:.5em}
+.chat-agent-timeline>summary,.chat-agent-menu>summary{cursor:pointer;overflow-wrap:anywhere}
+.chat-agent-steps{padding-inline-start:1.45em;overflow-wrap:anywhere}
+.chat-agent-steps>li{margin-block:.45em}
+.chat-agent-file{display:block}
+.chat-agent-step-status,.chat-agent-step-detail,.chat-agent-menu{opacity:.84}
+.chat-agent-menu:not([open])>.chat-agent-actions{display:none}
 .chat-agent-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .chat-agent-actions>button{width:auto!important;flex:0 1 auto}
 .chat-agent-actions>[hidden]{display:none!important}

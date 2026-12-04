@@ -393,7 +393,7 @@ async function api(path,body,timeoutMs=0){
   try{resp=await fetch(path,options)}catch(e){throw Error(e?.name==="AbortError"?"连接超时，请重试":"网络连接失败，请检查当前网络")}
   const data=await resp.json().catch(()=>null);
   if(path==="/api/message/translate"||path.startsWith("/api/image/task/")&&data?.done)invalidateUsageOverview(owner);
-  if(!resp.ok||!data?.ok)throw Object.assign(Error(data?.error||"请求失败，HTTP "+resp.status),{code:data?.code||null,upstreamStatus:data?.upstreamStatus||null,retryAt:Number.isSafeInteger(data?.retryAt)?data.retryAt:null});
+  if(!resp.ok||!data?.ok)throw Object.assign(Error(data?.error||"请求失败，HTTP "+resp.status),{code:data?.code||null,httpStatus:resp.status,upstreamStatus:data?.upstreamStatus||null,providerRetryAt:data?.providerRetryAt,retryAt:Number.isSafeInteger(data?.retryAt)?data.retryAt:null});
   return data;
  }finally{if(timer!==null)clearTimeout(timer)}
 }
@@ -3319,7 +3319,7 @@ function newChat(keepDrawer=false){
  if(S.freeToolsMode)setFreeToolsMode(false);
  
  if(history.state?.aigztWorkspace)history.replaceState({...history.state,aigztWorkspace:false},"",location.pathname+location.search);
- S.chatId=null;S.attachments=[];renderAttachments();setComposerMode("text");$("messageList").replaceChildren();showWelcome();
+ S.chatId=null;S.attachments=[];renderAttachments();setComposerMode("text");disposeChatAgentCards();$("messageList").replaceChildren();showWelcome();
  $("prompt").value="";saveNormalDraft();$("prompt").placeholder="向 AI 提问…";flashError("");renderHistory();if(keepDrawer!==true)closeMenu();
 }
 function startCoding(){
@@ -3343,7 +3343,7 @@ async function loadChat(id){
  try{
   const v=await api("/api/chats/"+id,undefined,12000);
   if(epoch!==chatOpenEpoch||S.user?.id!==owner||S.busy)return;
-  S.chatId=id;chatTools.taskId="";chatTools.taskChatId=null;for(const m of v.messages){const t=String(m.body||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(m.role==="assistant"&&t){chatTools.taskId=t[1];chatTools.taskChatId=id}}restoreChatInputMode();$("messageList").replaceChildren();hideWelcome();
+  S.chatId=id;chatTools.taskId="";chatTools.taskChatId=null;for(const m of v.messages){const t=String(m.body||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(m.role==="assistant"&&t){chatTools.taskId=t[1];chatTools.taskChatId=id}}restoreChatInputMode();disposeChatAgentCards();$("messageList").replaceChildren();hideWelcome();
   for(const m of v.messages){let incomplete=false;try{incomplete=Boolean(JSON.parse(m.usage_json||"null")?.incomplete)}catch{}appendMessage(m.role,m.body,m.model,null,incomplete,m.id,Boolean(m.saved),m.feedback,m.usage_json,m.created_at)}
   // Existing project chats stay in the normal history; do not filter new chats into old projects.
   S.activeProjectId=null;
@@ -6747,35 +6747,106 @@ function renderChatTools(){
  const t=chatTools,root=$("chatToolsBody");if(!t.panel)return;root.replaceChildren();
  if(t.panel==="repo")renderRepositoryPicker(root,t);else renderConnectorSelection(root,t);
 }
+const activeChatAgentCards=new Map();
+function disposeChatAgentCards(){for(const card of activeChatAgentCards.values())card.dispose()}
 function renderChatAgentTask(bubble,id){
- const status=node("p","","正在读取任务…"),result=node("div","chat-agent-result"),actions=node("div","chat-agent-actions");
- const owner=S.user?.id,chatId=S.chatId;
- const current=()=>bubble.isConnected&&owner===S.user?.id&&chatId===S.chatId;
- let task=null,loading=false;
- const refresh=toolButton("刷新进度",()=>void load(true));
- const stop=toolButton("停止任务",()=>{if(current()&&task?.remote_id&&confirm("停止该 Manus 任务？"))void actStop()});stop.hidden=true;
- const official=node("a","","官方任务");official.target="_blank";official.rel="noopener noreferrer";official.hidden=true;
- const resume=toolButton("续接此任务",()=>{if(!current()||!task?.remote_id)return;chatTools.taskId=id;chatTools.taskChatId=chatId;chatTools.agent="manus";switchChatMode("personal");updateModelTitle();syncChatToolsBadge();$("prompt").focus({preventScroll:true})});resume.hidden=true;
- actions.append(refresh,stop,resume,official);bubble.replaceChildren(status,result,actions);
- function display(t){
-  task=t;resume.hidden=!t.remote_id;status.textContent="Manus · "+String(t.state||"状态未知");result.textContent=String(t.result||"");stop.hidden=!t.remote_id||/^(?:stopped|completed|failed|cancelled|停止|已完成)/i.test(t.state||"");
-  if(t.url&&/^https:\/\/manus\.im\/app\//.test(t.url)){official.href=t.url;official.hidden=false}
+ const owner=S.user?.id,chatId=S.chatId,key=JSON.stringify([owner,chatId,id]);
+ const previous=activeChatAgentCards.get(key);
+ if(previous?.bubble.isConnected&&previous.bubble!==bubble)previous.bubble.parentElement?.classList.add("chat-agent-superseded");
+ previous?.dispose();
+ bubble.parentElement?.classList.remove("chat-agent-superseded");
+ const status=node("p","chat-agent-status","正在同步 Manus…"),result=node("div","chat-agent-result");
+ const timeline=node("details","chat-agent-timeline"),summary=node("summary","","工作动态"),steps=node("ol","chat-agent-steps");
+ const menu=node("details","chat-agent-menu"),actions=node("div","chat-agent-actions");
+ timeline.hidden=true;timeline.append(summary,steps);menu.hidden=true;menu.append(node("summary","","任务操作"),actions);
+ status.setAttribute("role","status");
+ const card={bubble,dispose};activeChatAgentCards.set(key,card);
+ const current=()=>bubble.isConnected&&!!owner&&owner===S.user?.id&&chatId===S.chatId&&activeChatAgentCards.get(key)===card;
+ let task=null,timer,loading=false,command=false,visible=false,delay=8000,terminal=false,lastSignature="",synced=false,retryAt=0;
+ const events=new Map(),eventRows=new Map();
+ const states={running:"执行中",waiting:"等待你的操作",stopped:"已停止",error:"执行失败",deleted:"已删除","后台工作仍在运行":"后台工作仍在运行"};
+ const stopped=()=>["stopped","error","deleted"].includes(task?.state);
+ const canStop=()=>!!task?.remote_id&&synced&&!stopped()&&!/停止请求/.test(task.state);
+ const stop=toolButton("停止任务",()=>{if(current()&&canStop()&&confirm("停止该 Manus 任务？"))void actStop()});stop.hidden=true;
+ const official=node("a","","在 Manus 打开");official.target="_blank";official.rel="noopener noreferrer";official.hidden=true;
+ const resume=toolButton("续接此任务",()=>{if(!current()||!synced||!task?.remote_id)return;chatTools.taskId=id;chatTools.taskChatId=chatId;chatTools.agent="manus";switchChatMode("personal");updateModelTitle();syncChatToolsBadge();$("prompt").focus({preventScroll:true})});resume.hidden=true;
+ actions.append(official,resume,stop);bubble.replaceChildren(status,timeline,result,menu);
+ const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)wake();else clearTimeout(timer)},{rootMargin:"120px"});
+ function dispose(){clearTimeout(timer);observer.disconnect();document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake);window.removeEventListener("pageshow",wake);if(activeChatAgentCards.get(key)===card)activeChatAgentCards.delete(key)}
+ function wake(){
+  clearTimeout(timer);
+  if(!current()){dispose();return}
+  if(document.hidden||!visible||terminal||loading||command||navigator.onLine===false)return;
+  if(retryAt>Date.now()){schedule();return}
+  void load();
  }
- async function load(remote){
-  if(loading||!current())return;
-  loading=true;refresh.disabled=true;stop.disabled=true;
-  try{if(remote&&task?.remote_id)await api("/api/work/status",{id},60000);const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,15000);if(current())display(d.task)}
-  catch(e){if(current())status.textContent="Manus · "+humanError(e)}
-  finally{loading=false;refresh.disabled=false;stop.disabled=false}
+ function schedule(){
+  clearTimeout(timer);if(!current()){dispose();return}
+  if(!document.hidden&&visible&&!terminal&&navigator.onLine!==false)timer=setTimeout(wake,Math.min(2147483647,Math.max(delay,retryAt-Date.now())));
+ }
+ function showStatus(text){if(status.textContent!==text)status.textContent=text}
+ function display(){
+  showStatus("Manus · "+(task.state==="stopped"&&task.stopReason==="finish"?"已完成":states[task.state]||String(task.state||"状态未确认")));
+  if(!official.href){try{const url=new URL(task.url);if(url.origin==="https://manus.im"&&url.pathname.startsWith("/app/")&&!url.username&&!url.password){official.href=url.href;official.hidden=false}}catch{}}
+  stop.hidden=!canStop();stop.disabled=command;
+  resume.hidden=!task.remote_id||!synced||!["waiting","stopped"].includes(task.state);
+  menu.hidden=official.hidden&&stop.hidden&&resume.hidden;
+ }
+ function merge(update){
+  let changed=false;
+  for(const e of update||[]){if(e?.id&&e.type!=="user_message"&&JSON.stringify(events.get(e.id))!==JSON.stringify(e)){events.set(e.id,e);changed=true}}
+  if(!changed)return;
+  const sorted=[...events.values()].sort((a,b)=>a.at-b.at).slice(-160);
+  const reply=sorted.filter(e=>["assistant_message","error_message"].includes(e.type));
+  const progress=sorted.filter(e=>!["assistant_message","error_message"].includes(e.type));
+  function sync(root,list){
+   const keep=new Set(list.map(e=>e.id));
+   for(const child of [...root.children])if(!keep.has(child.dataset.eventId)){eventRows.delete(child.dataset.eventId);child.remove()}
+   let next=root.firstChild;
+   for(const e of list){
+    const sig=JSON.stringify(e);let row=eventRows.get(e.id);
+    if(row?.dataset.signature!==sig){
+     const fresh=node(root===steps?"li":"p","",e.text);
+     fresh.dataset.eventId=e.id;fresh.dataset.signature=sig;
+     if(e.type==="tool_used"&&e.status)fresh.append(node("small","chat-agent-step-status"," · "+({success:"成功",running:"执行中",failed:"失败",error:"失败"}[e.status]||e.status)));
+     if(e.detail&&e.detail!==e.text){const more=node("details","chat-agent-step-detail");more.append(node("summary","","详情"),node("div","",e.detail));fresh.append(more)}
+     for(const file of e.files||[])fresh.append(node("small","chat-agent-file","附件："+file.name+"（在 Manus 打开）"));
+     if(row===next)next=fresh;if(row)row.replaceWith(fresh);row=fresh;eventRows.set(e.id,row)
+    }
+    if(row===next)next=next.nextSibling;else root.insertBefore(row,next)
+   }
+  }
+  const last=progress.at(-1);
+  summary.textContent=last?"工作动态 · "+String(last.text||"").replace(/\s+/g," ").slice(0,58):"工作动态";
+  timeline.hidden=!progress.length;sync(steps,progress);sync(result,reply);
+  for(const id of events.keys())if(!sorted.some(e=>e.id===id))events.delete(id)
+ }
+ async function load(){
+  if(loading||!current())return;loading=true;
+  try{
+   if(!task?.remote_id){const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,12000);if(!current())return;task=d.task;display()}
+   if(!task.remote_id){delay=Math.min(30000,delay+4000);terminal=task.state!=="提交中";if(task.result)result.textContent=String(task.result);return}
+   if(document.hidden||!visible)return;
+   const d=await api("/api/work/status",{id},55000);
+   if(!current()||command)return;
+   const sig=JSON.stringify([d.state,d.events||[]]);delay=sig===lastSignature?Math.min(delay+4000,30000):8000;lastSignature=sig;retryAt=0;
+   task={...task,state:d.state,stopReason:d.stopReason};synced=true;terminal=stopped();merge(d.events);display();
+  }catch(e){
+   if(!current())return;
+   const code=e?.code;
+   terminal=["MANUS_AUTH","MANUS_QUOTA","MODEL_RESOURCE_ISOLATION"].includes(code)||[401,403,404].includes(e?.httpStatus);
+   delay=Math.min(60000,Math.max(16000,delay*2));retryAt=e?.providerRetryAt||e?.retryAt||0;
+   showStatus("Manus · "+(terminal?humanError(e):"暂未同步到最新动态，稍后自动重试"));
+  }finally{loading=false;schedule()}
  }
  async function actStop(){
-  if(loading||!current())return;loading=true;stop.disabled=true;
-  try{await api("/api/work/stop",{id,requestId:crypto.randomUUID()},30000)}
-  catch(e){if(owner===S.user?.id)status.textContent=humanError(e)}
-  finally{loading=false;stop.disabled=false}
-  await load(false)
+  if(loading||command||!current()||!canStop())return;command=true;stop.disabled=true;clearTimeout(timer);
+  try{await api("/api/work/stop",{id,requestId:crypto.randomUUID()},30000);if(current()){task.state="停止请求已接收，待确认";display()}}
+  catch(e){if(current())showStatus("Manus · "+humanError(e))}
+  finally{command=false;stop.disabled=false;schedule()}
  }
- queueMicrotask(()=>void load(false));
+ document.addEventListener("visibilitychange",wake);window.addEventListener("online",wake);window.addEventListener("pageshow",wake);
+ observer.observe(bubble);
 }
 
 function showAttachMenu(){closeChatToolsPanel();closeReplyLevel();$("prompt").blur();$("attachMenu").hidden=false;$("attachButton").setAttribute("aria-expanded","true");syncMobileHeight()}
