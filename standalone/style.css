@@ -630,8 +630,15 @@ html.image-viewing,body.image-viewing{overflow:hidden}
 .uploaded-file-time{font-size:0.6875rem;color:var(--appearance-muted,#75828d);font-variant-numeric:tabular-nums}
 #filesDialog>.page-heading{position:relative;z-index:2;flex-shrink:0;color:var(--ink)}
 
+/* Only the settings workspace paints while it is open. Keep the home layout
+   mounted so closing settings restores the chat, focus and scroll as before. */
+body:has(> #settingsDialog[open])>#shell{visibility:hidden;opacity:0;pointer-events:none}
 /* Settings: four open groups in the existing settings dialog. */
-.workspace-view.settings-dialog[open]{background:var(--aigzt-page-bg,var(--appearance-soft,#f7f8fa)) center top/100vw 100dvh no-repeat;display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;gap:0;padding:0;overflow:hidden}
+.workspace-view.settings-dialog[open]{
+ background:var(--aigzt-page-bg,var(--appearance-soft,#f7f8fa)) center top/100vw 100dvh no-repeat;
+ background-color:var(--appearance-paper,#fff);
+ display:grid;grid-template-rows:auto minmax(0,1fr);justify-items:center;gap:0;padding:0;overflow:hidden
+}
 html.aigzt-ios-pwa .workspace-view.settings-dialog[open]{top:var(--aigzt-ios-safe-top);bottom:0;height:calc(var(--aigzt-visible-height,100dvh) - var(--aigzt-ios-safe-top));max-height:calc(var(--aigzt-visible-height,100dvh) - var(--aigzt-ios-safe-top));padding:0}
 .settings-dialog .settings-back{width:36px;height:36px;margin:0;align-self:center}
 .settings-dialog .settings-back .ui-icon svg{width:22px;height:22px}
