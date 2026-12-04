@@ -155,10 +155,25 @@ function onLayerPop(event){
 function rememberLayerScroll(el){if(!el)return;const owner=S.user?.id||null;const scroll=Array.from(el.querySelectorAll(".page-content,.settings-scroll,#modelScroll,#sourceChips,.voice-transcript,.chat-tools-body")).map(e=>({el:e,top:e.scrollTop,left:e.scrollLeft}));layerScroll.set(el,{owner,scroll});}
 function restoreLayerScroll(el){const saved=layerScroll.get(el);if(!saved||saved.owner!==(S.user?.id||null))return;requestAnimationFrame(()=>{if(!el.open||saved.owner!==(S.user?.id||null))return;for(const item of saved.scroll)if(item.el.isConnected){item.el.scrollTop=item.top;item.el.scrollLeft=item.left;}});}
 
+function positionSettingsViewport(){
+ const page=$("settingsDialog");
+ if(!page?.open)return;
+ const viewport=window.visualViewport;
+ const top=Math.max(0,Math.floor(viewport?.offsetTop||0)),height=Math.floor(viewport?.height||window.innerHeight);
+ if(height<1)return;
+ for(const [prop,value] of [["--settings-visible-top",top],["--settings-visible-height",height]]){
+  if(page.style.getPropertyValue(prop)!==value+"px")page.style.setProperty(prop,value+"px");
+ }
+}
 function show(id){
  const el=$(id);if(!el||el.open)return;
- if(el.classList.contains("workspace-view")||el.classList.contains("context-popover")){el.show();closeMenu();}
- else el.showModal();
+ if(el.classList.contains("workspace-view")||el.classList.contains("context-popover")){
+  // Settings owns its visible page. Workspace children opened from it must
+  // also go above it, rather than painting behind the native dialog.
+  if(id==="settingsDialog"||$("settingsDialog").open)el.showModal();else el.show();
+  if(id==="settingsDialog")positionSettingsViewport();
+  closeMenu();
+ }else el.showModal();
  for(let i=drawerPageOrder.length-1;i>=0;i--)if(!drawerPageOrder[i].open||drawerPageOrder[i]===el)drawerPageOrder.splice(i,1);
  drawerPageOrder.push(el);queueLayerSync();
  if(id==="searchDialog")queueChatSearch();
@@ -6144,6 +6159,10 @@ function wire(){
  document.addEventListener("gesturestart",preventPageGesture,{passive:false});
  document.addEventListener("gesturechange",preventPageGesture,{passive:false});
  window.addEventListener("resize",syncMobileHeight,{passive:true});
+ window.addEventListener("resize",positionSettingsViewport,{passive:true});
+ window.addEventListener("pageshow",positionSettingsViewport);
+ window.visualViewport?.addEventListener("resize",positionSettingsViewport,{passive:true});
+ window.visualViewport?.addEventListener("scroll",positionSettingsViewport,{passive:true});
  window.addEventListener("orientationchange",()=>{composerViewportBaseline=0;installedStableWidth=0;document.documentElement.style.removeProperty("--aigzt-pwa-height");syncMobileHeight()},{passive:true});
  if(window.visualViewport){
   window.visualViewport.addEventListener("resize",syncMobileHeight,{passive:true});
