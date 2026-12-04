@@ -827,8 +827,8 @@ async function fetchMe(){
   if(owner){void hydrateModelPreferences(owner);if(!S.connectionsLoaded)void fetchConnections();if($("modelDialog").open)void syncCatalogFavorites("models");if(S.freeToolsMode)void syncCatalogFavorites("tools")}
  }catch(e){if(epoch!==accountFetchEpoch)return;chatModelPreferenceReady=true;updateModelTitle();flashError("账号状态读取失败："+humanError(e))}
 }
-const RECENT_CHAT_LIMIT=5;
-let chatFetchSerial=0,historyScope="",historyNextCursor=null,historyLoading=false,expandedHistoryScope=null;
+const RECENT_CHAT_LIMIT=20;
+let chatFetchSerial=0,historyScope="",historyNextCursor=null,historyLoading=false;
 function chatHistoryScope(){return JSON.stringify([S.user?.id||"",S.activeProjectId||"",!!S.archivedView])}
 function chatHistoryUrl(cursor=null){
  const params=new URLSearchParams();
@@ -851,14 +851,10 @@ function combinedHistoryRows(chatRows,workRows){
 function openHistoryRecord(item){void loadChat(item.id)}
 function renderHistory(){
  const recent=$("history"),pinned=$("pinnedHistory"),pinHeading=$("pinHeading"),scroller=$("sidebarChatScroll");
- const rows=combinedHistoryRows(S.chats||[],[]),hasPinned=!S.archivedView&&rows.some(x=>!!x.pinned_at);
+ const rows=combinedHistoryRows(mergeHistoryRows([],S.chats||[]),[]),hasPinned=!S.archivedView&&rows.some(x=>!!x.pinned_at);
  const normal=rows.filter(x=>!hasPinned||!x.pinned_at);
  const compact=!S.archivedView&&!S.activeProjectId;
- const expanded=compact&&expandedHistoryScope===chatHistoryScope();
- const historyToggle=$("historyToggle");
- historyToggle.hidden=!compact||!S.user||(normal.length<=RECENT_CHAT_LIMIT&&!historyNextCursor);
- historyToggle.textContent=expanded?"收起":"查看全部";
- historyToggle.setAttribute("aria-expanded",String(expanded));
+ $("historyToggle").hidden=!compact||!S.user;
  const heading=S.archivedView?"已归档聊天":S.activeProjectId?"项目聊天":"最近记录";
  if($("historyHeading").textContent!==heading)$("historyHeading").textContent=heading;
  const navHidden=!(S.activeProjectId||S.archivedView);
@@ -883,6 +879,7 @@ function renderHistory(){
   const key=x.kind+":"+x.id,row=existing.get(key)||makeRow(x),active=S.chatId===x.id;
   if(row.classList.contains("active")!==active)row.classList.toggle("active",active);
   const name=x.title||"新对话",select=row.querySelector(".history-select"),text=row.querySelector(".history-title"),more=row.querySelector(".history-more");
+  if(active)select.setAttribute("aria-current","true");else select.removeAttribute("aria-current");
   if(text.textContent!==name)text.textContent=name;
   if(select.title!==name)select.title=name;
   const aria=name+"的操作";if(more&&more.getAttribute("aria-label")!==aria)more.setAttribute("aria-label",aria);
@@ -908,19 +905,20 @@ function renderHistory(){
  const top=scroller.scrollTop;
  reconcile(pinned,hasPinned?rows.filter(x=>x.pinned_at):[],"");
  const empty=!S.user?"登录后查看聊天记录":!rows.length?(S.archivedView?"暂无归档聊天":"暂无记录"):"";
- reconcile(recent,compact&&!expanded?normal.slice(0,RECENT_CHAT_LIMIT):normal,empty);
+ reconcile(recent,compact?normal.slice(0,RECENT_CHAT_LIMIT):normal,empty);
  if(scroller.scrollTop!==top)scroller.scrollTop=top;
  if(historyActionAnchor)positionHistoryActions();
 }
 async function fetchChats(){
  const seq=++chatFetchSerial,scope=chatHistoryScope(),sameScope=historyScope===scope;
- const targetCount=sameScope&&sidebarIsVisible()?Math.max(100,S.chats.length):100;
+ const recent=!S.archivedView&&!S.activeProjectId;
+ const targetCount=!recent&&sameScope&&sidebarIsVisible()?Math.max(100,S.chats.length):100;
  historyLoading=true;historyNextCursor=null;
  if(!S.user){historyScope=scope;historyLoading=false;S.chats=[];renderHistory();return}
  try{
   let rows=[],cursor=null;
   do{
-   const data=await api(chatHistoryUrl(cursor));
+   const data=recent&&!cursor?await api("/api/chats/recent",{}):await api(chatHistoryUrl(cursor));
    if(!currentHistoryRequest(seq,scope))return;
    rows=mergeHistoryRows(rows,data.chats||[]);
    const next=typeof data.nextCursor==="string"&&data.nextCursor!==cursor?data.nextCursor:null;
@@ -929,7 +927,7 @@ async function fetchChats(){
   }while(cursor&&rows.length<targetCount);
   if(!currentHistoryRequest(seq,scope))return;
   historyScope=scope;historyNextCursor=cursor;
-  if(!sameScope){expandedHistoryScope=null;$("sidebarChatScroll").scrollTop=0;}
+  if(!sameScope)$("sidebarChatScroll").scrollTop=0;
   S.chats=rows;renderHistory();
  }catch(e){if(currentHistoryRequest(seq,scope))flashError("聊天列表读取失败："+humanError(e))}
  finally{if(seq===chatFetchSerial)historyLoading=false}
@@ -938,7 +936,6 @@ async function loadOlderHistory(explicit=false){
  const scope=chatHistoryScope(),seq=chatFetchSerial,cursor=historyNextCursor,box=$("sidebarChatScroll");
 
  if(!S.user||historyLoading||!cursor||historyScope!==scope||!sidebarIsVisible()||(!explicit&&box.scrollHeight-box.clientHeight-box.scrollTop>120))return;
- if(!S.archivedView&&!S.activeProjectId&&expandedHistoryScope!==scope)return;
  historyLoading=true;
  try{
 
@@ -1393,8 +1390,11 @@ async function saveNote(e){
  try{const d=await api("/api/memory",{note:$("memoryInput").value.trim()});S.notes.unshift(d.note);$("memoryInput").value="";renderNotes()}
  catch(e){flashError(humanError(e))}
 }
-async function listArchived(){
- hide("settingsDialog");S.archivedView=true;S.activeProjectId=null;newChat();await fetchChats();openMenu();
+async function listArchived(fromDrawer=false){
+ if(!fromDrawer)hide("settingsDialog");
+ S.archivedView=true;S.activeProjectId=null;S.chats=[];
+ if(fromDrawer)renderHistory();else newChat();
+ await fetchChats();if(!fromDrawer)openMenu();
 }
 
 function syncHomeAmbient(){
@@ -5865,14 +5865,8 @@ function wire(){
  if(sidebarBreakpoint.addEventListener)sidebarBreakpoint.addEventListener("change",syncSidebarViewport);
  else sidebarBreakpoint.addListener?.(syncSidebarViewport);
  $("sideShade").addEventListener("click",closeMenu);
- $("navChat").addEventListener("click",()=>{S.activeProjectId=null;S.archivedView=false;newChat();void fetchChats()});
- $("historyToggle").addEventListener("click",()=>{
-  const scope=chatHistoryScope();
-  const expanding=expandedHistoryScope!==scope;
-  expandedHistoryScope=expanding?scope:null;
-  renderHistory();
-  if(expanding&&$("history").children.length<=RECENT_CHAT_LIMIT)void loadOlderHistory(true);
- });
+ $("navChat").addEventListener("click",()=>{S.activeProjectId=null;S.archivedView=false;S.chats=[];renderHistory();void fetchChats()});
+ $("historyToggle").addEventListener("click",()=>void listArchived(true));
  $("navFreeTools").addEventListener("click",()=>enterWorkspace("tools"));
  $("navDraw").addEventListener("click",()=>{openCreate()});
  $("freeToolsClose").addEventListener("click",returnWorkspace);

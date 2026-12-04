@@ -21,3 +21,40 @@ test("actions do not reopen a manually closed drawer",()=>{
  assert.match(c,/newChat\(Boolean\(anchor\)\)/);
  assert.match(c,/if\(keepDrawer!==true\)closeMenu\(\)/);
 });
+
+test("recent cleanup archives only overflow in the current account, without deleting history",()=>{
+ const {DatabaseSync}=require("node:sqlite");
+ const db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE chats(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,provider TEXT,model TEXT,updated_at INTEGER,project_id TEXT,pinned_at INTEGER,archived_at INTEGER); CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT);");
+ const route=w.slice(w.indexOf(' if(path==="/api/chats/recent"'),w.indexOf(' if(path==="/api/chats"&&req.method==="GET"){'));
+ assert.match(route,/requireUser\(user\)/);
+ assert.match(route,/env\.DB\.batch\(\[archive,page\]\)/);
+ const [archive,page]=[...route.matchAll(/env\.DB\.prepare\("([^"]+)"\)/g)].map(r=>db.prepare(r[1]));
+ const add=db.prepare("INSERT INTO chats VALUES (?,?,?,?,?,?,?,?,?)");
+ for(let i=1;i<=23;i++){const id=String(i).padStart(2,"0");add.run(id,"a",id,"deepseek","flash",5,null,0,0)}
+ add.run("p","a","p","deepseek","flash",1,null,17,0);
+ add.run("x","a","x","deepseek","flash",99,null,0,7);
+ add.run("b","b","b","deepseek","flash",0,null,0,0);
+ db.exec("INSERT INTO messages VALUES ('m','01')");
+ assert.equal(archive.run(88,"a","a").changes,3);
+ assert.deepEqual(page.all("a").map(row=>row.id),["p",...Array.from({length:20},(_,i)=>String(23-i).padStart(2,"0"))]);
+ assert.equal(page.all("b").length,1);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE chat_id='01'").get().n,1);
+ assert.equal(db.prepare("SELECT archived_at FROM chats WHERE id='x'").get().archived_at,7);
+ assert.equal(archive.run(89,"a","a").changes,0);
+
+ const restoreSql=w.match(/dbRun\(env\.DB,"(UPDATE chats SET archived_at=0,updated_at=CASE WHEN archived_at>0[^"]+)"/)[1];
+ const restore=db.prepare(restoreSql);
+ assert.equal(restore.run(91,"01","b").changes,0);
+ assert.equal(restore.run(91,"01","a").changes,1);
+ assert.equal(archive.run(92,"a","a").changes,1);
+ assert.deepEqual(page.all("a").slice(0,2).map(x=>x.id),["p","01"]);
+ assert.equal(db.prepare("SELECT archived_at FROM chats WHERE id='04'").get().archived_at,92);
+ db.close();
+});
+
+test("recent cleanup is requested only for the first ordinary history page",()=>{
+ const fetchSource=c.slice(c.indexOf("async function fetchChats("),c.indexOf("async function loadOlderHistory("));
+ assert.match(fetchSource,/const recent=!S\.archivedView&&!S\.activeProjectId/);
+ assert.match(fetchSource,/recent&&!cursor\?await api\("\/api\/chats\/recent",\{\}\):await api\(chatHistoryUrl\(cursor\)\)/);
+});

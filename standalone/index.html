@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=735-media-work-isolation"><script src="/app.js?v=735-media-work-isolation" defer></script>
+ <link rel="stylesheet" href="/style.css?v=736-recent-chat-archive"><script src="/app.js?v=736-recent-chat-archive" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -27,7 +27,7 @@
     <button type="button" class="nav-row" id="recoverWorkButton" hidden><span class="ui-icon" data-icon="briefcase" aria-hidden="true"></span><span id="recoverWorkLabel">查询上次工作任务</span></button>
     <div class="side-heading pin-heading" id="pinHeading" hidden><span>置顶聊天</span></div>
     <div id="pinnedHistory" class="pinned-history" hidden aria-label="置顶会话"></div>
-    <div class="side-heading side-chat-heading"><span id="historyHeading">最近记录</span><button class="side-caption-action" id="navChat" aria-label="全部聊天" hidden>全部</button><button class="side-caption-action" id="historyToggle" type="button" aria-controls="history" aria-expanded="false" hidden>查看全部</button><span id="chatCount" class="chat-count" hidden></span></div>
+    <div class="side-heading side-chat-heading"><span id="historyHeading">最近记录</span><button class="side-caption-action" id="navChat" aria-label="全部聊天" hidden>全部</button><button class="side-caption-action" id="historyToggle" type="button" aria-controls="history" hidden>查看归档</button><span id="chatCount" class="chat-count" hidden></span></div>
     <div id="history" class="history" aria-label="历史会话"></div>
    </div>
    <div class="sidebar-lower">

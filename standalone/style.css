@@ -61,7 +61,7 @@ a{color:inherit}
 .ui-icon svg{width:21px;height:21px;display:block;pointer-events:none}
 .icon-btn{width:39px;height:39px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink);flex:none}
 .icon-btn:not(.page-back){border-radius:12px}
-.icon-btn:not(.page-back):hover,.nav-row:hover,.history-row:hover,.project-row:hover{background:var(--hover)}
+.icon-btn:not(.page-back):hover,.nav-row:hover,.project-row:hover{background:var(--hover)}
 .small-btn{width:31px;height:31px}
 .small-btn .ui-icon svg{width:19px;height:19px}
 
@@ -77,7 +77,7 @@ a{color:inherit}
 .nav-row{min-height:40px;width:100%;display:flex;align-items:center;gap:13px;text-align:left;border-radius:10px;padding:9px 11px;color:var(--appearance-ink,#24343a);font-size:0.875rem;font-weight:480}
 .nav-row .ui-icon{color:var(--appearance-ink,#354b53)}
 .nav-row span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.nav-row:hover,.history-row:hover,.project-row:hover{background:var(--appearance-soft,#f1f3f4)}
+.nav-row:hover,.project-row:hover{background:var(--appearance-soft,#f1f3f4)}
 .side-heading{display:flex;align-items:center;justify-content:space-between;min-height:29px;padding:0 10px;color:var(--appearance-muted,#68767b);font-weight:550;font-size:0.75rem;margin-top:8px}
 .side-chat-heading{margin-top:9px}
 .side-caption-action{font-size:0.6875rem;color:var(--appearance-muted,#68777b);border-radius:6px;padding:2px 6px}
@@ -101,6 +101,8 @@ a{color:inherit}
 .project-collapse-toggle.expanded .project-chevron{transform:rotate(180deg)}
 .project-row,.history-row{display:flex;align-items:center;gap:3px;border-radius:9px;min-height:36px;padding:0 2px}
 .project-row{min-height:44px;gap:2px;padding:0 2px;border-radius:8px}
+/* A touch swipe must not leave a sticky hover resembling a second selected chat. */
+@media (hover:hover) and (pointer:fine){.history-row:hover{background:var(--appearance-soft,#f1f3f4)}}
 .history-row.active{background:var(--appearance-soft,#edf0f1)}
 .project-row.active{background:var(--appearance-soft,#eaf0f8);color:var(--appearance-blue,#24538d)}
 .project-select,.history-select{min-width:0;flex:1;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.8125rem;border-radius:8px}

@@ -1,11 +1,15 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const c=fs.readFileSync("standalone/client.js","utf8"),h=fs.readFileSync("standalone/index.html","utf8"),s=fs.readFileSync("standalone/style.css","utf8");
-test("Drawer keeps pinned chats visible and expands the recent list on request",()=>{
+test("Drawer keeps pinned chats visible, shows 20 recent, and opens the existing archive",()=>{
  assert.match(c,/reconcile\(pinned,hasPinned\?rows\.filter\(x=>x\.pinned_at\)/);
- assert.match(c,/const RECENT_CHAT_LIMIT=5;/);
- assert.match(c,/compact&&!expanded\?normal\.slice\(0,RECENT_CHAT_LIMIT\):normal/);
- assert.match(c,/expandedHistoryScope!==scope\)return/);
- assert.match(h,/id="historyToggle"[^>]+aria-controls="history"[^>]+aria-expanded="false"/);
+ assert.match(c,/const RECENT_CHAT_LIMIT=20;/);
+ assert.match(c,/compact\?normal\.slice\(0,RECENT_CHAT_LIMIT\):normal/);
+ assert.match(c,/mergeHistoryRows\(\[\],S\.chats/);
+ assert.match(c,/if\(active\)select\.setAttribute\("aria-current","true"\);else select\.removeAttribute\("aria-current"\)/);
+ assert.match(h,/id="historyToggle"[^>]+aria-controls="history"[^>]+>查看归档/);
+ assert.match(c,/listArchived\(true\)/);
+ assert.equal((s.match(/\.history-row:hover/g)||[]).length,1);
+ assert.match(s,/@media \(hover:hover\) and \(pointer:fine\)\{\.history-row:hover/);
 });
 test("sidebar actions stay anchored and preserve drawer",()=>{
  assert.match(c,/openChatActions\(x.id,more\)/);
