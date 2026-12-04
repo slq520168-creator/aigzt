@@ -58,9 +58,9 @@ test("client syntax",()=>assert.doesNotThrow(()=>new Function(c)));
 test("inline message more opens, closes on second click, dismisses outside and switches rows",()=>{
  const code=c.slice(c.indexOf("let activeMessageMore=null;"),c.indexOf("function appendMessageCopy("));
  const helpers=new Function("$",code+";return {wireMessageMore,closeOutsideMessageMore,closeMessageMore};")(id=>{assert.equal(id,"conversation");return {getBoundingClientRect:()=>({left:0,right:320,top:20})}});
- function make(){
-  const events={},attrs={},trigger={isConnected:true,addEventListener:(n,f)=>events[n]=f,setAttribute:(n,v)=>attrs[n]=v,contains:x=>x===trigger,classList:{toggle(){}},getBoundingClientRect:()=>({right:310})};
-  const style={},panel={hidden:false,contains:x=>x===panel,offsetWidth:100,parentElement:{getBoundingClientRect:()=>({left:10,top:200})},style:{setProperty:(k,v)=>style[k]=v}};
+ function make({right=310,left=10,top=200,width=100}={}){
+  const events={},attrs={},trigger={isConnected:true,addEventListener:(n,f)=>events[n]=f,setAttribute:(n,v)=>attrs[n]=v,contains:x=>x===trigger,classList:{toggle(){}},getBoundingClientRect:()=>({right})};
+  const style={},panel={hidden:false,contains:x=>x===panel,offsetWidth:width,parentElement:{getBoundingClientRect:()=>({left,top})},style:{setProperty:(k,v)=>style[k]=v}};
   helpers.wireMessageMore(trigger,panel);
   return {panel,trigger,attrs,style,click:()=>events.click()};
  }
@@ -72,14 +72,17 @@ test("inline message more opens, closes on second click, dismisses outside and s
  helpers.closeOutsideMessageMore({target:b.panel});assert.equal(b.panel.hidden,false);
  helpers.closeOutsideMessageMore({target:{}});assert.equal(b.panel.hidden,true);
  b.click();helpers.closeMessageMore();assert.equal(b.panel.hidden,true);
+ const left=make({right:20,left:0,top:22});left.click();assert.equal(left.style["--message-menu-left"],"8px");assert.equal(left.style["--message-menu-height"],"48px");
+ const right=make({right:390,left:10});right.click();assert.equal(right.style["--message-menu-left"],"202px");helpers.closeMessageMore();
  assert.match(c,/event\.key==="Escape".*closeMessageMore/);
 });
-test("message menu is a normal button and in-flow panel, never a floating details layer",()=>{
+test("message menu is an anchored button popover with bounded size and no layout shift",()=>{
  assert.match(c,/const trigger=node\("button","message-copy-btn message-more-trigger"\)/);
  assert.doesNotMatch(c,/node\("details","message-more-wrap"\)/);
- assert.match(s,/\.message-more-panel\{flex:0 0 100%;order:1;/);
+ assert.match(s,/\.message-copy-bar\{[^}]*position:relative/);
+ assert.match(s,/\.message-more-panel\{position:absolute;[^}]*left:var\(--message-menu-left,0px\)[^}]*max-height:var\(--message-menu-height,260px\)[^}]*overflow-y:auto/);
  assert.match(s,/\.message-more-panel\[hidden\]\{display:none\}/);
- assert.doesNotMatch(s,/\.message-more-panel\{[^}]*position:absolute/);
+ assert.doesNotMatch(s,/\.message-more-panel\{[^}]*position:fixed/);
 });
 
 test("confirmed right swipe opens before finger release, only once",()=>{
@@ -99,7 +102,7 @@ test("edge swipe works over chat photos without opening on interior or vertical 
  assert.equal(run("photo",12,0,120).claimed,0);
  assert.equal(run("photo",12,5,0).opens,0);
  assert.equal(run("video",12,140,0).opens,0);
- assert.match(s,/\.conversation\{[^}]*touch-action:pan-y pinch-zoom/);
+ assert.match(s,/\.conversation\{[^}]*touch-action:pan-y(?:;|})/);
 });
 
 
@@ -110,4 +113,19 @@ test("uploaded images use a compact wrapping group without changing originals or
  assert.match(s,/\.chat-user-image-attachment \.chat-upload-image\{[^}]*object-fit:contain/);
  assert.match(c,/img\.src=url;img\.alt=name;img\.loading="lazy"/);
  assert.match(c,/img\.matches\("\.chat-generated-image,\.chat-upload-image"\)/);
+});
+
+test("image zoom remains local to the preview, not the chat page",()=>{
+ const begin=c.indexOf(' const stage=$("ivStage");\n stage.addEventListener("dblclick"');
+ const end=c.indexOf("\n}\n\nfunction drawTile",begin);
+ assert.ok(begin>=0&&end>begin);
+ const handlers={},stage={dataset:{},addEventListener(n,f){handlers[n]=f}},iv={scale:1};
+ let transforms=0,prevented=0;
+ new Function("$","iv","ivDistance","ivTransform",c.slice(begin,end))(id=>{assert.equal(id,"ivStage");return stage},iv,(a,b)=>Math.abs(a.clientX-b.clientX),()=>transforms++);
+ const pinch=(x,y)=>({touches:[{clientX:x},{clientX:y}],preventDefault(){prevented++}});
+ handlers.touchstart(pinch(20,70));handlers.touchmove(pinch(20,145));
+ assert.equal(iv.scale,2.5);assert.equal(transforms,1);assert.equal(prevented,1);
+ handlers.touchend({touches:[]});assert.equal(iv.touch,null);
+ stage.dataset.kind="document";handlers.touchstart(pinch(20,70));handlers.touchmove(pinch(20,145));
+ assert.equal(transforms,1);assert.match(fs.readFileSync("standalone/index.html","utf8"),/user-scalable=no/);
 });

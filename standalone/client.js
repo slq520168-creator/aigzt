@@ -316,6 +316,8 @@ function wireDrawerGestures(){
   }
   if(!open&&touch.clientX>drawerEdgeWidth)return;
   const replyEdge=!open&&!S.freeToolsMode&&touch.clientX<=replyEdgeWidth;
+  // The wider drawer edge applies to the gutter and avatar, not to the reply body.
+  if(!open&&!S.freeToolsMode&&!replyEdge&&target instanceof Element&&target.closest(".bubble"))return;
   if(blockedTarget(target,replyEdge))return;
   let action="",direction=0;
   if(open){
