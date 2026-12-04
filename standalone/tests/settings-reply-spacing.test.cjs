@@ -24,3 +24,14 @@ test("AI reply content has no enclosing strokes, while the user bubble still rea
  assert.doesNotMatch(css,/\.chat-markdown-table[^{}]*nth-child\([^{}]+\)[^{}]*\{[^}]*background:/);
  assert.match(rule(".chat-markdown-table th"),/font-weight:650/);
 });
+test("AI reply actions keep equal icon targets without independent fills in any state",()=>{
+ const action=rule(".message.assistant>.message-copy-bar :where(.message-copy-btn)");
+ assert.match(action,/width:34px;height:34px;min-width:34px;min-height:34px/);
+ assert.match(rule(".message-copy-btn>.ui-icon,.message-copy-btn>.ui-icon svg"),/width:17px;height:17px/);
+ assert.doesNotMatch(css,/\.message\.assistant>\.message-copy-bar>\.message-copy-btn[^{}]*\{[^}]*(?:background:|box-shadow:)/);
+ assert.doesNotMatch(css,/\.message-more-panel \.message-copy-btn[^{}]*\{[^}]*background:/);
+ for(const selector of [".message-copy-btn.is-active",".message-copy-btn.is-copied",".message-continuation>button",".chat-code-copy"]){
+  assert.doesNotMatch(rule(selector),/(?:background:|box-shadow:|border:1px)/,selector);
+ }
+ assert.match(rule(".message-copy-btn:focus-visible,.message-more-trigger:focus-visible"),/outline:2px solid/);
+});
