@@ -26,12 +26,12 @@ test("auto upload forwards a large valid original PNG unchanged rather than open
 test("the existing native transport retains all ordered complete originals for auto, free and personal paths",async()=>{
  const images=[png(32,40,98),png(20,12,61),png(42,17,65)];
  const source=worker.slice(worker.indexOf("function deepVisionModel("),worker.indexOf("const visionRoutePerformance="));
- const models=[{id:"test/vision:free",free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:true}];
+ const models=[{id:"nvidia/nemotron-3.5-super-vl:free",free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:true}];
  const {planNativeChatAttachments:plan,attachNativeChatParts:attach}=new Function("listModels","toB64",source+"\nreturn {planNativeChatAttachments,attachNativeChatParts}")(
   async()=>({models}),x=>Buffer.from(x).toString("base64"));
  const files=images.map((img,i)=>({key:String(i),type:"image/png",size:img.length}));
  const env={OPENROUTER_FREE_KEY:"test-only-key",MEDIA:{get:async key=>{const img=images[Number(key)];return {size:img.length,arrayBuffer:async()=>Uint8Array.from(img).buffer}}}};
- for(const [provider,model] of [["free","free:auto"],["openrouter","test/vision:free"],["openai","gpt-4.1-mini"],["deepseek","deepseek-flash"]]){
+ for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron-3.5-super-vl:free"],["openai","gpt-4.1-mini"],["deepseek","deepseek-flash"]]){
   const result=await plan(env,provider,model,files);const part=attach([{role:"user",content:"Compare the images"}],result.parts)[0].content;
   assert.equal(part.length,4);assert.equal(part[0].text,"Compare the images");
   for(const [i,item] of part.slice(1).entries())assert.equal(crypto.createHash("sha256").update(Buffer.from(item.image_url.url.split(",")[1],"base64")).digest("hex"),crypto.createHash("sha256").update(images[i]).digest("hex"));

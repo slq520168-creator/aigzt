@@ -1,0 +1,52 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const w=fs.readFileSync('standalone/worker.js','utf8');
+const source=w.slice(w.indexOf('const visionRoutePerformance='),w.indexOf('function legacyQueryPrompt('));
+const names=['nvidia/nemotron-3.5-super-vl:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'];
+const routeKey='vision:groq:qwen/qwen3.8-27b';
+const images=n=>Array.from({length:n},(_,i)=>({type:'image_url',image_url:{url:'fixture-original-'+i}}));
+const plan=n=>({visionOnly:true,groqCandidate:true,candidates:[...names,'openrouter/free'],parts:images(n)});
+function fixture(call,state){
+ let writes=[];
+ const fn=new Function('callExternal','freeRouteStates','freeRouteFailure','freeRouteRecover','sha','chatOutputBudget',source+'\nreturn autoFreeAttachmentReply')(
+  call,async()=>state||new Map(),async(_e,key,status)=>writes.push([key,status]),async()=>{},async()=>'local',()=>600);
+ return {go:n=>fn({GROQ_FREE_KEY:'auto-groq',OPENROUTER_FREE_KEY:'auto-router'},plan(n),[], 'short',null,()=>60000),writes};
+}
+test('named existing visual endpoints alone receive ordered whole originals',async()=>{
+ const calls=[],f=fixture(async(provider,model,key,_m,_c,_t,_o,_s,_i,_n,parts,_d,zeroOnly)=>{
+  calls.push({provider,model,key,parts,zeroOnly});
+  if(calls.length===1)throw Object.assign(Error('empty'),{code:'UPSTREAM_EMPTY'});
+  return {content:'valid result'};
+ },new Map([[routeKey,{cool_until:Date.now()+30000}]]));
+ assert.equal((await f.go(2)).content,'valid result');
+ assert.deepEqual(calls.map(x=>x.model),names);
+ assert.ok(calls.every(x=>x.provider==='openrouter'&&x.zeroOnly&&x.key==='auto-router'));
+ assert.deepEqual(calls[1].parts,images(2));
+ assert.deepEqual(f.writes,[],'an empty stream must not be stored as a provider outage');
+});
+test('all visual routes on site cooldown are not called or reported as upstream',async()=>{
+ const state=new Map([routeKey,...names.map(x=>'vision:'+x)].map(k=>[k,{cool_until:Date.now()+30000}]));
+ const f=fixture(()=>assert.fail('no calls during local cooldown'),state);
+ await assert.rejects(f.go(1),e=>e.code==='MODEL_COOLDOWN'&&e.retrySource==='internal'&&!e.providerRetryAt);
+});
+test('non-retryable image error never consumes another route',async()=>{
+ let count=0;
+ const f=fixture(()=>{count++;throw Object.assign(Error('bad image'),{code:'ATTACHMENT_UNSUPPORTED',status:415,upstreamStatus:400});});
+ await assert.rejects(f.go(1),{code:'ATTACHMENT_UNSUPPORTED'});
+ assert.equal(count,1);assert.deepEqual(f.writes,[]);
+});
+test('provider 429 and shared quota survive exhaustion as provider evidence',async()=>{
+ let calls=0;
+ const f=fixture(()=>{calls++;throw Object.assign(Error('shared upstream queue'),{code:'SHARED_QUOTA',status:429,upstreamStatus:429,retrySource:'provider',limitKind:'upstream_provider_shared_pool'});});
+ await assert.rejects(f.go(1),e=>e.code==='SHARED_QUOTA'&&e.upstreamStatus===429&&e.retrySource==='provider'&&!e.providerRetryAt);
+ assert.equal(calls,3);
+});
+
+test('image format errors stay distinct from vendor rate limits only on free vision path',()=>{
+ const code=w.slice(w.indexOf('function classifyModelFailure('),w.indexOf('async function readChatCompletionStream('));
+ const classify=new Function('freeRetrySeconds',code+'\nreturn modelFailureFromPayload')(()=>null);
+ const format=classify(400,{error:{code:'invalid_image'}},'groq',new Headers(),Date.now(),true);
+ assert.equal(format.code,'ATTACHMENT_UNSUPPORTED');assert.equal(format.status,415);
+ assert.equal(classify(400,{error:{code:'invalid_image'}},'groq',new Headers()).code,'UPSTREAM_ERROR');
+ const quota=classify(429,{error:{metadata:{limit_source:'openrouter_free_tier_daily'}}},'openrouter',new Headers());
+ assert.equal(quota.code,'SHARED_QUOTA');assert.equal(quota.retrySource,'provider');assert.equal(quota.providerRetryAt,undefined);
+});
