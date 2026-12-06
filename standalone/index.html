@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=745-targeted-startup-reads"><script src="/app.js?v=745-targeted-startup-reads" defer></script>
+ <link rel="stylesheet" href="/style.css?v=746-file-preview-navigation"><script src="/app.js?v=746-file-preview-navigation" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -416,10 +416,10 @@
   </section>
   </div>
  </dialog>
-<div id="imageViewer" class="image-viewer" hidden role="dialog" aria-modal="true" aria-label="图片查看" tabindex="-1">
+<dialog id="imageViewer" class="image-viewer" aria-label="文件预览">
  <button type="button" id="ivClose" aria-label="返回上一页" class="page-back"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button>
  <div class="iv-header"><span id="ivName"></span><a id="ivDownload" download aria-label="下载文件">下载</a></div><div id="ivStage" class="iv-stage" tabindex="0" aria-label="双击放大、左右切换、下滑关闭"><img id="ivImage" alt="图片预览" draggable="false"><div id="ivDocument" class="iv-document" hidden></div></div>
  <span id="ivCounter"></span>
  <div class="iv-footer"><button id="ivPrev" type="button" aria-label="上一张">‹</button><div id="ivThumbs" class="iv-thumbs" aria-label="缩略图"></div><button id="ivNext" type="button" aria-label="下一张">›</button></div>
- </div></body>
+ </dialog></body>
 </html>
