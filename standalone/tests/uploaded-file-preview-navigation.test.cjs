@@ -49,3 +49,15 @@ test("explicit private downloads cannot be served as inline image navigation",()
  assert.match(client,/it\.privateFile\?it\.src\+"\?download=1":it\.src/);
  })();
 });
+
+test("opening the saved chat anchors once at the bottom without overriding manual scrolling",()=>{
+ const viewport={scrollTop:0,scrollHeight:700,hidden:false};let frame;
+ const context=vm.createContext({$:()=>viewport,S:{user:{id:"owner"},chatId:"one"},chatOpenEpoch:2,requestAnimationFrame:f=>{frame=f}});
+ vm.runInContext(part("function placeOpenedChatAtBottom(","async function loadChat(")+'\nplaceOpenedChatAtBottom("one","owner",2)',context);
+ assert.equal(viewport.scrollTop,700);
+ viewport.scrollHeight=850;frame();assert.equal(viewport.scrollTop,850);
+ vm.runInContext('placeOpenedChatAtBottom("one","owner",2)',context);
+ viewport.scrollTop=300;viewport.scrollHeight=900;frame();assert.equal(viewport.scrollTop,300);
+ assert.match(client,/if\(!messageId\)placeOpenedChatAtBottom\(id,owner,epoch\)/);
+ assert.match(client,/loadChat\(item\.chat_id,\{messageId:item\.message_id\}\)/);
+});

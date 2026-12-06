@@ -1410,7 +1410,7 @@ async function toggleSavedMessages(){
    const label=kind+" · "+(item.title||"对话")+" · "+String(item.preview||"").replace(/\s+/g," ").slice(0,85);
    const button=iconButton("bookmark",label,async()=>{
     hide("settingsDialog");
-    await loadChat(item.chat_id);
+    if(!await loadChat(item.chat_id,{messageId:item.message_id}))return;
     const wanted=Array.from($("messageList").querySelectorAll(".message")).find(x=>x.dataset.messageId===item.message_id);
     if(wanted)wanted.scrollIntoView({behavior:"smooth",block:"center"});
     else flashError("该消息不在当前加载范围，已打开对应聊天");
@@ -3372,7 +3372,16 @@ function startCoding(){
  $("prompt").value="请帮我完成以下编程需求，提供完整可运行的代码、错误处理和验证步骤：\n";
  $("prompt").focus();
 }
-async function loadChat(id){
+function placeOpenedChatAtBottom(id,owner,epoch){
+ const viewport=$("conversation");
+ viewport.scrollTop=viewport.scrollHeight;
+ const position=viewport.scrollTop;
+ // Correct the first layout only; don't pull back a reader who has already scrolled.
+ requestAnimationFrame(()=>{
+  if(epoch===chatOpenEpoch&&S.chatId===id&&S.user?.id===owner&&!viewport.hidden&&Math.abs(viewport.scrollTop-position)<1)viewport.scrollTop=viewport.scrollHeight;
+ });
+}
+async function loadChat(id,{messageId=null}={}){
  if(S.busy)return;
  stopWorkAnimation();closeChatToolsPanel();
  
@@ -3393,6 +3402,8 @@ async function loadChat(id){
   // A chat's saved provider is historical; viewing it must not overwrite the active selection.
   updateModelTitle();
   renderHistory();closeMenu();
+  if(!messageId)placeOpenedChatAtBottom(id,owner,epoch);
+  return true;
  }catch(e){if(epoch===chatOpenEpoch&&S.user?.id===owner)flashError("会话读取失败："+humanError(e))}
  finally{if(epoch===chatOpenEpoch)chatOpenLoading=false}
 }
