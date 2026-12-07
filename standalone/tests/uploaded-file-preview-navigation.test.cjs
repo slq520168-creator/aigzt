@@ -50,14 +50,25 @@ test("explicit private downloads cannot be served as inline image navigation",()
  })();
 });
 
-test("opening the saved chat anchors once at the bottom without overriding manual scrolling",()=>{
- const viewport={scrollTop:0,scrollHeight:700,hidden:false};let frame;
- const context=vm.createContext({$:()=>viewport,S:{user:{id:"owner"},chatId:"one"},chatOpenEpoch:2,requestAnimationFrame:f=>{frame=f}});
- vm.runInContext(part("function placeOpenedChatAtBottom(","async function loadChat(")+'\nplaceOpenedChatAtBottom("one","owner",2)',context);
- assert.equal(viewport.scrollTop,700);
+test("opening a saved chat follows late reply pictures, without overriding manual scrolling",()=>{
+ const handlers=new Map(),events=[];
+ const viewport={scrollTop:0,scrollHeight:700,clientHeight:400,hidden:false,addEventListener(k,fn){handlers.set(k,fn)}};
+ const messages={};let frame,resize,disconnected=0;
+ class ResizeObserver{constructor(cb){resize=cb}observe(el){events.push(el)}disconnect(){disconnected++}}
+ const context=vm.createContext({$:id=>id==="conversation"?viewport:messages,S:{user:{id:"owner"},chatId:"one"},chatOpenEpoch:2,cancelOpenedChatAnchor:null,AbortController,ResizeObserver,requestAnimationFrame:f=>{frame=f}});
+ const open=()=>vm.runInContext('placeOpenedChatAtBottom("one","owner",2)',context);
+ vm.runInContext(part("function placeOpenedChatAtBottom(","async function loadChat("),context);
+ open();assert.equal(viewport.scrollTop,700);
+ assert.deepEqual(events,[messages,viewport]);
  viewport.scrollHeight=850;frame();assert.equal(viewport.scrollTop,850);
- vm.runInContext('placeOpenedChatAtBottom("one","owner",2)',context);
- viewport.scrollTop=300;viewport.scrollHeight=900;frame();assert.equal(viewport.scrollTop,300);
+ // A cached image arrives after the first animation frame, then decoding gives it real height.
+ viewport.scrollHeight=900;resize();assert.equal(viewport.scrollTop,900);
+ viewport.scrollHeight=1250;resize();assert.equal(viewport.scrollTop,1250);
+ open();viewport.scrollTop=300;viewport.scrollHeight=1400;frame();assert.equal(viewport.scrollTop,300);
+ viewport.scrollHeight=1600;resize();assert.equal(viewport.scrollTop,300);
+ open();handlers.get("wheel")({deltaY:-15});viewport.scrollHeight=1750;resize();assert.equal(viewport.scrollTop,1600);
+ open();context.chatOpenEpoch=3;viewport.scrollHeight=1900;resize();assert.equal(viewport.scrollTop,1750);
+ assert.equal(disconnected,4);
  assert.match(client,/if\(!messageId\)placeOpenedChatAtBottom\(id,owner,epoch\)/);
  assert.match(client,/loadChat\(item\.chat_id,\{messageId:item\.message_id\}\)/);
 });

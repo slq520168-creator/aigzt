@@ -3350,10 +3350,10 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
  }
  return row;
 }
-let chatOpenEpoch=0,chatOpenLoading=false;
+let chatOpenEpoch=0,chatOpenLoading=false,cancelOpenedChatAnchor=null;
 function newChat(keepDrawer=false){
  stopWorkAnimation();closeChatToolsPanel();chatTools.taskId="";chatTools.taskChatId=null;
- ++chatOpenEpoch;chatOpenLoading=false;
+ cancelOpenedChatAnchor?.();++chatOpenEpoch;chatOpenLoading=false;
  stopDictation(true);
  closeMessageMore();
  stopMessageReader();if(voiceSession.active||voiceSession.reading){voiceStop();hide("voiceDialog")}
@@ -3373,18 +3373,46 @@ function startCoding(){
  $("prompt").focus();
 }
 function placeOpenedChatAtBottom(id,owner,epoch){
- const viewport=$("conversation");
- viewport.scrollTop=viewport.scrollHeight;
- const position=viewport.scrollTop;
- // Correct the first layout only; don't pull back a reader who has already scrolled.
+ cancelOpenedChatAnchor?.();
+ const viewport=$("conversation"),messages=$("messageList"),listeners=new AbortController();
+ let active=true,observer,lastHeight,lastViewportHeight,lastTop,touchY;
+ const valid=()=>epoch===chatOpenEpoch&&S.chatId===id&&S.user?.id===owner&&!S.busy;
+ const stop=()=>{
+  active=false;observer?.disconnect();listeners.abort();
+  if(cancelOpenedChatAnchor===stop)cancelOpenedChatAnchor=null;
+ };
+ const follow=()=>{
+  if(!active)return;
+  if(!valid()){stop();return}
+  if(viewport.hidden||!viewport.clientHeight)return;
+  viewport.scrollTop=viewport.scrollHeight;
+  lastHeight=viewport.scrollHeight;lastViewportHeight=viewport.clientHeight;lastTop=viewport.scrollTop;
+ };
+ cancelOpenedChatAnchor=stop;
+ const opts={passive:true,signal:listeners.signal};
+ // Geometry can change well after the first frame when a reply image is restored or decoded.
+ // Stay at the latest message until the reader intentionally scrolls away.
+ viewport.addEventListener("scroll",()=>{
+  if(!valid()||(viewport.scrollHeight===lastHeight&&viewport.clientHeight===lastViewportHeight&&viewport.scrollTop<lastTop-2))stop();
+ },opts);
+ viewport.addEventListener("wheel",e=>{if(e.deltaY<0)stop()},opts);
+ viewport.addEventListener("touchstart",e=>{touchY=e.touches.length===1?e.touches[0].clientY:null},opts);
+ viewport.addEventListener("touchmove",e=>{if(touchY!=null&&e.touches.length===1&&e.touches[0].clientY>touchY+5)stop()},opts);
+ if(typeof ResizeObserver==="function"){
+  observer=new ResizeObserver(follow);
+  observer.observe(messages);observer.observe(viewport);
+ }
+ follow();
  requestAnimationFrame(()=>{
-  if(epoch===chatOpenEpoch&&S.chatId===id&&S.user?.id===owner&&!viewport.hidden&&Math.abs(viewport.scrollTop-position)<1)viewport.scrollTop=viewport.scrollHeight;
+  if(viewport.scrollTop<lastTop-2&&viewport.scrollHeight-viewport.clientHeight-viewport.scrollTop>2)stop();
+  else follow();
  });
 }
 async function loadChat(id,{messageId=null}={}){
  if(S.busy)return;
  stopWorkAnimation();closeChatToolsPanel();
  
+ cancelOpenedChatAnchor?.();
  const epoch=++chatOpenEpoch,owner=S.user?.id;chatOpenLoading=true;
  stopDictation(true);
  closeMessageMore();
@@ -4788,7 +4816,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  const requestId=retryContext?.requestId||crypto.randomUUID();
  let submittedPayload=null;
- ++chatOpenEpoch;
+ cancelOpenedChatAnchor?.();++chatOpenEpoch;
  if(!S.user){show("authDialog");return}
  if(submittedMode!=="text"&&!prompt){flashError("请输入图片生成描述");return}
  // Request routing is independent of the selected model preference.
