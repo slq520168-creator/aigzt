@@ -45,6 +45,7 @@ const ICONS={plug:'<path d="M12 22v-5M9 7V3m6 4V3M7 7h10v5a5 5 0 0 1-10 0V7Zm-2 
  clapperboard:'<rect x="3" y="10" width="18" height="11" rx="2"/><path d="M3 10V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4M7 4l4 6M15 4l4 6"/><path d="m10 13 5 3-5 3z"/>',
  'chevron-down':'<path d="m6 9 6 6 6-6"/>',
  'chevron-right':'<path d="m9 18 6-6-6-6"/>',
+ star:'<path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9L12 3Z"/>',
  history:'<path d="M3 12a9 9 0 1 1 9 9 9.75 9.75 0 0 1-6.74-2.74L3 15"/><path d="M3 21v-6h6"/><path d="M12 7v5l4 2"/>',
  database:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>',
  ellipsis:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -79,7 +80,7 @@ const ICON_GRADIENTS={blue:["#4e78e6","#32b2c8"],teal:["#2498bd","#30c1a1"],viol
 const ICON_TONES={
  menu:"blue","panel-left":"blue",layers:"violet",zap:"amber","list-checks":"violet",x:"slate",plus:"teal",
  "square-pen":"blue",search:"teal","message-circle":"teal",compass:"teal",paperclip:"blue",link:"teal",
- "circle-user":"violet",settings:"slate",folder:"amber",languages:"blue",scan:"teal",film:"violet",clapperboard:"rose","chevron-down":"slate",ellipsis:"slate",
+ "circle-user":"violet",settings:"slate",folder:"amber",languages:"blue",scan:"teal",star:"amber",film:"violet",clapperboard:"rose","chevron-down":"slate",ellipsis:"slate",
  palette:"rose",camera:"blue",image:"rose",blocks:"violet","arrow-up":"teal",mic:"teal",
  "brain-circuit":"violet",video:"rose","code-2":"blue","sliders-horizontal":"violet",pin:"amber",archive:"slate",trash:"rose",
  bookmark:"violet","refresh-cw":"blue","thumbs-up":"teal","thumbs-down":"rose","volume-2":"blue",share:"teal",download:"blue","file-text":"slate",info:"slate","log-out":"rose"
@@ -3612,6 +3613,10 @@ function arrangeModelsByCapability(models){
  text.sort((a,b)=>b.score-a.score);
  return [...vision,...text.map(row=>row.m),...other];
 }
+function quickModelBadge(icon,title){
+ const badge=iconSlot(icon);badge.classList.add("quick-model-badge");
+ badge.title=title;badge.setAttribute("role","img");badge.setAttribute("aria-label",title);renderIcons(badge);return badge;
+}
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
  const scope=selectedChatMode,scrollTop=menu.scrollTop;menu.replaceChildren();
@@ -3621,10 +3626,14 @@ function renderQuickModels(){
  const ranked=arrangeModelsByCapability(unique).map(m=>({m,vision:modelAcceptsNativeImage(modelRoute(m),m.id,m)}));
  positionQuickModels();
  if(!ranked.length){menu.append(node("p","quick-model-empty","暂无可选模型"));return}
+ const favorites=new Set(readFavorites("models").map(item=>item.key));
  for(const {m,vision} of ranked){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
-  const badge=iconSlot("scan");badge.classList.add("quick-model-vision");badge.hidden=!vision;
-  if(vision){badge.title="支持识图";badge.setAttribute("role","img");badge.setAttribute("aria-label","支持识图");renderIcons(badge)}
-  button.append(badge);button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});menu.append(button)}
+  const badges=node("span","quick-model-badges");
+  if(favorites.has(modelFavoriteKey(m)))badges.append(quickModelBadge("star","已收藏"));
+  if(modelHealth(modelRoute(m),m.id).last>0)badges.append(quickModelBadge("history","已成功使用"));
+  if(vision)badges.append(quickModelBadge("scan","支持识图"));
+  if(badges.children.length)button.append(badges);
+  button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});menu.append(button)}
  menu.scrollTop=scrollTop;
 }
 function updateComposerModel(){
@@ -4010,7 +4019,7 @@ function overlayFavoriteOps(items,ops){
 }
 function refreshFavoriteView(kind,scope){
  if(favoriteScope(kind)!==scope)return;
- if(kind==="models"&&$("modelDialog").open)renderModels();
+ if(kind==="models"){if($("modelDialog").open)renderModels();renderQuickModels()}
  if(kind==="tools"&&S.freeToolsMode)renderFreeTools();
 }
 async function syncCatalogFavorites(kind,force=false){
@@ -6291,6 +6300,7 @@ function wire(){
   if(menu.parentElement!==document.body)document.body.append(menu);
   menu.hidden=false;menu.scrollTop=0;$("composerModelName").setAttribute("aria-expanded","true");
   restorePublicCatalog();renderQuickModels();void loadModelHistory();void loadCatalog().then(renderQuickModels);
+  if(S.user&&!favoriteLastSync.has(favoriteScope("models")))void syncCatalogFavorites("models");
  });
  window.addEventListener("resize",positionQuickModels,{passive:true});
  window.visualViewport?.addEventListener("resize",positionQuickModels,{passive:true});

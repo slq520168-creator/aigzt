@@ -33,18 +33,22 @@ test("a receipt wait can be interrupted and a foreign run cannot reset a newer b
  t.stopComposerRun();await assert.rejects(p,{code:"USER_STOPPED"});
  const newer=t.beginComposerRun("owner");t.finishComposerRun(old);assert.equal(t.btn.dataset.action,"stop");t.finishComposerRun(newer);
 });
-test("quick-switch marks only currently supported image-input models and preserves selection",()=>{
+test("quick-switch distinguishes favorites, successful use and vision without changing order or selection",()=>{
  function elem(){return {hidden:false,children:[],dataset:{},classList:{toggle(){},add(){}},setAttribute(k,v){this[k]=v},append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},addEventListener(){}}}
  const menu=elem();
  const S={provider:"openrouter",model:"has-image",modelTitle:"Image"};
  const rows=[{id:"text-only",provider:"openrouter",type:"text",inputImages:false},{id:"has-image",provider:"openrouter",type:"text",inputImages:true},{id:"openrouter/free",provider:"openrouter",type:"text",inputImages:true},{id:"image-output-only",provider:"openrouter",type:"text",outputImages:true},{id:"also-vision",provider:"openrouter",type:"text",inputImages:true},{id:"model-pro",provider:"openrouter",type:"text"}];
- const global={S,$:()=>menu,selectedChatMode:"free",allModels:()=>rows,modelCatalogScope:()=>"free",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:()=>({last:0}),modelIsSelected:m=>m.id===S.model,positionQuickModels(){},node(_tag,_cls,value){return {...elem(),value}},modelLogo:()=>elem(),iconSlot:()=>elem(),renderIcons(){}};
+ const global={S,$:()=>menu,selectedChatMode:"free",allModels:()=>rows,modelCatalogScope:()=>"free",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:(_provider,id)=>({last:id==="model-pro"||id==="has-image"?123:0}),readFavorites:()=>[{key:"openrouter\0has-image"},{key:"openrouter\0text-only"},{key:"groq\0image-output-only"}],modelFavoriteKey:m=>m.provider+"\0"+m.id,modelIsSelected:m=>m.id===S.model,positionQuickModels(){},node(_tag,_cls,value){return {...elem(),value}},modelLogo:()=>elem(),iconSlot:()=>elem(),renderIcons(){}};
  vm.runInNewContext(block("function modelCapability(","function modelSortGroup(")+block("function modelAcceptsNativeImage(","function updateComposerModel(")+";renderQuickModels()",global);
  assert.deepEqual(menu.children.map(b=>b.children[1].value),["has-image","also-vision","model-pro","text-only","openrouter/free","image-output-only"]);
  const byName=id=>menu.children.find(b=>b.children[1].value===id);
- assert.equal(byName("has-image").children.at(-1)["aria-label"],"支持识图");
- assert.equal(byName("has-image").children.at(-2).value,"✓");
- for(const id of ["text-only","openrouter/free","image-output-only"])assert.equal(byName(id).children.at(-1).hidden,true);
+ const labels=id=>byName(id).children[3]?.children.map(b=>b["aria-label"])||[];
+ assert.deepEqual(labels("has-image"),["已收藏","已成功使用","支持识图"]);
+ assert.deepEqual(labels("also-vision"),["支持识图"]);
+ assert.deepEqual(labels("model-pro"),["已成功使用"]);
+ assert.deepEqual(labels("text-only"),["已收藏"]);
+ assert.equal(byName("has-image").children[2].value,"✓");
+ for(const id of ["openrouter/free","image-output-only"])assert.deepEqual(labels(id),[]);
 });
 
 test("stopping during authorization lookup releases the composer without waiting or sending a chat",async()=>{
