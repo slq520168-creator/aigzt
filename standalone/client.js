@@ -547,7 +547,7 @@ const providerRoute=p=>p==="free"||["freetext","freewan","freeloop"].includes(p)
 const providerRouteLabel=p=>({official:"官方直连",third:"第三方",free:"免费线路",unknown:"其他线路"})[providerRoute(p)];
 const modelRoute=m=>m.availableWith==="openrouter-key"?"openrouter":m.provider;
 const CHAT_PROVIDER_LABELS=Object.freeze({free:"免费自动",freetext:"LTX",freewan:"Wan",freeloop:"Wan",openrouter:"OpenRouter",groq:"Groq",openai:"OpenAI",claude:"Claude",gemini:"Gemini",grok:"Grok",qwen:"千问",cerebras:"Cerebras",deepseek:"DeepSeek",yandex:"Yandex",gigachat:"GigaChat",runway:"Runway",luma:"Luma",vidu:"Vidu"});
-function providerLabel(p){if(customProviderId(p))return S.savedProviders[p]?.name||"自定义模型";return Object.hasOwn(CHAT_PROVIDER_LABELS,p)?CHAT_PROVIDER_LABELS[p]:$("keyProvider")?.querySelector('option[value="'+p+'"]')?.textContent||p}
+function providerLabel(p){if(p==="site-gemini")return "Google Gemini";if(customProviderId(p))return S.savedProviders[p]?.name||"自定义模型";return Object.hasOwn(CHAT_PROVIDER_LABELS,p)?CHAT_PROVIDER_LABELS[p]:$("keyProvider")?.querySelector('option[value="'+p+'"]')?.textContent||p}
 const SITE_BRAND_ICON="/app-icon-192.png?v=58";
 function brandMark(src,name,site=false){
  const mark=node("span","provider-brand-mark"+(site?" site-brand-mark":""));mark.setAttribute("aria-hidden","true");
@@ -597,7 +597,7 @@ function renderProviderPicker(){
   }list.append(heading,grid);
  }
 }
-function connected(p){return !!(S.savedProviders[p]||S.keys[p])}
+function connected(p){return p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
 function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"连接";b.classList.toggle("connected-button",ok)}
 function refreshKeyPanel(){
  const provider=$("keyProvider").value,rec=S.savedProviders[provider],site=KEY_SITES[provider];
@@ -673,6 +673,7 @@ async function fetchConnections(){
  return flight.promise;
 }
 function isFreeModel(provider,model){
+ if(provider==="site-gemini")return model==="gemini-3.5-flash-lite";
  if(provider==="free")return true;
  if(typeof model!=="string")return false;
  if(provider==="openrouter")return model==="openrouter/free"||model.endsWith(":free");
@@ -4878,7 +4879,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
  if(submittedMode==="text"&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
   if(requestChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return;
-  if(!S.connectionsLoaded&&!connected(S.provider)){
+  if(S.provider!=="site-gemini"&&!S.connectionsLoaded&&!connected(S.provider)){
    const selectedProvider=S.provider,selectedModel=S.model,viewEpoch=chatOpenEpoch,owner=S.user?.id;
    const preflight=beginComposerRun(owner);
    try{
@@ -4887,9 +4888,21 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    finally{finishComposerRun(preflight)}
    if(S.busy||chatOpenLoading||viewEpoch!==chatOpenEpoch||owner!==S.user?.id||S.provider!==selectedProvider||S.model!==selectedModel||$("prompt").value.trim()!==prompt)return;
   }
-  if(!connected(S.provider)||(!isFreeModel(S.provider,S.model)&&!S.allowPaid)){openKeyPanel(S.provider);return}
+  if(S.provider!=="site-gemini"&&(!connected(S.provider)||(!isFreeModel(S.provider,S.model)&&!S.allowPaid))){openKeyPanel(S.provider);return}
  }
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
+ let geminiFreeConsent;
+ if(requestProvider==="site-gemini"){
+  if(!connected(requestProvider)){flashError("Gemini 免费线路暂不可用，请切换其他自由模式模型");return}
+  if(S.attachments.length||continueFrom||S.activeProjectId){flashError("Gemini 免费线路只接收本轮文字，不接收附件、项目或续写；草稿已保留。");return}
+  const owner=String(S.user?.id||""),consentKey="aigzt:gemini-free:18plus-text-v1:"+owner;
+  let accepted=false;try{accepted=sessionStorage.getItem(consentKey)==="1"}catch{}
+  if(!accepted){
+   if(!window.confirm("仅限柬埔寨成年用户。Google 可能使用本轮文字及回复改进服务，并由人工审核。请勿输入个人、敏感或保密信息。确认已满 18 岁并同意使用此线路？"))return;
+   try{sessionStorage.setItem(consentKey,"1")}catch{}
+  }
+  geminiFreeConsent="18plus-text-v1";
+ }
  if(submittedMode==="text"&&requestChatMode!=="auto"&&imageAttachments.length&&!agentTurn){
   const advertised=requestProvider==="openrouter"?S.remoteModels.find(m=>m.id===requestModel):null;
   if(!modelAcceptsNativeImage(requestProvider,requestModel,advertised)){
@@ -4962,7 +4975,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
@@ -5181,6 +5194,7 @@ const PUBLIC_MODEL_CACHE="aigzt:public-model-catalog:v2";
 let catalogError="",catalogCacheLoaded=false;
 function validCatalogRows(rows){return Array.isArray(rows)?rows.filter(m=>m&&typeof m.id==="string"&&m.id.length>0&&typeof m.provider==="string"&&typeof m.type==="string"):[]}
 function applyPublicCatalog(d){
+ const site=d.siteModel;S.siteModel=site?.provider==="site-gemini"&&site.id==="gemini-3.5-flash-lite"&&site.siteProvided===true?site:null;
  const routes=validCatalogRows(d.freeModels);if(routes.length)S.freeModels=routes.map(m=>({...m,provider:"free"}));
  const tier=validCatalogRows(d.freeTierModels).filter(m=>m.freeTier===true&&m.requiresPersonalKey===true&&["groq","gemini"].includes(m.provider)&&m.type==="text");if(tier.length)S.freeTierModels=tier;
  const rows=validCatalogRows(d.models);
@@ -5286,7 +5300,7 @@ function allModels(){
  const index=new Map(),key=m=>m.provider+"\0"+m.id;
  const shared=S.sharedFreeModels||[],sharedIds=new Set(shared.map(m=>m.sharedModel));
  const remote=S.remoteModels.filter(m=>!sharedIds.has(m.id)||Boolean(S.savedProviders?.openrouter));
- for(const m of [...S.freeModels,...shared,...remote,...S.freeTierModels,{provider:"replicate",id:"comfyui/any-comfyui-workflow",name:"ComfyUI · Replicate",type:"image",free:false,ownKey:true,requiresPersonalKey:true}])if(!index.has(key(m)))index.set(key(m),m);
+ for(const m of [...S.freeModels,...(S.siteModel?[S.siteModel]:[]),...shared,...remote,...S.freeTierModels,{provider:"replicate",id:"comfyui/any-comfyui-workflow",name:"ComfyUI · Replicate",type:"image",free:false,ownKey:true,requiresPersonalKey:true}])if(!index.has(key(m)))index.set(key(m),m);
  for(const [provider,items] of Object.entries(S.connected)){
   for(const x of items){
    if(!x.id)continue;const k=provider+"\0"+x.id,old=index.get(k);
@@ -5524,8 +5538,8 @@ function renderModels(){
   const row=node("div","model-row"+(selected?" selected":"")),info=node("div","model-info"),title=node("strong","",item.name||item.id);
   if(selected){row.setAttribute("aria-current","true");row.setAttribute("aria-label","当前聊天模型："+(item.name||item.id))}
   const saved=S.savedProviders[via],verified=!!saved?.verified,blocked=unavailableChatModel(via,item.id),rank=ranks.get(item);
-  const priceLabel=item.freeTier?"个人免费":item.free===true?"限额免费":via==="openrouter"&&item.inputPrice!=null&&item.outputPrice!=null?"付费":"按账号";
-  title.replaceChildren(modelLogo(item),node("span","model-name",item.name||item.id));const line=node("div","model-compact-line"),status=blocked?"不可用":via==="free"?"共享":verified?"已连接":saved?"待验证":"未连接";
+  const priceLabel=item.siteProvided?"站点免费":item.freeTier?"个人免费":item.free===true?"限额免费":via==="openrouter"&&item.inputPrice!=null&&item.outputPrice!=null?"付费":"按账号";
+  title.replaceChildren(modelLogo(item),node("span","model-name",item.name||item.id));const line=node("div","model-compact-line"),status=blocked?"不可用":via==="free"||item.siteProvided?"共享":verified?"已连接":saved?"待验证":"未连接";
   line.append(node("span","",priceLabel+" · "),node("span",verified&&!blocked?"model-linked":"",status));
   const skills=modelSkills(item);if(skills.length)line.append(node("span","model-compact-skills"," · "+skills.join(" · ")));
   if(item.custom&&saved?.custom){
@@ -5541,7 +5555,7 @@ function renderModels(){
   const autoPool=scope==="auto"&&item.type==="text"&&item.id!=="free:auto";
   const voiceKind=via==="xiaomi"&&item.type==="audio"?({ "mimo-v2.5-asr":"asr","mimo-v2.5-tts":"tts"}[item.id]||""):"";
   const actionable=["text","image"].includes(item.type)||!!voiceKind,restriction=catalogModeRestriction(item);
-  const button=node("button","model-action",blocked?"不可用":!actionable?"暂不支持":selected?"✓ 已选定":restriction|| (via==="replicate"?(verified&&saved?.consent?"使用":"连接"):item.type!=="text"?"使用":via==="free"||verified?"选择":"连接"));
+  const button=node("button","model-action",blocked?"不可用":!actionable?"暂不支持":selected?"✓ 已选定":restriction|| (via==="replicate"?(verified&&saved?.consent?"使用":"连接"):item.type!=="text"?"使用":via==="free"||item.siteProvided||verified?"选择":"连接"));
   button.disabled=!!blocked||!actionable||selected||!!restriction||autoPool||!!item.favoriteMissing&&!connected(via);
   if(voiceKind&&!blocked&&!restriction){button.textContent=verified?(voiceKind==="asr"?"语音识别":"语音播报"):"连接"}else if(item.type==="audio"&&!actionable&&!blocked){button.textContent="独立音频";button.title="此模型需要专用音频参数，不能作为聊天模型"}
   if(autoPool&&!blocked){button.textContent="自动调度";button.title="由自动模式统一调度，不单独锁定"}
