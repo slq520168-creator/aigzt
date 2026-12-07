@@ -37,9 +37,10 @@ test("quick-switch marks only currently supported image-input models and preserv
  function elem(){return {hidden:false,children:[],dataset:{},classList:{toggle(){},add(){}},setAttribute(k,v){this[k]=v},append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},addEventListener(){}}}
  const menu=elem();
  const S={provider:"openrouter",model:"has-image",modelTitle:"Image"};
- const rows=[{id:"has-image",provider:"openrouter",type:"text",inputImages:true},{id:"text-only",provider:"openrouter",type:"text",inputImages:false},{id:"openrouter/free",provider:"openrouter",type:"text",inputImages:true},{id:"image-output-only",provider:"openrouter",type:"text",outputImages:true}];
+ const rows=[{id:"text-only",provider:"openrouter",type:"text",inputImages:false},{id:"has-image",provider:"openrouter",type:"text",inputImages:true},{id:"openrouter/free",provider:"openrouter",type:"text",inputImages:true},{id:"image-output-only",provider:"openrouter",type:"text",outputImages:true},{id:"also-vision",provider:"openrouter",type:"text",inputImages:true},{id:"model-pro",provider:"openrouter",type:"text"}];
  const global={S,$:()=>menu,selectedChatMode:"free",allModels:()=>rows,modelCatalogScope:()=>"free",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:()=>({last:0}),modelIsSelected:m=>m.id===S.model,positionQuickModels(){},node(_tag,_cls,value){return {...elem(),value}},modelLogo:()=>elem(),iconSlot:()=>elem(),renderIcons(){}};
- vm.runInNewContext(block("function modelAcceptsNativeImage(","function updateComposerModel(")+";renderQuickModels()",global);
+ vm.runInNewContext(block("function modelCapability(","function modelSortGroup(")+block("function modelAcceptsNativeImage(","function updateComposerModel(")+";renderQuickModels()",global);
+ assert.deepEqual(menu.children.map(b=>b.children[1].value),["has-image","also-vision","model-pro","text-only","openrouter/free","image-output-only"]);
  const byName=id=>menu.children.find(b=>b.children[1].value===id);
  assert.equal(byName("has-image").children.at(-1)["aria-label"],"支持识图");
  assert.equal(byName("has-image").children.at(-2).value,"✓");

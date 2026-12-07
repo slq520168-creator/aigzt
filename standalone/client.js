@@ -3602,8 +3602,15 @@ function modelAcceptsNativeImage(provider,model,entry=null){
  if(provider==="openai")return /^(?:gpt-4o(?:-mini)?|gpt-4\.1(?:-mini|-nano)?|gpt-5(?:-mini|-nano|-pro|\.(?:1|2|3|4|5|6)(?:-pro|-mini|-nano)?)?|gpt-6(?:-(?:astra|sol|luna)|\.[12]-(?:astra|sol|terra))|o3(?:-pro)?|o4-mini)(?:-20\d{2}-\d{2}-\d{2})?$/i.test(model);
  return false;
 }
-function quickModelRank({vision,rateLimited,visionAt}){
- return rateLimited?3:vision&&visionAt>0?0:vision?1:2;
+function arrangeModelsByCapability(models){
+ const vision=[],text=[],other=[];
+ for(const m of models){
+  if(m.type!=="text"){other.push(m);continue}
+  if(modelAcceptsNativeImage(modelRoute(m),m.id,m)){vision.push(m);continue}
+  text.push({m,score:modelCapability(m).score});
+ }
+ text.sort((a,b)=>b.score-a.score);
+ return [...vision,...text.map(row=>row.m),...other];
 }
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
@@ -3611,16 +3618,7 @@ function renderQuickModels(){
  const rows=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope&&modeModelAllowed(modelRoute(m),m.id));
  if(S.provider&&S.model&&scope!=="auto"&&modeModelAllowed(S.provider,S.model)&&!rows.some(m=>modelRoute(m)===S.provider&&m.id===S.model))rows.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
  const seen=new Set(),unique=rows.filter(m=>{const k=modelRoute(m)+"\0"+m.id;if(seen.has(k))return false;seen.add(k);return true});
- const now=Date.now();
- const ranked=unique.map(m=>{
-  const provider=modelRoute(m),health=modelHealth(provider,m.id,now);
-  const vision=modelAcceptsNativeImage(provider,m.id,m);
-  return {m,health,vision,rank:quickModelRank({...health,vision})};
- });
- ranked.sort((a,b)=>a.rank-b.rank||
-  (a.rank===0?b.health.visionAt-a.health.visionAt:0)||
-  Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))||
-  b.health.last-a.health.last||String(a.m.name||a.m.id).localeCompare(String(b.m.name||b.m.id),"zh-CN"));
+ const ranked=arrangeModelsByCapability(unique).map(m=>({m,vision:modelAcceptsNativeImage(modelRoute(m),m.id,m)}));
  positionQuickModels();
  if(!ranked.length){menu.append(node("p","quick-model-empty","暂无可选模型"));return}
  for(const {m,vision} of ranked){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
@@ -5521,7 +5519,8 @@ function renderModels(){
  }
  // The current selection always leads matching results, followed by successful routes and capability.
  const ranks=new Map(visible.map(m=>[m,modelOrdering(m)]));
- visible.sort((a,b)=>{if(S.source==="favorites")return favoriteRank.get(modelFavoriteKey(a))-favoriteRank.get(modelFavoriteKey(b));const x=ranks.get(a),y=ranks.get(b);return (scope==="personal"&&S.source==="all"?Number(!!b.custom)-Number(!!a.custom):0)||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||(S.source==="recent"?y.health.last-x.health.last:0)||Number(modelIsSelected(b))-Number(modelIsSelected(a))||x.group-y.group||y.tier.score-x.tier.score||y.health.last-x.health.last||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||Number(providerRoute(modelRoute(b))==="official")-Number(providerRoute(modelRoute(a))==="official")||a.id.localeCompare(b.id)});
+ if((scope==="free"||scope==="personal")&&S.source!=="favorites"&&S.source!=="recent")visible=arrangeModelsByCapability(visible);
+ else visible.sort((a,b)=>{if(S.source==="favorites")return favoriteRank.get(modelFavoriteKey(a))-favoriteRank.get(modelFavoriteKey(b));const x=ranks.get(a),y=ranks.get(b);return (scope==="personal"&&S.source==="all"?Number(!!b.custom)-Number(!!a.custom):0)||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||(S.source==="recent"?y.health.last-x.health.last:0)||Number(modelIsSelected(b))-Number(modelIsSelected(a))||x.group-y.group||y.tier.score-x.tier.score||y.health.last-x.health.last||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||Number(providerRoute(modelRoute(b))==="official")-Number(providerRoute(modelRoute(a))==="official")||a.id.localeCompare(b.id)});
  const unique=new Set();visible=visible.filter(m=>{const key=modelRoute(m)+"\0"+m.id;if(unique.has(key))return false;unique.add(key);return true});
  const count=visible.length,shown=visible.slice(0,(S.modelPage+1)*60);
  const countEl=$("modelCount"),countLabel=layout.compact?"总数 "+layout.total:count+" 个";
