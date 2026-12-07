@@ -3595,6 +3595,7 @@ function positionQuickModels(){
 }
 function modelAcceptsNativeImage(provider,model,entry=null){
  if(!model||model==="openrouter/free")return false;
+ if(provider==="site-gemini")return model==="gemini-3.5-flash-lite"&&S.siteModel?.inputImages===true;
  if(provider==="openrouter")return entry?.inputImages===true;
  if(provider==="deepseek")return deepVisionModel(model);
  if(provider==="groq")return model==="qwen/qwen3.8-27b";
@@ -4894,14 +4895,14 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  let geminiFreeConsent;
  if(requestProvider==="site-gemini"){
   if(!connected(requestProvider)){flashError("Gemini 免费线路暂不可用，请切换其他自由模式模型");return}
-  if(S.attachments.length||continueFrom||S.activeProjectId){flashError("Gemini 免费线路只接收本轮文字，不接收附件、项目或续写；草稿已保留。");return}
-  const owner=String(S.user?.id||""),consentKey="aigzt:gemini-free:18plus-text-v1:"+owner;
+  if(continueFrom||S.activeProjectId){flashError("Gemini 免费线路只分析本轮发送的内容，不读取项目或续写资料；草稿已保留。");return}
+  const owner=String(S.user?.id||""),consentKey="aigzt:gemini-free:18plus-media-v2:"+owner;
   let accepted=false;try{accepted=sessionStorage.getItem(consentKey)==="1"}catch{}
   if(!accepted){
-   if(!window.confirm("仅限柬埔寨成年用户。Google 可能使用本轮文字及回复改进服务，并由人工审核。请勿输入个人、敏感或保密信息。确认已满 18 岁并同意使用此线路？"))return;
+   if(!window.confirm("仅限柬埔寨成年用户。Google 可能用本轮文字、附件和回复改进服务，并由人工审核。请勿发送个人、敏感或保密内容。确认已满 18 岁并同意使用此线路？"))return;
    try{sessionStorage.setItem(consentKey,"1")}catch{}
   }
-  geminiFreeConsent="18plus-text-v1";
+  geminiFreeConsent="18plus-media-v2";
  }
  if(submittedMode==="text"&&requestChatMode!=="auto"&&imageAttachments.length&&!agentTurn){
   const advertised=requestProvider==="openrouter"?S.remoteModels.find(m=>m.id===requestModel):null;
