@@ -2964,7 +2964,7 @@ async function toggleMessageTranslation(row,source,button){
 }
 
 function messageQuestion(row){
- let previous=row?.previousElementSibling||(!row?.isConnected?$("messageList").lastElementChild:null);
+ let previous=row?.previousElementSibling||(!row?.isConnected&&row?.parentNode?.nodeType!==11?$("messageList").lastElementChild:null);
  while(previous&&!previous.classList.contains("user"))previous=previous.previousElementSibling;
  return String(previous?.dataset.sourceText||"");
 }
@@ -3267,7 +3267,7 @@ function markImageMessage(row,active){
  if(active&&!tag){tag=node("span","image-message-tag","作图");row.append(tag)}
  else if(!active&&tag)tag.remove();
 }
-function appendMessage(role,content,model,existingRow=null,incomplete=false,messageId=null,saved=false,feedback=0,usage=null,createdAt=null,replyImages=[]){
+function appendMessage(role,content,model,existingRow=null,incomplete=false,messageId=null,saved=false,feedback=0,usage=null,createdAt=null,replyImages=[],mount=$("messageList")){
  const row=existingRow||node("div","message "+role),bubble=existingRow?.querySelector(".bubble")||node("div","bubble");
  if(existingRow){
   row.querySelector(":scope > .message-copy-bar")?.remove();
@@ -3275,6 +3275,8 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   messageTranslations.delete(row);
   delete bubble.dataset.imageFinalizing;
  }
+ const detachedMount=!existingRow&&mount!==$("messageList");
+ if(detachedMount)mount.append(row);
  if(messageId)row.dataset.messageId=messageId;
  if(Number(createdAt)>0)row.dataset.createdAt=String(createdAt);else if(!row.dataset.createdAt&&!existingRow&&String(content||"").trim())row.dataset.createdAt=String(Date.now());
  row.dataset.saved=saved?"1":(row.dataset.saved||"0");
@@ -3289,7 +3291,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   restoreWorkTrace(row,usage);
   if(model==="GIF动图")row.dataset.mediaFormat="gif";else if(model==="贴纸")row.dataset.mediaFormat="sticker";
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
-  if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow)$("messageList").append(row);return row}
+  if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow&&!detachedMount)mount.append(row);return row}
   const pending=String(content||"").match(/^\[\[aigzt:image-job:([0-9a-f-]{36})\]\]$/i);
   if(pending){const kind=CHAT_VIDEO_MODELS.has(model)?"video":"image";row.dataset.messageKind=kind;row.dataset.usedModel=typeof model==="string"?model:"";bubble.replaceChildren();if(model==="贴纸")void restoreDeviceMedia(bubble,messageId||pending[1],"image","",pending[1]).then(found=>{if(!found&&bubble.isConnected)row.remove()});else if(existingRow)renderImageJob(bubble,pending[1]);else void restoreDeviceMedia(bubble,messageId||pending[1],kind,"",pending[1]).then(found=>{if(!found&&bubble.isConnected)renderImageJob(bubble,pending[1])})}
   const picture=String(content||"").match(/^!\[生成图片\]\((\/api\/files\/[0-9a-f-]{36})\)$/);
@@ -3341,9 +3343,9 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   // Keep the sent-message copy action below its bubble, not inside the text background.
   appendMessageCopy(row,content);
  }
- if(!existingRow)$("messageList").append(row);
+ if(!existingRow&&!detachedMount)mount.append(row);
   if(role==="user")updateUserMessageFold(row);
-  const viewport=$("conversation");
+  const viewport=mount===$("messageList")?$("conversation"):null;
  if(viewport&&!viewport.hidden){
   const nearBottom=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<150;
   if(row.dataset.readFromStart!=="1"&&(nearBottom||role==="user"))viewport.scrollTop=viewport.scrollHeight;
@@ -3351,6 +3353,43 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
  return row;
 }
 let chatOpenEpoch=0,chatOpenLoading=false,cancelOpenedChatAnchor=null;
+function appendStoredChatMessage(m,mount){
+ let incomplete=false;try{incomplete=Boolean(JSON.parse(m.usage_json||"null")?.incomplete)}catch{}
+ return appendMessage(m.role,m.body,m.model,null,incomplete,m.id,Boolean(m.saved),m.feedback,m.usage_json,m.created_at,[],mount);
+}
+function chatMessagesPath(id,cursor=null,messageId=null){
+ const params=new URLSearchParams();
+ if(cursor)params.set("before",cursor);
+ if(messageId)params.set("focusMessage",messageId);
+ const query=params.toString();
+ return "/api/chats/"+encodeURIComponent(id)+(query?"?"+query:"");
+}
+function olderChatMessagesButton(id,owner,epoch,cursor){
+ const button=node("button","history-select older-chat-messages","加载更早消息");
+ button.type="button";
+ let before=cursor;
+ button.addEventListener("click",async()=>{
+  const current=()=>button.isConnected&&epoch===chatOpenEpoch&&S.user?.id===owner&&S.chatId===id;
+  if(!current()||button.disabled||!before)return;
+  button.disabled=true;
+  try{
+   const data=await api(chatMessagesPath(id,before),undefined,12000);
+   if(!current())return;
+   cancelOpenedChatAnchor?.();
+   const list=$("messageList"),viewport=$("conversation"),height=viewport.scrollHeight,top=viewport.scrollTop;
+   const seen=new Set(Array.from(list.querySelectorAll(".message[data-message-id]"),row=>row.dataset.messageId));
+   const fragment=document.createDocumentFragment();
+   const added=[];
+   for(const m of data.messages||[])if(!seen.has(m.id)){added.push(appendStoredChatMessage(m,fragment));seen.add(m.id)}
+   button.after(fragment);for(const row of added)if(row.classList.contains("user"))updateUserMessageFold(row);
+   before=typeof data.olderCursor==="string"&&data.olderCursor!==before?data.olderCursor:null;
+   if(!before)button.remove();
+   viewport.scrollTop=Math.max(0,top+viewport.scrollHeight-height);
+  }catch(e){if(current())flashError("更早消息读取失败："+humanError(e))}
+  finally{button.disabled=false}
+ });
+ return button;
+}
 function newChat(keepDrawer=false){
  stopWorkAnimation();closeChatToolsPanel();chatTools.taskId="";chatTools.taskChatId=null;
  cancelOpenedChatAnchor?.();++chatOpenEpoch;chatOpenLoading=false;
@@ -3421,10 +3460,13 @@ async function loadChat(id,{messageId=null}={}){
  if(S.freeToolsMode)setFreeToolsMode(false);
  
  try{
-  const v=await api("/api/chats/"+id,undefined,12000);
+  const v=await api(chatMessagesPath(id,null,messageId),undefined,12000);
   if(epoch!==chatOpenEpoch||S.user?.id!==owner||S.busy)return;
   S.chatId=id;chatTools.taskId="";chatTools.taskChatId=null;for(const m of v.messages){const t=String(m.body||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(m.role==="assistant"&&t){chatTools.taskId=t[1];chatTools.taskChatId=id}}restoreChatInputMode();disposeChatAgentCards();$("messageList").replaceChildren();hideWelcome();
-  for(const m of v.messages){let incomplete=false;try{incomplete=Boolean(JSON.parse(m.usage_json||"null")?.incomplete)}catch{}appendMessage(m.role,m.body,m.model,null,incomplete,m.id,Boolean(m.saved),m.feedback,m.usage_json,m.created_at)}
+  const list=$("messageList");
+  if(v.olderCursor)list.append(olderChatMessagesButton(id,owner,epoch,v.olderCursor));
+  for(const m of v.messages)appendStoredChatMessage(m);
+  if(v.focused){const latest=node("button","history-select latest-chat-messages","返回最新消息");latest.type="button";latest.addEventListener("click",()=>void loadChat(id));list.append(latest)}
   // Existing project chats stay in the normal history; do not filter new chats into old projects.
   S.activeProjectId=null;
   // A chat's saved provider is historical; viewing it must not overwrite the active selection.
@@ -4737,7 +4779,7 @@ async function continueTextReply(row,original,button,handoff=false){
   }
   if(row.isConnected&&S.chatId===chatId){
    let saved=null;
-   if(!["SITE_RATE_LIMIT","MODEL_COOLDOWN","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY"].includes(e?.code))try{const data=await api("/api/chats/"+chatId,undefined,7000);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
+   if(!["SITE_RATE_LIMIT","MODEL_COOLDOWN","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY"].includes(e?.code))try{const data=await api(chatMessagesPath(chatId,null,row.dataset.messageId),undefined,7000);saved=data.messages?.find(m=>m.id===row.dataset.messageId&&m.body!==original)}catch{}
    if(saved){delete row._continuationPayload;delete row._continuationPending;let incomplete=false;try{incomplete=!!JSON.parse(saved.usage_json||"null")?.incomplete}catch{}delete row.dataset.usage;appendMessage("assistant",saved.body,saved.model,row,incomplete,saved.id,!!saved.saved,saved.feedback,saved.usage_json,saved.created_at)}
    else {
     if(chatRetryState(e)==="REQUEST_RETRYABLE"||handoff&&["WORK_HANDOFF_SCOPE","WORK_HANDOFF_NOT_READY","WORK_HANDOFF_NO_QUOTA","WORK_HANDOFF_PERMISSION"].includes(e?.code)){delete row._continuationPayload;delete row._continuationPending;}
