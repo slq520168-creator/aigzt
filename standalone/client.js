@@ -3648,10 +3648,21 @@ function updateComposerModel(){
 function updateModelTitle(){
  updateComposerModel();refreshChatModeUI();
 }
+let geminiConsentOwner="";
+function geminiConsentKey(owner){return "aigzt:gemini-free:18plus-media-v2:"+owner}
+function geminiRouteAccepted(){
+ const owner=String(S.user?.id||"");if(!owner)return false;
+ try{return geminiConsentOwner===owner||sessionStorage.getItem(geminiConsentKey(owner))==="1"}catch{return geminiConsentOwner===owner}
+}
+function acceptGeminiRoute(){
+ const owner=String(S.user?.id||"");if(!owner)return false;
+ geminiConsentOwner=owner;try{sessionStorage.setItem(geminiConsentKey(owner),"1")}catch{}return true;
+}
 function setModel(row){
  if(row.type==="video"||retiredVideoModel(row.provider,row.id)||catalogModeRestriction(row))return;
  if(row.provider==="replicate"){chooseReplicateImage();return}
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
+ if(route==="site-gemini"&&!geminiRouteAccepted()){openModels(false,"free");return}
  if(unavailableChatModel(route,row.id)){flashError("此模型当前不可调用，请选择其他模型");return}
  if(row.type!=="text"&&!(row.type==="image"&&row.availableWith==="openrouter-key"&&row.outputImages)){
   if(row.type==="audio")return;
@@ -4896,12 +4907,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(requestProvider==="site-gemini"){
   if(!connected(requestProvider)){flashError("Gemini 免费线路暂不可用，请切换其他自由模式模型");return}
   if(continueFrom||S.activeProjectId){flashError("Gemini 免费线路只分析本轮发送的内容，不读取项目或续写资料；草稿已保留。");return}
-  const owner=String(S.user?.id||""),consentKey="aigzt:gemini-free:18plus-media-v2:"+owner;
-  let accepted=false;try{accepted=sessionStorage.getItem(consentKey)==="1"}catch{}
-  if(!accepted){
-   if(!window.confirm("仅限柬埔寨成年用户。Google 可能用本轮文字、附件和回复改进服务，并由人工审核。请勿发送个人、敏感或保密内容。确认已满 18 岁并同意使用此线路？"))return;
-   try{sessionStorage.setItem(consentKey,"1")}catch{}
-  }
+  if(!geminiRouteAccepted()){openModels(false,"free");return}
   geminiFreeConsent="18plus-media-v2";
  }
  if(submittedMode==="text"&&requestChatMode!=="auto"&&imageAttachments.length&&!agentTurn){
@@ -5524,7 +5530,7 @@ function renderModels(){
  const retry=$("modelCatalogRetry");retry.hidden=!catalogError;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
  $("moreModels").hidden=count<=shown.length;
  const list=$("modelList"),viewKey=[scope,S.source,S.filter,S.query].join("|");
- const signature=viewKey+"|"+(S.user?.id||"")+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
+ const signature=viewKey+"|"+(S.user?.id||"")+"|"+(scope==="free"&&geminiRouteAccepted()?"gemini-accepted":"")+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
  const dialog=$("modelScroll"),previousTop=list.dataset.viewKey===viewKey?dialog.scrollTop:0;
  const previousSignature=list.dataset.renderSignature,oldLength=list.childElementCount;
@@ -5535,7 +5541,7 @@ function renderModels(){
  if(!shown.length){list.append(node("p","hint",S.source==="favorites"?"暂无符合当前筛选的收藏模型":S.source==="recent"?"暂无成功记录，切换全部模型即可选择":!$("modelRegionLinks").hidden?"暂无符合当前筛选的已列出模型，可在上方连接对应服务商获取真实目录":catalogError?"目录暂未加载成功，请重试目录":S.loadedCatalog?"暂无符合条件的模型，请切换筛选":"模型目录加载中；免费自动仍可使用"));dialog.scrollTop=previousTop;return}
  const rows=document.createDocumentFragment();
  for(const item of (appendOnly?shown.slice(oldLength):shown)){
-  const via=modelRoute(item),selected=modelIsSelected(item);
+  const via=modelRoute(item),geminiConsentPending=via==="site-gemini"&&!geminiRouteAccepted(),selected=modelIsSelected(item)&&!geminiConsentPending;
   const row=node("div","model-row"+(selected?" selected":"")),info=node("div","model-info"),title=node("strong","",item.name||item.id);
   if(selected){row.setAttribute("aria-current","true");row.setAttribute("aria-label","当前聊天模型："+(item.name||item.id))}
   const saved=S.savedProviders[via],verified=!!saved?.verified,blocked=unavailableChatModel(via,item.id),rank=ranks.get(item);
@@ -5552,6 +5558,10 @@ function renderModels(){
    const detail=node("button","model-detail-link","详情");detail.type="button";detail.addEventListener("click",()=>modelDetail(item,via,priceLabel,rank,verified,saved,blocked));line.append(detail);
   }
   info.append(title,line);
+  if(geminiConsentPending){
+   const note=node("div","small-note","请勿发送隐私或保密内容 · "),terms=node("a","model-detail-link","Google 条款");
+   terms.href="https://ai.google.dev/gemini-api/docs/terms#data-use-unpaid";terms.target="_blank";terms.rel="noopener noreferrer";note.append(terms);info.append(note);
+  }
   if(scope==="personal"){const links=modelProviderDashboard(via);if(links)info.append(links)}
   const autoPool=scope==="auto"&&item.type==="text"&&item.id!=="free:auto";
   const voiceKind=via==="xiaomi"&&item.type==="audio"?({ "mimo-v2.5-asr":"asr","mimo-v2.5-tts":"tts"}[item.id]||""):"";
@@ -5562,7 +5572,11 @@ function renderModels(){
   if(autoPool&&!blocked){button.textContent="自动调度";button.title="由自动模式统一调度，不单独锁定"}
   if(restriction)button.title="请在顶部切换至"+restriction;
   if(item.favoriteMissing&&!connected(via))button.textContent="待目录确认";
-  if(actionable&&!blocked&&!restriction&&!autoPool&&(!item.favoriteMissing||connected(via)))button.addEventListener("click",()=>voiceKind?selectMiMoVoice(voiceKind):setModel(item));
+  if(geminiConsentPending&&!button.disabled)button.textContent="年满18岁并选择";
+  if(actionable&&!blocked&&!restriction&&!autoPool&&(!item.favoriteMissing||connected(via)))button.addEventListener("click",()=>{
+   if(geminiConsentPending&&!acceptGeminiRoute())return;
+   if(voiceKind)selectMiMoVoice(voiceKind);else setModel(item);
+  });
   row.append(info,favoriteButton("models",modelFavoriteEntry(item),renderModels,favoriteRank.has(modelFavoriteKey(item))),button);rows.append(row);
  }
  list.append(rows);

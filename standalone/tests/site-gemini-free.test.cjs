@@ -33,3 +33,24 @@ test("Gemini keeps whole image order, and sends PDF inline without URLs or filen
  assert.throws(()=>convert([{type:"image_url",image_url:{url:"https://example.com/secret.png"}}]),{code:"ATTACHMENT_UNSUPPORTED"});
  assert.throws(()=>convert([{type:"file",file:{file_data:"data:image/png;base64,YQ=="}}]),{code:"ATTACHMENT_UNSUPPORTED"});
 });
+
+test("site Gemini wire uses exactly one user content even though common history prepends a clock context",()=>{
+ const build=new Function(block("function geminiInlineParts","async function planNativeChatAttachments")+";return siteGeminiWireBody")();
+ const pic={type:"image_url",image_url:{url:"data:image/png;base64,YQ=="}},pdf={type:"file",file:{file_data:"data:application/pdf;base64,Yg=="}};
+ const input=[{role:"user",body:"Current turn, including the current CSV text only."}];
+ const body=build(input,[pic,pdf],256);
+ assert.equal(body.contents.length,1);
+ assert.deepEqual(body.contents[0],{role:"user",parts:[{text:input[0].body},{inlineData:{mimeType:"image/png",data:"YQ=="}},{inlineData:{mimeType:"application/pdf",data:"Yg=="}}]});
+ assert.throws(()=>build([{role:"system",body:"private"},...input],[pic],256),{code:"MODEL_UNAVAILABLE"});
+ const call=block("async function callExternal","const FREE_ROUTER_SOURCE_IDS");
+ assert.match(call,/siteGeminiTurn\?\[\]:chatProviderHistory\(messages\)/);
+ assert.match(call,/body=siteGeminiTurn\?siteGeminiWireBody\(messages,inputParts,maxTokens\)/);
+ assert.doesNotMatch(call,/Gemini 站点附件只接受本轮请求/);
+});
+test("Gemini consent uses a choice in the existing list, never a send-time confirmation dialog",()=>{
+ const c=fs.readFileSync(p.join(__dirname,"../client.js"),"utf8");
+ const send=c.slice(c.indexOf("let geminiFreeConsent;"),c.indexOf("if(submittedMode",c.indexOf("let geminiFreeConsent;")));
+ assert.match(send,/if\(!geminiRouteAccepted\(\)\)\{openModels\(false,"free"\);return\}/);
+ assert.doesNotMatch(send,/confirm\(/);
+ assert.match(c,/geminiConsentPending&&!acceptGeminiRoute\(\)/);
+});
