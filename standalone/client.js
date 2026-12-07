@@ -3464,8 +3464,20 @@ async function loadChat(id,{messageId=null}={}){
   if(epoch!==chatOpenEpoch||S.user?.id!==owner||S.busy)return;
   S.chatId=id;chatTools.taskId="";chatTools.taskChatId=null;for(const m of v.messages){const t=String(m.body||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(m.role==="assistant"&&t){chatTools.taskId=t[1];chatTools.taskChatId=id}}restoreChatInputMode();disposeChatAgentCards();$("messageList").replaceChildren();hideWelcome();
   const list=$("messageList");
-  if(v.olderCursor)list.append(olderChatMessagesButton(id,owner,epoch,v.olderCursor));
   for(const m of v.messages)appendStoredChatMessage(m);
+  if(v.olderCursor){
+   const older=olderChatMessagesButton(id,owner,epoch,v.olderCursor);
+   if(v.focused)list.prepend(older);
+   else{
+    older.textContent="当前显示最新 "+v.messages.length+" 条，更早的消息仍在记录中 · 加载更早消息";
+    older.addEventListener("click",()=>{
+     if(!older.isConnected)return;
+     const viewport=$("conversation"),top=viewport.scrollTop;
+     list.prepend(older);older.textContent="加载更早消息";viewport.scrollTop=top;
+    },{once:true,capture:true});
+    list.append(older);
+   }
+  }
   if(v.focused){const latest=node("button","history-select latest-chat-messages","返回最新消息");latest.type="button";latest.addEventListener("click",()=>void loadChat(id));list.append(latest)}
   // Existing project chats stay in the normal history; do not filter new chats into old projects.
   S.activeProjectId=null;
