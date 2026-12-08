@@ -63,5 +63,5 @@ test("one existing picker uses vertical scroll, full names and a check; selectio
  assert.match(render,/closeQuickModels\(\);composerCatalogMode=scope;setModel\(m\)/);
  const select=slice("function setModel(row){","let viewportLayoutFrame");
  assert.doesNotMatch(select,/\$\("prompt"\)\.value\s*=|S.attachments\s*=/);
- assert.match(js,/const margin=Math.min\(12,height\/12\),panelHeight=Math.round\(height\*2\/3\)/);
+ assert.match(js,/panelHeight=Math.max\(1,Math.min\(Math.round\(height\*2\/3\),bottom-firstY\)\)/);
 });

@@ -3617,13 +3617,24 @@ function positionQuickModels(){
  const menu=$("composerQuickModels"),trigger=$("composerModelName");if(!menu||menu.hidden||!trigger)return;
  const viewport=window.visualViewport,width=viewport?.width||window.innerWidth,height=viewport?.height||window.innerHeight;
  const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
- const margin=Math.min(12,height/12),panelHeight=Math.round(height*2/3);
- // Use the visible viewport (including an on-screen keyboard), not the frosted composer's containing block.
+ const margin=Math.min(12,height/12);
+ const style=getComputedStyle(menu);
+ const safeTop=parseFloat(style.getPropertyValue("--quick-safe-top"))||0,safeBottom=parseFloat(style.getPropertyValue("--quick-safe-bottom"))||0;
+ const firstY=Math.ceil(Math.max(top,safeTop)+margin),lastY=Math.floor(top+height-safeBottom-margin);
+ const triggerY=Math.floor(trigger.getBoundingClientRect().top-6);
+ // A transient iOS viewport offset can put the trigger outside the visible rectangle.
+ const bottom=Math.min(lastY,triggerY>firstY?triggerY:lastY);
+ const panelHeight=Math.max(1,Math.min(Math.round(height*2/3),bottom-firstY));
  const panelWidth=Math.min(36*parseFloat(getComputedStyle(document.documentElement).fontSize),width-2*margin);
  menu.style.setProperty("--quick-model-x",Math.round(left+(width-panelWidth)/2)+"px");
- menu.style.setProperty("--quick-model-y",Math.round(Math.max(top+margin,Math.min(top+height-panelHeight-margin,trigger.getBoundingClientRect().top-panelHeight-6)))+"px");
+ menu.style.setProperty("--quick-model-y",Math.max(firstY,bottom-panelHeight)+"px");
  menu.style.setProperty("--quick-model-height",panelHeight+"px");
  menu.style.setProperty("--quick-model-width",Math.max(1,Math.round(panelWidth))+"px");
+}
+let quickModelPositionFrame=0;
+function queueQuickModelPosition(){
+ if(quickModelPositionFrame||$("composerQuickModels")?.hidden!==false)return;
+ quickModelPositionFrame=requestAnimationFrame(()=>{quickModelPositionFrame=0;positionQuickModels()});
 }
 function modelAcceptsNativeImage(provider,model,entry=null){
  if(!model||model==="openrouter/free")return false;
@@ -3795,6 +3806,7 @@ function syncMobileHeight(){
     if(stable>0&&stable!==prior)root.style.setProperty("--aigzt-pwa-height",stable+"px");
    }
   }
+  positionQuickModels();
  });
 }
 
@@ -6343,8 +6355,9 @@ function wire(){
   menu.hidden=false;menu.scrollTop=0;$("composerModelName").setAttribute("aria-expanded","true");
   restorePublicCatalog();renderQuickModels();
  });
- window.addEventListener("resize",positionQuickModels,{passive:true});
- window.visualViewport?.addEventListener("resize",positionQuickModels,{passive:true});
+ window.addEventListener("resize",queueQuickModelPosition,{passive:true});
+ window.visualViewport?.addEventListener("resize",queueQuickModelPosition,{passive:true});
+ window.visualViewport?.addEventListener("scroll",queueQuickModelPosition,{passive:true});
  document.addEventListener("click",e=>{if(!$("composerQuickModels").hidden&&!$("composerQuickModels").contains(e.target)&&!$("composerModelName").contains(e.target))closeQuickModels()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposerMode();closeQuickModels()}});
  $("sendBtn").addEventListener("click",e=>{if(activeComposerRun){e.preventDefault();stopComposerRun()}});
