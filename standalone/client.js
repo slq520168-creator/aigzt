@@ -3736,11 +3736,12 @@ function renderQuickModels(){
  for(const m of modelsWithUsageHistory(scope,catalog)){
   const route=modelRoute(m),key=route+"\0"+m.id;
   if(seen.has(key))continue;
-  const status=modelListStatus(m),selectable=!m.unlisted&&quickModelRouteSelectable(route)&&route!=="free"&&route!=="replicate"&&connected(route)&&!unavailableChatModel(route,m.id);
-  if(!selectable&&!status.linked&&!status.usedAt)continue;
+  const blocked=unavailableChatModel(route,m.id),status=modelListStatus(m),selectable=!m.unlisted&&quickModelRouteSelectable(modelRoute(m))&&route!=="free"&&route!=="replicate"&&connected(route)&&!blocked;
+  const geminiBlocked=route==="site-gemini"&&blocked?.code==="GEMINI_PRECONDITION";
+  if(!selectable&&!status.linked&&!status.usedAt&&!geminiBlocked)continue;
   seen.add(key);
   const vision=modelAcceptsNativeImage(route,m.id,m),favorite=favorites.has(modelFavoriteKey(m)),last=status.usedAt;
-  ranked.push({m,vision,favorite,status,selectable,group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key});
+  ranked.push({m,vision,favorite,status,selectable,geminiBlocked,group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key});
  }
  ranked.sort((a,b)=>a.group-b.group||b.score-a.score||(a.key<b.key?-1:a.key>b.key?1:0));
  positionQuickModels();
@@ -3750,13 +3751,13 @@ function renderQuickModels(){
  function showRows(source){
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(key===source));
   const options=[];
-  for(const {m,vision,favorite,status,selectable} of ranked){
-   if(!modelStatusMatches(status,source)||source==="all"&&!selectable&&!status.linked)continue;
+  for(const {m,vision,favorite,status,selectable,geminiBlocked} of ranked){
+   if(!modelStatusMatches(status,source)||source==="all"&&!selectable&&!status.linked&&!geminiBlocked)continue;
    const button=node("button","quick-model-option");button.type="button";button.disabled=!selectable;
    const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);
    const label=node("span","quick-model-label");
    const name=node("span","",m.name||m.id);name.title=m.name||m.id;
-   const subtitle=[providerLabel(modelRoute(m)),status.label,status.usedAt?"已用过":"",!selectable&&status.linked?"暂不可选":""].filter(Boolean).join(" · ");
+   const subtitle=[providerLabel(modelRoute(m)),status.label,status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
    label.append(name,node("small","quick-model-meta",subtitle));
    button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
    const badges=node("span","quick-model-badges");
@@ -3780,7 +3781,9 @@ function updateComposerModel(){
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
  const active=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
- const label=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";name.textContent=label;name.title=active||"选择模型";
+ const label=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";
+ const geminiBlocked=selectedChatMode==="free"&&S.provider==="site-gemini"&&unavailableChatModel(S.provider,S.model);
+ name.textContent=geminiBlocked?"Gemini 3.5 Flash-Lite 暂不可用":label;name.title=geminiBlocked?.message||active||"选择模型";
  const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
  if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,modelBrandMark(brand),brand)}
  syncRepoBrand();
@@ -5095,6 +5098,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
  let geminiFreeConsent;
  if(requestProvider==="site-gemini"){
+  const blocked=unavailableChatModel(requestProvider,requestModel);
+  if(blocked?.code==="GEMINI_PRECONDITION"){flashError(blocked.message);openModels(false,"free");return}
   if(!connected(requestProvider)){flashError("Gemini 免费线路暂不可用，请切换其他自由模式模型");return}
   if(continueFrom||S.activeProjectId){flashError("Gemini 免费线路只分析本轮发送的内容，不读取项目或续写资料；草稿已保留。");return}
   if(!geminiRouteAccepted()){openModels(false,"free");return}
@@ -5227,6 +5232,11 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     unavailableChatModels.set(chatModelKey(requestProvider,requestModel),{code:e.code,at:Date.now()});
     if(e.code==="MODEL_UNAVAILABLE")void refreshConnectedModelCatalog(requestProvider);
    }
+   const geminiPrecondition=submittedMode==="text"&&noteSiteGeminiPrecondition(requestProvider,requestModel,e);
+   if(geminiPrecondition){
+    if(S.provider===requestProvider&&S.model===requestModel){closeQuickModels();updateComposerModel()}
+    if(document.getElementById("modelDialog")?.open)renderModels();
+   }
    setPortraitState(loading,automaticTurn||submittedMode==="text"?"idle":"error");
    if(voiceTurn===voiceSession.turn&&voiceSession.active&&voiceSession.pending){voiceStreamReset();voiceCancel();voiceSession.pending=false;$("voiceReplay").disabled=!voiceSession.lastReply;voiceReady();sayStatus(automaticTurn?"已保留本轮对话，点击继续说话":"回复未完成，请再次点击开始说话")}
   // Never mutate a sent question or silently restart a paid request.
@@ -5247,6 +5257,16 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    });
    edit.append(node("span","","补充仓库名"));
    status.append(node("span","",humanError(e)),edit);bubble.append(status);return;
+  }
+  if(geminiPrecondition){
+   const choose=messageTool("sliders","切换模型",()=>{
+    if(S.busy||selectedChatMode!=="free"||S.user?.id!==mediaOwner||!sentRow.isConnected)return;
+    const input=$("prompt");
+    if(!input.value.trim()&&!S.attachments.length){input.value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft()}
+    openModels(false,"free");
+   });
+   choose.append(node("span","","切换模型"));
+   status.append(node("span","",humanError(e)),choose);bubble.append(status);return;
   }
   const retry=messageTool("refresh-cw",automaticTurn?"继续":isImageMessage?"重新作图":"重试",async()=>{
    if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
@@ -5287,6 +5307,11 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
 // Keep confirmed failures scoped to the current account, provider and exact model.
 const unavailableChatModels=new Map();
 const chatModelKey=(provider,model)=>String(S.user?.id||"")+"\0"+provider+"\0"+model;
+function noteSiteGeminiPrecondition(provider,model,error){
+ if(provider!=="site-gemini"||error?.code!=="GEMINI_PRECONDITION")return false;
+ unavailableChatModels.set(chatModelKey(provider,model),{code:error.code,message:humanError(error),at:Date.now()});
+ return true;
+}
 let modelHistoryOwner=null,modelHistoryRecords={},modelHistoryLoaded=false,modelHistoryPending=null;
 function modelHistoryStorage(owner){return "aigzt:model-health:v1:"+owner}
 function ensureModelHistory(){
