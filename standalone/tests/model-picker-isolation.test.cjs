@@ -25,12 +25,12 @@ test("native image routing rejects unknown and text-only routes before submittin
  assert.doesNotMatch(send,/手动使用免费自动重试/);
 });
 
-test("verified image success first, other vision next, text next and actual model 429 last",()=>{
+test("favorites with vision, other vision, successful text then remaining text; 429 attribution stays separate",()=>{
  const rank=runtime.quickModelRank;
- assert.equal(rank({vision:true,visionAt:1}),0);
- assert.equal(rank({vision:true,visionAt:0}),1);
- assert.equal(rank({vision:false,visionAt:1}),2);
- assert.equal(rank({vision:true,visionAt:1,rateLimited:true}),3);
+ assert.equal(rank({vision:true,favorite:true}),0);
+ assert.equal(rank({vision:true,favorite:false}),1);
+ assert.equal(rank({vision:false,last:1}),2);
+ assert.equal(rank({vision:false,last:0,rateLimited:true}),3);
  const rate=runtime.confirmedChatModelRate;
  assert.equal(rate({code:"RATE_LIMIT",upstreamStatus:429,retrySource:"model"}),true);
  for(const code of ["SITE_RATE_LIMIT","MODEL_COOLDOWN","SHARED_QUOTA","LIMIT_UNKNOWN","REPO_RATE_LIMIT"])

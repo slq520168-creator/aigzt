@@ -299,7 +299,7 @@ function wireDrawerGestures(){
  let gesture=null;
  const isMobile=()=>window.matchMedia("(max-width:900px)").matches;
  const edgeWidth=24,minDistance=75,drawerEdgeWidth=44,replyEdgeWidth=22,drawerOpenDistance=34;
- const excluded="input,textarea,select,[contenteditable='true'],[role='slider'],.chat-table-scroll,table,pre,code,img,video,canvas,.iv-stage,.iv-thumbs,.source-chips,.model-region-links,.work-progress,.free-tool-filters,.tool-tray,.attachment-preview";
+ const excluded="input,textarea,select,[contenteditable='true'],[role='slider'],.chat-table-scroll,table,pre,code,img,video,canvas,.iv-stage,.iv-thumbs,.source-chips,.model-region-links,.work-progress,.free-tool-filters,.tool-tray,.attachment-preview,#composerQuickModels";
  function blockedTarget(target,replyEdge=false){
   if(!(target instanceof Element))return false;
   // A full-width reply can cover the whole left edge; only non-interactive text can start there.
@@ -3612,17 +3612,18 @@ function compactModelName(title,id,provider){
  if(label.length>28){const short=clean(id).replace(/[-_]20\d{2}[-_]\d{2}[-_]\d{2}$/,"").replace(/[-_](?:instruct|preview|experimental)$/i,"").replace(/[-_]/g," ");if(short&&short.length<label.length)label=short;}
  return label||clean(id)||"选择模型";
 }
-function closeQuickModels(){const menu=$("composerQuickModels"),trigger=$("composerModelName");if(menu)menu.hidden=true;if(trigger)trigger.setAttribute("aria-expanded","false")}
+function closeQuickModels(){const menu=$("composerQuickModels"),trigger=$("composerModelName");if(menu){menu.hidden=true;delete menu.dataset.quickScope;delete menu.dataset.quickOwner}if(trigger)trigger.setAttribute("aria-expanded","false")}
 function positionQuickModels(){
  const menu=$("composerQuickModels"),trigger=$("composerModelName");if(!menu||menu.hidden||!trigger)return;
  const viewport=window.visualViewport,width=viewport?.width||window.innerWidth,height=viewport?.height||window.innerHeight;
  const left=viewport?.offsetLeft||0,top=viewport?.offsetTop||0;
  const margin=Math.min(12,height/12),panelHeight=Math.round(height*2/3);
  // Use the visible viewport (including an on-screen keyboard), not the frosted composer's containing block.
- menu.style.setProperty("--quick-model-x",Math.round(left+width/2)+"px");
+ const panelWidth=Math.min(36*parseFloat(getComputedStyle(document.documentElement).fontSize),width-2*margin);
+ menu.style.setProperty("--quick-model-x",Math.round(left+(width-panelWidth)/2)+"px");
  menu.style.setProperty("--quick-model-y",Math.round(Math.max(top+margin,Math.min(top+height-panelHeight-margin,trigger.getBoundingClientRect().top-panelHeight-6)))+"px");
  menu.style.setProperty("--quick-model-height",panelHeight+"px");
- menu.style.setProperty("--quick-model-width",Math.max(1,Math.round(width-2*margin))+"px");
+ menu.style.setProperty("--quick-model-width",Math.max(1,Math.round(panelWidth))+"px");
 }
 function modelAcceptsNativeImage(provider,model,entry=null){
  if(!model||model==="openrouter/free")return false;
@@ -3643,28 +3644,38 @@ function arrangeModelsByCapability(models){
  text.sort((a,b)=>b.score-a.score);
  return [...vision,...text.map(row=>row.m),...other];
 }
+function quickModelRank({vision,favorite,last}){return vision?(favorite?0:1):last>0?2:3}
 function quickModelBadge(icon,title){
  const badge=iconSlot(icon);badge.classList.add("quick-model-badge");
  badge.title=title;badge.setAttribute("role","img");badge.setAttribute("aria-label",title);renderIcons(badge);return badge;
 }
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
- const scope=selectedChatMode,scrollTop=menu.scrollTop;menu.replaceChildren();
+ const scope=selectedChatMode,owner=String(S.user?.id||"");
+ if(menu.dataset.quickScope!==undefined){
+  if(menu.dataset.quickScope!==scope||menu.dataset.quickOwner!==owner)closeQuickModels();
+  return;
+ }
+ menu.dataset.quickScope=scope;menu.dataset.quickOwner=owner;
  const rows=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope&&modeModelAllowed(modelRoute(m),m.id));
  if(S.provider&&S.model&&scope!=="auto"&&modeModelAllowed(S.provider,S.model)&&!rows.some(m=>modelRoute(m)===S.provider&&m.id===S.model))rows.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
  const seen=new Set(),unique=rows.filter(m=>{const k=modelRoute(m)+"\0"+m.id;if(seen.has(k))return false;seen.add(k);return true});
- const ranked=arrangeModelsByCapability(unique).map(m=>({m,vision:modelAcceptsNativeImage(modelRoute(m),m.id,m)}));
- positionQuickModels();
- if(!ranked.length){menu.append(node("p","quick-model-empty","暂无可选模型"));return}
  const favorites=new Set(readFavorites("models").map(item=>item.key));
- for(const {m,vision} of ranked){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
+ const ranked=unique.map(m=>{
+  const route=modelRoute(m),vision=modelAcceptsNativeImage(route,m.id,m),favorite=favorites.has(modelFavoriteKey(m)),last=modelHealth(route,m.id).last;
+  return {m,vision,favorite,last,group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key:route+"\0"+m.id};
+ }).sort((a,b)=>a.group-b.group||b.score-a.score||(a.key<b.key?-1:a.key>b.key?1:0));
+ positionQuickModels();
+ if(!ranked.length){menu.replaceChildren(node("p","quick-model-empty","暂无可选模型"));return}
+ const options=[];
+ for(const {m,vision,favorite,last} of ranked){const button=node("button","quick-model-option");button.type="button";const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);const label=node("span","quick-model-label",m.name||m.id);label.title=m.name||m.id;button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
   const badges=node("span","quick-model-badges");
-  if(favorites.has(modelFavoriteKey(m)))badges.append(quickModelBadge("star","已收藏"));
-  if(modelHealth(modelRoute(m),m.id).last>0)badges.append(quickModelBadge("history","已成功使用"));
+  if(favorite)badges.append(quickModelBadge("star","已收藏"));
+  if(last>0)badges.append(quickModelBadge("history","已成功使用"));
   if(vision)badges.append(quickModelBadge("scan","支持识图"));
   if(badges.children.length)button.append(badges);
-  button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});menu.append(button)}
- menu.scrollTop=scrollTop;
+  button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});options.push(button)}
+ menu.replaceChildren(...options);menu.scrollTop=0;
 }
 function updateComposerModel(){
  syncWorkAnimation();syncWorkHandoffActions();
@@ -6047,7 +6058,7 @@ async function login(event){
   if(S.authRegister||S.authRecovery){if(!S.authChallenge||!/^[0-9]{6}$/.test(form.elements.code.value.trim()))throw Error("请先发送并填写 6 位验证码")}
   if(S.authRecovery){await api("/api/reset-password",{email,password,code:form.elements.code.value.trim(),challenge:S.authChallenge});setAuthMode("login");$("authError").textContent="密码已重置，请使用新密码登录";return}
   const d=await api(S.authRegister?"/api/register":"/api/login",{email,password,...(S.authRegister?{code:form.elements.code.value.trim(),challenge:S.authChallenge}:{})});
-  ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();$("prompt").value=draft;saveNormalDraft();void loadModelHistory();
+  ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();$("prompt").value=draft;saveNormalDraft();void loadModelHistory();void loadCatalog();
   await Promise.all([fetchMe(),fetchChats(),fetchConnections()]);
   const brand=pendingHomeBrand;pendingHomeBrand=null;if(brand)openHomeBrand(brand);
  }catch(e){$("authError").textContent=humanError(e)}
@@ -6330,12 +6341,10 @@ function wire(){
   // Keep the same accessible panel; moving it outside the backdrop-filtered composer avoids viewport clipping.
   if(menu.parentElement!==document.body)document.body.append(menu);
   menu.hidden=false;menu.scrollTop=0;$("composerModelName").setAttribute("aria-expanded","true");
-  restorePublicCatalog();renderQuickModels();void loadModelHistory();void loadCatalog().then(renderQuickModels);
-  if(S.user&&!favoriteLastSync.has(favoriteScope("models")))void syncCatalogFavorites("models");
+  restorePublicCatalog();renderQuickModels();
  });
  window.addEventListener("resize",positionQuickModels,{passive:true});
  window.visualViewport?.addEventListener("resize",positionQuickModels,{passive:true});
- window.visualViewport?.addEventListener("scroll",positionQuickModels,{passive:true});
  document.addEventListener("click",e=>{if(!$("composerQuickModels").hidden&&!$("composerQuickModels").contains(e.target)&&!$("composerModelName").contains(e.target))closeQuickModels()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposerMode();closeQuickModels()}});
  $("sendBtn").addEventListener("click",e=>{if(activeComposerRun){e.preventDefault();stopComposerRun()}});
