@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=754-usage-layout"><script src="/app.js?v=754-usage-layout" defer></script>
+ <link rel="stylesheet" href="/style.css?v=755-usage-readability"><script src="/app.js?v=755-usage-readability" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -250,15 +250,13 @@
      <details class="settings-entry" id="settingsUsage">
       <summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="list-checks" aria-hidden="true"></span></span><span class="settings-row-text"><strong>用量与限额</strong><small>查看调用量、额度与统计</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary>
       <div class="settings-entry-body usage-body">
-       <div class="usage-toolbar"><p id="settingsQuotaSummary" class="small-note" role="status">展开查看今日用量</p><button type="button" id="settingsUsageExplain" class="outline" aria-controls="settingsUsageExplanation" aria-expanded="false">说明</button><button type="button" id="settingsUsageRefresh" class="outline">刷新</button></div>
+       <div class="usage-toolbar"><p id="settingsQuotaSummary" class="small-note" role="status">展开查看今日用量</p><button type="button" id="settingsUsageExplain" class="outline" aria-controls="settingsUsageExplanation">说明</button><button type="button" id="settingsUsageRefresh" class="outline">刷新</button></div>
        <div class="usage-range" role="group" aria-label="统计日期"><button type="button" data-usage-range="today" aria-pressed="true">今日</button><button type="button" data-usage-range="yesterday" aria-pressed="false">昨日</button><button type="button" data-usage-range="7" aria-pressed="false">7天</button><button type="button" data-usage-range="30" aria-pressed="false">30天</button></div><div id="settingsUsageResults"></div>
-       <details class="compact-model-manage" id="usageCounting">
-        <summary>统计口径</summary>
-        <div id="settingsUsageExplanation" class="usage-explanation" hidden><div id="settingsUsageDetails"></div><p id="settingsTokenSummary" class="small-note"></p><p class="settings-hint">上游未返回的额度不估算。共享线路可被其他用户同时消耗，不计为个人余额。</p></div>
-       </details>
-       <details class="compact-model-manage" id="workProviderEvidence">
- <summary>工作服务与额度</summary>
- <details class="compact-model-manage"><summary>官方任务能力</summary>
+       <section class="usage-section" id="usageCounting"><h3 class="usage-title"><span class="usage-label"><span class="ui-icon" data-icon="info" aria-hidden="true"></span><span>统计口径</span></span></h3>
+        <div id="settingsUsageExplanation" class="usage-explanation"><div id="settingsUsageDetails"></div><p id="settingsTokenSummary" class="small-note"></p><p class="settings-hint">上游未返回的额度不估算。共享线路可被其他用户同时消耗，不计为个人余额。</p></div>
+       </section>
+       <section class="usage-section" id="workProviderEvidence"><h3 class="usage-title"><span class="usage-label"><span class="ui-icon" data-icon="briefcase" aria-hidden="true"></span><span>工作服务与额度</span></span></h3>
+ <section class="usage-section"><h4 class="usage-title"><span class="usage-label"><span class="ui-icon" data-icon="list-checks" aria-hidden="true"></span><span>官方任务能力</span></span></h4>
  <ul class="settings-help-copy">
   <li><strong>Manus：</strong>本站已有任务接入；<a href="https://open.manus.im/docs/v2/introduction" target="_blank" rel="noopener noreferrer">官方任务 API</a>支持创建和查询。任务积分消耗不等于账号剩余积分。</li>
   <li><strong>WorkBuddy：</strong><a href="https://cloud.tencent.com/document/api/1831/138581" target="_blank" rel="noopener noreferrer">企业托管智能体 API</a>有官方会话和事件接口。未启用，未验证免费额度，不使用个人网页版积分。</li>
@@ -266,11 +264,11 @@
   <li><strong>GPT Dots、千问 Go、Dola：</strong>未核实到可由本站调用的公开任务提交接口。</li>
   <li><strong>千问办公：</strong><a href="https://help.aliyun.com/zh/qwenwork/developer-overview" target="_blank" rel="noopener noreferrer">企业开放平台</a>有租户级接口；未核实到可接入的公开任务提交接口。</li>
  </ul>
- </details>
- <details class="compact-model-manage" id="usageCredits"><summary>网页与客户端积分</summary>
+ </section>
+ <section class="usage-section" id="usageCredits"><h4 class="usage-title"><span class="usage-label"><span class="ui-icon" data-icon="layers" aria-hidden="true"></span><span>网页与客户端积分</span></span></h4>
  <p class="small-note"><a href="https://help.manus.im/en/articles/11711121-will-my-daily-refresh-credits-accumulate-or-reset" target="_blank" rel="noopener noreferrer">Manus 官方领取规则</a>：登录后每日领取规则按 UTC 00:00 刷新，适用条件以官方页面为准。<a href="https://www.codebuddy.cn/docs/workbuddy/Credits" target="_blank" rel="noopener noreferrer">WorkBuddy 积分说明</a>。这两项的个人余额均未知，本站不代领，也不将它们计为 API 额度。</p>
- </details>
- <h3 class="usage-title">API 余额与限额</h3>
+ </section>
+ <h4 class="usage-title"><span class="usage-label"><span class="ui-icon" data-icon="key" aria-hidden="true"></span><span>API 余额与限额</span></span></h4>
  <p class="small-note"><a href="https://you.com/docs/quickstart" target="_blank" rel="noopener noreferrer">You.com 公共搜索 MCP</a>的免费规则与账号 API 余额分开；公共额度剩余次数未知。</p>
  <form class="chat-tool-form" id="youCreditForm" autocomplete="off">
   <label for="youCreditKey">You.com API Key（仅用于本次余额查询，不保存）</label>
@@ -278,7 +276,7 @@
   <button class="outline" type="submit">查询 API 余额</button>
  </form>
  <p class="small-note" id="youCreditState" role="status">未查询。</p>
-</details>
+</section>
 </div>
      </details>
      <button type="button" class="settings-entry settings-row settings-direct" id="settingsOpenFiles"><span class="settings-entry-icon"><span class="ui-icon" data-icon="paperclip" aria-hidden="true"></span></span><span class="settings-row-text"><strong>已上传文件</strong><small>查看与下载已上传的文件</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>

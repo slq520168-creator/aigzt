@@ -107,7 +107,8 @@ const runner=`
    view.renderUsageOverview({ at:Date.now(),range:'today', rows:[{
     mode:'auto',provider:'groq',model:'very-long-model-identifier-for-wrapping-check',requests:9238,succeeded:9230,failed:8,reported:9238,total_tokens:987654321
    }],features:[{feature:'file-analysis',requests:9238,succeeded:9230,failed:8,reported:9238,total_tokens:987654321}]});
-   for(const button of usage.querySelectorAll('.quota-provider-link'))button.click();
+   if(usage.querySelector(".usage-body details,.usage-body summary"))errors.push(w+": usage content still contains disclosures");
+   if([...usage.querySelectorAll(".usage-label>.ui-icon,.usage-label>.provider-brand-mark")].some(icon=>icon.getBoundingClientRect().width<24))errors.push(w+": usage icon clipped or shrunk");
    const usageScroll=live.querySelector('.settings-scroll');
    const usageWrap=Array.from(usage.querySelectorAll('.usage-table-wrap')).filter(wrap=>wrap.getClientRects().length>0);
    if(!usageWrap.length)throw Error('Usage detail fixture was not rendered');
