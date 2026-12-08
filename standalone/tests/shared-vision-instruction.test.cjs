@@ -1,0 +1,47 @@
+const assert=require("node:assert/strict");
+const {test}=require("node:test");
+const fs=require("node:fs");
+const source=fs.readFileSync(require("node:path").join(__dirname,"../worker.js"),"utf8");
+function block(a,b,from=0){
+ const first=source.indexOf(a,from),last=source.indexOf(b,first);
+ assert.ok(first>=0&&last>first);
+ return source.slice(first,last);
+}
+const visionBlock=block("const imageRecognitionInstruction=",'// Native attachment bytes');
+const geminiBlock=block("const explicitText=","result=await callExternal",source.indexOf("}else if(siteGemini){"));
+const run=new Function("provider","model","typed","nativeFiles","attachments","nativePlan","context","deepCtx","body",`
+ const messages=[{role:"user",body:"ORIGINAL TURN"}], message="ORIGINAL TURN";
+ const promptBatch=false,levelInstruction="Standard";const FREE_CREATIVE_PROMPTS={};
+ const deepVisionModel=model=>model==="deepseek-v4-flash";
+ ${visionBlock}
+ const originalMessages=[...messages];
+ ${geminiBlock}
+ return {originalMessages,thisTurn};
+`);
+const image={type:"image/png"},pdf={type:"application/pdf"};
+function simulate(provider,model,text,files,context=[],deepCtx=null,body={}){
+ const parts=files.filter(f=>f.type.startsWith("image/")||f.type==="application/pdf").map(f=>({type:f.type.startsWith("image/")?"image_url":"file"}));
+ return run(provider,model,text,files.filter(f=>f.type.startsWith("image/")||f.type==="application/pdf"),files,{parts},context,deepCtx,body);
+}
+test("the same default image prompt reaches automatic, free and personal chat; multiple images retain context",()=>{
+ for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron"],["openai","gpt-5"],["groq","qwen"],["deepseek","deepseek-v4-flash"],["site-gemini","gemini-3.5-flash-lite"]]){
+  const {originalMessages,thisTurn}=simulate(provider,model,"",[image,image],["按附件顺序"]);
+  const prompt=originalMessages.find(m=>m.role==="system")?.body;
+  assert.match(prompt??"",/中文正向提示词.*English Prompt/,provider);
+  assert.match(originalMessages.at(-1).body,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/,provider);
+  if(provider==="site-gemini"){assert.ok(thisTurn.includes(prompt));assert.match(thisTurn,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/);assert.doesNotMatch(thisTurn,/ORIGINAL TURN/);}
+ }
+});
+test("explicit photo questions, PDF and mixed attachments are not forced into prompt-writing",()=>{
+ for(const [typed,files] of [["衣服是什么颜色？",[image]],["",[pdf]],["",[image,pdf]],["",[image,{type:"text/plain"}]],["你好",[]]]){
+  const result=simulate("site-gemini","gemini-3.5-flash-lite",typed,files);
+  assert.equal(result.originalMessages.length,1);
+  assert.doesNotMatch(result.thisTurn,/中文正向提示词/);
+  if(typed)assert.ok(result.thisTurn.includes(typed));
+ }
+});
+test("explicit image prompt requests retain the existing Markdown contract",()=>{
+ const result=simulate("site-gemini","gemini-3.5-flash-lite","请写图中背景的提示词",[image]);
+ assert.match(result.originalMessages[0].body,/image-prompt/);
+ assert.ok(result.thisTurn.includes(result.originalMessages[0].body));
+});
