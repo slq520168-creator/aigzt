@@ -7,7 +7,7 @@ function load(){
  page.dataset={};[search,filter,count].forEach(x=>toolbar.append(x));
  for(const source of ["all","favorites","recent","connected"]){const x=make("button");x.source=source;chips.append(x)}
  chips.append(select);
- const deps={node:make,KEY_SITES:{cerebras:{url:"https://cloud.cerebras.ai/platform"}},providerLabel:p=>p,$:id=>({modelDialog:page,modelSourceSelect:select,modelCount:count,sourceChips:chips,modelFilter:filter})[id],modelRoute:m=>m.availableWith==="openrouter-key"?"openrouter":m.provider,modelHistoryKey:(p,id)=>p+":"+id,modelFavoriteKey:m=>m.id,modelHealth:(p,id)=>({last:id==="recent"?123:0}),connected:p=>p==="deepseek"};
+ const deps={modelListStatus:m=>({linked:m.provider==="deepseek",usedAt:m.id==="recent"?1:0}),modelsWithUsageHistory:scope=>scope==="personal"?[{provider:"deepseek",id:"recent"}]:[],node:make,KEY_SITES:{cerebras:{url:"https://cloud.cerebras.ai/platform"}},providerLabel:p=>p,$:id=>({modelDialog:page,modelSourceSelect:select,modelCount:count,sourceChips:chips,modelFilter:filter})[id],modelRoute:m=>m.availableWith==="openrouter-key"?"openrouter":m.provider,modelHistoryKey:(p,id)=>p+":"+id,modelFavoriteKey:m=>m.id,modelHealth:(p,id)=>({last:id==="recent"?123:0}),connected:p=>p==="deepseek"};
  const code=c.slice(c.indexOf("const MODEL_PROVIDER_DASHBOARDS="),c.indexOf("function renderModels(){"));
  return {page,toolbar,chips,count,select,filter,...new Function(...Object.keys(deps),code+";return {arrangeModelHall,modelProviderDashboard}")( ...Object.values(deps))};
 }
@@ -15,8 +15,8 @@ test("personal and free reuse existing controls and count unique, mode-scoped ca
  const x=load(),models=[{provider:"deepseek",id:"recent"},{provider:"deepseek",id:"recent"},{provider:"openrouter",id:"xxx"}],fav=new Map([["recent",0],["other-scope",1]]);
  assert.deepEqual(x.arrangeModelHall("personal",models,fav),{compact:true,total:2,favorites:1});
  assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.children.at(-1),x.count);
- assert.equal(x.chips.querySelector("recent").textContent,"常用 1");assert.equal(x.chips.querySelector("connected").textContent,"已连接 1");
- x.arrangeModelHall("free",[],fav);assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.querySelector("recent").textContent,"常用 0");
+ assert.equal(x.chips.querySelector("recent").textContent,"历史 1");assert.equal(x.chips.querySelector("connected").textContent,"已连接 1");
+ x.arrangeModelHall("free",[],fav);assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.querySelector("recent").textContent,"历史 0");
  x.arrangeModelHall("auto",[],fav);assert.equal(x.toolbar.children[2],x.count);assert.equal(x.chips.children.at(-1),x.select);
  assert.equal(x.chips.querySelector("recent").textContent,"常用");
  for(const id of ["modelSearch","modelFilter","modelSourceSelect","sourceChips","modelCount"])assert.equal(HTML.split('id="'+id+'"').length,2);

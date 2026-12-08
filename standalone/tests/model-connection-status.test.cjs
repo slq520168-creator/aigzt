@@ -1,0 +1,44 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const src=fs.readFileSync(require("node:path").join(__dirname,"../client.js"),"utf8");
+const block=(a,b)=>{const i=src.indexOf(a);assert.ok(i>=0,a);return src.slice(i,src.indexOf(b,i+a.length))};
+test("verified binding, saved but unverified, public, and successful usage are independent",()=>{
+ const S={savedProviders:{groq:{verified:true},openrouter:{verified:false}}};
+ const read=new Function("S","modelHealth","modelRoute",block("function modelListStatus","function modelStatusMatches")+";return modelListStatus")(S,(p,m)=>({last:m==="old"?123:0}),m=>m.availableWith==="openrouter-key"?"openrouter":m.provider);
+ assert.deepEqual(read({provider:"groq",id:"new"}),{linked:true,usedAt:0,label:"已连接"});
+ assert.deepEqual(read({provider:"openrouter",id:"old"}),{linked:false,usedAt:123,label:"待验证"});
+ assert.deepEqual(read({provider:"gemini",id:"old"}),{linked:false,usedAt:123,label:"未连接"});
+ assert.deepEqual(read({provider:"site-gemini",id:"old"}),{linked:false,usedAt:123,label:"站点线路"});
+ assert.equal(read({provider:"free",availableWith:"openrouter-key",id:"old"}).label,"待验证");
+});
+test("history retains previously successful models absent from the current directory without crossing mode boundaries",()=>{
+ const make=new Function("modelCatalogScope","modelRoute","modelHistoryRecords","retiredVideoModel",block("function modelsWithUsageHistory","function quickModelRouteSelectable")+";return modelsWithUsageHistory")(m=>m.provider==="free"?"auto":m.provider==="groq"?"free":"personal",m=>m.provider,{"groq\0gone":{success:1},"groq\0bad":{failure:2},"openai\0private":{success:1},"groq\0known":{success:1}},()=>false);
+ const known={provider:"groq",id:"known",name:"Original"};
+ const models=make("free",[known]);assert.equal(models[0],known);assert.deepEqual(models.slice(1).map(x=>[x.id,x.unlisted]),[["gone",true]]);
+});
+test("the hall and quick chooser use the same filter semantics",()=>{
+ assert.match(block("function modelMatches","function modelIsSelected"),/modelStatusMatches\(/);
+ assert.match(block("function renderQuickModels","function updateComposerModel"),/modelStatusMatches\(/);
+ assert.match(block("function renderQuickModels","function updateComposerModel"),/modelsWithUsageHistory\(/);
+ assert.match(block("function renderModels","async function loadConnectedDomesticCatalogs"),/modelsWithUsageHistory\(/);
+});
+test("quick chooser exposes connected and usage history separately on the current mode snapshot",()=>{
+ function el(tag,cls,value){return {tag,cls,value,children:[],dataset:{},attrs:{},classList:{add(){},toggle(){}},setAttribute(k,v){this.attrs[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},addEventListener(k,v){this[k]=v}}}
+ const menu=el("div"),S={user:{id:"u"},provider:"groq",model:"known",savedProviders:{groq:{verified:true},openrouter:{verified:false}}};
+ const deps={S,$:()=>menu,selectedChatMode:"personal",ensureModelHistory(){},allModels:()=>[{type:"text",provider:"groq",id:"known"},{type:"text",provider:"openrouter",id:"pending"}],modelCatalogScope:()=>"personal",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:(p,m)=>({last:m==="old"?4:0}),modelHistoryRecords:{"cohere\0old":{success:4}},retiredVideoModel:()=>false,connected:p=>Boolean(S.savedProviders[p]),unavailableChatModel:()=>null,readFavorites:()=>[],modelFavoriteKey:m=>m.id,modelIsSelected:m=>m.id==="known",positionQuickModels(){},node:el,modelCapability:()=>({score:0}),modelLogo:()=>el("img"),iconSlot:()=>el("span"),renderIcons(){},providerLabel:p=>p};
+ const render=new Function(...Object.keys(deps),block("function modelAcceptsNativeImage","function updateComposerModel")+";return renderQuickModels")(...Object.values(deps));
+ render();const [controls,list]=menu.children;
+ assert.deepEqual(controls.children.map(t=>t.value),["全部","已连接","使用历史"]);
+ assert.equal(list.children.length,2);
+ controls.children[1].click();assert.equal(list.children.length,1);
+ assert.equal(list.children[0].children[1].children[1].value,"groq · 已连接");
+ controls.children[2].click();assert.equal(list.children.length,1);
+ assert.equal(list.children[0].children[1].children[1].value,"cohere · 未连接 · 已用过");
+ assert.equal(list.children[0].disabled,true);
+});
+test("official model icon files are embedded assets shared by the two pickers and active input model",()=>{
+ const marks=new Function(block("const OFFICIAL_MODEL_MARKS","function providerLogo")+";return OFFICIAL_MODEL_MARKS")();
+ for(const key of ["nvidia","cohere","perplexity","sambanova","gemma","yi","opengvlab"]){
+  assert.deepEqual([...Buffer.from(marks[key].split(",")[1],"base64").subarray(0,8)],[137,80,78,71,13,10,26,10]);
+ }
+ assert.match(src,/button\.append\(modelLogo\(m\),label/);assert.match(src,/title\.replaceChildren\(modelLogo\(item\)/);assert.match(src,/setBrandSlot\(catalog,modelBrandMark\(brand\),brand\)/);
+});
