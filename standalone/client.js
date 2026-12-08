@@ -3245,7 +3245,7 @@ function appendMessageCopy(row,content){
    }
    if(!retiredImageMessage(row)&&text.trim()&&text.length<480000&&!row.dataset.messageKind&&!/^!\[/.test(text)){
     const next=messageTool("continue-write","继续生成",b=>continueTextReply(row,text,b));
-    next.classList.add("message-continue-btn");
+    next.classList.add("message-continue-btn");next.dataset.chatContinue="";next.hidden=!canContinueChatReply(row,S.provider);
     if(row.dataset.incomplete==="1"){const line=node("div","message-continuation");line.append(node("span","","回复未完成"),next);next.append(node("span","","继续生成"));appendWorkHandoffControls(line,row,text);appendConnectedWorkHandoffControls(line,row,text);row.append(line);}else bar.append(next);
    }
   }
@@ -3690,7 +3690,7 @@ function renderQuickModels(){
  menu.replaceChildren(...options);menu.scrollTop=0;
 }
 function updateComposerModel(){
- syncWorkAnimation();syncWorkHandoffActions();
+ syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel");
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
@@ -4803,11 +4803,22 @@ function syncWorkHandoffRow(line,row){
 }
 /* End OpenRouter work handoff UI */
 
+function canContinueChatReply(row,provider){
+ const pending=row._continuationPending&&row._continuationPayload;
+ return (pending?.provider||provider)!=="site-gemini";
+}
+let lastChatContinuationProvider;
+function syncChatContinuationActions(){
+ if(lastChatContinuationProvider===S.provider)return;
+ lastChatContinuationProvider=S.provider;
+ $("messageList")?.querySelectorAll("[data-chat-continue]").forEach(button=>{const row=button.closest(".message");if(row)button.hidden=!canContinueChatReply(row,S.provider)});
+}
 // One user click, one continuation request; retain the original row and draft.
 async function continueTextReply(row,original,button,handoff=false){
  const line=row.querySelector(":scope > .message-continuation"),statusLabel=line?.querySelector(":scope > span");
  const setStatus=text=>{if(statusLabel)statusLabel.textContent=text;button.title=text;};
  if(S.busy||chatOpenLoading){setStatus("当前请求尚在处理");return}
+ if(!handoff&&!canContinueChatReply(row,S.provider))return;
  if(S.freeToolsMode||!S.chatId||!row.dataset.messageId){setStatus("请返回原聊天后继续");flashError("请返回原聊天后继续");return}
  // Resume only the original saved task using its authorized resources.
  const task=workContinuationTask(row);

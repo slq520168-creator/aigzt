@@ -1,0 +1,31 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const root=require("node:path").join(__dirname,"../");
+const client=fs.readFileSync(root+"client.js","utf8"),worker=fs.readFileSync(root+"worker.js","utf8");
+const block=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+a.length));
+const failure=new Function(block(worker,"function classifyModelFailure","async function externalModelFailure")+";return classifyModelFailure")();
+test("Gemini's documented bad request and precondition statuses stay distinct without echoing a provider message",()=>{
+ const response=(status,message)=>({error:{code:400,status,message}});
+ const invalid=failure(400,response("INVALID_ARGUMENT","SENSITIVE"),"site-gemini");
+ const precondition=failure(400,response("FAILED_PRECONDITION","SENSITIVE"),"site-gemini");
+ const unknown=failure(400,response("FALSE","SENSITIVE"),"site-gemini");
+ assert.equal(invalid.code,"GEMINI_INVALID_REQUEST");
+ assert.equal(precondition.code,"GEMINI_PRECONDITION");
+ assert.equal(unknown.code,"UPSTREAM_ERROR");
+ assert.doesNotMatch(JSON.stringify([invalid,precondition,unknown]),/SENSITIVE/);
+ assert.equal(failure(400,response("INVALID_ARGUMENT","SENSITIVE"),"gemini").code,"UPSTREAM_ERROR");
+});
+test("one-turn site Gemini never sends the toolbar continuation request; a pending request on another model can still be queried",()=>{
+ const code=block(client,"function canContinueChatReply","function syncChatContinuationActions");
+ assert.ok(code,"the toolbar needs a shared continuation capability check");
+ const can=new Function(code+";return canContinueChatReply")();
+ assert.equal(can({},"site-gemini"),false);
+ assert.equal(can({},"gemini"),true);
+ assert.equal(can({},"openrouter"),true);
+ assert.equal(can({_continuationPending:true,_continuationPayload:{provider:"openrouter"}},"site-gemini"),true);
+ assert.equal(can({_continuationPending:true,_continuationPayload:{provider:"site-gemini"}},"openrouter"),false);
+ assert.match(client,/next\.hidden=!canContinueChatReply\(row,S\.provider\)/);
+ assert.match(block(client,"function updateComposerModel","function "),/syncChatContinuationActions\(/);
+ const handler=block(client,"async function continueTextReply","function resolveChatTurn");
+ assert.ok(handler.indexOf("canContinueChatReply(row,S.provider)")>=0&&handler.indexOf("canContinueChatReply(row,S.provider)")<handler.indexOf("beginComposerRun"));
+ assert.match(worker,/externalModelFailure\(res,siteGeminiTurn\?"site-gemini":provider,/);
+});
