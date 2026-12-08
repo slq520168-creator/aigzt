@@ -3655,6 +3655,7 @@ function arrangeModelsByCapability(models){
  text.sort((a,b)=>b.score-a.score);
  return [...vision,...text.map(row=>row.m),...other];
 }
+function quickModelRouteSelectable(provider){return provider!=="site-gemini"||S.siteModel?.provider===provider&&geminiRouteAccepted()}
 function quickModelRank({vision,favorite,last}){return vision?(favorite?0:1):last>0?2:3}
 function quickModelBadge(icon,title){
  const badge=iconSlot(icon);badge.classList.add("quick-model-badge");
@@ -3668,8 +3669,8 @@ function renderQuickModels(){
   return;
  }
  menu.dataset.quickScope=scope;menu.dataset.quickOwner=owner;
- const rows=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope&&modeModelAllowed(modelRoute(m),m.id));
- if(S.provider&&S.model&&scope!=="auto"&&modeModelAllowed(S.provider,S.model)&&!rows.some(m=>modelRoute(m)===S.provider&&m.id===S.model))rows.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
+ const rows=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope&&quickModelRouteSelectable(modelRoute(m))&&modeModelAllowed(modelRoute(m),m.id));
+ if(S.provider&&S.model&&scope!=="auto"&&quickModelRouteSelectable(S.provider)&&modeModelAllowed(S.provider,S.model)&&!rows.some(m=>modelRoute(m)===S.provider&&m.id===S.model))rows.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
  const seen=new Set(),unique=rows.filter(m=>{const k=modelRoute(m)+"\0"+m.id;if(seen.has(k))return false;seen.add(k);return true});
  const favorites=new Set(readFavorites("models").map(item=>item.key));
  const ranked=unique.map(m=>{
@@ -3711,17 +3712,24 @@ let geminiConsentOwner="";
 function geminiConsentKey(owner){return "aigzt:gemini-free:18plus-media-v2:"+owner}
 function geminiRouteAccepted(){
  const owner=String(S.user?.id||"");if(!owner)return false;
- try{return geminiConsentOwner===owner||sessionStorage.getItem(geminiConsentKey(owner))==="1"}catch{return geminiConsentOwner===owner}
+ if(geminiConsentOwner===owner)return true;
+ const key=geminiConsentKey(owner);
+ try{if(localStorage.getItem(key)==="1"){geminiConsentOwner=owner;return true}}catch{}
+ try{if(sessionStorage.getItem(key)==="1")return acceptGeminiRoute()}catch{}
+ return false;
 }
 function acceptGeminiRoute(){
  const owner=String(S.user?.id||"");if(!owner)return false;
- geminiConsentOwner=owner;try{sessionStorage.setItem(geminiConsentKey(owner),"1")}catch{}return true;
+ geminiConsentOwner=owner;const key=geminiConsentKey(owner);
+ try{localStorage.setItem(key,"1")}catch{}
+ try{sessionStorage.setItem(key,"1")}catch{}
+ return true;
 }
 function setModel(row){
  if(row.type==="video"||retiredVideoModel(row.provider,row.id)||catalogModeRestriction(row))return;
  if(row.provider==="replicate"){chooseReplicateImage();return}
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
- if(route==="site-gemini"&&!geminiRouteAccepted()){openModels(false,"free");return}
+ if(!quickModelRouteSelectable(route))return;
  if(unavailableChatModel(route,row.id)){flashError("此模型当前不可调用，请选择其他模型");return}
  if(row.type!=="text"&&!(row.type==="image"&&row.availableWith==="openrouter-key"&&row.outputImages)){
   if(row.type==="audio")return;
