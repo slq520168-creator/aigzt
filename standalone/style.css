@@ -775,7 +775,9 @@ body:has(> #settingsDialog[open])>#shell{visibility:hidden;opacity:0;pointer-eve
 .chat-text-size-preview strong{display:block;margin-bottom:6px;color:var(--appearance-muted,#526474);font-size:0.75rem}
 .chat-text-size-preview p{margin:0;line-height:1.62;color:var(--appearance-blue,#243b4e);font-size:0.875rem}
 .settings-dialog #chatTextSizeStatus{min-height:16px}
-.settings-dialog .instruction-model-name{display:block;margin:9px 0 5px;font-size:0.75rem;font-weight:650;color:var(--appearance-blue,#285675);overflow-wrap:anywhere}
+.settings-dialog .mode-directive-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 8px}
+.settings-dialog .mode-directive-modes button{min-width:0;min-height:44px;padding:6px 0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;overflow-wrap:normal}
+.settings-dialog .mode-directive-modes button[aria-pressed="true"]{color:var(--appearance-blue,#285675);text-decoration:underline;text-underline-offset:6px}
 .settings-dialog .model-instruction-label{display:block;margin:8px 0 5px}
 .settings-dialog #modelInstruction{width:100%;height:7.75rem;min-height:7.75rem;max-height:none;resize:none;line-height:1.55;font-size:1rem}
 .settings-dialog #modelInstructionSave{margin-top:8px}

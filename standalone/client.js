@@ -1255,6 +1255,7 @@ async function openSettings(){
  $("settingsExportChat").disabled=!S.chatId;
  if(settingsOverviewAfterUsage?.owner===S.user.id)dialog.querySelector(".settings-scroll").scrollTop=settingsOverviewAfterUsage.top;
  settingsOverviewAfterUsage=null;
+ if($("settingsCustom").open)selectModeDirective(selectedChatMode,true);
  $("settingsDictationLang").value=settingsDictationLanguage();
  updateTokenSettingsSummary();
  try{
@@ -1449,26 +1450,42 @@ async function loadUsageOverview(force=false){
  finally{if(usageOverviewFlight===flight){usageOverviewFlight=null;button.disabled=false;root.setAttribute("aria-busy","false")}}})();
  return flight.job;
 }
-async function loadModelInstruction(){
- const model=S.model,provider=S.provider,key=provider+"|"+model;
- $("instructionModelName").textContent=chatSelectedName();
- const field=$("modelInstruction");field.dataset.modelKey=key;field.value="";
- $("modelInstructionStatus").textContent="正在读取当前模型设置";
- try{
-  const x=await api("/api/model-directive?provider="+encodeURIComponent(provider)+"&model="+encodeURIComponent(model));
-  if(field.dataset.modelKey!==key||!$("settingsDialog").open)return;
-  field.value=x.instruction||"";$("modelInstructionStatus").textContent="仅应用于此模型的后续回复";
- }catch(e){if(field.dataset.modelKey===key)$("modelInstructionStatus").textContent=humanError(e)}
+let modeDirectiveView=null;
+function selectModeDirective(mode,reset=false){
+ const owner=S.user?.id||"";
+ if(reset||modeDirectiveView?.owner!==owner)modeDirectiveView={owner,mode,drafts:new Map()};
+ else modeDirectiveView={...modeDirectiveView,mode};
+ for(const tab of els("#modeDirectiveModes [data-directive-mode]"))tab.setAttribute("aria-pressed",String(tab.dataset.directiveMode===mode));
+ $("modeDirectiveEditor").hidden=true;$("modeDirectiveEdit").setAttribute("aria-expanded","false");
+ $("modelInstruction").value="";$("modelInstructionStatus").textContent="";
 }
-async function saveModelInstruction(){
- const field=$("modelInstruction"),model=S.model,provider=S.provider;
- if(field.dataset.modelKey!==provider+"|"+model){await loadModelInstruction();return}
- const save=$("modelInstructionSave");save.disabled=true;
+function modeDirectiveVisible(state){
+ return modeDirectiveView===state&&state.owner===S.user?.id&&$("settingsDialog").open&&$("settingsCustom").open&&!$("modeDirectiveEditor").hidden;
+}
+async function openModeDirective(){
+ if(!S.user)return;
+ if(!modeDirectiveView||modeDirectiveView.owner!==S.user.id)selectModeDirective(selectedChatMode,true);
+ if(!$("modeDirectiveEditor").hidden)return;
+ const state=modeDirectiveView,field=$("modelInstruction"),note=$("modelInstructionStatus"),save=$("modelInstructionSave");
+ $("modeDirectiveEditor").hidden=false;$("modeDirectiveEdit").setAttribute("aria-expanded","true");
+ field.disabled=true;save.disabled=true;note.textContent="读取中…";
  try{
-  await api("/api/model-directive",{provider,model,instruction:field.value.trim()});
-  $("modelInstructionStatus").textContent="已保存，仅对该模型后续回复生效";
- }catch(e){$("modelInstructionStatus").textContent=humanError(e)}
- finally{save.disabled=false}
+  const instruction=state.drafts.has(state.mode)?state.drafts.get(state.mode):(await api("/api/mode-directive?mode="+encodeURIComponent(state.mode))).instruction||"";
+  if(!modeDirectiveVisible(state))return;
+  field.value=instruction;field.disabled=false;save.disabled=false;
+  note.textContent="随该模式的请求发送，换模型也生效。";
+  field.focus({preventScroll:true});
+ }catch(e){if(modeDirectiveVisible(state)){note.textContent="读取失败，请重新点「填写指令」。";$("modeDirectiveEdit").setAttribute("aria-expanded","false");$("modeDirectiveEditor").hidden=true;flashError(humanError(e))}}
+}
+async function saveModeDirective(){
+ const state=modeDirectiveView,save=$("modelInstructionSave"),field=$("modelInstruction"),note=$("modelInstructionStatus");
+ if(!state||!modeDirectiveVisible(state)||save.disabled)return;
+ const instruction=field.value.trim();save.disabled=true;field.disabled=true;
+ try{
+  await api("/api/mode-directive",{mode:state.mode,instruction});
+  if(modeDirectiveVisible(state)){state.drafts.delete(state.mode);field.value=instruction;note.textContent=instruction?"已保存":"已清空"}
+ }catch(e){if(modeDirectiveVisible(state))note.textContent=humanError(e)}
+ finally{if(modeDirectiveVisible(state)){save.disabled=false;field.disabled=false}}
 }
 async function toggleSavedMessages(){
  const list=$("savedMessagesList");if(!list.hidden){list.hidden=true;return}
@@ -6411,7 +6428,7 @@ function wire(){
  $("navFiles").addEventListener("click",()=>void openFiles());
  $("navKeys").addEventListener("click",()=>{closeMenu();openKeyPanel()});
  $("groqConnect").addEventListener("click",openUsageFromDrawer);
- $("settingsDialog").addEventListener("close",resetUsageDrawerView);
+ $("settingsDialog").addEventListener("close",()=>{resetUsageDrawerView();modeDirectiveView=null;$("modeDirectiveEditor").hidden=true;$("modeDirectiveEdit").setAttribute("aria-expanded","false");$("modelInstruction").value=""});
  $("newChat").addEventListener("click",()=>newChat());
  $("headerNew").addEventListener("click",()=>newChat());
  $("prompt").addEventListener("input",saveNormalDraft);
@@ -6420,7 +6437,7 @@ function wire(){
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
  $("settingsBtn").addEventListener("click",()=>void openSettings());
  $("recoverWorkButton").addEventListener("click",()=>void syncWorkReceiptPointer(S.user?.id,true));
- $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)void loadModelInstruction()});
+ $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)selectModeDirective(selectedChatMode,true);else modeDirectiveView=null});
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
  initYouCreditForm();
@@ -6470,7 +6487,13 @@ function wire(){
  $("settingRainbow").addEventListener("change",e=>{applyTheme(e.target.checked?"rainbow":"plain");void persistPrefs().catch(err=>flashError(humanError(err)))});
  $("settingBreathing").addEventListener("change",e=>{applyTheme(e.target.checked?"breathing":"plain");void persistPrefs().catch(err=>flashError(humanError(err)))});
  $("archivedChats").addEventListener("click",()=>void listArchived());
- $("modelInstructionSave").addEventListener("click",()=>void saveModelInstruction());
+ for(const tab of els("#modeDirectiveModes [data-directive-mode]"))tab.addEventListener("click",()=>{
+  if(modeDirectiveView?.mode===tab.dataset.directiveMode||(!$("modeDirectiveEditor").hidden&&$("modelInstruction").disabled))return;
+  selectModeDirective(tab.dataset.directiveMode);
+ });
+ $("modeDirectiveEdit").addEventListener("click",()=>void openModeDirective());
+ $("modelInstruction").addEventListener("input",()=>{const state=modeDirectiveView;if(state&&modeDirectiveVisible(state))state.drafts.set(state.mode,$("modelInstruction").value)});
+ $("modelInstructionSave").addEventListener("click",()=>void saveModeDirective());
  $("savedMessagesBtn").addEventListener("click",()=>void toggleSavedMessages());
  
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
