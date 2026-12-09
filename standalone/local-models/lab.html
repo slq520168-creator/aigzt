@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="lab.css">
+<title>AIGZT 本地模型验收台</title>
+<main>
+<h1>AIGZT 本地模型验收台</h1>
+<p>仅用于本地验收，不连接正式站。文件不上传。首次点击运行才下载所选模型。</p>
+<label>模型
+ <select id="model">
+  <option value="kokoro">Kokoro · 中文播报（大内存试验）</option>
+  <option value="whisper" selected>Whisper Tiny · 语音识别</option>
+  <option value="florence">Florence-2 · 看图描述及 OCR</option>
+  <option value="bge">BGE · 中文段落检索</option>
+  <option value="swin2sr">Swin2SR · 图片放大 2 倍</option>
+ </select>
+</label>
+<label>语言（仅语音识别）
+ <select id="language">
+  <option value="zh">中文</option><option value="en">English</option>
+ </select>
+</label>
+<label id="file-row">本机文件 <input id="file" type="file" accept="audio/*"></label>
+<label id="tts-row" hidden>中文播报文字 <textarea id="tts-text" rows="3" maxlength="240"></textarea></label>
+<div id="retrieval" hidden>
+ <label>关键词 <input id="query" maxlength="300"></label>
+ <label>段落（每行一段，最多 8 段，单段最多 600 字）<br><textarea id="passages" rows="5" maxlength="4807"></textarea></label>
+</div>
+<button id="run">运行</button> <button id="cancel" disabled>取消</button>
+<p id="status" role="status"></p>
+<pre id="output"></pre>
+<img id="preview" hidden alt="处理后的图片">
+<audio id="playback" controls hidden></audio>
+</main>
+<script type="module" src="lab.mjs"></script>
+</html>

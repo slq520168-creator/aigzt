@@ -1,0 +1,155 @@
+// Acceptance worker only; standalone/build.mjs does not expose this path.
+import {createRuntime} from './runtime.mjs';
+import {makeWave} from './wave.mjs';
+const requireObject=(value)=>{if(!value||typeof value!=='object')throw Error('输入无效');return value};
+function checkPCM(value){
+ const {pcm,language}=requireObject(value);
+ if(!(pcm instanceof Float32Array)||pcm.length<1600||pcm.length>480000)throw Error('请选择 0.1 至 30 秒的语音');
+ let energy=0;
+ for(const n of pcm){if(!Number.isFinite(n)||Math.abs(n)>1.01)throw Error('录音格式无效');energy+=n*n}
+ if(energy/pcm.length<1e-8)throw Error('未检测到声音');
+ const lang=String(language||'').toLowerCase().split(/[-_]/)[0];
+ if(!['zh','en'].includes(lang))throw Error('请选择已试验的语音语言');
+ return {pcm,language:lang};
+}
+function checkImage(value){
+ const {image}=requireObject(value);
+ if(!(image instanceof Blob)||image.size<1||image.size>4*1024*1024||!/^image\/(png|jpeg|webp)$/.test(image.type))throw Error('请选择较小的 PNG、JPG 或 WebP 图片');
+ return {image};
+}
+let library;
+async function transformers(){
+ if(!library)library=import('./vendor/transformers.min.js').then(lib=>{
+  lib.env.allowLocalModels=true;lib.env.allowRemoteModels=false;
+  lib.env.localModelPath=new URL('./vendor/models/',import.meta.url).href;
+  lib.env.useBrowserCache=typeof caches!=='undefined';
+  lib.env.backends.onnx.wasm.numThreads=1;
+  lib.env.backends.onnx.wasm.proxy=false;
+  lib.env.backends.onnx.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href;
+  return lib;
+ });
+ return library;
+}
+function report(progress){
+ return p=>{
+  if(!['initiate','progress','done','ready'].includes(p.status))return;
+  progress({phase:p.status,file:typeof p.file==='string'?p.file.split('/').pop():undefined,
+   loaded:Number.isFinite(p.loaded)?p.loaded:undefined,total:Number.isFinite(p.total)?p.total:undefined});
+ };
+}
+async function decodeImage(RawImage,blob){
+ // Dimensions are checked before turning the decoded image into a model tensor.
+ const image=await RawImage.fromBlob(blob);
+ if(image.width*image.height>1024*1024)throw Error('试验仅接受不超过 100 万像素的图片');
+ return image;
+}
+function checkPassages(value){
+ const {query,passages}=requireObject(value);
+ if(typeof query!=='string'||!query.trim()||query.length>300||!Array.isArray(passages)||!passages.length||passages.length>8
+     ||passages.some(s=>typeof s!=='string'||!s.trim()||s.length>600))throw Error('检索需要关键词和 1 至 8 个短段落');
+ return {query:query.trim(),passages};
+}
+const models={
+ kokoro:{
+  backends:['wasm'],validate(value){
+   const {text}=requireObject(value);
+   if(typeof text!=='string'||!text.trim()||text.trim().length>240)throw Error('请输入 1 至 240 字');
+   return {text:text.trim()};
+  },
+  async open(device,progress){
+   progress({phase:'initiate'});
+   const {KokoroTTS,env}=await import('./vendor/kokoro/kokoro.web.js');
+   const assets=new URL('./vendor/kokoro/assets/',import.meta.url);
+   const ort=new URL('./vendor/kokoro/ort/ort-wasm-simd-threaded.asyncify',import.meta.url).href;
+   env.allowLocalModels=true;
+   env.wasmPaths={mjs:ort+'.mjs',wasm:ort+'.wasm'};
+   // q8 Mandarin returned NaN in real testing; never use it as a fallback.
+   const engine=await KokoroTTS.from_pretrained(assets.pathname.replace(/\/$/,''),{
+    dtype:'fp32',device,voicePath:new URL('voices/',assets).href.replace(/\/$/,'')
+   });
+   progress({phase:'ready'});
+   return {async run({text}){
+    const chunks=[];
+    for await(const item of engine.stream(text,{voice:'zf_001',speed:1,maxChunkLength:110})){
+     if(item.audio?.sampling_rate!==24000)throw Error('模型返回无效音频');
+     chunks.push(item.audio.audio.slice());
+    }
+    return {audio:makeWave(chunks,24000),device};
+   }};
+  }
+ },
+ whisper:{
+  backends:['webgpu','wasm'],validate:checkPCM,
+  async open(device,progress){
+   const {pipeline}=await transformers();
+   const pipe=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{
+    revision:'ff4177021cc41f7db950912b73ea4fdf7d01d8e7',device,dtype:'q8',progress_callback:report(progress)
+   });
+   return {async run({pcm,language}){
+    const {text}=await pipe(pcm,{task:'transcribe',...(language?{language}:{})});
+    if(!text?.trim())throw Error('未识别到语句');
+    return {text:text.trim(),device};
+   }};
+  }
+ },
+ florence:{
+  backends:['wasm'],validate:checkImage,
+  async open(device,progress){
+   const {Florence2ForConditionalGeneration,AutoProcessor,RawImage}=await transformers();
+   const modelId='onnx-community/Florence-2-base-ft',revision='e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f',progress_callback=report(progress);
+   const [model,processor]=await Promise.all([
+    Florence2ForConditionalGeneration.from_pretrained(modelId,{revision,device,dtype:{embed_tokens:'q8',vision_encoder:'q4',encoder_model:'q4',decoder_model_merged:'q4'},progress_callback}),
+    AutoProcessor.from_pretrained(modelId,{revision,progress_callback})
+   ]);
+   return {async run({image}){
+    const pixels=await decodeImage(RawImage,image);
+    const results={};
+    for(const task of ['<CAPTION>','<OCR>']){
+     const input=await processor(pixels,processor.construct_prompts(task));
+     const generated=await model.generate({...input,max_new_tokens:64});
+     const text=processor.batch_decode(generated,{skip_special_tokens:false})[0];
+     results[task]=processor.post_process_generation(text,task,pixels.size)[task];
+    }
+    return {caption:results['<CAPTION>'],ocr:results['<OCR>'],device};
+   }};
+  }
+ },
+ bge:{
+  backends:['wasm'],validate:checkPassages,
+  async open(device,progress){
+   const {pipeline}=await transformers();
+   const pipe=await pipeline('feature-extraction','Xenova/bge-small-zh-v1.5',{
+    revision:'75c43b069aac4d136ba6bc1122f995fedcfd2781',device,dtype:'q8',progress_callback:report(progress)
+   });
+   return {async run({query,passages}){
+    const embeddings=await pipe(['为这个句子生成表示以用于检索相关文章：'+query,...passages],{pooling:'cls',normalize:true});
+    const [q,...rows]=embeddings.tolist();
+    return {matches:rows.map((row,index)=>({text:passages[index],score:row.reduce((sum,x,i)=>sum+x*q[i],0)})).sort((a,b)=>b.score-a.score),device};
+   }};
+  }
+ },
+ swin2sr:{
+  backends:['wasm'],validate:checkImage,
+  async open(device,progress){
+   const {pipeline,RawImage}=await transformers();
+   const pipe=await pipeline('image-to-image','Xenova/swin2SR-lightweight-x2-64',{
+    revision:'92a21aca5713f20faf9a87590cdfbdce2e34112c',device,dtype:'q8',progress_callback:report(progress)
+   });
+   return {async run({image}){
+    const pixels=await decodeImage(RawImage,image);
+    if(pixels.width*pixels.height>262144)throw Error('放大试验仅接受不超过 26 万像素的图片');
+    const output=await pipe(pixels);
+    return {image:await output.toCanvas().convertToBlob({type:'image/png'}),width:output.width,height:output.height,device};
+   }};
+  }
+ }
+};
+const runtime=createRuntime({models,hasGPU:async()=>!!(await navigator.gpu?.requestAdapter())});
+self.addEventListener('message',async({data})=>{
+ if(!Number.isSafeInteger(data?.id))return;
+ const {id,key,input}=data;
+ try{
+  const value=await runtime.run(key,input,value=>self.postMessage({id,type:'progress',value}));
+  self.postMessage({id,type:'result',value});
+ }catch(e){self.postMessage({id,type:'error',message:e?.message||'本机推理失败'})}
+});

@@ -1,0 +1,241 @@
+{
+  "version": "3.8.1",
+  "runtime": [
+    {
+      "path": "ort-wasm-simd-threaded.jsep.mjs",
+      "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/ort-wasm-simd-threaded.jsep.mjs",
+      "size": 44484,
+      "sha256": "08fb86ec433c78bfb032c5d84a68b8e8e5a8d81268fa39e24314179a5767a5b9"
+    },
+    {
+      "path": "ort-wasm-simd-threaded.jsep.wasm",
+      "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0-dev.20250409-89f8206ba4/dist/ort-wasm-simd-threaded.jsep.wasm",
+      "size": 21596019,
+      "sha256": "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39"
+    },
+    {
+      "path": "transformers.min.js",
+      "url": "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js",
+      "size": 888173,
+      "sha256": "aa5002b70e789798da263f5f99c62bd3e8fcd0c119258a493c40c180648365fa"
+    }
+  ],
+  "models": {
+    "whisper": {
+      "repo": "onnx-community/whisper-tiny",
+      "revision": "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+      "files": [
+        {
+          "path": "models/onnx-community/whisper-tiny/config.json",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/config.json",
+          "size": 2243,
+          "gitBlob": "4497848d6f637bd64ee2105fe92e67721e412c98"
+        },
+        {
+          "path": "models/onnx-community/whisper-tiny/generation_config.json",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/generation_config.json",
+          "size": 3772,
+          "gitBlob": "3f732b9ea02e0199280d759824e51b6a150de9f9"
+        },
+        {
+          "path": "models/onnx-community/whisper-tiny/onnx/decoder_model_merged_quantized.onnx",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx",
+          "size": 30719241,
+          "sha256": "25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3"
+        },
+        {
+          "path": "models/onnx-community/whisper-tiny/onnx/encoder_model_quantized.onnx",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx",
+          "size": 10124990,
+          "sha256": "2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19"
+        },
+        {
+          "path": "models/onnx-community/whisper-tiny/preprocessor_config.json",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/preprocessor_config.json",
+          "size": 339,
+          "gitBlob": "91876762a536a746d268353c5cba57286e76b058"
+        },
+        {
+          "path": "models/onnx-community/whisper-tiny/tokenizer.json",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/tokenizer.json",
+          "size": 2480466,
+          "gitBlob": "1e95340ff836fad1b5932e800fb7b8c5e6d78a74"
+        },
+        {
+          "path": "models/onnx-community/whisper-tiny/tokenizer_config.json",
+          "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/tokenizer_config.json",
+          "size": 282683,
+          "gitBlob": "d13b786c04765fb1a06492b53587752cd67665ea"
+        }
+      ]
+    },
+    "florence": {
+      "repo": "onnx-community/Florence-2-base-ft",
+      "revision": "e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f",
+      "files": [
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/config.json",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/config.json",
+          "size": 5432,
+          "gitBlob": "f73f68ab97b370d4e70759c1be2967d891726ad8"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/generation_config.json",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/generation_config.json",
+          "size": 292,
+          "gitBlob": "44ad5ddf0872b609295be720feab64296f6bb238"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/onnx/decoder_model_merged_q4.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/decoder_model_merged_q4.onnx",
+          "size": 64393474,
+          "sha256": "be7a2f33e65f8d65538024772fda4d1c5a7752d60a7159aadf53f9f4798b90fa"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/onnx/embed_tokens_quantized.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/embed_tokens_quantized.onnx",
+          "size": 39390433,
+          "sha256": "6b2258db1c8ee9b160576ccde3cd3814d83a2edaed0dd1c6ca9ff3c38fa62214"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/onnx/encoder_model_q4.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/encoder_model_q4.onnx",
+          "size": 30058778,
+          "sha256": "34b17bcf191dacb79bd482b94bad5cf1ba39bc770f6a4c9ae26f28b89c235e4b"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/onnx/vision_encoder_q4.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/vision_encoder_q4.onnx",
+          "size": 81236858,
+          "sha256": "8f211dfc176996d14e24d551f8e02530de781dd8b30d9e7d35b69b7c2d0340ce"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/preprocessor_config.json",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/preprocessor_config.json",
+          "size": 2673,
+          "gitBlob": "f0262fff97911d278f7ae3b3447f04c74a3c032c"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/tokenizer.json",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/tokenizer.json",
+          "size": 2297961,
+          "gitBlob": "c6919f318f277e660b557212ed1edaf28b037fc8"
+        },
+        {
+          "path": "models/onnx-community/Florence-2-base-ft/tokenizer_config.json",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/tokenizer_config.json",
+          "size": 197658,
+          "gitBlob": "c6d6ca1e273fdccf972eeca8f0b75672f8ee575f"
+        }
+      ]
+    },
+    "swin2sr": {
+      "repo": "Xenova/swin2SR-lightweight-x2-64",
+      "revision": "92a21aca5713f20faf9a87590cdfbdce2e34112c",
+      "files": [
+        {
+          "path": "models/Xenova/swin2SR-lightweight-x2-64/config.json",
+          "url": "https://huggingface.co/Xenova/swin2SR-lightweight-x2-64/resolve/92a21aca5713f20faf9a87590cdfbdce2e34112c/config.json",
+          "size": 801,
+          "gitBlob": "bdefd043b194fe7f873833673ebc4011479de235"
+        },
+        {
+          "path": "models/Xenova/swin2SR-lightweight-x2-64/onnx/model_quantized.onnx",
+          "url": "https://huggingface.co/Xenova/swin2SR-lightweight-x2-64/resolve/92a21aca5713f20faf9a87590cdfbdce2e34112c/onnx/model_quantized.onnx",
+          "size": 7082844,
+          "sha256": "8be384ae3a1483833996886278022f94d332813e8d08f03a1e315ea4a412b3c2"
+        },
+        {
+          "path": "models/Xenova/swin2SR-lightweight-x2-64/preprocessor_config.json",
+          "url": "https://huggingface.co/Xenova/swin2SR-lightweight-x2-64/resolve/92a21aca5713f20faf9a87590cdfbdce2e34112c/preprocessor_config.json",
+          "size": 152,
+          "gitBlob": "539dbfb6265f0ece81a881579565e88b90668fc4"
+        }
+      ]
+    },
+    "bge": {
+      "repo": "Xenova/bge-small-zh-v1.5",
+      "revision": "75c43b069aac4d136ba6bc1122f995fedcfd2781",
+      "files": [
+        {
+          "path": "models/Xenova/bge-small-zh-v1.5/config.json",
+          "url": "https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/75c43b069aac4d136ba6bc1122f995fedcfd2781/config.json",
+          "size": 716,
+          "gitBlob": "d590a6643f5dcdd0cfb0477e3c291488c16fc2d7"
+        },
+        {
+          "path": "models/Xenova/bge-small-zh-v1.5/onnx/model_quantized.onnx",
+          "url": "https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/75c43b069aac4d136ba6bc1122f995fedcfd2781/onnx/model_quantized.onnx",
+          "size": 24010842,
+          "sha256": "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc"
+        },
+        {
+          "path": "models/Xenova/bge-small-zh-v1.5/tokenizer.json",
+          "url": "https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/75c43b069aac4d136ba6bc1122f995fedcfd2781/tokenizer.json",
+          "size": 439125,
+          "gitBlob": "cdb3043fc938fc918c06e66cf704c2ba58f88747"
+        },
+        {
+          "path": "models/Xenova/bge-small-zh-v1.5/tokenizer_config.json",
+          "url": "https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/75c43b069aac4d136ba6bc1122f995fedcfd2781/tokenizer_config.json",
+          "size": 367,
+          "gitBlob": "3a59388f0fd1bd22dec2ce7902c1be8e1fb84107"
+        }
+      ]
+    },
+    "kokoro": {
+      "repo": "onnx-community/Kokoro-82M-v1.1-zh-ONNX",
+      "revision": "6cc0f0d2ebe369a68b0df87c2b65c1af8c0ac3e3",
+      "files": [
+        {
+          "path": "kokoro/kokoro.web.js",
+          "url": "https://cdn.jsdelivr.net/npm/@uzen/kokoro-js@1.2.4/dist/kokoro.web.js",
+          "size": 2160695,
+          "sha256": "08e324075ad2c663944df4fe54fccb98334ad24556414386db24e49d49a8646e"
+        },
+        {
+          "path": "kokoro/ort/ort-wasm-simd-threaded.asyncify.mjs",
+          "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0-dev.20260416-b7804b056c/dist/ort-wasm-simd-threaded.asyncify.mjs",
+          "size": 47389,
+          "sha256": "5959c6733039619c9af710d8e1bae8d6e84402787990637be987c2b1bd6c5fa9"
+        },
+        {
+          "path": "kokoro/ort/ort-wasm-simd-threaded.asyncify.wasm",
+          "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.26.0-dev.20260416-b7804b056c/dist/ort-wasm-simd-threaded.asyncify.wasm",
+          "size": 23567050,
+          "sha256": "e0c0c6d3e73d43b8a249972f8358f845b08cc16fec3c80efafdf8bed40366786"
+        },
+        {
+          "path": "kokoro/assets/config.json",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/6cc0f0d2ebe369a68b0df87c2b65c1af8c0ac3e3/config.json",
+          "size": 44,
+          "gitBlob": "790faf216e7e3f490e71e8bc80df79ed8941101c"
+        },
+        {
+          "path": "kokoro/assets/onnx/model.onnx",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/6cc0f0d2ebe369a68b0df87c2b65c1af8c0ac3e3/onnx/model.onnx",
+          "size": 339369442,
+          "sha256": "94b973941b1852754f979be5d5e20be666d5c81d9bb886b88ae1dc85c9b895ca"
+        },
+        {
+          "path": "kokoro/assets/tokenizer.json",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/6cc0f0d2ebe369a68b0df87c2b65c1af8c0ac3e3/tokenizer.json",
+          "size": 4944,
+          "gitBlob": "247f772cbeee4f318601334cccf0c15b92914bfc"
+        },
+        {
+          "path": "kokoro/assets/tokenizer_config.json",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/6cc0f0d2ebe369a68b0df87c2b65c1af8c0ac3e3/tokenizer_config.json",
+          "size": 113,
+          "gitBlob": "5c81e9a3a06db9139900d6ee5b60e8bb701ccb0b"
+        },
+        {
+          "path": "kokoro/assets/voices/zf_001.bin",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.1-zh-ONNX/resolve/6cc0f0d2ebe369a68b0df87c2b65c1af8c0ac3e3/voices/zf_001.bin",
+          "size": 522240,
+          "sha256": "0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8"
+        }
+      ]
+    }
+  }
+}
