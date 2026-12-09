@@ -1,0 +1,62 @@
+// The production Worker can fetch only pinned public static files, never inference APIs.
+const toHex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
+const integrity=hex=>'sha256-'+btoa(String.fromCharCode(...hex.match(/../g).map(x=>parseInt(x,16))));
+export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{}}={}){
+ const inflight=new Map();
+ return {async get(asset){
+  const u=new URL(asset.url);
+  if(!['https://cdn.jsdelivr.net','https://huggingface.co'].includes(u.origin)||!Number.isSafeInteger(asset.size)||
+     (!/^[a-f0-9]{64}$/.test(asset.sha256||'')&&!/^[a-f0-9]{40}$/.test(asset.gitBlob||'')))throw Error('invalid artifact');
+  const key=asset.url;
+  const operation=async()=>{
+   const headers={'content-length':String(asset.size)};
+   let stored;try{stored=await cache?.match(key)}catch{}
+   if(stored?.ok&&stored.headers.get('x-aigzt-digest')===(asset.sha256||asset.gitBlob)){onReady(asset);return stored}
+   const downloaded=await fetcher(key,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
+    ...(asset.sha256?{integrity:integrity(asset.sha256)}:{})});
+   if(!downloaded.ok||!downloaded.body)throw Error('static artifact HTTP '+downloaded.status);
+   let bytes;
+   if(asset.gitBlob){
+    if(asset.size>2_000_000)throw Error('invalid config');
+    bytes=new Uint8Array(await downloaded.arrayBuffer());
+    if(bytes.length!==asset.size)throw Error('invalid config length');
+    const prefix=new TextEncoder().encode('blob '+bytes.length+'\0'),raw=new Uint8Array(prefix.length+bytes.length);
+    raw.set(prefix);raw.set(bytes,prefix.length);
+    if(toHex(await crypto.subtle.digest('SHA-1',raw))!==asset.gitBlob)throw Error('invalid config fingerprint');
+   }
+   headers['x-aigzt-digest']=asset.sha256||asset.gitBlob;
+   const safe=new Response(bytes||downloaded.body,{headers});
+   // Cache before describing as ready. A full/disabled cache does not stop an active run.
+   try{await cache?.put(key,safe.clone())}catch{}
+   onReady(asset);return safe;
+  };
+  if(!inflight.has(key))inflight.set(key,operation().finally(()=>inflight.delete(key)));
+  return (await inflight.get(key)).clone();
+ }};
+}
+export function modelCacheFor(prefix,files,store){
+ const known=new Map(files.map(asset=>[prefix+asset.path.replace(/^models\//,''),asset]));
+ return {async match(key){
+  const asset=known.get(String(key));
+  return asset?store.get(asset):new Response(null,{status:404});
+ },async put(){}};
+}
+export async function prepareTransformers({model,progress,settings,scope}){
+ const manifest=await fetch(new URL('./manifest.json',scope),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('missing manifest');return r.json()});
+ const selected=manifest.models[model];
+ if(!selected)throw Error('model not published');
+ let cache;try{cache=await caches.open('aigzt-local-v1')}catch{}
+ const store=createArtifactStore({cache,onReady:asset=>progress({phase:'asset',file:asset.path,loaded:asset.size,total:asset.size})});
+ const urls=Object.fromEntries(await Promise.all(manifest.runtime.map(async asset=>{
+  const r=await store.get(asset);
+  return [asset.path,URL.createObjectURL(new Blob([await r.blob()],{type:asset.path.endsWith('.wasm')?'application/wasm':'text/javascript'}))];
+ })));
+ const runtime=await import(urls['transformers.min.js']);
+ const prefix=new URL('./model-files/',scope).pathname;
+ settings(runtime);
+ runtime.env.localModelPath=prefix;
+ runtime.env.useBrowserCache=false;runtime.env.useCustomCache=true;
+ runtime.env.customCache=modelCacheFor(prefix,selected.files,store);
+ runtime.env.backends.onnx.wasm.wasmPaths={mjs:urls['ort-wasm-simd-threaded.jsep.mjs'],wasm:urls['ort-wasm-simd-threaded.jsep.wasm']};
+ return runtime;
+}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>__LOCAL_TITLE__ · AIGZT</title>
+<link rel="icon" href="/app-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/local-models/v1/public.css">
+<script type="module" src="/local-models/v1/public.mjs"></script>
+</head>
+<body data-tool="__LOCAL_KEY__">
+<main>
+<a class="back" href="/#tools">‹ 免费工具</a>
+<h1>__LOCAL_TITLE__</h1>
+<p>完全在本机处理，图片和文字不上传。不需要登录或 API 密钥。</p>
+__LOCAL_FORM__
+<p class="note">__LOCAL_NOTE__</p>
+<div class="actions"><button id="run" type="button">运行</button><button id="cancel" type="button" hidden>取消</button></div>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="results" aria-label="处理结果" hidden></section>
+</main>
+</body>
+</html>

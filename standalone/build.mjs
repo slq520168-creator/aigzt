@@ -20,6 +20,20 @@ for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"
  if(source.split(marker).length!==2)throw Error("Missing Worker component marker: "+path);
  const fragment=await readFile(resolve(here,path),"utf8");source=source.replace(marker,()=>fragment);
 }
+const localModelPaths=["public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs"];
+const diskManifest=JSON.parse(await readFile(resolve(here,"local-models/assets.json"),"utf8"));
+const localModels=["swin2sr","bge"];
+const localModelAssets=Object.fromEntries(await Promise.all(localModelPaths.map(async path=>{
+ let value=await readFile(resolve(here,"local-models",path),"utf8");
+ if(path==="worker.mjs"){
+  if(value.split("const DEPLOYED=false;").length!==2)throw Error("Local model build marker missing");
+  value=value.replace("const DEPLOYED=false;","const DEPLOYED=true;");
+ }
+ return [path,value];
+})));
+localModelAssets["manifest.json"]=JSON.stringify({runtime:diskManifest.runtime,models:Object.fromEntries(localModels.map(key=>[key,diskManifest.models[key]]))});
+if(source.split("__LOCAL_MODEL_ASSETS__").length!==2)throw Error("Local model asset build marker missing");
+source=source.replace("__LOCAL_MODEL_ASSETS__",()=>JSON.stringify(localModelAssets));
 const begin=values["client.js"].indexOf("const CURATED_FREE_TOOLS="),end=values["client.js"].indexOf("// Favorites are independent",begin);
 if(begin<0||end<=begin)throw Error("Missing canonical free-tool catalog");
 const extract=new Function(values["client.js"].slice(begin,end)+";return [...EXTERNAL_FREE_TOOLS.filter(t=>!['视频','动图','贴纸'].includes(t.category)||VERIFIED_CREATION_LINKS.has(t.url)).map(t=>({...t,...MAINSTREAM_TOOL_META[t.url]})),...NATIVE_FREE_TOOLS];");

@@ -1,6 +1,11 @@
 // Acceptance worker only; standalone/build.mjs does not expose this path.
 import {createRuntime} from './runtime.mjs';
 import {makeWave} from './wave.mjs';
+const DEPLOYED=false; // Patched only for the public Worker resource by build.mjs.
+const published=new Set(['swin2sr','bge']);
+const publicFailure=e=>e?.name==='DataError'?'无法读取图片，请换用 PNG、JPG 或 WebP。':
+ e?.name==='InputError'?e.message:'本机模型未能运行，请检查网络、可用内存后重试。';
+const invalid=msg=>Object.assign(Error(msg),{name:'InputError'});
 const requireObject=(value)=>{if(!value||typeof value!=='object')throw Error('输入无效');return value};
 function checkPCM(value){
  const {pcm,language}=requireObject(value);
@@ -14,12 +19,12 @@ function checkPCM(value){
 }
 function checkImage(value){
  const {image}=requireObject(value);
- if(!(image instanceof Blob)||image.size<1||image.size>4*1024*1024||!/^image\/(png|jpeg|webp)$/.test(image.type))throw Error('请选择较小的 PNG、JPG 或 WebP 图片');
+ if(!(image instanceof Blob)||image.size<1||image.size>4*1024*1024||!/^image\/(png|jpeg|webp)$/.test(image.type))throw invalid('请选择不超过 4 MB 的 PNG、JPG 或 WebP 图片');
  return {image};
 }
 let library;
-async function transformers(){
- if(!library)library=import('./vendor/transformers.min.js').then(lib=>{
+async function transformers(key,progress){
+ const settings=lib=>{
   lib.env.allowLocalModels=true;lib.env.allowRemoteModels=false;
   lib.env.localModelPath=new URL('./vendor/models/',import.meta.url).href;
   lib.env.useBrowserCache=typeof caches!=='undefined';
@@ -27,7 +32,8 @@ async function transformers(){
   lib.env.backends.onnx.wasm.proxy=false;
   lib.env.backends.onnx.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href;
   return lib;
- });
+ };
+ if(!library)library=DEPLOYED?import('./remote.mjs').then(m=>m.prepareTransformers({model:key,progress,settings,scope:import.meta.url})):import('./vendor/transformers.min.js').then(settings);
  return library;
 }
 function report(progress){
@@ -46,7 +52,7 @@ async function decodeImage(RawImage,blob){
 function checkPassages(value){
  const {query,passages}=requireObject(value);
  if(typeof query!=='string'||!query.trim()||query.length>300||!Array.isArray(passages)||!passages.length||passages.length>8
-     ||passages.some(s=>typeof s!=='string'||!s.trim()||s.length>600))throw Error('检索需要关键词和 1 至 8 个短段落');
+     ||passages.some(s=>typeof s!=='string'||!s.trim()||s.length>600))throw invalid('请输入关键词和 1 至 8 个短段落，单段不超过 600 字。');
  return {query:query.trim(),passages};
 }
 const models={
@@ -81,7 +87,7 @@ const models={
  whisper:{
   backends:['webgpu','wasm'],validate:checkPCM,
   async open(device,progress){
-   const {pipeline}=await transformers();
+   const {pipeline}=await transformers('whisper',progress);
    const pipe=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{
     revision:'ff4177021cc41f7db950912b73ea4fdf7d01d8e7',device,dtype:'q8',progress_callback:report(progress)
    });
@@ -95,7 +101,7 @@ const models={
  florence:{
   backends:['wasm'],validate:checkImage,
   async open(device,progress){
-   const {Florence2ForConditionalGeneration,AutoProcessor,RawImage}=await transformers();
+   const {Florence2ForConditionalGeneration,AutoProcessor,RawImage}=await transformers('florence',progress);
    const modelId='onnx-community/Florence-2-base-ft',revision='e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f',progress_callback=report(progress);
    const [model,processor]=await Promise.all([
     Florence2ForConditionalGeneration.from_pretrained(modelId,{revision,device,dtype:{embed_tokens:'q8',vision_encoder:'q4',encoder_model:'q4',decoder_model_merged:'q4'},progress_callback}),
@@ -117,7 +123,7 @@ const models={
  bge:{
   backends:['wasm'],validate:checkPassages,
   async open(device,progress){
-   const {pipeline}=await transformers();
+   const {pipeline}=await transformers('bge',progress);
    const pipe=await pipeline('feature-extraction','Xenova/bge-small-zh-v1.5',{
     revision:'75c43b069aac4d136ba6bc1122f995fedcfd2781',device,dtype:'q8',progress_callback:report(progress)
    });
@@ -131,25 +137,25 @@ const models={
  swin2sr:{
   backends:['wasm'],validate:checkImage,
   async open(device,progress){
-   const {pipeline,RawImage}=await transformers();
+   const {pipeline,RawImage}=await transformers('swin2sr',progress);
    const pipe=await pipeline('image-to-image','Xenova/swin2SR-lightweight-x2-64',{
     revision:'92a21aca5713f20faf9a87590cdfbdce2e34112c',device,dtype:'q8',progress_callback:report(progress)
    });
    return {async run({image}){
     const pixels=await decodeImage(RawImage,image);
-    if(pixels.width*pixels.height>262144)throw Error('放大试验仅接受不超过 26 万像素的图片');
+    if(pixels.width>512||pixels.height>512)throw invalid('图片过大。请选择不超过 512×512 像素的图片。');
     const output=await pipe(pixels);
     return {image:await output.toCanvas().convertToBlob({type:'image/png'}),width:output.width,height:output.height,device};
    }};
   }
  }
 };
-const runtime=createRuntime({models,hasGPU:async()=>!!(await navigator.gpu?.requestAdapter())});
+const runtime=createRuntime({models:DEPLOYED?Object.fromEntries(Object.entries(models).filter(([key])=>published.has(key))):models,hasGPU:async()=>!!(await navigator.gpu?.requestAdapter())});
 self.addEventListener('message',async({data})=>{
  if(!Number.isSafeInteger(data?.id))return;
  const {id,key,input}=data;
  try{
   const value=await runtime.run(key,input,value=>self.postMessage({id,type:'progress',value}));
   self.postMessage({id,type:'result',value});
- }catch(e){self.postMessage({id,type:'error',message:e?.message||'本机推理失败'})}
+ }catch(e){self.postMessage({id,type:'error',message:DEPLOYED?publicFailure(e):(e?.message||'本机推理失败')})}
 });
