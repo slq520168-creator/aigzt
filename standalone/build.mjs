@@ -44,7 +44,7 @@ const localModelAssets=Object.fromEntries(await Promise.all(localModelPaths.map(
 })));
 localModelAssets["manifest.json"]=JSON.stringify({runtime:diskManifest.runtime,models:{...Object.fromEntries(localModels.map(key=>[key,diskManifest.models[key]])),mandarin:{files:mandarinAssets},ocr:ocrManifest}});
 if(source.split("__LOCAL_MODEL_ASSETS__").length!==2)throw Error("Local model asset build marker missing");
-source=source.replace("__LOCAL_MODEL_ASSETS__",()=>JSON.stringify(localModelAssets));
+
 const begin=values["client.js"].indexOf("const CURATED_FREE_TOOLS="),end=values["client.js"].indexOf("// Favorites are independent",begin);
 if(begin<0||end<=begin)throw Error("Missing canonical free-tool catalog");
 const extract=new Function(values["client.js"].slice(begin,end)+";return [...EXTERNAL_FREE_TOOLS.filter(t=>!['视频','动图','贴纸'].includes(t.category)||VERIFIED_CREATION_LINKS.has(t.url)).map(t=>({...t,...MAINSTREAM_TOOL_META[t.url]})),...NATIVE_FREE_TOOLS];");
@@ -53,6 +53,23 @@ source=source.replace("__MANAGED_TOOLS_SEED__",()=>JSON.stringify(extract()));
 const boot=values["index.html"].match(/<script>([\s\S]*?)<\/script>/);
 if(!boot||source.split("__BOOT_HASH__").length!==2)throw new Error("Theme boot integrity marker missing");
 source=source.replace("__BOOT_HASH__",createHash("sha256").update(boot[1]).digest("base64"));
+
+// Share the main site's exact theme bootstrap and function icon paths.
+const iconSource=values["client.js"].match(/const ICONS=(\{[\s\S]*?\n\});/)?.[1];
+if(!iconSource)throw Error("Missing main site icons");
+const icons=new Function("return "+iconSource)();
+const localIcons=["arrow-left","scan","image","mic","refresh-cw","trash","copy","download"];
+const symbols=localIcons.map(name=>{
+ if(!icons[name])throw Error("Missing local-tool icon: "+name);
+ return `<symbol id="tool-icon-${name}" viewBox="0 0 24 24">${icons[name]}</symbol>`;
+}).join("");
+localModelAssets["public.html"]=localModelAssets["public.html"]
+ .replace("__LOCAL_THEME_BOOT__",()=>boot[1])
+ .replace("__LOCAL_ICONS__",()=>symbols);
+const localBootMarker="__LOCAL_TOOL_BOOT_HASH__";
+if(source.split(localBootMarker).length!==2)throw Error("Missing local theme integrity marker");
+source=source.replace(localBootMarker,createHash("sha256").update(boot[1]).digest("base64"));
+source=source.replace("__LOCAL_MODEL_ASSETS__",()=>JSON.stringify(localModelAssets));
 await mkdir(dirname(output),{recursive:true});
 await writeFile(output,source,"utf8");
 console.log(createHash("sha256").update(source).digest("hex")+"  "+output);

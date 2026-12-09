@@ -2,76 +2,146 @@ import {createLocalRunner} from './runner.mjs';
 import {localCapability,recognizeFile,releaseLocalRecognition} from './media.mjs';
 
 const by=id=>document.getElementById(id);
+const root=document.documentElement;
+const appearance=matchMedia('(prefers-color-scheme: dark)');
+appearance.addEventListener('change',()=>{
+ if(root.dataset.appearance==='system')root.dataset.theme=appearance.matches?'dark':'light';
+});
 const tool=document.body.dataset.tool;
-const runButton=by('run'),cancelButton=by('cancel'),status=by('status'),results=by('results');
+const runButton=by('run'),cancelButton=by('cancel'),status=by('status'),progress=by('progress');
+const results=by('results'),resultContent=by('result-content'),resultActions=by('result-actions');
 const runner=createLocalRunner({allowed:[tool],makeWorker:()=>new Worker(new URL(tool==='ocr'?'./worker.mjs?tool=ocr':'./worker.mjs',import.meta.url),{type:'module'})});
+const fileInput=by('photo')||by('audio-input'),image=by('source-image'),choose=by('choose-source'),replace=by('replace-source'),remove=by('remove-source');
+const supported=localCapability(tool);
+const unsupported='当前设备不支持此项本机处理。';
 const cleanFile=/^(image\/png|image\/jpeg|image\/webp)$/;
-let current,preview='';
-function clearResults(){
- if(preview)URL.revokeObjectURL(preview);
- preview='';results.replaceChildren();results.hidden=true;
+let current,inputUrl='',resultUrl='';
+function setBusy(busy){
+ runButton.disabled=busy||!supported||Boolean(fileInput&&!fileInput.files?.length);
+ cancelButton.hidden=!busy;progress.hidden=!busy;
+ for(const el of [choose,replace,remove,by('query'),by('passages')])if(el)el.disabled=busy;
 }
-function input(){
- if(tool==='swin2sr'||tool==='ocr'){
-  const image=by('photo').files?.[0];
-  const max=tool==='ocr'?16:4;
-  if(!image||image.size>max*1024*1024||!cleanFile.test(image.type))throw Error('请选择不超过 '+max+' MB 的 PNG、JPG 或 WebP。');
-  return {image};
- }
+function clearResults(){
+ if(resultUrl)URL.revokeObjectURL(resultUrl);
+ resultUrl='';resultContent.replaceChildren();resultActions.replaceChildren();results.hidden=true;
+}
+function clearPreview(){
+ if(inputUrl)URL.revokeObjectURL(inputUrl);
+ inputUrl='';
+ if(image){image.removeAttribute('src');by('source-preview').hidden=true}
+}
+function pickedFile(){
+ const file=fileInput.files?.[0];
  if(tool==='mandarin'){
-  const audio=by('audio-input').files?.[0];
-  if(!audio||audio.size>15*1024*1024)throw Error('请选择不超过 15 MB 的录音。');
-  return {audio};
+  if(!file||file.size>15*1024*1024)throw Error('请选择不超过 15 MB 的录音。');
+ }else{
+  const max=tool==='ocr'?16:4;
+  if(!file||file.size>max*1024*1024||!cleanFile.test(file.type))throw Error('请选择不超过 '+max+' MB 的 PNG、JPG 或 WebP。');
  }
+ return file;
+}
+function showSource(){
+ clearPreview();clearResults();
+ let file;
+ status.textContent=supported?'':unsupported;
+ if(fileInput.files?.length)try{file=pickedFile()}catch(e){fileInput.value='';status.textContent=e.message}
+ choose.hidden=Boolean(file);
+ by('source-hint').hidden=Boolean(file);
+ by('source-selected').hidden=!file;
+ by('source-name').textContent=file?.name||'';
+ if(file&&image){
+  inputUrl=URL.createObjectURL(file);image.src=inputUrl;by('source-preview').hidden=false;
+ }
+ setBusy(Boolean(current));
+}
+if(fileInput){
+ choose.onclick=replace.onclick=()=>fileInput.click();
+ remove.onclick=()=>{fileInput.value='';showSource();choose.focus()};
+ fileInput.addEventListener('change',showSource);
+ image?.addEventListener('error',()=>{
+  // Ignore image errors after removal/replacement has already cleared the URL.
+  if(!inputUrl||image.getAttribute('src')!==inputUrl)return;
+  fileInput.value='';showSource();status.textContent='无法打开这张图片。';
+ });
+}
+for(const field of [by('query'),by('passages')])field?.addEventListener('input',()=>{clearResults();if(supported)status.textContent=''});
+function input(){
+ if(fileInput)return {[tool==='mandarin'?'audio':'image']:pickedFile()};
  const query=by('query').value.trim(),passages=by('passages').value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean);
- if(!query||!passages.length||passages.length>8||passages.some(p=>p.length>600))throw Error('请填写关键词和 1 至 8 个短段落，每段不超过 600 字。');
+ if(!query||!passages.length||passages.length>8||passages.some(p=>p.length>600))throw Error('请输入关键词和 1 至 8 段文字，每段最多 600 字。');
  return {query,passages};
+}
+function action(tag,name,label){
+ const el=document.createElement(tag);
+ if(tag==='button')el.type='button';
+ if(tag==='a')el.className='result-link';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('class','tool-icon');svg.setAttribute('aria-hidden','true');
+ const use=document.createElementNS(svg.namespaceURI,'use');use.setAttribute('href','#tool-icon-'+name);
+ svg.append(use);el.append(svg,label);resultActions.append(el);return el;
+}
+function download(blob,name,label){
+ resultUrl=URL.createObjectURL(blob);
+ const link=action('a','download',label);
+ link.href=resultUrl;link.download=name;
+}
+function textActions(value){
+ const copy=action('button','copy','复制');
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(value);status.textContent='已复制'}
+  catch{
+   const selection=getSelection();
+   if(selection){const range=document.createRange();range.selectNodeContents(resultContent);selection.removeAllRanges();selection.addRange(range)}
+   status.textContent='请复制选中的文字';
+  }
+ };
+ download(new Blob([value],{type:'text/plain;charset=utf-8'}),'aigzt-'+tool+'.txt','下载 TXT');
 }
 function show(value){
  if(tool==='swin2sr'){
-  preview=URL.createObjectURL(value.image);
+  download(value.image,'aigzt-2x.png','下载 PNG');
   const img=document.createElement('img');
-  img.src=preview;img.alt='已放大图片';img.width=value.width;img.height=value.height;
-  const download=document.createElement('a');
-  download.href=preview;download.download='aigzt-2x.png';download.className='result-link';download.textContent='下载 PNG';
-  results.append(img,download);
-  status.textContent=`已放大至 ${value.width} × ${value.height} 像素。`;
+  img.src=resultUrl;img.alt='已放大图片';img.width=value.width;img.height=value.height;
+  resultContent.append(img);
+  status.textContent=value.width+' × '+value.height+' 像素';
  }else if(tool==='ocr'||tool==='mandarin'){
-  if(!value.text?.trim()){status.textContent=tool==='ocr'?'未识别到清晰文字。':'未识别到语句。';return}
+  if(!value.text?.trim()){status.textContent=tool==='ocr'?'未识别到文字。':'未识别到语句。';return}
   const text=document.createElement('pre');text.className='recognized-text';text.textContent=value.text;
-  const copy=document.createElement('button');copy.type='button';copy.textContent='复制文字';
-  copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(value.text);status.textContent='已复制。'}catch{status.textContent='可选择结果文字后复制。'}});
-  results.append(text,copy);status.textContent=tool==='ocr'?'已提取图片文字，请核对号码及金额。':'已转成文字，请核对人名和数字。';
+  resultContent.append(text);textActions(value.text);status.textContent='';
  }else{
+  if(!value.matches.length){status.textContent='未找到结果。';return}
   const items=document.createElement('ol');
   for(const hit of value.matches){const li=document.createElement('li');li.textContent=hit.text;items.append(li)}
-  results.append(items);
-  status.textContent='结果已按与问题的相关性排序。';
+  resultContent.append(items);
+  textActions(value.matches.map((hit,index)=>(index+1)+'. '+hit.text).join('\n'));
+  status.textContent='';
  }
  results.hidden=false;
 }
-const supported=localCapability(tool);
-if(!supported){
- runButton.disabled=true;status.textContent='当前设备缺少此工具需要的本机处理能力。';
-}
-cancelButton.addEventListener('click',()=>current?.abort());
-addEventListener('pagehide',()=>{current?.abort();runner.release();releaseLocalRecognition();clearResults()});
-runButton.addEventListener('click',async()=>{
+setBusy(false);
+if(!supported)status.textContent=unsupported;
+cancelButton.onclick=()=>current?.abort();
+addEventListener('pagehide',event=>{
+ current?.abort();runner.release();releaseLocalRecognition();
+ if(!event.persisted){clearPreview();clearResults()}
+});
+runButton.onclick=async()=>{
  if(current||!supported)return;
  let values;try{values=input()}catch(e){status.textContent=e.message;return}
  clearResults();
  const abort=current=new AbortController(),seen=new Map();
- runButton.disabled=true;cancelButton.hidden=false;status.textContent='正在准备本机模型…';
+ setBusy(true);status.textContent='准备模型…';
  try{
   const onProgress=p=>{
+   if(abort.signal.aborted)return;
    if(p.phase==='asset'){
     seen.set(p.file,p.loaded);const mb=[...seen.values()].reduce((a,b)=>a+b,0)/1e6;
-    status.textContent='正在准备本机模型 · '+mb.toFixed(1)+' MB';
-   }else if(p.phase==='ready')status.textContent='模型已就绪，正在本机处理…';
+    status.textContent='准备模型 · '+mb.toFixed(1)+' MB';
+   }else if(p.phase==='ready')status.textContent='本机处理中…';
   };
   const result=tool==='mandarin'?{text:await recognizeFile(values.audio,abort.signal,onProgress)}:
    await runner.run(tool,values,{signal:abort.signal,onProgress});
-  show(result);
- }catch(e){status.textContent=e.name==='AbortError'?'已取消。':e.message}
- finally{current=null;runButton.disabled=false;cancelButton.hidden=true}
-});
+  if(!abort.signal.aborted)show(result);else status.textContent='已取消';
+ }catch(e){status.textContent=abort.signal.aborted||e.name==='AbortError'?'已取消':e.message}
+ finally{current=null;setBusy(false)}
+};
