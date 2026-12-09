@@ -1,3 +1,4 @@
+import {localPartitionMap,localTightMemory} from './runtime.mjs';
 // Mandarin-only Zipformer INT8. No audio crosses the adapter's asset loader.
 import {mandarinAssets} from './asr-assets.mjs';
 import {createZipformerRecognizer} from './asr-vendor.mjs';
@@ -7,13 +8,13 @@ const modelNames=['encoder.onnx','decoder.onnx','joiner.onnx','tokens.txt'];
 export async function openMandarin(device,progress,load){
  if(device!=='wasm')throw new Error('普通话识别仅支持 WASM');
  progress({phase:'initiate'});
- const buffers=await Promise.all(mandarinAssets.map(async asset=>{
+ const buffers=await localPartitionMap(mandarinAssets,async asset=>{
   const response=await load(asset);
   if(!response?.ok||typeof response.arrayBuffer!=='function')throw new Error('普通话模型文件不可用');
   const data=new Uint8Array(await response.arrayBuffer());
   if(data.byteLength!==asset.size)throw new Error('普通话模型文件大小不匹配');
   return data;
- }));
+ },localTightMemory());
  const [wasm,...data]=buffers;
  let recognizer=await createZipformerRecognizer(wasm,modelNames.map((name,i)=>[name,data[i]]));
  progress({phase:'ready'});

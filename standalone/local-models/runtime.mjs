@@ -24,3 +24,16 @@ export function createRuntime({models, hasGPU}) {
  }
  return {run};
 }
+
+// This is a memory-budget hint, not an eligibility check.
+export function localTightMemory(n=globalThis.navigator){
+ return /Android|iPhone|iPad|iPod|Mobile/i.test(n?.userAgent||'')||
+  (n?.platform==='MacIntel'&&n?.maxTouchPoints>1)||n?.standalone===true||
+  (Number.isFinite(n?.deviceMemory)&&n.deviceMemory<=4);
+}
+export async function localPartitionMap(entries,fn,serial){
+ if(!serial)return Promise.all(entries.map(fn));
+ const out=[];
+ for(const [i,entry] of entries.entries())out.push(await fn(entry,i));
+ return out;
+}

@@ -4,9 +4,9 @@ const SIZE=480000;
 const SIMD=new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,22,1,20,0,253,12,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,11]);
 export function localCapability(key,scope=globalThis){
  if(!scope.isSecureContext||typeof scope.Worker!=='function'||!scope.WebAssembly?.validate?.(SIMD))return false;
- const n=scope.navigator;
- if(/Android|iPhone|iPad|iPod|Mobile/i.test(n?.userAgent||'')||n?.platform==='MacIntel'&&n?.maxTouchPoints>1)return false;
- if(key==='mandarin')return !!(scope.AudioContext||scope.webkitAudioContext)&&!!(scope.OfflineAudioContext||scope.webkitOfflineAudioContext);
+ if(key==='mandarin')return typeof (scope.OfflineAudioContext||scope.webkitOfflineAudioContext)==='function';
+ if(key==='bge')return true;
+ if(key!=='swin2sr'&&key!=='ocr')return false;
  if(typeof scope.OffscreenCanvas!=='function'||typeof scope.createImageBitmap!=='function')return false;
  try{const img=new scope.OffscreenCanvas(1,1);return typeof img.convertToBlob==='function'&&!!img.getContext('2d')}catch{return false}
 }
@@ -25,25 +25,24 @@ export function validLocalAudio(pcm){
 }
 export async function fileToLocalPCM(file,signal){
  if(!(file instanceof Blob)||!file.size||file.size>15*1024*1024)throw Error('请选择不超过 15 MB 的录音。');
- const AC=globalThis.AudioContext||globalThis.webkitAudioContext,Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
- if(!AC||!Offline)throw Error('这个浏览器无法转换录音。');
- let ctx;
- try{ctx=new AC({sampleRate:16000})}catch{ctx=new AC()}
- try{
-  signal?.throwIfAborted();
-  const raw=await file.arrayBuffer();signal?.throwIfAborted();
-  let decoded;try{decoded=await ctx.decodeAudioData(raw)}catch{throw Error('无法打开录音。请使用浏览器支持的 WAV、MP3 或 M4A。')}
-  if(decoded.duration>30||decoded.duration<.1)throw Error('请选择 0.1 至 30 秒的录音。');
-  signal?.throwIfAborted();
-  const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
-  if(decoded.sampleRate===16000)return validLocalAudio(normalizeLocalChannels(channels));
-  const render=new Offline(1,Math.ceil(decoded.duration*16000),16000);
-  const buffer=render.createBuffer(1,decoded.length,decoded.sampleRate);
-  buffer.getChannelData(0).set(normalizeLocalChannels(channels));
-  const source=render.createBufferSource();source.buffer=buffer;source.connect(render.destination);source.start();
-  const out=await render.startRendering();signal?.throwIfAborted();
-  return validLocalAudio(out.getChannelData(0));
- }finally{await ctx.close().catch(()=>{})}
+ const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
+ if(!Offline)throw Error('这个浏览器无法转换录音。');
+ signal?.throwIfAborted();
+ const raw=await file.arrayBuffer();signal?.throwIfAborted();
+ // Decode with no hardware audio session, including after microphone use.
+ let decoded;
+ try{decoded=await new Offline(1,1,16000).decodeAudioData(raw)}
+ catch{throw Error('无法打开录音。请使用浏览器支持的 WAV、MP3 或 M4A。')}
+ signal?.throwIfAborted();
+ if(decoded.duration>30||decoded.duration<.1||!decoded.numberOfChannels)throw Error('请选择 0.1 至 30 秒的录音。');
+ const channels=Array.from({length:decoded.numberOfChannels},(_,i)=>decoded.getChannelData(i));
+ if(decoded.sampleRate===16000)return validLocalAudio(normalizeLocalChannels(channels));
+ const render=new Offline(1,Math.ceil(decoded.duration*16000),16000);
+ const buffer=render.createBuffer(1,decoded.length,decoded.sampleRate);
+ buffer.getChannelData(0).set(normalizeLocalChannels(channels));
+ const source=render.createBufferSource();source.buffer=buffer;source.connect(render.destination);source.start();
+ const out=await render.startRendering();signal?.throwIfAborted();
+ return validLocalAudio(out.getChannelData(0));
 }
 let recognition;
 export async function recognizeFile(file,signal,onProgress){

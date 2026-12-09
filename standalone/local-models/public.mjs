@@ -52,7 +52,7 @@ function show(value){
 }
 const supported=localCapability(tool);
 if(!supported){
- runButton.disabled=true;status.textContent='此设备暂未开放本机处理。手机和 PWA 仍待实机验收。';
+ runButton.disabled=true;status.textContent='当前设备缺少此工具需要的本机处理能力。';
 }
 cancelButton.addEventListener('click',()=>current?.abort());
 addEventListener('pagehide',()=>{current?.abort();runner.release();releaseLocalRecognition();clearResults()});

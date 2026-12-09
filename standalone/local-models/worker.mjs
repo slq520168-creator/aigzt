@@ -1,5 +1,5 @@
 // Acceptance worker only; standalone/build.mjs does not expose this path.
-import {createRuntime} from './runtime.mjs';
+import {createRuntime,localPartitionMap,localTightMemory} from './runtime.mjs';
 import {makeWave} from './wave.mjs';
 const DEPLOYED=false; // Patched only for the public Worker resource by build.mjs.
 const published=new Set(new URL(import.meta.url).searchParams.get('tool')==='ocr'?['ocr']:['swin2sr','bge','mandarin']);
@@ -150,8 +150,15 @@ const models={
     revision:'75c43b069aac4d136ba6bc1122f995fedcfd2781',device,dtype:'q8',progress_callback:report(progress)
    });
    return {async run({query,passages}){
-    const embeddings=await pipe(['为这个句子生成表示以用于检索相关文章：'+query,...passages],{pooling:'cls',normalize:true});
-    const [q,...rows]=embeddings.tolist();
+    const phrases=['为这个句子生成表示以用于检索相关文章：'+query,...passages];
+    const options={pooling:'cls',normalize:true};
+    const batch=async xs=>{
+     const t=await pipe(xs,options);
+     try{return t.tolist()}finally{t.dispose?.()}
+    };
+    const vectors=localTightMemory()?
+     (await localPartitionMap(phrases,p=>batch([p]),true)).flat():await batch(phrases);
+    const [q,...rows]=vectors;
     return {matches:rows.map((row,index)=>({text:passages[index],score:row.reduce((sum,x,i)=>sum+x*q[i],0)})).sort((a,b)=>b.score-a.score),device};
    }};
   }
@@ -177,6 +184,7 @@ self.addEventListener('message',async({data})=>{
  if(!Number.isSafeInteger(data?.id))return;
  const {id,key,input}=data;
  try{
+  if((key==='swin2sr'||key==='ocr')&&(typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'||!new OffscreenCanvas(1,1).getContext('2d')||(key==='ocr'&&typeof Worker!=='function')))throw invalid('此设备的后台线程缺少图片处理能力。');
   const value=await runtime.run(key,input,value=>self.postMessage({id,type:'progress',value}));
   self.postMessage({id,type:'result',value});
  }catch(e){self.postMessage({id,type:'error',message:DEPLOYED?publicFailure(e):(e?.message||'本机推理失败')})}

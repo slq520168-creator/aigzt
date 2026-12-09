@@ -8,6 +8,15 @@ const output=resolve(process.argv[2]||resolve(here,"dist/worker.mjs"));
 let source=await readFile(resolve(here,"worker.js"),"utf8");
 const values=Object.fromEntries(await Promise.all(["index.html","style.css","client.js","admin/index.html","admin/style.css","admin/app.js"].map(async file=>[file,await readFile(resolve(here,file),"utf8")])));
 
+// Bundle speech normalization into the current client script so the click
+// that unlocks browser audio is not lost waiting for a second request.
+const speechNormalizer=await readFile(resolve(here,"speech-normalize.mjs"),"utf8");
+const speechExport="export function normalizeMandarinSpeech(";
+if(speechNormalizer.split(speechExport).length!==2)throw Error("Missing speech normalizer export");
+const clientMarker="/* BUILD_SPEECH_NORMALIZER */";
+if(values["client.js"].split(clientMarker).length!==2)throw Error("Missing speech normalizer marker");
+values["client.js"]=values["client.js"].replace(clientMarker,()=> "const normalizeMandarinSpeech=(()=>{"+speechNormalizer.replace(speechExport,"function normalizeMandarinSpeech(")+"\nreturn normalizeMandarinSpeech;})();");
+
 const version=source.match(/const VERSION="aigzt-cf-(\d+(?:\.\d+)+)(?:-|")/)?.[1];
 const releaseLabel="__AIGZT_RELEASE_LABEL__";
 if(!version||values["index.html"].split(releaseLabel).length!==2)throw Error("Missing standalone release label");

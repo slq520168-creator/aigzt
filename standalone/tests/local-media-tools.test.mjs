@@ -27,7 +27,7 @@ test('OCR permission and public model files do not leak into site-wide loading',
  const build=await readFile(new URL('../build.mjs',import.meta.url),'utf8');
  assert.match(src,/const ocrWorker=workerSource&&new URL\(req.url\).searchParams.get\("tool"\)==="ocr"/);
  assert.match(src,/const engineEval=ocrWorker\?.*'unsafe-eval'/);
- assert.match(src,/const fetchBase=ocrWorker\?new URL\("\/local-models\/v2\/manifest.json",req.url\)/);
+ assert.match(src,/const fetchBase=ocrWorker\?new URL\("\/local-models\/v3\/manifest.json",req.url\)/);
  assert.ok(src.indexOf('return publicLocalModel(req,path)')<src.indexOf('if(path==="/api/meta/unified-admin-routing"'));
  assert.match(build,/mandarin:\{files:mandarinAssets\},ocr:ocrManifest/);
 });

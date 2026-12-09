@@ -2485,7 +2485,7 @@ async function transcribeRecordedAudio(audio,lang,signal,scope=voiceCaptureScope
  const check=()=>{if(signal?.aborted||!sameVoiceCapture(scope)||!route||route!==recordedVoiceRoute(scope.mode))throw new DOMException("语音会话已切换","AbortError")};
  check();
  if(route==="local"){
-  const {recognizeFile}=await import("/local-models/v2/media.mjs");check();
+  const {recognizeFile}=await import("/local-models/v3/media.mjs");check();
   return recognizeFile(audio,signal,p=>{
    if(!signal?.aborted&&voiceSession.active&&sameVoiceCapture(scope)&&p.phase==="asset")sayStatus("首次正在准备本机普通话模型…");
   });
@@ -2622,18 +2622,31 @@ function voicePrime(){
   synth.speak(u);
  }catch{}
 }
+/* BUILD_SPEECH_NORMALIZER */
 function speechContent(v){return String(v||"").replace(/\x60{3}[\s\S]*?\x60{3}/g,"代码已省略").replace(/!\[[^\]]*\]\([^)]+\)/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/https?:\/\/\S+/g,"链接").replace(/[*_#|~]+/g," ").trim()}
-function voiceChunks(text){
- const out=[];let part="";
- for(const ch of text){part+=ch;if(part.length>=130||(/[。！？!?；;\n]/.test(ch)&&part.length>=35)){if(part.trim())out.push(part.trim());part=""}}
- if(part.trim())out.push(part.trim());return out;
+// Keep common context-dependent pronunciations together when a long
+// utterance is split. The selected Chinese engine still chooses pronunciation.
+const speechContextWords=new Set("银行 行长 行业 发行 执行 运行 行走 航行 重庆 重新 重要 重量 重复 长江 长城 成长 长大 长度 处长 音乐 乐器 快乐 朝阳 朝向 便宜 方便 銀行 行長 行業 發行 運行 重慶 長江 長城 成長 長大 長度 處長 音樂 樂器 快樂 朝陽 便宜".split(" "));
+function speechChunks(text,max,min){
+ const out=[];let start=0,i=0;
+ for(const ch of text){
+  i+=ch.length;
+  if(i-start>=max||(/[。！？!?；;\n]/.test(ch)&&i-start>=min)){
+   const cut=speechContextWords.has(text.slice(i-1,i+1))?i-1:i;
+   const part=text.slice(start,cut).trim();if(part)out.push(part);start=cut;
+  }
+ }
+ const tail=text.slice(start).trim();if(tail)out.push(tail);
+ return out;
 }
+function voiceChunks(text){return speechChunks(text,130,35)}
 function voiceLanguage(text){
  if(/[\u3040-\u30ff]/.test(text))return "ja-JP";
  if(/[\u3400-\u9fff]/.test(text))return voiceSession.lang==="zh-TW"?"zh-TW":"zh-CN";
  if(/[A-Za-z]/.test(text))return "en-US";
  return voiceSession.lang;
 }
+function speechForPlayback(text,lang=voiceLanguage(text)){return /^zh(?:-|$)/i.test(lang)?normalizeMandarinSpeech(text):text}
 function deviceSpeechUtterance(synth,text,useDefault=false,lang=voiceLanguage(text)){
  const u=new window.SpeechSynthesisUtterance(text);
  const matching=useDefault?[]:(synth.getVoices()||[]).filter(v=>v.lang.toLowerCase().split("-")[0]===lang.toLowerCase().split("-")[0]);
@@ -2648,7 +2661,7 @@ function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
  const synth=window.speechSynthesis,t=speechContent(value);
  if(!synth||typeof window.SpeechSynthesisUtterance!=="function"||!t)return false;
  voiceCancel();voicePlaybackSession();const token=voiceSession.token,lang=voiceLanguage(t);
- const chunks=voiceChunks(t);let index=0,defaultVoiceOnly=false;
+ const chunks=voiceChunks(speechForPlayback(t,lang));let index=0,defaultVoiceOnly=false;
  voiceSession.reading=true;voiceSession.button=button;if(button===$("voiceReplay"))button.disabled=false;voicePlaybackButton(button,true);
  sayStatus("正在准备播报…");
  const fail=()=>{
@@ -2684,7 +2697,7 @@ function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
 }
 
 function voiceCloudSpeak(value,button,continueAfter,onComplete){
- const provider=voiceSelectedCloud(),chunks=readerCloudChunks(speechContent(value)),scope=voiceCaptureScope();if(!provider||!chunks.length||!scope.owner)return false;
+ const provider=voiceSelectedCloud(),chunks=readerCloudChunks(speechForPlayback(speechContent(value))),scope=voiceCaptureScope();if(!provider||!chunks.length||!scope.owner)return false;
  voiceCancel();voicePlaybackSession();voiceAudioContext();const ctx=voiceSession.context;if(!ctx)return false;
  const token=voiceSession.token;voiceSession.reading=true;voiceSession.button=button;voicePlaybackButton(button,true);
  const ctrl=new AbortController();voiceSession.cloudAbort=ctrl;
@@ -2752,7 +2765,7 @@ function readerDone(p){if(messageReader===p)stopMessageReader()}
 function readerLocal(p){
  if(messageReader!==p)return;
  const synth=window.speechSynthesis;if(!synth||typeof window.SpeechSynthesisUtterance!=="function"){readerFail(p,"本机没有可用语音引擎，请在语音设置选择已连接的 MiMo");return}
- const chunks=p.chunks||(p.chunks=voiceChunks(p.text));let i=p.index||0;
+ const chunks=p.chunks||(p.chunks=voiceChunks(speechForPlayback(p.text)));let i=p.index||0;
  function next(){
   if(messageReader!==p)return;clearTimeout(p.timer);if(i>=chunks.length){readerDone(p);return}
   const part=chunks[i],u=deviceSpeechUtterance(synth,part,p.defaultVoiceOnly===true);p.index=i;
@@ -2772,9 +2785,9 @@ function readerAudioHasSignal(buffer){
  for(let ch=0;ch<buffer.numberOfChannels;ch++){const samples=buffer.getChannelData(ch);for(let i=0;i<samples.length;i++)if(Number.isFinite(samples[i])&&Math.abs(samples[i])>0.0005)return true}
  return false;
 }
-function readerCloudChunks(text){const chunks=[];let part="";for(const ch of text){part+=ch;if(part.length>=420||(/[。！？!?；;\n]/.test(ch)&&part.length>=220)){if(part.trim())chunks.push(part);part=""}}if(part.trim())chunks.push(part);return chunks}
+function readerCloudChunks(text){return speechChunks(text,420,220)}
 async function readerCloud(p){
- const ctx=p.context,parts=readerCloudChunks(p.text);
+ const ctx=p.context,parts=readerCloudChunks(speechForPlayback(p.text));
  if(!ctx||!parts.length){readerFail(p,"设备音频引擎不可用");return}
  const load=async part=>{
   if(!sameVoiceCapture(p.scope)||voiceSelectedCloud()!==p.provider)throw Error("播报授权或聊天已切换");
@@ -2889,12 +2902,25 @@ function voiceNativeListen(turn){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Speech){voiceReady();sayStatus("当前浏览器不支持录音或语音识别");return}
  const rec=new Speech();voiceSession.recognition=rec;voiceSession.listening=true;rec.lang=voiceSession.lang;rec.interimResults=true;rec.continuous=false;
- let text="",failed=false;
- rec.onresult=e=>{if(turn!==voiceSession.turn)return;let partial="";text="";for(const item of Array.from(e.results)){const v=item[0]?.transcript||"";if(item.isFinal)text+=v;else partial+=v}$("voiceHeard").textContent=text+partial};
- rec.onerror=e=>{if(turn!==voiceSession.turn)return;preferNativeVoice=false;failed=true;sayStatus(e.error==="not-allowed"?"麦克风权限未开放":"识别中断，请重新说话")};
- rec.onend=()=>{if(turn!==voiceSession.turn||voiceSession.recognition!==rec)return;voiceSession.recognition=null;voiceSession.listening=false;voicePlaybackSession();clearTimeout(voiceSession.recordTimer);voiceSession.recordTimer=null;voiceReady();if(!failed)voiceSendTranscript(text,turn)};
- try{rec.start();$("voiceStart").disabled=false;$("voiceStart").textContent="结束并发送";sayStatus("正在收听…");voiceSession.recordTimer=setTimeout(()=>{if(voiceSession.recognition!==rec)return;voiceSession.recognition=null;voiceSession.listening=false;try{rec.abort()}catch{};voiceReady("重新说话");sayStatus("识别未响应，请重新说话")},30000)}
- catch{voiceSession.recognition=null;voiceSession.listening=false;voicePlaybackSession();voiceReady("重新说话");sayStatus("无法开启语音识别")}
+ let text="";
+ const current=()=>turn===voiceSession.turn&&voiceSession.recognition===rec;
+ const finish=(abort=false)=>{
+  if(!current())return false;
+  voiceSession.recognition=null;voiceSession.listening=false;
+  rec.onresult=rec.onerror=rec.onend=null;
+  clearTimeout(voiceSession.recordTimer);voiceSession.recordTimer=null;
+  if(abort)try{rec.abort()}catch{}
+  voicePlaybackSession();voiceReady();
+  return true;
+ };
+ rec.onresult=e=>{if(!current())return;let partial="";text="";for(const item of Array.from(e.results)){const v=item[0]?.transcript||"";if(item.isFinal)text+=v;else partial+=v}$("voiceHeard").textContent=text+partial};
+ rec.onerror=e=>{if(!finish(true))return;preferNativeVoice=false;sayStatus(e.error==="not-allowed"?"麦克风权限未开放":"识别中断，请重新说话")};
+ rec.onend=()=>{if(finish())voiceSendTranscript(text,turn)};
+ try{
+  rec.start();if(!current())return;
+  $("voiceStart").disabled=false;$("voiceStart").textContent="结束并发送";sayStatus("正在收听…");
+  voiceSession.recordTimer=setTimeout(()=>{if(finish(true))sayStatus("识别未响应，请重新说话")},30000);
+ }catch{if(finish(true))sayStatus("无法开启语音识别")}
 }
 function voiceChatModelIssue(){
  // Voice turns use the same automatic route as typed messages, regardless of a saved personal selection.
@@ -2922,9 +2948,11 @@ function voiceListen(auto=false){
  if($("prompt").value.trim()||S.attachments.length){sayStatus("输入框已有草稿，请先处理");return}
  const modelIssue=voiceChatModelIssue();if(modelIssue){sayStatus(modelIssue);return}
  stopDictation(true);stopMessageReader();voiceCancel();voiceSession.active=true;voiceSession.resumePending=false;
- if(!auto){voiceStreamReset();if(voicePlaybackRoute()==="device"){voicePlaybackSession();voicePrime()}voiceCaptureSession();voiceAudioContext()}
+ const recording=useRecordedVoice();
+ if(!auto){voiceStreamReset();if(voicePlaybackRoute()==="device"){voicePlaybackSession();voicePrime()}if(recording)voiceCaptureSession();voiceAudioContext()}
  const turn=++voiceSession.turn;voiceSession.captureScope=voiceCaptureScope();
- voiceCaptureSession();if(useRecordedVoice()){voiceSession.opening=true;void voiceRecord(turn)}else voiceNativeListen(turn);
+ // Web Speech owns its native audio session; only MediaRecorder needs this category.
+ if(recording){if(auto)voiceCaptureSession();voiceSession.opening=true;void voiceRecord(turn)}else voiceNativeListen(turn);
 }
 function voiceOpen(autoStart=true){
  voiceLoad();voiceRouteLoad();syncVoiceRoutes();$("voiceDialog").querySelector(".voice-options").open=false;$("voiceLang").value=voiceSession.lang;$("voiceRate").value=String(voiceSession.rate);$("voiceVolume").value=String(voiceSession.volume);
