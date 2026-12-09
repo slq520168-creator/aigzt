@@ -17,3 +17,5 @@ img {display: block; margin-bottom: .75rem; max-width: 100%; height: auto;}
 li {margin: .7rem 0; overflow-wrap: anywhere;}
 .result-link {display: inline-flex; align-items: center; text-decoration: none; box-sizing: border-box;}
 [hidden] {display: none !important;}
+
+.recognized-text {white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; user-select: text;}

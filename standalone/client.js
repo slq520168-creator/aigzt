@@ -2421,7 +2421,7 @@ let dictationRecognition=null,dictationCapture=null,preferNativeVoice=false;
 const voiceRoutes={asr:"auto",tts:"device"};
 const MIMO_TTS_VOICES=["mimo_default","冰糖","茉莉","苏打","白桦","Mia","Chloe","Milo","Dean"];
 function mimoVoiceAllowed(){return S.savedProviders.xiaomi?.verified===true&&!!S.savedProviders.xiaomi?.consent}
-function voiceRouteLoad(){try{const v=JSON.parse(localStorage.getItem("aigzt:voice-routes:v1")||"{}");voiceRoutes.asr=["auto","device","xiaomi"].includes(v.asr)?v.asr:"auto";voiceRoutes.tts=["xiaomi","melo"].includes(v.tts)?v.tts:"device"}catch{}}
+function voiceRouteLoad(){try{const v=JSON.parse(localStorage.getItem("aigzt:voice-routes:v1")||"{}");voiceRoutes.asr=["auto","device","xiaomi","local"].includes(v.asr)?v.asr:"auto";voiceRoutes.tts=["xiaomi","melo"].includes(v.tts)?v.tts:"device"}catch{}}
 function voiceRouteSave(){try{localStorage.setItem("aigzt:voice-routes:v1",JSON.stringify(voiceRoutes))}catch{}}
 function syncVoiceRoutes(){for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]]){const el=$(id);if(el){if(key==="tts"){const m=el.querySelector('option[value="melo"]');if(m){m.disabled=S.voiceMeloConfigured!==true;m.textContent=m.disabled?"MeloTTS（待启用）":"MeloTTS（平台限额）"}}el.value=voiceRoutes[key]}}
  const local=voiceRoutes.tts==="device";$("voiceVolume").disabled=local;voiceChoices()}
@@ -2440,6 +2440,7 @@ function voiceConnectOutput(ctx,source,buffer){const scale=voiceNormalizedGain(b
 function selectMiMoVoice(kind){if(!mimoVoiceAllowed()){hide("modelDialog");openKeyPanel("xiaomi","modelDialog");$("keyStatus").textContent="请确认个人语音服务及额度授权";return}
  voiceRouteLoad();voiceRoutes[kind]="xiaomi";voiceRouteSave();hide("modelDialog");voiceOpen(false);$("voiceDialog").querySelector(".voice-options").open=true}
 function recordedVoiceRoute(mode=selectedChatMode){
+ if(voiceRoutes.asr==="local")return "local";
  if(voiceRoutes.asr==="xiaomi")return mimoVoiceAllowed()?"xiaomi":null;
  return voiceRoutes.asr==="auto"&&mode==="auto"&&!preferNativeVoice&&S.voiceTranscriptionConfigured===true?"groq":null;
 }
@@ -2483,6 +2484,12 @@ async function transcribeRecordedAudio(audio,lang,signal,scope=voiceCaptureScope
  const route=scope.route;
  const check=()=>{if(signal?.aborted||!sameVoiceCapture(scope)||!route||route!==recordedVoiceRoute(scope.mode))throw new DOMException("语音会话已切换","AbortError")};
  check();
+ if(route==="local"){
+  const {recognizeFile}=await import("/local-models/v2/media.mjs");check();
+  return recognizeFile(audio,signal,p=>{
+   if(!signal?.aborted&&voiceSession.active&&sameVoiceCapture(scope)&&p.phase==="asset")sayStatus("首次正在准备本机普通话模型…");
+  });
+ }
  if(route==="xiaomi"&&!/^audio\/(wav|mpeg|mp3)$/i.test(audio.type)){audio=await voiceAsWav(audio);check()}
  if(!audio.size||audio.size>2000000)throw Error("录音为空或超过大小限制");
  const owner=S.user?.id;
@@ -2505,7 +2512,7 @@ async function startRecordedDictation(){
   rec.onstop=async()=>{
    clearTimeout(state.timer);state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;
    if(dictationCapture!==state||state.cancelled)return;
-   const ctrl=new AbortController();state.request=ctrl;dictationButton(false,true);state.timer=setTimeout(()=>ctrl.abort(),35000);
+   const ctrl=new AbortController();state.request=ctrl;dictationButton(false,true);state.timer=setTimeout(()=>ctrl.abort(),state.route==="local"?170000:35000);
    try{const audio=new Blob(chunks,{type:rec.mimeType||chunks[0]?.type||"audio/mp4"});const result=await transcribeRecordedAudio(audio,settingsDictationLanguage(),ctrl.signal,state);if(dictationCapture===state&&!state.cancelled&&sameVoiceCapture(state))insertDictation(result)}
    catch(e){if(dictationCapture===state&&!state.cancelled)flashError(voiceRouteFailed(e)?"站点语音识别暂不可用，再点麦克风使用系统识别":e.name==="AbortError"?"语音识别超时，请重试":e.message)}
    finally{releaseDictationCapture(state)}
@@ -2522,6 +2529,7 @@ function startDictation(){
  if(voiceSession.active||voiceSession.reading||voiceSession.opening||voiceSession.request)voiceStop();stopMessageReader();
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  voiceRouteLoad();if(voiceRoutes.asr==="xiaomi"&&!mimoVoiceAllowed()){flashError("MiMo 语音识别需要连接并授权个人额度");return}
+ if(voiceRoutes.asr==="local"&&!voiceRecordSupported()){flashError("当前设备不支持本机录音。");return}
  if(useRecordedVoice()){void startRecordedDictation();return}
  if(!Speech&&voiceRecordSupported()){flashError("站点语音识别尚未配置，请使用系统键盘听写");return}
  if(!Speech){flashError("当前浏览器不支持录音，请使用键盘听写");return}
@@ -2834,7 +2842,7 @@ function voiceSendTranscript(text,turn){
  voiceStreamReset();$("voiceReplay").disabled=true;voiceTranscript("user",transcript);sayStatus("正在思考");void sendMessage(null,false,turn).finally(()=>{if(turn===voiceSession.turn&&voiceSession.pending){voiceSession.pending=false;$("voiceReplay").disabled=!voiceSession.lastReply;voiceReady();sayStatus("发送未完成，请返回聊天检查原消息")}});
 }
 function voiceRecordSupported(){return typeof window.MediaRecorder==="function"&&!!navigator.mediaDevices?.getUserMedia}
-function voiceRecognitionSupported(){return voiceRoutes.asr==="xiaomi"?mimoVoiceAllowed()&&voiceRecordSupported():useRecordedVoice()||nativeVoiceAvailable()}
+function voiceRecognitionSupported(){if(voiceRoutes.asr==="local")return voiceRecordSupported();return voiceRoutes.asr==="xiaomi"?mimoVoiceAllowed()&&voiceRecordSupported():useRecordedVoice()||nativeVoiceAvailable()}
 async function voiceRecord(turn,scope=voiceSession.captureScope){
  $("voiceStart").disabled=true;$("voiceStart").textContent="开启麦克风…";sayStatus("正在开启麦克风");
  try{
@@ -2855,7 +2863,7 @@ async function voiceRecord(turn,scope=voiceSession.captureScope){
    if(audio.size>2000000){voiceReady("重新说话");sayStatus("录音文件过大，请缩短语句");return}
    const request=new AbortController();voiceSession.request=request;
    $("voiceStart").disabled=true;$("voiceStart").textContent="识别中…";sayStatus("正在识别语音…");
-   const timeout=setTimeout(()=>request.abort(),35000);
+   const timeout=setTimeout(()=>request.abort(),scope.route==="local"?170000:35000);
    try{
     const text=await transcribeRecordedAudio(audio,voiceSession.lang,request.signal,scope);
    if(voiceSession.request===request)voiceSession.request=null;
@@ -2908,6 +2916,7 @@ function voiceListen(auto=false){
  }
  if(!S.user){sayStatus("请先登录");return}
  if(S.freeToolsMode){sayStatus("请返回聊天模式");return}
+ if(voiceRoutes.asr==="local"&&!voiceRecordSupported()){sayStatus("当前设备不支持本机录音。");return}
  if(voiceRoutes.asr==="xiaomi"&&!mimoVoiceAllowed()){sayStatus("请先连接小米并授权个人额度");return}
  if(S.busy||voiceSession.pending||voiceSession.request){if(auto)voiceSession.resumePending=true;else sayStatus("等待上一轮回复完成");return}
  if($("prompt").value.trim()||S.attachments.length){sayStatus("输入框已有草稿，请先处理");return}
@@ -4151,7 +4160,7 @@ const EXTERNAL_FREE_TOOLS=[{"provider":"MiriCanvas","name":"MiriCanvas · 海报
 const FREE_TOOL_CATEGORIES=["全部","收藏","最近使用","Perchance","P作图","P聊天","P修图","角色创建","P编程","P写作","聊天","免注册","免费API","翻译","搜索","编程","作图","图生图","视频","修图","写作","办公","智能体","营销","API/开发","试用/付费","本地","综合","角色","互动","音频","识图","音乐","思维导图","目录"];
 const FREE_ACCESS_LABELS={free:"基础免费",daily:"限额免费",trial:"试用/评估",community:"社区共享",paid:"付费/待核",local:"本地运行",api:"免费API额度"};
 
-const NATIVE_FREE_TOOLS=[{id:"local-upscale",name:"本机图片放大",category:"修图",categories:["修图","作图"],path:"/tools/local/upscale",tool:"ocr"},{id:"local-chinese-search",name:"本机中文段落检索",category:"办公",categories:["办公","搜索"],path:"/tools/local/chinese-search",tool:"search"},{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
+const NATIVE_FREE_TOOLS=[{id:"local-ocr",name:"本机中文图片取字",category:"识图",categories:["识图","办公"],path:"/tools/local/ocr",tool:"ocr"},{id:"local-mandarin",name:"本机普通话转文字",category:"办公",categories:["办公"],path:"/tools/local/mandarin",tool:"translate"},{id:"local-upscale",name:"本机图片放大",category:"修图",categories:["修图","作图"],path:"/tools/local/upscale",tool:"ocr"},{id:"local-chinese-search",name:"本机中文段落检索",category:"办公",categories:["办公","搜索"],path:"/tools/local/chinese-search",tool:"search"},{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
 // Favorites are independent from recent activity, scoped to the signed-in account on this device.
 const FAVORITE_LIMIT=40;
 function favoriteScope(kind){return "aigzt:favorites:v1:"+kind+":"+String(S.user?.id||"guest")}

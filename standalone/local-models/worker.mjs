@@ -2,17 +2,17 @@
 import {createRuntime} from './runtime.mjs';
 import {makeWave} from './wave.mjs';
 const DEPLOYED=false; // Patched only for the public Worker resource by build.mjs.
-const published=new Set(['swin2sr','bge']);
+const published=new Set(new URL(import.meta.url).searchParams.get('tool')==='ocr'?['ocr']:['swin2sr','bge','mandarin']);
 const publicFailure=e=>e?.name==='DataError'?'无法读取图片，请换用 PNG、JPG 或 WebP。':
  e?.name==='InputError'?e.message:'本机模型未能运行，请检查网络、可用内存后重试。';
 const invalid=msg=>Object.assign(Error(msg),{name:'InputError'});
 const requireObject=(value)=>{if(!value||typeof value!=='object')throw Error('输入无效');return value};
 function checkPCM(value){
  const {pcm,language}=requireObject(value);
- if(!(pcm instanceof Float32Array)||pcm.length<1600||pcm.length>480000)throw Error('请选择 0.1 至 30 秒的语音');
+ if(!(pcm instanceof Float32Array)||pcm.length<1600||pcm.length>480000)throw invalid('请选择 0.1 至 30 秒的语音。');
  let energy=0;
  for(const n of pcm){if(!Number.isFinite(n)||Math.abs(n)>1.01)throw Error('录音格式无效');energy+=n*n}
- if(energy/pcm.length<1e-8)throw Error('未检测到声音');
+ if(energy/pcm.length<1e-8)throw invalid('未检测到声音，请重新录音。');
  const lang=String(language||'').toLowerCase().split(/[-_]/)[0];
  if(!['zh','en'].includes(lang))throw Error('请选择已试验的语音语言');
  return {pcm,language:lang};
@@ -55,7 +55,29 @@ function checkPassages(value){
      ||passages.some(s=>typeof s!=='string'||!s.trim()||s.length>600))throw invalid('请输入关键词和 1 至 8 个短段落，单段不超过 600 字。');
  return {query:query.trim(),passages};
 }
+async function modelAssets(model,progress){
+ const {prepareLocalAssets}=await import('./remote.mjs');
+ return prepareLocalAssets({model,progress,scope:import.meta.url});
+}
 const models={
+ mandarin:{
+  backends:['wasm'],validate(value){return checkPCM({...value,language:'zh'})},
+  async open(device,progress){
+   const [{openMandarin},{selected,store}]=await Promise.all([import('./asr.mjs'),modelAssets('mandarin',progress)]);
+   return openMandarin(device,progress,asset=>store.get(asset),selected);
+  }
+ },
+ ocr:{
+  backends:['wasm'],validate(value){
+   if(!(value?.image instanceof Blob)||value.image.size<1||value.image.size>16*1024*1024)throw invalid('请选择一张不超过 16 MB 的图片。');
+   return {image:value.image};
+  },
+  async open(device,progress){
+   const [{openOCR},{selected,store}]=await Promise.all([import('./ocr.mjs'),modelAssets('ocr',progress)]);
+   return openOCR(device,progress,asset=>store.get(asset),selected);
+  }
+ },
+
  kokoro:{
   backends:['wasm'],validate(value){
    const {text}=requireObject(value);

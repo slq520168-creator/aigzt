@@ -5,7 +5,7 @@ export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{}}={}){
  const inflight=new Map();
  return {async get(asset){
   const u=new URL(asset.url);
-  if(!['https://cdn.jsdelivr.net','https://huggingface.co'].includes(u.origin)||!Number.isSafeInteger(asset.size)||
+  if(!['https://cdn.jsdelivr.net','https://huggingface.co','https://paddle-model-ecology.bj.bcebos.com'].includes(u.origin)||!Number.isSafeInteger(asset.size)||
      (!/^[a-f0-9]{64}$/.test(asset.sha256||'')&&!/^[a-f0-9]{40}$/.test(asset.gitBlob||'')))throw Error('invalid artifact');
   const key=asset.url;
   const operation=async()=>{
@@ -41,12 +41,21 @@ export function modelCacheFor(prefix,files,store){
   return asset?store.get(asset):new Response(null,{status:404});
  },async put(){}};
 }
-export async function prepareTransformers({model,progress,settings,scope}){
+export async function prepareLocalAssets({model,progress,scope}){
  const manifest=await fetch(new URL('./manifest.json',scope),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('missing manifest');return r.json()});
  const selected=manifest.models[model];
  if(!selected)throw Error('model not published');
  let cache;try{cache=await caches.open('aigzt-local-v1')}catch{}
  const store=createArtifactStore({cache,onReady:asset=>progress({phase:'asset',file:asset.path,loaded:asset.size,total:asset.size})});
+ return {manifest,selected,store,cache};
+}
+export async function prepareTransformers({model,progress,settings,scope}){
+ const {manifest,selected,store,cache}=await prepareLocalAssets({model,progress,scope});
+ // Begin the largest model asset alongside runtime downloads only when it can be
+ // cached, so pipeline init can reuse it and no browser downloads at page load.
+ const largest=selected.files.reduce((a,b)=>a.size>=b.size?a:b);
+ // Stop warming if storage is disabled/full; consume at most one warmed response.
+ const warmed=cache?store.get(largest).catch(()=>null):null;
  const urls=Object.fromEntries(await Promise.all(manifest.runtime.map(async asset=>{
   const r=await store.get(asset);
   return [asset.path,URL.createObjectURL(new Blob([await r.blob()],{type:asset.path.endsWith('.wasm')?'application/wasm':'text/javascript'}))];
@@ -56,7 +65,7 @@ export async function prepareTransformers({model,progress,settings,scope}){
  settings(runtime);
  runtime.env.localModelPath=prefix;
  runtime.env.useBrowserCache=false;runtime.env.useCustomCache=true;
- runtime.env.customCache=modelCacheFor(prefix,selected.files,store);
+ runtime.env.customCache=modelCacheFor(prefix,selected.files,{get:asset=>asset===largest&&warmed?warmed.then(r=>r||store.get(asset)):store.get(asset)});
  runtime.env.backends.onnx.wasm.wasmPaths={mjs:urls['ort-wasm-simd-threaded.jsep.mjs'],wasm:urls['ort-wasm-simd-threaded.jsep.wasm']};
  return runtime;
 }
