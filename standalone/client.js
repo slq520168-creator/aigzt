@@ -5777,12 +5777,12 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   }catch(e){if(!loading&&current())status.textContent=humanError(e)}
   finally{if(!loading){busy=false;if(draftSave&&current())draftSave.disabled=false}}
  };
- if(draftSave){draftSave.onclick=()=>void requestDraft("draft-save");draftRemove.onclick=()=>void requestDraft("draft-delete");if(inProviderPanel)void requestDraft("draft-load");}
+ if(draftSave){draftSave.onclick=()=>void requestDraft("draft-save");draftRemove.onclick=()=>void requestDraft("draft-delete");if(inProviderPanel&&!(S.fixedProviderDrafts?.owner===owner&&S.fixedProviderDrafts[isCloudflare?"cloudflare":"you"]===false))void requestDraft("draft-load");}
  const request=async(action)=>{
   if(busy||!current())return;
   if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()&&(!draftBase||draftBase!==payload().baseUrl)))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
   if(action==="save"&&isFixed&&!model.value){status.textContent="请点「获取模型」，从列表选择一个模型。";return}
-  if(action==="save"&&draftSave&&key.value.trim()){
+  if(action==="save"&&draftSave&&!item&&key.value.trim()){
    const base=payload().baseUrl;
    if(!await requestDraft("draft-save")||!current()||key.value||payload().baseUrl!==base||draftBase!==base)return;
   }

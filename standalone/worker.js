@@ -14,8 +14,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.264-auto-failover";
-const ASSET_VERSION="759-gemini-send";
+const VERSION="aigzt-cf-5.265-io-protection";
+const ASSET_VERSION="776-io-protection";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -1153,8 +1153,18 @@ const CF_PERSONAL_TEXT=["@cf/meta/llama-3.1-8b-instruct","@cf/openai/gpt-oss-20b
 const cfPersonalImage=r=>r?.protocol==="openai"&&r.base_url?.startsWith("https://api.cloudflare.com/")&&r.model_id===CF_PERSONAL_FLUX;
 const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(cfPersonalImage(r)?{outputImages:true}:{})});
 // Older deployed Workers reject redirect:"error" before attempting the request.
+const personalProviderCooldown=new Map();
 async function personalModelFetch(url,init){
- const res=await fetch(url,{...init,redirect:"manual"});
+ const endpoint=new URL(url),fixed=endpoint.hostname==="api.you.com"||endpoint.hostname==="api.cloudflare.com";
+ const hash=fixed?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(init.headers.authorization||init.headers["x-api-key"]||""))),x=>x.toString(16).padStart(2,"0")).join(""):null;
+ const scope=fixed?endpoint.origin+(endpoint.hostname==="api.cloudflare.com"?endpoint.pathname.split("/ai/")[0]:"")+":"+hash:null;
+ const cooldown=scope&&personalProviderCooldown.get(scope),now=Date.now();
+ if(cooldown&&cooldown.until>now)throw Object.assign(customModelError("服务商暂不可用，请等待冷却后重试",429,"UPSTREAM_COOLDOWN"),{retrySeconds:Math.ceil((cooldown.until-now)/1000)});
+ const block=(seconds)=>{if(!scope)return;if(personalProviderCooldown.size>=256)personalProviderCooldown.delete(personalProviderCooldown.keys().next().value);personalProviderCooldown.set(scope,{until:Date.now()+seconds*1000})};
+ let res;
+ try{res=await fetch(url,{...init,redirect:"manual"})}catch(e){block(60);throw e}
+ if([402,429].includes(res.status)){const raw=res.headers.get("retry-after"),seconds=raw&&/^\d+$/.test(raw)?Number(raw):raw?Math.ceil((Date.parse(raw)-now)/1000):0;block(Math.max(res.status===402?900:60,Math.min(86400,Number.isFinite(seconds)?seconds:0)))}
+
  if(res.status>=300&&res.status<400){
   await res.body?.cancel().catch(()=>{});
   throw customModelError("服务商接口返回跳转，已停止请求",502,"UPSTREAM_REDIRECT");
@@ -1166,7 +1176,7 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout){
  const base=customModelEndpoint(row.base_url,row.protocol);
  let res;
  try{res=await personalModelFetch(base.replace(/\/v1$/,"/run/")+CF_PERSONAL_FLUX,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({prompt:String(prompt||"").trim().slice(0,2048),steps:4}),signal:AbortSignal.timeout(timeout)})}
- catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
+ catch(e){if(["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,"cloudflare-workers-ai");
  const reader=res.body?.getReader(),decoder=new TextDecoder();let raw="",size=0;
  if(!reader)throw customModelError("Cloudflare 未返回图片",502,"UPSTREAM_EMPTY");
@@ -1180,7 +1190,7 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout){
 }
 async function listCustomModels(env,user){
  await ensureCustomModelSchema(env.DB);
- const rows=(await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all()).results;
+ const rows=(await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC LIMIT 32").bind(user.id).all()).results;
  return {models:rows.filter(r=>customModelId(r.provider)&&r.model_id).map(exposeCustomModel),drafts:{cloudflare:rows.some(r=>!r.model_id&&r.provider===fixedProviderDraftId("cloudflare")),you:rows.some(r=>!r.model_id&&r.provider===fixedProviderDraftId("you"))}};
 }
 async function customUpstream(row,key,body=null,timeout=12000){
@@ -1189,7 +1199,7 @@ async function customUpstream(row,key,body=null,timeout=12000){
  if(body)headers["content-type"]="application/json";
  let res;
  try{res=await personalModelFetch(base+(body?(anthropic?"/messages":"/chat/completions"):"/models"),{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(timeout)})}
- catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
+ catch(e){if(["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,row.base_url==="https://openrouter.ai/api/v1"?"openrouter":fixedProviderDraftKind(base)==="cloudflare"?"cloudflare-workers-ai":null);
  const reader=res.body?.getReader(),decoder=new TextDecoder();let text="",bytes=0;
  if(!reader)throw customModelError("服务商未返回数据",502,"UPSTREAM_EMPTY");
@@ -1239,6 +1249,21 @@ async function fixedProviderDraftAction(env,user,b){
  await dbRun(env.DB,"INSERT INTO personal_custom_models(user_id,provider,name,base_url,protocol,model_id,iv,ciphertext,updated_at) VALUES(?,?,?,?,'openai','',?,?,?) ON CONFLICT(user_id,provider) DO UPDATE SET base_url=excluded.base_url,iv=excluded.iv,ciphertext=excluded.ciphertext,updated_at=excluded.updated_at",user.id,id,b.fixedProvider,base,saved.iv,saved.ciphertext,Date.now());
  return {ok:true,saved:true,baseUrl:base};
 }
+const fixedCatalogCache=new Map();
+async function fixedCatalogRequest(user,base,protocol,capability,key,load){
+ const id=JSON.stringify([user.id,base,protocol,capability||"text",await sha(key)]);
+ const now=Date.now(),hit=fixedCatalogCache.get(id);
+ if(hit&&(hit.flight||hit.until>now))return hit.flight||Promise.resolve().then(()=>{if(hit.error)throw hit.error;return hit.data});
+ if(fixedCatalogCache.size>=256){
+  for(const [k,v] of fixedCatalogCache)if(!v.flight){fixedCatalogCache.delete(k);break}
+  if(fixedCatalogCache.size>=256)throw customModelError("模型目录暂忙，请稍后再试",429);
+ }
+ const entry={flight:null,until:0};
+ entry.flight=Promise.resolve().then(load).then(data=>{entry.data=data;entry.until=Date.now()+900000;return data},error=>{
+  entry.error=error;entry.until=Date.now()+Math.max(60000,Math.min(86400000,(error.retrySeconds||0)*1000));throw error
+ }).finally(()=>{entry.flight=null});
+ fixedCatalogCache.set(id,entry);return entry.flight;
+}
 async function customModelAction(req,env,user){
  const b=await parseJSON(req,8192);
  if(!b||typeof b!=="object"||Array.isArray(b))throw customModelError("自定义模型请求无效");
@@ -1264,12 +1289,13 @@ async function customModelAction(req,env,user){
  const plain=requireIndependentModelKey(env,key||await revealKey(env,user.id,provider||draftProvider,credential.iv,credential.ciphertext));
  const row={base_url:base,protocol,model_id:typeof b.model==="string"?b.model.trim():""};
  if(b.action==="models"){
+  const load=async()=>{
   if(base.startsWith("https://api.cloudflare.com/")){
    if(b.capability==="image")return {ok:true,models:[CF_PERSONAL_FLUX],catalogOnly:true};
    const endpoint=base.replace(/\/v1$/,"/models/search")+"?task=Text%20Generation&per_page=100";
    let res;
    try{res=await personalModelFetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},signal:AbortSignal.timeout(12000)})}
-   catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;return {ok:true,models:CF_PERSONAL_TEXT,catalogOnly:true}}
+   catch(e){if(["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError("Cloudflare 模型目录暂不可用，请稍后再试",503,"UPSTREAM_NETWORK")}
    if(res.status===401||res.status===403)throw customModelError("Cloudflare 拒绝授权：请核对账号 ID 与 API Token 是否属于同一账号，以及 Token 的 Workers AI 权限",400,"UPSTREAM_AUTH");
    if(!res.ok)throw await externalModelFailure(res,"cloudflare-workers-ai");
    const catalog=await res.json().catch(()=>null);
@@ -1279,9 +1305,11 @@ async function customModelAction(req,env,user){
    return {ok:true,models};
   }
   const catalog=await customUpstream(row,plain);
-  const models=[...new Set((Array.isArray(catalog.data)?catalog.data:[]).map(m=>m?.id).filter(validModelIdentifier))].slice(0,500);
+  const models=[...new Set((Array.isArray(catalog.data)?catalog.data:[]).filter(m=>base!=="https://api.you.com/v1"||!Array.isArray(m?.capabilities?.output)||m.capabilities.output.includes("text")).map(m=>m?.id).filter(validModelIdentifier))].slice(0,500);
   if(!models.length)throw customModelError("未返回可用模型 ID，可手动填写后测试");
   return {ok:true,models};
+  };
+  return fixedProviderDraftKind(base)?fixedCatalogRequest(user,base,protocol,b.capability,plain,load):load();
  }
  const name=typeof b.name==="string"?b.name.trim():"";
  if(!name||name.length>64||/[\u0000-\u001f\u007f]/.test(name))throw customModelError("请输入 1 至 64 字的服务商名称");
@@ -5940,22 +5968,42 @@ async function adminUsage(db,window){
  const charged=await dbGet(db,"SELECT COUNT(cost_usd) reported,COUNT(CASE WHEN cost_usd>0 THEN 1 END) billed,SUM(cost_usd) cost FROM model_usage_receipts"+(active?" WHERE started_at>=? AND started_at<?":""),...(active?[window.start,window.end]:[]));
  return {calls:summary.calls,succeeded:summary.succeeded,failed:summary.failed,tokens:summary.reported?summary.tokens:null,tokenUnknown:Math.max(0,summary.calls-summary.reported),costUsd:charged.reported?charged.cost:null,costUnknown:Math.max(0,summary.calls-charged.reported),chargedCalls:charged.billed};
 }
+const adminStatisticsCache=new WeakMap();
+async function cachedAdminStatistics(env,key,load){
+ let cache=adminStatisticsCache.get(env.DB);
+ if(!cache){cache=new Map();adminStatisticsCache.set(env.DB,cache)}
+ const now=Date.now(),hit=cache.get(key);
+ if(hit?.flight){const data=await hit.flight;return response(data,data.ok?200:503)}
+ if(hit&&hit.until>now)return response(hit.data,hit.data.ok?200:503);
+ if(cache.size>=64&&!cache.has(key)){
+  for(const [k,v] of cache)if(!v.flight){cache.delete(k);break}
+  if(cache.size>=64)return fail("统计查询暂忙，请稍后再试",429);
+ }
+ const entry={data:hit?.data,until:0,flight:null};
+ entry.flight=Promise.resolve().then(load).then(async result=>{
+  if(!result.ok)throw Error("统计暂不可用");
+  entry.data={...await result.json(),cachedAt:Date.now()};
+  entry.until=Date.now()+300000;return entry.data;
+ }).catch(error=>{entry.until=Date.now()+60000;if(entry.data)return entry.data;entry.data={ok:false,error:"统计暂不可用，请稍后再试"};return entry.data}).finally(()=>{entry.flight=null});
+ cache.set(key,entry);const data=await entry.flight;return response(data,data.ok?200:503);
+}
 async function adminOverview(env,params){
  const now=Date.now(),w=adminWindow(params,now);if(!w)return fail("日期范围无效",400);
  const fixed=Object.fromEntries(["today","week","month","all"].map(range=>[range,adminWindow(new URLSearchParams({range}),now)]));
  // A request belongs to the existing daily rollup once; receipts supply measured cost only.
  const active=w.start===null?[]:[w.start,w.end];
- const users=dbGet(env.DB,"SELECT COUNT(*) total,COUNT(CASE WHEN created_at>=? AND created_at<? THEN 1 END) registeredToday FROM users",fixed.today.start,fixed.today.end);
- const activity=dbGet(env.DB,"SELECT COUNT(DISTINCT user_id) n FROM model_usage_receipts"+(active.length?" WHERE started_at>=? AND started_at<?":""),...active);
- const tasks=dbGet(env.DB,"SELECT COUNT(*) total,COUNT(CASE WHEN lower(state) IN ('running','processing','in_progress','working') THEN 1 END) running,COUNT(CASE WHEN lower(state) IN ('complete','completed','succeeded') THEN 1 END) completed,COUNT(CASE WHEN lower(state) IN ('failed','error') THEN 1 END) failed,COUNT(CASE WHEN lower(state)='paused' THEN 1 END) paused FROM imai_work_tasks");
- const observed=env.AIGZT_ADMIN_VISIT_METRICS==="1"?adminVisitSummary(env,w,now):{online:null,visits:{total:null,unique:null,sources:null}};
- const [userRows,activeRows,taskRows,visits,...usage]=await Promise.all([users,activity,tasks,observed,...Object.values(fixed).map(x=>adminUsage(env.DB,x)),adminUsage(env.DB,w)]);
+ const users=await dbGet(env.DB,"SELECT COUNT(*) total,COUNT(CASE WHEN created_at>=? AND created_at<? THEN 1 END) registeredToday FROM users",fixed.today.start,fixed.today.end);
+ const activity=await dbGet(env.DB,"SELECT COUNT(DISTINCT user_id) n FROM model_usage_receipts"+(active.length?" WHERE started_at>=? AND started_at<?":""),...active);
+ const tasks=await dbGet(env.DB,"SELECT COUNT(*) total,COUNT(CASE WHEN lower(state) IN ('running','processing','in_progress','working') THEN 1 END) running,COUNT(CASE WHEN lower(state) IN ('complete','completed','succeeded') THEN 1 END) completed,COUNT(CASE WHEN lower(state) IN ('failed','error') THEN 1 END) failed,COUNT(CASE WHEN lower(state)='paused' THEN 1 END) paused FROM imai_work_tasks");
+ const observed=env.AIGZT_ADMIN_VISIT_METRICS==="1"?await adminVisitSummary(env,w,now):{online:null,visits:{total:null,unique:null,sources:null}};
+ const userRows=users,activeRows=activity,taskRows=tasks,visits=observed,usage=[],windows=new Map();
+ for(const item of [...Object.values(fixed),w]){const k=JSON.stringify([item.start,item.end]);if(!windows.has(k))windows.set(k,await adminUsage(env.DB,item));usage.push(windows.get(k));}
  return response({ok:true,timezone:"Asia/Shanghai",window:w,users:{...userRows,modelActive:activeRows.n,online:visits.online},visits:visits.visits,tasks:{...taskRows,source:"imai_work_tasks"},usage:{today:usage[0],week:usage[1],month:usage[2],all:usage[3],selected:usage[4],remainingQuota:null}});
 }
 async function adminUsers(env,params){
  const search=String(params.get("q")||"").trim().slice(0,150).toLowerCase();
- const page=Number(params.get("page")||1),limit=Number(params.get("limit")||25);
- if(!Number.isSafeInteger(page)||page<1||page>4000||!Number.isSafeInteger(limit)||limit<1||limit>100)return fail("分页参数无效",400);
+ const page=Number(params.get("page")||1),limit=Number(params.get("limit")||20);
+ if(!Number.isSafeInteger(page)||page<1||page>4000||!Number.isSafeInteger(limit)||limit<1||limit>50)return fail("分页参数无效",400);
  const sort=params.get("sort")==="oldest"?"u.created_at ASC,u.id ASC":params.get("sort")==="email"?"u.email ASC,u.id ASC":"u.created_at DESC,u.id ASC";
  let start=null,end=null;
  if(params.has("first")||params.has("last")){
@@ -5966,30 +6014,24 @@ async function adminUsers(env,params){
  const bind=[search,search,search,...(start===null?[]:[start,end])];
  const now=Date.now(),loginTracked=env.AIGZT_ADMIN_LOGIN_HISTORY==="1";
  const lastLogin=loginTracked?"(SELECT MAX(h.at) FROM aigzt_admin_login_history h WHERE h.user_id=u.id AND h.at>=? AND h.at<=?)":"NULL";
- const [count,items]=await Promise.all([
-  dbGet(env.DB,"SELECT COUNT(*) total"+matches,...bind),
-  env.DB.prepare("SELECT u.id,u.email,u.created_at,"+(env.AIGZT_ADMIN_ACCOUNT_CONTROLS==="1"?"EXISTS(SELECT 1 FROM aigzt_admin_disabled_users d WHERE d.user_id=u.id)":"NULL")+" disabled,(SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) retainedSessionAt,"+lastLogin+" lastLoginAt,(SELECT r.role FROM aigzt_admin_roles r WHERE r.user_id=u.id) role"+matches+" ORDER BY "+sort+" LIMIT ? OFFSET ?").bind(...(loginTracked?[now-VISIT_RETENTION_MS,now]:[]),...bind,limit,(page-1)*limit).all()
- ]);
- return response({ok:true,total:count.total,page,limit,items:items.results.map(x=>({...x,status:x.disabled===null?null:x.disabled?"disabled":"enabled",role:x.id===String(env.AIGZT_ADMIN_OWNER_ID).trim()?"owner":x.role==="analyst"?"analyst":null,storageBytes:null}))});
+ const items=await env.DB.prepare("SELECT u.id,u.email,u.created_at,"+(env.AIGZT_ADMIN_ACCOUNT_CONTROLS==="1"?"EXISTS(SELECT 1 FROM aigzt_admin_disabled_users d WHERE d.user_id=u.id)":"NULL")+" disabled,(SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id=u.id) retainedSessionAt,"+lastLogin+" lastLoginAt,(SELECT r.role FROM aigzt_admin_roles r WHERE r.user_id=u.id) role"+matches+" ORDER BY "+sort+" LIMIT ? OFFSET ?").bind(...(loginTracked?[now-VISIT_RETENTION_MS,now]:[]),...bind,limit+1,(page-1)*limit).all();
+ return response({ok:true,total:null,page,limit,more:items.results.length>limit,items:items.results.slice(0,limit).map(x=>({...x,status:x.disabled===null?null:x.disabled?"disabled":"enabled",role:x.id===String(env.AIGZT_ADMIN_OWNER_ID).trim()?"owner":x.role==="analyst"?"analyst":null,storageBytes:null}))});
 }
 async function adminTasks(env,params){
- const page=Number(params.get("page")||1),limit=Number(params.get("limit")||25),state=String(params.get("state")||"");
- if(!Number.isSafeInteger(page)||page<1||page>4000||!Number.isSafeInteger(limit)||limit<1||limit>100||!(/^[a-z_]{0,32}$/.test(state)))return fail("筛选参数无效",400);
+ const page=Number(params.get("page")||1),limit=Number(params.get("limit")||20),state=String(params.get("state")||"");
+ if(!Number.isSafeInteger(page)||page<1||page>4000||!Number.isSafeInteger(limit)||limit<1||limit>50||!(/^[a-z_]{0,32}$/.test(state)))return fail("筛选参数无效",400);
  const id=String(params.get("q")||"").trim().slice(0,80);
  const w=params.has("range")?adminWindow(params):{start:null,end:null};if(!w)return fail("日期范围无效",400);
  const where=" FROM imai_work_tasks WHERE (?='' OR lower(state)=?) AND (?='' OR id=? OR user_id=?)"+(w.start===null?"":" AND created_at>=? AND created_at<?");
  const args=[state,state,id,id,id,...(w.start===null?[]:[w.start,w.end])];
- const [count,rows]=await Promise.all([dbGet(env.DB,"SELECT COUNT(*) total"+where,...args),
-  env.DB.prepare("SELECT id,user_id,provider,role,state,created_at,updated_at"+where+" ORDER BY created_at DESC,id ASC LIMIT ? OFFSET ?").bind(...args,limit,limit*(page-1)).all()]);
+ const rows=await env.DB.prepare("SELECT id,user_id,provider,role,state,created_at,updated_at"+where+" ORDER BY created_at DESC,id ASC LIMIT ? OFFSET ?").bind(...args,limit+1,limit*(page-1)).all();
  // Deliberately exclude prompt, title, remote URL/ID and result, which can contain private repository data.
- return response({ok:true,total:count.total,page,limit,items:rows.results});
+ return response({ok:true,total:null,page,limit,more:rows.results.length>limit,items:rows.results.slice(0,limit)});
 }
 async function adminConnectors(env){
- const [repos,links,services]=await Promise.all([
-  dbGet(env.DB,"SELECT COUNT(*) configured,COUNT(DISTINCT user_id) users,MAX(updated_at) updatedAt FROM imai_work_repositories"),
-  env.DB.prepare("SELECT kind,COUNT(*) configured,COUNT(DISTINCT user_id) users,MAX(updated_at) updatedAt FROM imai_deep_links GROUP BY kind").bind().all(),
-  env.DB.prepare("SELECT provider kind,COUNT(*) configured,COUNT(DISTINCT user_id) users,MAX(updated_at) updatedAt FROM imai_work_connections GROUP BY provider").bind().all()
- ]);
+ const repos=await dbGet(env.DB,"SELECT COUNT(*) configured,COUNT(DISTINCT user_id) users,MAX(updated_at) updatedAt FROM imai_work_repositories");
+ const links=await env.DB.prepare("SELECT kind,COUNT(*) configured,COUNT(DISTINCT user_id) users,MAX(updated_at) updatedAt FROM imai_deep_links GROUP BY kind").bind().all();
+ const services=await env.DB.prepare("SELECT provider kind,COUNT(*) configured,COUNT(DISTINCT user_id) users,MAX(updated_at) updatedAt FROM imai_work_connections GROUP BY provider").bind().all();
  const labels=new Map([["github","GitHub"],["worker","Cloudflare Workers"],["pages","Cloudflare Pages"],["supabase","Supabase"],["d1","Cloudflare D1"],["manus","Manus"],["jules","Jules"]]);
  const rows=new Map([["github",repos],...links.results.map(x=>[x.kind,x]),...services.results.filter(x=>x.kind!=="github"&&!Object.hasOwn(DEEP_KINDS,x.kind)).map(x=>[x.kind,x])]);
  return response({ok:true,items:[...new Set([...labels.keys(),...rows.keys()])].map(kind=>{
@@ -6006,13 +6048,11 @@ async function adminUsageDetail(env,params){
  const receiptWhere=" WHERE 1=1"+(active?" AND started_at>=? AND started_at<?":"")+(mode?" AND mode=?":"");
  const group="CASE WHEN provider LIKE 'custom:%' THEN 'custom' ELSE provider END";
  const model="CASE WHEN provider LIKE 'custom:%' THEN NULL ELSE model END";
- const [totals,groups,features]=await Promise.all([
-  dbGet(env.DB,"SELECT COALESCE(SUM(requests),0) calls,COALESCE(SUM(succeeded),0) succeeded,COALESCE(SUM(failed),0) failed,COALESCE(SUM(reported),0) measuredTokenCalls,SUM(total_tokens) tokens FROM daily_model_usage"+dailyWhere,...forDaily),
-  env.DB.prepare("SELECT mode,"+group+" service,"+model+" model_id,SUM(requests) calls,SUM(succeeded) succeeded,SUM(failed) failed,SUM(reported) measuredTokenCalls,SUM(total_tokens) tokens FROM daily_model_usage"+dailyWhere+" GROUP BY mode,service,model_id ORDER BY calls DESC,mode,service,model_id LIMIT 501").bind(...forDaily).all(),
-  env.DB.prepare("SELECT f.value kind,COUNT(*) calls,SUM(succeeded) succeeded,COUNT(cost_usd) measuredCostCalls,SUM(cost_usd) costUsd FROM model_usage_receipts,json_each(features) f"+receiptWhere+" GROUP BY f.value ORDER BY calls DESC,f.value LIMIT 50").bind(...forReceipts).all()
- ]);
+ const totals=await dbGet(env.DB,"SELECT COALESCE(SUM(requests),0) calls,COALESCE(SUM(succeeded),0) succeeded,COALESCE(SUM(failed),0) failed,COALESCE(SUM(reported),0) measuredTokenCalls,SUM(total_tokens) tokens FROM daily_model_usage"+dailyWhere,...forDaily);
+ const groups=await env.DB.prepare("SELECT mode,"+group+" service,"+model+" model_id,SUM(requests) calls,SUM(succeeded) succeeded,SUM(failed) failed,SUM(reported) measuredTokenCalls,SUM(total_tokens) tokens FROM daily_model_usage"+dailyWhere+" GROUP BY mode,service,model_id ORDER BY calls DESC,mode,service,model_id LIMIT 51").bind(...forDaily).all();
+ const features=await env.DB.prepare("SELECT f.value kind,COUNT(*) calls,SUM(succeeded) succeeded,COUNT(cost_usd) measuredCostCalls,SUM(cost_usd) costUsd FROM model_usage_receipts,json_each(features) f"+receiptWhere+" GROUP BY f.value ORDER BY calls DESC,f.value LIMIT 20").bind(...forReceipts).all();
  const known=x=>({...x,tokens:x.measuredTokenCalls?x.tokens:null});
- return response({ok:true,window:w,timezone:"Asia/Shanghai",totals:known(totals),groups:groups.results.slice(0,500).map(known),groupsLimited:groups.results.length>500,features:features.results,featuresOverlap:true});
+ return response({ok:true,window:w,timezone:"Asia/Shanghai",totals:known(totals),groups:groups.results.slice(0,50).map(known),groupsLimited:groups.results.length>50,features:features.results,featuresOverlap:true});
 }
 function adminCsv(rows){
  const quote=value=>{
@@ -6058,7 +6098,8 @@ function adminXlsx(rows){
 }
 async function adminUsageExport(env,params){
  const format=params.get("format");if(format!=="csv"&&format!=="xlsx")return fail("导出格式无效",400);
- const data=await adminUsageDetail(env,params);if(!data.ok)return data;
+ const w=adminWindow(params),mode=params.get("mode")||"";if(!w||mode&&!["auto","free","personal","work","shared","voice-asr","voice-tts"].includes(mode))return fail("筛选参数无效",400);
+ const data=await cachedAdminStatistics(env,"usage:"+JSON.stringify([w,mode]),()=>adminUsageDetail(env,params));if(!data.ok)return data;
  const j=await data.json();if(j.groupsLimited)return fail("数据超过单次导出范围，请缩小日期或模式范围",409);
  const rows=[["模式","供应商","模型","调用","成功","失败","Token","未报告 Token 的调用"],...j.groups.map(g=>[g.mode,g.service,g.model_id,g.calls,g.succeeded,g.failed,g.tokens,g.calls-g.measuredTokenCalls])];
  return new Response(format==="csv"?adminCsv(rows):adminXlsx(rows),{headers:{...secureHeaders(),"cache-control":"no-store","content-type":format==="csv"?"text/csv; charset=utf-8":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","content-disposition":'attachment; filename="aigzt-model-usage.'+format+'"'}});
@@ -6129,11 +6170,11 @@ async function adminRouting(env,params){
  if(params.has("provider")||params.has("model"))return adminRouteLookup(env.DB,params.get("provider"),params.get("model"));
  const page=Number(params.get("page")||1);if(!Number.isSafeInteger(page)||page<1||page>4000)return fail("分页参数无效",400);
  const [models,connectors]=await Promise.all([
-  env.DB.prepare("SELECT r.kind,r.key,r.enabled,r.revision,r.updated_at,p.key AS blockedBy FROM aigzt_admin_route_controls r LEFT JOIN aigzt_admin_route_controls p ON p.kind='model' AND p.key=substr(r.key,1,instr(r.key,':'))||'*' AND p.enabled=0 AND p.key<>r.key WHERE r.kind='model' ORDER BY r.key LIMIT 51 OFFSET ?").bind((page-1)*50).all(),
+  env.DB.prepare("SELECT r.kind,r.key,r.enabled,r.revision,r.updated_at,p.key AS blockedBy FROM aigzt_admin_route_controls r LEFT JOIN aigzt_admin_route_controls p ON p.kind='model' AND p.key=substr(r.key,1,instr(r.key,':'))||'*' AND p.enabled=0 AND p.key<>r.key WHERE r.kind='model' ORDER BY r.key LIMIT 21 OFFSET ?").bind((page-1)*20).all(),
   env.DB.prepare("SELECT kind,key,enabled,revision,updated_at FROM aigzt_admin_route_controls WHERE kind='connector' ORDER BY key").bind().all()
  ]);
- const items=[...models.results.slice(0,50),...connectors.results].map(x=>({...x,enabled:x.enabled===1,effectiveEnabled:x.enabled===1&&!x.blockedBy}));
- return response({ok:true,active:true,items,modelSources:["free",...Object.keys(HOSTS)],connectorIds:[...ADMIN_CONNECTOR_IDS],page,more:models.results.length>50});
+ const items=[...models.results.slice(0,20),...connectors.results].map(x=>({...x,enabled:x.enabled===1,effectiveEnabled:x.enabled===1&&!x.blockedBy}));
+ return response({ok:true,active:true,items,modelSources:["free",...Object.keys(HOSTS)],connectorIds:[...ADMIN_CONNECTOR_IDS],page,more:models.results.length>20});
 }
 async function adminSetRouting(req,env,user){
  if(!adminRoutingOn(env))return fail("平台路由管理尚未启用",503);
@@ -6176,7 +6217,11 @@ async function unifiedAdminRouting(req,env){
 async function managedToolsAdmin(req,env,user){
  if(env.AIGZT_ADMIN_TOOL_CONTROLS!=="1")return fail("免费工具管理尚未启用",503);
  const seed=managedToolsSeed();
- if(req.method==="GET")return response({ok:true,items:await AdminToolOverrides.list(env.DB,seed)});
+ if(req.method==="GET"){
+  const params=new URL(req.url).searchParams,page=Number(params.get("page")||1),limit=Number(params.get("limit")||20),q=String(params.get("q")||"").trim().slice(0,140).toLowerCase();
+  if(!Number.isSafeInteger(page)||page<1||page>4000||!Number.isSafeInteger(limit)||limit<1||limit>50)return fail("分页参数无效",400);
+  return response({ok:true,...await AdminToolOverrides.page(env.DB,seed,page,limit,q)});
+ }
  if(req.method!=="POST")return fail("不支持此管理操作",405);
  const b=await parseJSON(req,14000);
  if(["视频","动图","贴纸"].includes(b?.patch?.category)&&!seed.some(x=>x.category===b.patch.category&&"site:"+x.url===b.key))return fail("此分类需要已核验的入口，不能由未验证链接直接发布",400);
@@ -6194,8 +6239,8 @@ async function adminAudit(env,params){
   if(env.AIGZT_ADMIN_TOOL_CONTROLS!=="1")return fail("免费工具管理尚未启用",503);
   query="SELECT tool_key AS target,actor_id AS actor_user_id,action,revision,created_at FROM aigzt_admin_tool_audit ORDER BY created_at DESC,tool_key ASC,revision DESC";
  }else return fail("审计类型无效",400);
- const data=await env.DB.prepare(query+" LIMIT 51 OFFSET ?").bind((page-1)*50).all();
- return response({ok:true,scope,page,more:data.results.length>50,items:data.results.slice(0,50)});
+ const data=await env.DB.prepare(query+" LIMIT 21 OFFSET ?").bind((page-1)*20).all();
+ return response({ok:true,scope,page,more:data.results.length>20,items:data.results.slice(0,20)});
 }
 async function adminApi(req,env,user,url){
  const path=url.pathname,rights=await adminAccess(env,user,["/api/admin/users","/api/admin/roles","/api/admin/audit","/api/admin/tasks","/api/admin/connectors","/api/admin/users/state","/api/admin/routing","/api/admin/free-tools","/api/admin/login-history","/api/admin/github-requests"].includes(path));
@@ -6207,12 +6252,12 @@ async function adminApi(req,env,user,url){
  if(req.method!=="GET")return fail("不支持此管理操作",405);
  if(path==="/api/admin/session")return response({ok:true,role:rights.role,version:VERSION,capabilities:{toolControls:env.AIGZT_ADMIN_TOOL_CONTROLS==="1",routing:adminRoutingOn(env),loginHistory:env.AIGZT_ADMIN_LOGIN_HISTORY==="1"}});
  if(path==="/api/admin/audit")return adminAudit(env,url.searchParams);
- if(path==="/api/admin/overview")return adminOverview(env,url.searchParams);
- if(path==="/api/admin/usage")return adminUsageDetail(env,url.searchParams);
+ if(path==="/api/admin/overview"){const w=adminWindow(url.searchParams);if(!w)return fail("日期范围无效",400);return cachedAdminStatistics(env,"overview:"+JSON.stringify(w),()=>adminOverview(env,url.searchParams));}
+ if(path==="/api/admin/usage"){const w=adminWindow(url.searchParams),mode=url.searchParams.get("mode")||"";if(!w||mode&&!["auto","free","personal","work","shared","voice-asr","voice-tts"].includes(mode))return fail("筛选参数无效",400);const page=Number(url.searchParams.get("page")||1);if(!Number.isSafeInteger(page)||page<1||page>3)return fail("分页参数无效",400);const result=await cachedAdminStatistics(env,"usage:"+JSON.stringify([w,mode]),()=>adminUsageDetail(env,url.searchParams));if(!result.ok)return result;const data=await result.json();return response({...data,groups:data.groups.slice((page-1)*20,page*20),page,more:page*20<data.groups.length});}
  if(path==="/api/admin/github-requests")return response({ok:true,...githubWorkStats()});
  if(path==="/api/admin/usage/export")return adminUsageExport(env,url.searchParams);
  if(path==="/api/admin/tasks")return adminTasks(env,url.searchParams);
- if(path==="/api/admin/connectors")return adminConnectors(env);
+ if(path==="/api/admin/connectors")return cachedAdminStatistics(env,"connectors",()=>adminConnectors(env));
  if(path==="/api/admin/routing")return adminRouting(env,url.searchParams);
  if(path==="/api/admin/login-history")return env.AIGZT_ADMIN_LOGIN_HISTORY==="1"?adminLoginHistory(env,user,url.searchParams):fail("登录历史未启用",503);
  if(path==="/api/admin/users")return adminUsers(env,url.searchParams);

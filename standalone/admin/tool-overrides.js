@@ -86,6 +86,13 @@ const AdminToolOverrides=(()=>{
   for(const row of rows)items.set(row.key,adminEntry(row,base.get(row.key)));
   return Array.from(items.values()).sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity));
  }
+ // Admin-only page: merge immutable seed and sparse overrides inside D1; return no more than one lookahead.
+ async function page(db,seed,number,limit,search){
+  const base=seedMap(seed),keys=JSON.stringify([...base].map(([key,value])=>({key,name:value.data.name||"",category:value.data.category||"",url:value.url||""})));
+  const sql="WITH seed AS (SELECT json_extract(value,'$.key') AS key,json_extract(value,'$.name') AS name,json_extract(value,'$.category') AS category,json_extract(value,'$.url') AS url FROM json_each(?)), keys AS (SELECT key FROM seed UNION SELECT tool_key FROM aigzt_admin_tool_overrides) SELECT k.key,o.* FROM keys k LEFT JOIN seed s ON s.key=k.key LEFT JOIN aigzt_admin_tool_overrides o ON o.tool_key=k.key WHERE (?='' OR instr(lower(COALESCE(json_extract(o.patch_json,'$.name'),s.name,'')),?)>0 OR instr(lower(COALESCE(json_extract(o.patch_json,'$.category'),s.category,'')),?)>0 OR instr(lower(COALESCE(o.url,s.url,'')),?)>0) ORDER BY o.rank IS NULL,o.rank,k.key LIMIT ? OFFSET ?";
+  const result=await db.prepare(sql).bind(keys,search,search,search,search,limit+1,(number-1)*limit).all();
+  return {items:result.results.slice(0,limit).map(row=>adminEntry(row.tool_key?decode(row):null,base.get(row.key))),page:number,limit,more:result.results.length>limit};
+ }
  async function mutate(db,seed,actorId,change){
   if(typeof actorId!=="string"||!actorId.trim()||actorId.length>128)throw error(403,"需要管理员身份");
   if(!object(change)||!actions.has(change.action))throw error(400,"无效的管理操作");
@@ -121,5 +128,5 @@ const AdminToolOverrides=(()=>{
   if(result.meta?.changes!==1)throw error(409,"工具已被修改，请刷新后再试");
   return adminEntry({key,kind,url:destination,patch,rank,enabled,revision:bump,updatedAt:now},original);
  }
- return Object.freeze({mutate,list,publicChanges});
+ return Object.freeze({mutate,list,page,publicChanges});
 })();

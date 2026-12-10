@@ -106,8 +106,8 @@ async function adminLoginHistory(env,user,params,now=Date.now()){
  const rights=await adminAccess(env,user,true);
  if(!rights.role)return fail(rights.error,rights.status);
  if(env.AIGZT_ADMIN_LOGIN_HISTORY!=="1")return fail("登录历史未启用",503);
- const id=params.get("userId")??"",limit=Number(params.get("limit")||25);
- if(!/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(id)||!Number.isInteger(limit)||limit<1||limit>100)
+ const id=params.get("userId")??"",limit=Number(params.get("limit")||20);
+ if(!/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(id)||!Number.isInteger(limit)||limit<1||limit>50)
   return fail("用户或分页参数无效",400);
  const history=await env.DB.prepare("SELECT at,ip,country,region,device FROM aigzt_admin_login_history WHERE user_id=? AND at>=? AND at<=? ORDER BY at DESC,id DESC LIMIT ?")
   .bind(id,now-VISIT_RETENTION_MS,now,limit).all();
