@@ -1152,12 +1152,21 @@ const CF_PERSONAL_FLUX="@cf/black-forest-labs/flux-1-schnell";
 const CF_PERSONAL_TEXT=["@cf/meta/llama-3.1-8b-instruct","@cf/openai/gpt-oss-20b","@cf/openai/gpt-oss-120b"];
 const cfPersonalImage=r=>r?.protocol==="openai"&&r.base_url?.startsWith("https://api.cloudflare.com/")&&r.model_id===CF_PERSONAL_FLUX;
 const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(cfPersonalImage(r)?{outputImages:true}:{})});
+// Older deployed Workers reject redirect:"error" before attempting the request.
+async function personalModelFetch(url,init){
+ const res=await fetch(url,{...init,redirect:"manual"});
+ if(res.status>=300&&res.status<400){
+  await res.body?.cancel().catch(()=>{});
+  throw customModelError("服务商接口返回跳转，已停止请求",502,"UPSTREAM_REDIRECT");
+ }
+ return res;
+}
 async function callCloudflarePersonalImage(row,key,prompt,timeout){
  if(!cfPersonalImage(row))throw customModelError("仅支持已绑定的 Cloudflare 文生图模型");
  const base=customModelEndpoint(row.base_url,row.protocol);
  let res;
- try{res=await fetch(base.replace(/\/v1$/,"/run/")+CF_PERSONAL_FLUX,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({prompt:String(prompt||"").trim().slice(0,2048),steps:4}),redirect:"error",signal:AbortSignal.timeout(timeout)})}
- catch(e){throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
+ try{res=await personalModelFetch(base.replace(/\/v1$/,"/run/")+CF_PERSONAL_FLUX,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({prompt:String(prompt||"").trim().slice(0,2048),steps:4}),signal:AbortSignal.timeout(timeout)})}
+ catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,null);
  const reader=res.body?.getReader(),decoder=new TextDecoder();let raw="",size=0;
  if(!reader)throw customModelError("Cloudflare 未返回图片",502,"UPSTREAM_EMPTY");
@@ -1178,8 +1187,8 @@ async function customUpstream(row,key,body=null,timeout=12000){
  const headers={accept:"application/json",...(anthropic?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key})};
  if(body)headers["content-type"]="application/json";
  let res;
- try{res=await fetch(base+(body?(anthropic?"/messages":"/chat/completions"):"/models"),{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(timeout)})}
- catch(e){throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
+ try{res=await personalModelFetch(base+(body?(anthropic?"/messages":"/chat/completions"):"/models"),{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(timeout)})}
+ catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,row.base_url==="https://openrouter.ai/api/v1"?"openrouter":null);
  const reader=res.body?.getReader(),decoder=new TextDecoder();let text="",bytes=0;
  if(!reader)throw customModelError("服务商未返回数据",502,"UPSTREAM_EMPTY");
@@ -1258,8 +1267,8 @@ async function customModelAction(req,env,user){
    if(b.capability==="image")return {ok:true,models:[CF_PERSONAL_FLUX],catalogOnly:true};
    const endpoint=base.replace(/\/v1$/,"/models/search")+"?task=Text%20Generation&per_page=100";
    let res;
-   try{res=await fetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}
-   catch{return {ok:true,models:CF_PERSONAL_TEXT,catalogOnly:true}}
+   try{res=await personalModelFetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},signal:AbortSignal.timeout(12000)})}
+   catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;return {ok:true,models:CF_PERSONAL_TEXT,catalogOnly:true}}
    if(res.status===401||res.status===403)throw customModelError("Cloudflare 拒绝授权：请核对账号 ID 与 API Token 是否属于同一账号，以及 Token 的 Workers AI 权限",400,"UPSTREAM_AUTH");
    if(!res.ok)throw await externalModelFailure(res,null);
    const catalog=await res.json().catch(()=>null);

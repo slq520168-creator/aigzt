@@ -75,7 +75,7 @@ test('Native Cloudflare image adapter sends one allowed request and validates ac
  const row={protocol:'openai',base_url:'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',model_id:'@cf/black-forest-labs/flux-1-schnell'};
  const data=await result.callCloudflarePersonalImage(row,'fixture-token','red square',200);
  assert.equal(captured.url,row.base_url.replace(/\/v1$/,'/run/')+row.model_id);
- assert.equal(captured.init.redirect,'error');
+ assert.equal(captured.init.redirect,'manual');
  assert.equal(captured.init.headers.authorization,'Bearer fixture-token');
  assert.deepEqual(JSON.parse(captured.init.body),{prompt:'red square',steps:4});
  assert.deepEqual(data.images,['data:image/jpeg;base64,/9j/4AAQSkZJRg==']);
@@ -103,4 +103,15 @@ test('draft storage encrypts, confines by user and provider, and never returns t
  assert.deepEqual(await handle(env,u,{action:'draft-load',fixedProvider:'you'}),data);
  assert.equal(Object.keys(data).join(','),'ok,saved,baseUrl');
  await assert.rejects(handle(env,u,{action:'draft-save',fixedProvider:'you',baseUrl:'https://api.openai.com/v1',apiKey:'fixture-token'}));
+});
+test('old Worker compatibility can send the request and redirects never receive a credential',async()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const a=worker.indexOf('const CF_PERSONAL_FLUX='),b=worker.indexOf('async function listCustomModels',a);
+ let attempts=0;
+ const run=new Function('fetch','customModelEndpoint','customModelError','verifiedTokenUsage','externalModelFailure',worker.slice(a,b)+';return callCloudflarePersonalImage')(
+  async(url,init)=>{attempts++;if(init.redirect==='error')throw new TypeError('unsupported redirect mode');assert.equal(init.redirect,'manual');assert.match(url,/^https:\/\/api\.cloudflare\.com\//);return new Response(null,{status:307,headers:{location:'https://example.invalid/'}})},
+  x=>x,(m,status,code)=>Object.assign(new Error(m),{status,code}),()=>null,()=>new Error('status'));
+ const row={protocol:'openai',base_url:'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',model_id:'@cf/black-forest-labs/flux-1-schnell'};
+ await assert.rejects(run(row,'fixture-token','red square',200),e=>e.code==='UPSTREAM_REDIRECT');
+ assert.equal(attempts,1);
 });
