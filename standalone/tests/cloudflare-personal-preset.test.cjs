@@ -21,14 +21,14 @@ function setup(){
 }
 test('personal hall opens Workers AI on the existing form, with official link',()=>{
  const f=setup();f.renderCustomModelEditor('free');assert.equal(f.root.hidden,true);
- f.renderCustomModelEditor('personal');f.get('button','Cloudflare Workers AI').onclick();
+ f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,true);
  assert.match(f.get('a','去 Cloudflare 获取密钥').href,/^https:\/\/dash\.cloudflare\.com\//);
  assert.ok(f.get('label','账号 ID'));
  assert.equal(f.get('label','API 地址'),undefined);
  assert.equal(f.get('label','API 协议'),undefined);
 });
 test('model lookup uses the entered account and personal token without asking for a URL',async()=>{
- const f=setup();f.renderCustomModelEditor('personal');f.get('button','Cloudflare Workers AI').onclick();
+ const f=setup();f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,true);
  f.get('button','获取模型').onclick();assert.equal(f.req(),undefined);
  f.get('label','账号 ID').children[0].value='0123456789abcdef0123456789abcdef';
  f.get('label','API Key').children[0].value='fixture-token';f.get('button','获取模型').onclick();await Promise.resolve();
@@ -36,5 +36,12 @@ test('model lookup uses the entered account and personal token without asking fo
 });
 test('manual providers stay available from the original add button',()=>{
  const f=setup();f.renderCustomModelEditor('personal');f.get('button','+ 添加模型').onclick();
- assert.ok(f.get('label','API 地址'));assert.ok(f.get('label','API 协议'));assert.ok(f.get('button','Cloudflare Workers AI'));
+ assert.ok(f.get('label','API 地址'));assert.ok(f.get('label','API 协议'));assert.equal(f.get('button','Cloudflare Workers AI'),undefined);
+});
+test('Workers AI is a provider card in the existing Add Model dialog, not a duplicate at the bottom',()=>{
+ const html=readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+ assert.match(html,/<dialog id="keyDialog"[\s\S]*?<\/form>\s*<section id="keyCloudflareEditor"[^>]*hidden/);
+ const picker=source.slice(source.indexOf('function renderProviderPicker()'),source.indexOf('function connected(p)'));
+ assert.match(picker,/kind==="third"&&keyPanelScope==="personal"[\s\S]*?"Cloudflare Workers AI"[\s\S]*?openCloudflareProviderPanel/);
+ const f=setup();f.renderCustomModelEditor('personal');assert.equal(f.get('button','Cloudflare Workers AI'),undefined);
 });

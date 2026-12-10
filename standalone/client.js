@@ -114,7 +114,7 @@ function iconButton(icon,text,onClick){
 }
 
 const drawerPageOrder=[];
-let keyBackPage=null,filesBackPage=null;
+let keyBackPage=null,filesBackPage=null,keyPanelScope="personal";
 // Dialogs and the media viewer use same-document history. Existing drawer gestures
 // and the workspace route remain independent; no synthetic double-back trap.
 const layerSession=String(Date.now())+":"+Math.random();
@@ -626,7 +626,7 @@ function renderProviderPicker(){
  const summaryKey=p+":"+Boolean(S.savedProviders[p])+":"+Boolean(S.savedProviders[p]?.verified);if(summary.dataset.provider!==summaryKey){summary.dataset.provider=summaryKey;summary.replaceChildren(providerLogo(p),node("strong","",providerLabel(p)),node("span","compact-connect-state",S.savedProviders[p]&&!S.savedProviders[p]?.verified?"待验证":""))}
  if(!picker.open)return;
  const options=Array.from(select.options);
- const signature=p+"|"+options.map(o=>o.value+":"+Boolean(S.savedProviders[o.value])).join("|");
+ const signature=keyPanelScope+"|"+p+"|"+options.map(o=>o.value+":"+Boolean(S.savedProviders[o.value])).join("|");
  if(list.dataset.signature===signature)return;list.dataset.signature=signature;list.replaceChildren();
  for(const kind of ["official","third"]){
   const heading=node("div","provider-picker-heading",kind==="official"?"官方直连 · 优先绑定":"第三方聚合 / 推理平台");
@@ -635,7 +635,13 @@ function renderProviderPicker(){
    const id=o.value,b=node("button","provider-picker-option"+(id===p?" selected":""));b.type="button";b.setAttribute("aria-pressed",String(id===p));
    const info=node("span","provider-picker-info");info.append(node("strong","",o.textContent),node("small","",S.savedProviders[id]?.verified?"已连接":S.savedProviders[id]?"待验证":""));
    b.append(providerLogo(id),info);b.addEventListener("click",()=>{select.value=id;picker.open=false;refreshKeyPanel()});grid.append(b);
-  }list.append(heading,grid);
+  }
+  if(kind==="third"&&keyPanelScope==="personal"){
+   const b=node("button","provider-picker-option");b.type="button";
+   const info=node("span","provider-picker-info");info.append(node("strong","","Cloudflare Workers AI"));
+   b.append(brandMark(bundledBrandURL("developers.cloudflare.com"),"Cloudflare"),info);b.onclick=openCloudflareProviderPanel;grid.append(b);
+  }
+  list.append(heading,grid);
  }
 }
 function connected(p){return p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
@@ -888,7 +894,7 @@ async function fetchMe(){
  try{
   const v=await api("/api/me",undefined,8000);if(epoch!==accountFetchEpoch)return;
   const old=String(S.user?.id||""),owner=String(v.user?.id||"");
-  if(old!==owner){closeCustomModelEditor();++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
+  if(old!==owner){closeCustomModelEditor();resetCloudflareProviderPanel();++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
   S.user=v.user;syncChatToolsOwner();S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;S.voiceMeloConfigured=v.voiceMeloConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();if(owner){void fetchChats()}}setAuthUI();
   restoreChatModelSelection();chatModelPreferenceReady=true;updateModelTitle();void loadModelHistory();
   if(owner){void hydrateModelPreferences(owner);if(!S.connectionsLoaded)void fetchConnections();if($("modelDialog").open)void syncCatalogFavorites("models");if(S.freeToolsMode)void syncCatalogFavorites("tools")}
@@ -5656,8 +5662,7 @@ function rememberCustomConnection(target,item){
  target[item.provider]={...item,model:item.model||"",consent:true,verified:true};
  S.connected[item.provider]=[{id:item.model,name:item.model,type:"text",author:item.name,custom:true}];
 }
-function closeCustomModelEditor(){
- const root=$("customModelEditor");if(!root)return;
+function closeCustomModelEditor(){const root=$("customModelEditor");if(!root)return;
  root.replaceChildren();delete root.dataset.editing;
 }
 function renderCustomModelEditor(scope){
@@ -5667,17 +5672,23 @@ function renderCustomModelEditor(scope){
  if(root.childElementCount)return;
  const add=node("button","outline full","+ 添加模型");add.type="button";add.setAttribute("aria-expanded","false");
  add.onclick=()=>openCustomModelEditor();
- root.append(cloudflarePersonalButton(),add);
+ root.append(add);
 }
-function cloudflarePersonalButton(){
- const cf=node("button","outline full","Cloudflare Workers AI");cf.type="button";
- cf.onclick=()=>openCustomModelEditor(null,false,true);return cf;
+function resetCloudflareProviderPanel(){
+ const root=$("keyCloudflareEditor");if(!root)return;
+ root.replaceChildren();delete root.dataset.editing;root.hidden=true;$("keyForm").hidden=false;
 }
-function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=false){
- const root=$("customModelEditor"),owner=S.user?.id;
+function openCloudflareProviderPanel(){
+ if(keyPanelScope!=="personal")return;
+ const root=$("keyCloudflareEditor");
+ $("keyForm").hidden=true;root.hidden=false;
+ openCustomModelEditor(null,false,true,root);
+}
+function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=false,root=$("customModelEditor")){
+ const owner=S.user?.id,inProviderPanel=root.id==="keyCloudflareEditor";
  if(root.hidden)return;
- if(!owner){const old=root.querySelector(".hint");if(!old)root.append(node("p","hint","请先登录，再添加个人模型。"));return}
- closeCustomModelEditor();root.dataset.editing=item?.provider||"new";
+ if(!owner){if(inProviderPanel){resetCloudflareProviderPanel();$("keyStatus").textContent="请先登录，再添加个人模型。";return}const old=root.querySelector(".hint");if(!old)root.append(node("p","hint","请先登录，再添加个人模型。"));return}
+ root.replaceChildren();root.dataset.editing=item?.provider||"new";
  const form=node("form","custom-model-form"),heading=node("strong","",item?"编辑模型":"添加模型"),fields=node("div","custom-model-fields"),actions=node("div","custom-model-actions");
  const status=node("p","hint");status.setAttribute("role","status");
  const field=(label,type,value,placeholder)=>{
@@ -5694,7 +5705,6 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
   fields.append(official,node("p","hint","在官方页面点 Use REST API，复制 Account ID 和 API Token。"));
   account=field("账号 ID","text",savedAccount,"粘贴 Cloudflare Account ID");account.required=true;account.maxLength=32;account.pattern="[A-Fa-f0-9]{32}";account.autocapitalize="none";account.spellcheck=false;
  }else{
-  if(!item)fields.append(cloudflarePersonalButton());
   name=field("服务商名称","text",item?.name,"如 You.com");name.required=true;name.maxLength=64;
   url=field("API 地址","url",item?.baseUrl,"https://api.you.com/v1");url.required=true;url.maxLength=240;url.autocapitalize="none";url.spellcheck=false;
   const protocolLabel=node("label","","API 协议");protocol=node("select");
@@ -5708,7 +5718,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
  const invalidate=()=>{select.hidden=true;select.replaceChildren()};(account||url).addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
  const button=(title,type="button",cls="outline")=>{const x=node("button",cls,title);x.type=type;actions.append(x);return x};
  const discover=button("获取模型"),save=button("测试并保存","submit","primary"),cancel=button("取消"),remove=item?button("删除"):null;
- const note=node("p","hint","仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
+ const note=node("p","hint",isCloudflare?"此处只接文字模型。点「获取模型」选择；测试可能消耗你的 Cloudflare 额度。":"仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
  form.append(heading,fields,note,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  let busy=false,confirmDelete=false;
@@ -5716,6 +5726,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
  const request=async(action)=>{
   if(busy||!current())return;
   if(action!=="delete"&&(!(account||url).reportValidity()||(!item&&!key.value.trim()))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":"请填写有效的 API 地址和该服务商的 API Key。";return}
+  if(action==="save"&&isCloudflare&&(!model.value.trim().startsWith("@cf/")||/\/flux[.-]/i.test(model.value))){status.textContent="此入口不支持生图。请点「获取模型」选择 Cloudflare 文字模型。";return}
   busy=true;for(const el of form.elements)el.disabled=true;
   status.textContent=action==="models"?"正在获取真实模型目录…":action==="save"?"正在测试所选模型…":"正在删除…";
   try{
@@ -5739,7 +5750,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
      delete S.savedProviders[item.provider];delete S.connected[item.provider];
      if(S.provider===item.provider)restoreSuccessfulMode("personal");
     }
-    if(current())closeCustomModelEditor();
+    if(current()){if(inProviderPanel){resetCloudflareProviderPanel();if(keyBackPage==="modelDialog")backDialog("keyDialog");else $("keyStatus").textContent="模型已保存，可在个人模式选择。"}else closeCustomModelEditor()}
     refreshSourceChips();if($("modelDialog").open)renderModels();
     if($("modelDialog").open&&!root.hidden){const message=node("p","hint",action==="save"?"模型已保存，可在个人模式选择。":"模型已删除。");message.setAttribute("role","status");root.append(message)}
     invalidateUsageOverview(owner);
@@ -5749,7 +5760,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
  };
  discover.onclick=()=>void request("models");
  form.onsubmit=e=>{e.preventDefault();void request("save")};
- cancel.onclick=()=>{closeCustomModelEditor();renderCustomModelEditor("personal")};
+ cancel.onclick=()=>{if(inProviderPanel)resetCloudflareProviderPanel();else{closeCustomModelEditor();renderCustomModelEditor("personal")}};
  if(remove)remove.onclick=()=>{
   if(!confirmDelete){confirmDelete=true;remove.textContent="确认删除";status.textContent="删除后，该自定义模型将不能再调用，历史聊天和用量记录仍保留。";return}
   void request("delete");
@@ -5963,8 +5974,8 @@ function openModels(preserveFilter=false,modeScope=null){
  if(S.source==="family:china"||S.source.startsWith("family:cn:"))void loadConnectedDomesticCatalogs();
 }
 function openKeyPanel(provider,backPage=null){
- keyBackPage=backPage;
- $("providerPicker").open=false;
+ keyBackPage=backPage;keyPanelScope=backPage==="modelDialog"?(composerCatalogMode||selectedChatMode):"personal";
+ resetCloudflareProviderPanel();$("providerPicker").open=false;
  if(typeof provider==="string"&&$("keyProvider").querySelector('option[value="'+provider+'"]'))$("keyProvider").value=provider;
  else $("keyProvider").value="openai";
  if(S.user&&!S.connectionsLoaded){
@@ -6685,7 +6696,7 @@ function wire(){
  $("drawCancel").addEventListener("click",stopDrawBatch);
  drawPrefs();wireImageViewer();
  // Closing the page must not cancel a task or delete images; cancellation is explicit via drawCancel.
- $("keyDialog").addEventListener("close",()=>{if(!$("keyDialog").open){keyBackPage=null;homeBrandBinding=null}});
+ $("keyDialog").addEventListener("close",()=>{if(!$("keyDialog").open){resetCloudflareProviderPanel();keyBackPage=null;homeBrandBinding=null}});
  if(VOICE_CHAT_ENABLED)voiceWire();
  wireDictation();wireReplyLevel();wireChatScrollArrows();
 }
