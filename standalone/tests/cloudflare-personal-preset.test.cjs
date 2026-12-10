@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const source=readFileSync(require('node:path').join(__dirname,'../client.js'),'utf8');
-function setup(handle){
+function setup(handle,savedProviders={}){
  const root=el('section','','');let req;
  function el(tag,cls,text){return {tag,cls,text,children:[],hidden:false,dataset:{},value:'',isConnected:true,
   get childElementCount(){return this.children.length},
@@ -14,7 +14,7 @@ function setup(handle){
  const end=source.indexOf('\nfunction ',source.indexOf('\n}\n',source.indexOf('function openCustomModelEditor('))+3);
  const body=source.slice(begin,end);
  const api=async(path,payload)=>{req={path,payload};if(handle)return handle(payload);return {models:['@cf/meta/llama-3.1-8b-instruct']}};
- const x=new Function('$','node','S','api','connectionsFlight','humanError',body+';return {renderCustomModelEditor,openCustomModelEditor}')(()=>root,el,{user:{id:'user'}},api,null,e=>e.message);
+ const x=new Function('$','node','S','api','connectionsFlight','humanError',body+';return {renderCustomModelEditor,openCustomModelEditor}')(()=>root,el,{user:{id:'user'},savedProviders},api,null,e=>e.message);
  function all(n){return [n,...n.children.flatMap(all)]}
  const get=(tag,label)=>all(root).find(e=>e.tag===tag&&e.text===label);
  return {root,...x,get,req:()=>req};
@@ -143,4 +143,37 @@ test('Cloudflare HTTP 400 preserves the documented numeric error without exposin
  const failure=classify(400,{errors:[{code:5007,message:'private upstream detail'}]},'cloudflare-workers-ai');
  assert.equal(failure.code,'MODEL_UNAVAILABLE');assert.match(failure.message,/5007/);
  assert.doesNotMatch(failure.message,/private upstream detail/);
+});
+test('Workers AI receives one system message and alternating turns without dropping saved user content',async()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const a=worker.indexOf('function cloudflareTextHistory('),b=worker.indexOf('function fixedProviderDraftId(',a);
+ let captured;
+ const invoke=new Function('chatProviderHistory','customUpstream','truncate','CHAT_REPLY_CHARS','validModelIdentifier','verifiedTokenUsage',worker.slice(a,b)+';return callCustomModel')(
+  x=>x,async(row,key,body)=>{captured=body;return {choices:[{message:{content:'OK'},finish_reason:'stop'}]}},x=>x,10000,()=>true,()=>null);
+ const rows=[{role:'system',content:'clock'},{role:'system',content:'directive'},{role:'user',content:'first unsatisfied turn'},{role:'user',content:'current text'}];
+ const result=await invoke({base_url:'https://api.cloudflare.com/client/v4/accounts/'+'1'.repeat(32)+'/ai/v1',protocol:'openai',model_id:'@cf/openai/gpt-oss-20b'},'fixture',rows,128,1000);
+ assert.deepEqual(captured.messages,[{role:'system',content:'clock\n\ndirective'},{role:'user',content:'first unsatisfied turn\n\ncurrent text'}]);
+ assert.equal(result.content,'OK');assert.equal(captured.max_tokens,128);
+ await invoke({base_url:'https://api.you.com/v1',protocol:'openai',model_id:'fixture'},'fixture',rows,128,1000);
+ assert.deepEqual(captured.messages,rows);
+});
+test('8007 preserves the actual classified reason and does not invent a quota error',()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const a=worker.indexOf('function classifyModelFailure('),b=worker.indexOf('async function externalModelFailure(',a);
+ const classify=new Function(worker.slice(a,b)+';return classifyModelFailure')();
+ assert.match(classify(400,{errors:[{code:8007,message:'Conversation roles must alternate'}]},'cloudflare-workers-ai').message,/角色格式/);
+ assert.match(classify(400,{errors:[{code:8007,message:'This model does not support request queuing'}]},'cloudflare-workers-ai').message,/实时调用/);
+ assert.match(classify(400,{errors:[{code:8007,message:'unknown secret detail'}]},'cloudflare-workers-ai').message,/未提供可安全展示/);
+ assert.doesNotMatch(classify(400,{errors:[{code:8007,message:'unknown secret detail'}]},'cloudflare-workers-ai').message,/secret|额度/);
+});
+test('an existing verified Cloudflare image connection can discover text models using the same account without typing its secret again',async()=>{
+ const id='custom-'+'a'.repeat(28),base='https://api.cloudflare.com/client/v4/accounts/'+'1'.repeat(32)+'/ai/v1';
+ const f=setup(undefined,{[id]:{provider:id,model:'@cf/black-forest-labs/flux-1-schnell',outputImages:true,custom:true,verified:true,baseUrl:base}});
+ f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,true);
+ assert.equal(f.get('label','账号 ID').children[0].value,'1'.repeat(32));
+ f.get('button','获取模型').onclick();await Promise.resolve();
+ assert.equal(f.req().payload.credentialProvider,id);
+ assert.equal(f.req().payload.baseUrl,base);
+ assert.equal(f.req().payload.apiKey,'');
+ assert.equal(f.req().payload.capability,undefined);
 });
