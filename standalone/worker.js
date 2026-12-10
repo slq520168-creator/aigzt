@@ -1479,7 +1479,7 @@ async function readChatCompletionStream(res,model,onDelta,provider,automaticAtte
   if(!content.trim()&&finishReason==="content_filter")return {content:"无法提供该内容。",actualModel:upstreamModel,usage,costUsd,webSearch,incomplete:false};
   if(!content.trim())throw Object.assign(Error(finishReason==="length"||finishReason==="max_tokens"?"模型输出额度耗尽，未生成可见内容":"服务商没有返回有效文字"),{code:"UPSTREAM_EMPTY",observedUsage:{actualModel:upstreamModel,usage,costUsd,webSearch,failed:true}});
   const terminal=complete||["stop","end_turn","content_filter"].includes(finishReason),limited=replyWasLimited(finishReason);
-  const interrupted=finishReason!=="content_filter"&&(streamError||!/^(?:stop|end_turn)$/.test(finishReason||"")&&!limited&&(!complete||transportInterrupted));
+  const interrupted=finishReason!=="content_filter"&&(streamError||!/^(?:stop|end_turn)$/.test(finishReason||"")&&!limited&&(!complete||transportInterrupted)||(automaticAttempt&&transportInterrupted&&!/^(?:stop|end_turn)$/.test(finishReason||"")));
   return {content:content.trim(),actualModel:upstreamModel,usage,costUsd,webSearch,failed:transportInterrupted&&!terminal,...(interrupted?{interrupted:true}:{}),incomplete:finishReason==="content_filter"?false:!terminal||limited||content.length>=CHAT_REPLY_CHARS||(transportInterrupted&&!terminal)};
 }
 async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,maxTokens=750,onDelta=null,outputImages=false,imageOnly=false,inputParts=[],chatDeadline=null,zeroOnly=false,policy=null){
@@ -1725,7 +1725,8 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   if(streaming){payload.stream=true;if(source.id==="groq")payload.stream_options={include_usage:true}}
   let res,visible=false,attemptResult=null,attemptUsage=null,attemptCost=null,attemptSearch=false;const attemptStarted=Date.now();
   const controller=new AbortController();
-  const totalMs=Math.min(taskPolicy?.workModel?(isAuto?18000:45000):streaming?Math.max(source.ms,replyLevel==="long"?65000:35000):isAuto?(taskPolicy?Math.max(source.ms,taskPolicy.routeMs||9000):Math.min(source.ms,9000)):source.ms,remaining);
+  const alternateBudget=isAuto&&attempts<3&&remaining>12000?remaining-6000:remaining;
+  const totalMs=Math.min(taskPolicy?.workModel?(isAuto?18000:45000):streaming?Math.max(source.ms,replyLevel==="long"?65000:35000):isAuto?(taskPolicy?Math.max(source.ms,taskPolicy.routeMs||9000):Math.min(source.ms,9000)):source.ms,alternateBudget);
   const totalTimer=setTimeout(()=>controller.abort(),totalMs);
   const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?14000:8000);
   const firstTimer=isAuto&&streaming?setTimeout(()=>controller.abort(),firstMs):null;
