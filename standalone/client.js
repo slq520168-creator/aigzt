@@ -5739,15 +5739,39 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
  const invalidate=()=>{select.replaceChildren();if(isFixed){model.value="";select.append(option("先点下方「获取模型」",""));select.value=""}else select.hidden=true};
  purpose?.addEventListener("change",invalidate);(account||url)?.addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
  const button=(title,type="button",cls="outline")=>{const x=node("button",cls,title);x.type=type;actions.append(x);return x};
+ const draftSave=isFixed&&!item?button("保存密钥"):null;
  const discover=button("获取模型"),save=button("测试并保存","submit","primary"),cancel=button("取消"),remove=item?button("删除"):null;
+ const draftRemove=draftSave?button("清除已存密钥"):null;if(draftRemove)draftRemove.hidden=true;
  const note=node("p","hint",isCloudflare?"点「获取模型」选官方模型；测试可能消耗你的 Cloudflare 额度。":"仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
  form.append(heading,fields,note,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
- let busy=false,confirmDelete=false;
+ let busy=false,confirmDelete=false,draftBase="",draftRevision=0;
  const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isFixed?(item?.name||(isCloudflare?"Cloudflare Workers AI":"You.com")):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":isYou?"https://api.you.com/v1":url.value.trim(),protocol:isFixed?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim(),...(purpose?.value==="image"?{capability:"image"}:{})});
+ const updateDraftUI=data=>{
+  draftBase=data.saved?data.baseUrl:"";
+  if(draftBase&&account&&!account.value)account.value=draftBase.slice(cloudflareBase.length,-6);
+  if(draftRemove)draftRemove.hidden=!draftBase;
+  key.placeholder=draftBase?"已保存，留空使用":"输入该服务商的密钥";
+ };
+ const requestDraft=async action=>{
+  const loading=action==="draft-load";if(!current()||!loading&&busy)return;
+  if(action==="draft-save"&&((account||url)?.reportValidity()===false||!key.value.trim())){status.textContent="请先填写账号资料和密钥。";return}
+  if(!loading)busy=true;
+  const revision=++draftRevision,typedKey=key.value;
+  if(draftSave&&!loading)draftSave.disabled=true;
+  try{
+   const data=await api("/api/connections/custom",{owner,action,fixedProvider:isCloudflare?"cloudflare":"you",...(action==="draft-save"?{baseUrl:payload().baseUrl,apiKey:typedKey.trim()}:{})},9000);
+   if(!current()||revision!==draftRevision)return;
+   updateDraftUI(data);
+   if(action==="draft-save"&&key.value===typedKey){key.value="";status.textContent="密钥已加密保存，尚未测试模型。"}
+   if(action==="draft-delete")status.textContent="已清除备用密钥，已绑定的模型不受影响。";
+  }catch(e){if(!loading&&current())status.textContent=humanError(e)}
+  finally{if(!loading){busy=false;if(draftSave&&current())draftSave.disabled=false}}
+ };
+ if(draftSave){draftSave.onclick=()=>void requestDraft("draft-save");draftRemove.onclick=()=>void requestDraft("draft-delete");if(inProviderPanel)void requestDraft("draft-load");}
  const request=async(action)=>{
   if(busy||!current())return;
-  if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
+  if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()&&(!draftBase||draftBase!==payload().baseUrl)))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
   if(action==="save"&&isFixed&&!model.value){status.textContent="请点「获取模型」，从列表选择一个模型。";return}
   busy=true;for(const el of form.elements)el.disabled=true;
   status.textContent=action==="models"?"正在获取真实模型目录…":action==="save"?"正在测试所选模型…":"正在删除…";

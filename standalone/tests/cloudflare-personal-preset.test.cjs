@@ -82,3 +82,25 @@ test('Native Cloudflare image adapter sends one allowed request and validates ac
  assert.equal(result.exposeCustomModel(row).outputImages,true);
  await assert.rejects(result.callCloudflarePersonalImage({...row,model_id:'other'},'fixture','test',200));
 });
+test('fixed provider offers an independent save credential action',()=>{
+ const f=setup();f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,'you');
+ assert.ok(f.get('button','保存密钥'));
+ const f2=setup();f2.renderCustomModelEditor('personal');f2.get('button','+ 添加模型').onclick();
+ assert.equal(f2.get('button','保存密钥'),undefined);
+});
+test('draft storage encrypts, confines by user and provider, and never returns the key',async()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const source=worker.slice(worker.indexOf('function fixedProviderDraftId('),worker.indexOf('async function customModelAction('));
+ const writes=[];let protectedArgs;
+ const handle=new Function('ensureCustomModelSchema','dbGet','dbRun','customModelEndpoint','protectKey','requireIndependentModelKey','customModelError',source+';return fixedProviderDraftAction')(
+  async()=>{},async(db,sql,uid,id)=>{assert.equal(uid,'owner');assert.equal(id,'draft-fixed-you');return writes.length&&{base_url:'https://api.you.com/v1'}},
+  async(db,sql,...args)=>{writes.push({sql,args})},x=>x,async(...args)=>{protectedArgs=args;return {iv:'sealed-iv',ciphertext:'encrypted'}},(env,key)=>key,Error);
+ const env={DB:{}},u={id:'owner'};
+ const data=await handle(env,u,{action:'draft-save',fixedProvider:'you',baseUrl:'https://api.you.com/v1',apiKey:'fixture-token'});
+ assert.equal(data.saved,true);
+ assert.equal(protectedArgs[2],'draft-fixed-you');assert.equal(protectedArgs[3],'fixture-token');
+ assert.ok(writes[0].args.includes('encrypted'));assert.ok(!writes[0].args.includes('fixture-token'));
+ assert.deepEqual(await handle(env,u,{action:'draft-load',fixedProvider:'you'}),data);
+ assert.equal(Object.keys(data).join(','),'ok,saved,baseUrl');
+ await assert.rejects(handle(env,u,{action:'draft-save',fixedProvider:'you',baseUrl:'https://api.openai.com/v1',apiKey:'fixture-token'}));
+});

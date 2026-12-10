@@ -1171,7 +1171,7 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout){
 }
 async function listCustomModels(env,user){
  await ensureCustomModelSchema(env.DB);
- return (await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all()).results.map(exposeCustomModel);
+ return (await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? AND model_id<>'' ORDER BY updated_at DESC").bind(user.id).all()).results.map(exposeCustomModel);
 }
 async function customUpstream(row,key,body=null,timeout=12000){
  const base=customModelEndpoint(row.base_url,row.protocol),anthropic=row.protocol==="anthropic";
@@ -1205,11 +1205,36 @@ async function callCustomModel(row,key,history,limit,timeout){
  if(!content)throw Object.assign(customModelError("所选模型没有返回可用文字，请核对模型 ID 和账号权限",502,"UPSTREAM_EMPTY"),{usage:verifiedTokenUsage(p)});
  return {content:truncate(content,CHAT_REPLY_CHARS),actualModel:typeof p.model==="string"&&validModelIdentifier(p.model)?p.model:row.model_id,usage:verifiedTokenUsage(p),images:[],incomplete:content.length>CHAT_REPLY_CHARS||["length","max_tokens"].includes(anthropic?p.stop_reason:choice?.finish_reason),costUsd:row.base_url==="https://openrouter.ai/api/v1"?measuredUsageBilling("openrouter",p):null};
 }
+function fixedProviderDraftId(kind){
+ return kind==="cloudflare"?"draft-fixed-cloudflare":kind==="you"?"draft-fixed-you":"";
+}
+function fixedProviderDraftKind(base){
+ return base.startsWith("https://api.cloudflare.com/")?"cloudflare":base==="https://api.you.com/v1"?"you":"";
+}
+async function fixedProviderDraftAction(env,user,b){
+ const id=fixedProviderDraftId(b.fixedProvider);
+ if(!id)throw customModelError("不支持的服务商");
+ await ensureCustomModelSchema(env.DB);
+ if(b.action==="draft-load"){
+  const row=await dbGet(env.DB,"SELECT base_url FROM personal_custom_models WHERE user_id=? AND provider=? AND model_id=''",user.id,id);
+  return {ok:true,saved:Boolean(row),baseUrl:row?.base_url||""};
+ }
+ if(b.action==="draft-delete"){
+  await dbRun(env.DB,"DELETE FROM personal_custom_models WHERE user_id=? AND provider=? AND model_id=''",user.id,id);
+  return {ok:true,saved:false};
+ }
+ const base=customModelEndpoint(b.baseUrl,"openai"),key=typeof b.apiKey==="string"?b.apiKey.trim():"";
+ if(fixedProviderDraftKind(base)!==b.fixedProvider||!/^[!-~]{8,1500}$/.test(key))throw customModelError("请填正确的账号和密钥");
+ const saved=await protectKey(env,user.id,id,requireIndependentModelKey(env,key));
+ await dbRun(env.DB,"INSERT INTO personal_custom_models(user_id,provider,name,base_url,protocol,model_id,iv,ciphertext,updated_at) VALUES(?,?,?,?,'openai','',?,?,?) ON CONFLICT(user_id,provider) DO UPDATE SET base_url=excluded.base_url,iv=excluded.iv,ciphertext=excluded.ciphertext,updated_at=excluded.updated_at",user.id,id,b.fixedProvider,base,saved.iv,saved.ciphertext,Date.now());
+ return {ok:true,saved:true,baseUrl:base};
+}
 async function customModelAction(req,env,user){
  const b=await parseJSON(req,8192);
  if(!b||typeof b!=="object"||Array.isArray(b))throw customModelError("自定义模型请求无效");
  const provider=typeof b.provider==="string"?b.provider:"";
  if(b.owner!==user.id)throw customModelError("账号已切换，请重新打开表单",409);
+ if(["draft-load","draft-save","draft-delete"].includes(b.action))return fixedProviderDraftAction(env,user,b);
  if(!["models","save","delete"].includes(b.action)||provider&&!customModelId(provider))throw customModelError("自定义模型请求无效");
  const old=provider?await customModelRow(env,user,provider):null;
  if(provider&&!old)throw customModelError("找不到此模型",404);
@@ -1222,8 +1247,11 @@ async function customModelAction(req,env,user){
  }
  const protocol=b.protocol,base=customModelEndpoint(b.baseUrl,protocol),key=typeof b.apiKey==="string"?b.apiKey.trim():"";
  if(key&&(!/^[!-~]{8,1500}$/.test(key)))throw customModelError("API Key 格式无效");
- if(!key&&(!old||old.base_url!==base||old.protocol!==protocol))throw customModelError("首次添加或更换 API 地址、协议时必须输入 API Key");
- const plain=requireIndependentModelKey(env,key||await revealKey(env,user.id,provider,old.iv,old.ciphertext));
+ const draftProvider=!key&&!old&&protocol==="openai"?fixedProviderDraftId(fixedProviderDraftKind(base)):"";
+ const draft=draftProvider?await customModelRow(env,user,draftProvider):null;
+ const credential=old||draft;
+ if(!key&&(!credential||credential.base_url!==base||credential.protocol!==protocol))throw customModelError("先保存这个账号的密钥，或输入同一账号的 API Key");
+ const plain=requireIndependentModelKey(env,key||await revealKey(env,user.id,provider||draftProvider,credential.iv,credential.ciphertext));
  const row={base_url:base,protocol,model_id:typeof b.model==="string"?b.model.trim():""};
  if(b.action==="models"){
   if(base.startsWith("https://api.cloudflare.com/")){
@@ -1255,7 +1283,7 @@ async function customModelAction(req,env,user){
  const id=provider||"custom-"+crypto.randomUUID().replaceAll("-","").slice(0,28);
  const sealed=await protectKey(env,user.id,id,plain),now=Math.max(Date.now(),(old?.updated_at||0)+1);
  if(!old){
-  const count=await dbGet(env.DB,"SELECT COUNT(*) AS n FROM personal_custom_models WHERE user_id=?",user.id);
+  const count=await dbGet(env.DB,"SELECT COUNT(*) AS n FROM personal_custom_models WHERE user_id=? AND model_id<>''",user.id);
   if(count.n>=30)throw customModelError("每个账号最多添加 30 个自定义模型",409);
  }
  const started=Date.now();
@@ -1263,7 +1291,7 @@ async function customModelAction(req,env,user){
  try{verified=cloudImage?await callCloudflarePersonalImage(row,plain,"A tiny red square on a plain white background",18000):await callCustomModel(row,plain,[{role:"user",body:"Reply with just OK."}],128,18000)}
  catch(e){await recordModelUsage(env,user,id,row.model_id,"short",started,{actualModel:row.model_id,failed:true,usage:e.usage},id,"personal",["model-test"]);throw e}
  await recordModelUsage(env,user,id,row.model_id,"short",started,verified,id,"personal",["model-test"]);
- const sql=old?"UPDATE personal_custom_models SET name=?,base_url=?,protocol=?,model_id=?,iv=?,ciphertext=?,updated_at=? WHERE user_id=? AND provider=? AND updated_at=?":"INSERT INTO personal_custom_models(name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM personal_custom_models WHERE user_id=?)<30";
+ const sql=old?"UPDATE personal_custom_models SET name=?,base_url=?,protocol=?,model_id=?,iv=?,ciphertext=?,updated_at=? WHERE user_id=? AND provider=? AND updated_at=?":"INSERT INTO personal_custom_models(name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM personal_custom_models WHERE user_id=? AND model_id<>'')<30";
  const saved=await dbRun(env.DB,sql,name,base,protocol,row.model_id,sealed.iv,sealed.ciphertext,now,user.id,id,old?b.revision:user.id);
  if(!saved.meta?.changes)throw customModelError(old?"模型已在其他页面更新，请刷新后重试":"每个账号最多添加 30 个自定义模型",409);
  return {ok:true,connection:exposeCustomModel({...row,provider:id,name,updated_at:now})};
