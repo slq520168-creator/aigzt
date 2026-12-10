@@ -1303,9 +1303,9 @@ const usageRangeCache=new Map();
 let usageCacheOwner=null,usageRenderedRange=null;
 const usageDay=()=>new Date(Date.now()+28800000).toISOString().slice(0,10);
 function usageCachedRange(owner,range,day){const saved=usageRangeCache.get(range);return saved?.owner===owner&&saved.data.day===day?saved:null;}
-function usageSnapshotHistorical(snap,now){return !!snap.stale||!Number.isFinite(snap.at)||snap.at>now||now-snap.at>=86400000;}
+function usageSnapshotHistorical(snap,now){return !!snap.stale||!Number.isFinite(snap.at)||snap.at>now||now-snap.at>=30*60000;}
 function usageFieldHistorical(snap,field,now){return usageSnapshotHistorical(snap,now)||!Number.isFinite(field.resetAt)||field.resetAt<=now||!Number.isSafeInteger(field.limit)||field.limit<=0||!Number.isSafeInteger(field.remaining)||field.remaining<0||field.remaining>field.limit;}
-function usageQuotaCurrent(q,now){const v=q.dailyQuota;return !!v&&!q.sharesSitePool&&Number.isFinite(v.at)&&v.at<=now&&Number.isFinite(v.validUntil)&&v.validUntil>now&&now-v.at<86400000&&Number.isSafeInteger(v.total)&&v.total>0&&Number.isSafeInteger(v.remaining)&&v.remaining>=0&&v.remaining<=v.total;}
+function usageQuotaCurrent(q,now){const v=q.dailyQuota;return !!v&&!q.sharesSitePool&&Number.isFinite(v.at)&&v.at<=now&&Number.isFinite(v.validUntil)&&v.validUntil>now&&now-v.at<30*60000&&Number.isSafeInteger(v.total)&&v.total>0&&Number.isSafeInteger(v.remaining)&&v.remaining>=0&&v.remaining<=v.total;}
 function usageLoadingPlaceholder(root){const panel=node("div","usage-loading");panel.setAttribute("aria-hidden","true");for(let i=0;i<3;i++){const section=node("div","usage-loading-row");section.append(node("span","usage-skeleton-label"),node("span","usage-skeleton-bar"),node("span","usage-skeleton-note"));panel.append(section)}root.replaceChildren(panel);}
 function usageNum(n){return typeof n==="number"&&Number.isFinite(n)?n.toLocaleString("zh-CN"):"未提供"}
 function usageSum(rows){
@@ -1347,7 +1347,7 @@ function usageModelRows(d,providers=[]){
 }
 function compactQuotaTable(items,rows){
  const wrap=node("div","usage-table-wrap"),table=node("table","usage-table"),head=node("thead"),tr=node("tr");wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","服务商用量表格");
- for(const label of ["服务商","调用","Tokens","额度剩余"])tr.append(node("th","",label));head.append(tr);table.append(head);const body=node("tbody");
+ for(const label of ["服务商","调用","Tokens","额度快照剩余"])tr.append(node("th","",label));head.append(tr);table.append(head);const body=node("tbody");
  for(const q of items){const p=q.provider,used=q.used||usageSum([]),now=Date.now(),quota=q.dailyQuota,valid=usageQuotaCurrent(q,now);
   const row=node("tr"),label=node("td");label.append(usageLabel(providerLabel(p),providerLogo(p)));const quotaCell=usageCell(valid?usageNum(quota.remaining):q.sharesSitePool?"共用":"未提供");if(valid)quotaCell.append(node("small","usage-quota-used","已用 "+usageNum(quota.total-quota.remaining)));row.append(label,usageCell(usageNum(used.requests)),usageCell(usageToken(used.total_tokens,used.reported,used.requests)),quotaCell);body.append(row);
   const detail=node("tr","quota-detail-row"),cell=node("td");cell.colSpan=4;
@@ -1355,7 +1355,7 @@ function compactQuotaTable(items,rows){
   for(const snap of q.snapshots||[]){
    const stale=usageSnapshotHistorical(snap,now),stamp=Number.isFinite(snap.at)?new Date(snap.at).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"}):"时间未提供";
    cell.append(node("p",stale?"small-note usage-stale":"small-note",(snap.model||"账号")+" · "+stamp+(stale?" · 历史快照（非当前余额）":"")));
-   if(snap.source==="key"&&Number.isFinite(snap.creditRemaining))cell.append(node("p","small-note","额度快照余额 USD "+usageNum(snap.creditRemaining)));
+   if(snap.source==="key"&&Number.isFinite(snap.creditRemaining))cell.append(node("p","small-note","API Key 消费限额剩余（非账户余额）USD "+usageNum(snap.creditRemaining)));
    if(snap.source==="deepseek-balance"){
     const balances=Array.isArray(snap.balances)?snap.balances.filter(b=>["CNY","USD"].includes(b?.currency)&&[b.granted,b.toppedUp].every(v=>typeof v==="string"&&/^\d{1,18}(?:\.\d{1,8})?$/.test(v))):[];
     for(const b of balances)cell.append(node("p","small-note",b.currency+" · API 赠金 "+b.granted+" · 充值余额 "+b.toppedUp));
@@ -1420,7 +1420,7 @@ function renderUsageOverview(d){
  root.replaceChildren(fragment);root.dataset.usageState="ready";usageRenderedRange=d.range;renderUsageDetails(d)
 }
 function renderUsageDetails(d){
- const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","总计按服务商调用计数，同一次调用可包含多个功能。模式进度条是本期调用占比，不是额度。额度已用与剩余来自最近有效的服务商额度快照，不随日期筛选变化。历史 UTC 用量单列；本机语音和外站工具由对应服务记录。"));
+ const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","总计按服务商调用计数，同一次调用可包含多个功能。模式进度条是本期调用占比，不是额度。额度已用与剩余仅是服务商最近30分钟内的有效快照，不是实时余额；未报告或已过期时显示未提供，不随日期筛选变化。历史 UTC 用量单列；本机语音和外站工具由对应服务记录。"));
  if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史或未成功写入日表的回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
  $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"})
 }

@@ -62,3 +62,19 @@ test("Gemini cooldown reads exactly its own route and prevents submission before
  const chat=block(worker,"async function chat(req","const attachments=");
  assert.ok(chat.includes("assertSiteGeminiReady(siteGeminiState)"));
 });
+test("OpenRouter reports provider limit classification without claiming a measured zero balance or day quota",()=>{
+ const classify=new Function(block(worker,"function classifyModelFailure","async function externalModelFailure")+";return classifyModelFailure")();
+ const daily=classify(429,{error:{metadata:{limit_source:"openrouter_free_tier_daily"}}},"openrouter");
+ assert.equal(daily.code,"SHARED_QUOTA");assert.match(daily.message,/429.*尚未核实/);assert.doesNotMatch(daily.message,/已耗尽/);
+ const credit=classify(402,{error:{metadata:{limit_source:"openrouter_credits"}}},"openrouter");
+ assert.equal(credit.code,"BILLING");assert.match(credit.message,/402.*尚未核实/);
+ const quota=classify(402,{error:{code:"insufficient_quota"}},"site-gemini");
+ assert.equal(quota.code,"QUOTA");assert.match(quota.message,/尚未核实/);
+});
+test("quota counters expire after the existing thirty minute refresh window instead of looking like real-time balance",()=>{
+ const source=block(worker,"function verifiedDailyQuota","function dailyRequestPool");
+ const quota=new Function(source+";return verifiedDailyQuota")(),now=1700000000000;
+ const q={provider:"openrouter",selectedModel:"x",snapshots:[{model:"account",at:now-30*60000,fields:[{label:"免费模型每日请求",limit:50,remaining:0,resetAt:now+3600000}]}]};
+ assert.equal(quota(q,now),null);
+ assert.match(client,/API Key 消费限额剩余（非账户余额）/);
+});
