@@ -34,10 +34,10 @@ test('non-retryable image error never consumes another route',async()=>{
  await assert.rejects(f.go(1),{code:'ATTACHMENT_UNSUPPORTED'});
  assert.equal(count,1);assert.deepEqual(f.writes,[]);
 });
-test('provider 429 and shared quota survive exhaustion as provider evidence',async()=>{
+test('provider 429 remains internal evidence and exhaustion has a neutral result',async()=>{
  let calls=0;
  const f=fixture(()=>{calls++;throw Object.assign(Error('shared upstream queue'),{code:'SHARED_QUOTA',status:429,upstreamStatus:429,retrySource:'provider',limitKind:'upstream_provider_shared_pool'});});
- await assert.rejects(f.go(1),e=>e.code==='SHARED_QUOTA'&&e.upstreamStatus===429&&e.retrySource==='provider'&&!e.providerRetryAt);
+ await assert.rejects(f.go(1),e=>e.code==='FREE_FALLBACK_FAILED'&&e.upstreamStatus===undefined&&!e.providerRetryAt&&e.cause.code==='SHARED_QUOTA'&&e.cause.upstreamStatus===429&&e.cause.retrySource==='provider');
  assert.equal(calls,3);
 });
 
