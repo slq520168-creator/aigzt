@@ -5667,9 +5667,13 @@ function renderCustomModelEditor(scope){
  if(root.childElementCount)return;
  const add=node("button","outline full","+ 添加模型");add.type="button";add.setAttribute("aria-expanded","false");
  add.onclick=()=>openCustomModelEditor();
- root.append(add);
+ root.append(cloudflarePersonalButton(),add);
 }
-function openCustomModelEditor(item=null,deleteFirst=false){
+function cloudflarePersonalButton(){
+ const cf=node("button","outline full","Cloudflare Workers AI");cf.type="button";
+ cf.onclick=()=>openCustomModelEditor(null,false,true);return cf;
+}
+function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=false){
  const root=$("customModelEditor"),owner=S.user?.id;
  if(root.hidden)return;
  if(!owner){const old=root.querySelector(".hint");if(!old)root.append(node("p","hint","请先登录，再添加个人模型。"));return}
@@ -5679,26 +5683,39 @@ function openCustomModelEditor(item=null,deleteFirst=false){
  const field=(label,type,value,placeholder)=>{
   const labelEl=node("label","",label),input=node("input");input.type=type;input.value=value||"";input.placeholder=placeholder||"";labelEl.append(input);fields.append(labelEl);return input;
  };
- const name=field("服务商名称","text",item?.name,"如 You.com");name.required=true;name.maxLength=64;
- const url=field("API 地址","url",item?.baseUrl,"https://api.you.com/v1");url.required=true;url.maxLength=240;url.autocapitalize="none";url.spellcheck=false;
- const protocolLabel=node("label","","API 协议"),protocol=node("select");
- for(const [id,title] of [["openai","OpenAI 兼容"],["anthropic","Anthropic Messages"]]){const option=node("option","",title);option.value=id;protocol.append(option)}
- protocol.value=item?.protocol||"openai";protocolLabel.append(protocol);fields.append(protocolLabel);
+ const cloudflareBase="https://api.cloudflare.com/client/v4/accounts/";
+ const savedAccount=String(item?.baseUrl||"").match(/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([a-f0-9]{32})\/ai\/v1$/)?.[1];
+ const isCloudflare=cloudflarePreset||Boolean(savedAccount);
+ let name,url,protocol,account;
+ if(isCloudflare){
+  heading.textContent="Cloudflare Workers AI";
+  const official=node("a","outline","去 Cloudflare 获取密钥");
+  official.href="https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai";official.target="_blank";official.rel="noopener noreferrer";
+  fields.append(official,node("p","hint","在官方页面点 Use REST API，复制 Account ID 和 API Token。"));
+  account=field("账号 ID","text",savedAccount,"粘贴 Cloudflare Account ID");account.required=true;account.maxLength=32;account.pattern="[A-Fa-f0-9]{32}";account.autocapitalize="none";account.spellcheck=false;
+ }else{
+  if(!item)fields.append(cloudflarePersonalButton());
+  name=field("服务商名称","text",item?.name,"如 You.com");name.required=true;name.maxLength=64;
+  url=field("API 地址","url",item?.baseUrl,"https://api.you.com/v1");url.required=true;url.maxLength=240;url.autocapitalize="none";url.spellcheck=false;
+  const protocolLabel=node("label","","API 协议");protocol=node("select");
+  for(const [id,title] of [["openai","OpenAI 兼容"],["anthropic","Anthropic Messages"]]){const option=node("option","",title);option.value=id;protocol.append(option)}
+  protocol.value=item?.protocol||"openai";protocolLabel.append(protocol);fields.append(protocolLabel);
+ }
  const key=field("API Key","password","",item?"留空保留现有密钥":"输入该服务商的密钥");key.autocomplete="new-password";key.maxLength=1500;key.autocapitalize="none";key.spellcheck=false;
  const model=field("模型 ID","text",item?.model,"可自动获取或手动填写");model.required=true;model.maxLength=160;model.autocapitalize="none";model.spellcheck=false;
  const select=node("select");select.hidden=true;select.setAttribute("aria-label","选择已获取的模型");model.parentElement.append(select);
  select.onchange=()=>{if(select.value)model.value=select.value};
- const invalidate=()=>{select.hidden=true;select.replaceChildren()};url.addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol.addEventListener("change",invalidate);
+ const invalidate=()=>{select.hidden=true;select.replaceChildren()};(account||url).addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
  const button=(title,type="button",cls="outline")=>{const x=node("button",cls,title);x.type=type;actions.append(x);return x};
  const discover=button("获取模型"),save=button("测试并保存","submit","primary"),cancel=button("取消"),remove=item?button("删除"):null;
  const note=node("p","hint","仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
  form.append(heading,fields,note,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  let busy=false,confirmDelete=false;
- const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:name.value.trim(),baseUrl:url.value.trim(),protocol:protocol.value,apiKey:key.value.trim(),model:model.value.trim()});
+ const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isCloudflare?(item?.name||"Cloudflare Workers AI"):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":url.value.trim(),protocol:isCloudflare?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim()});
  const request=async(action)=>{
   if(busy||!current())return;
-  if(action!=="delete"&&(!url.reportValidity()||(!item&&!key.value.trim()))){status.textContent="请填写有效的 API 地址和该服务商的 API Key。";return}
+  if(action!=="delete"&&(!(account||url).reportValidity()||(!item&&!key.value.trim()))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":"请填写有效的 API 地址和该服务商的 API Key。";return}
   busy=true;for(const el of form.elements)el.disabled=true;
   status.textContent=action==="models"?"正在获取真实模型目录…":action==="save"?"正在测试所选模型…":"正在删除…";
   try{

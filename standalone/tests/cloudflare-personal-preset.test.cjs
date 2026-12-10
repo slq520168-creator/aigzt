@@ -1,0 +1,40 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const source=readFileSync(require('node:path').join(__dirname,'../client.js'),'utf8');
+function setup(){
+ const root=el('section','','');let req;
+ function el(tag,cls,text){return {tag,cls,text,children:[],hidden:false,dataset:{},value:'',isConnected:true,
+  get childElementCount(){return this.children.length},
+  get elements(){return []},
+  append(...xs){for(const x of xs){x.parentElement=this;this.children.push(x)}},
+  replaceChildren(){this.children=[]},
+  setAttribute(k,v){this[k]=v},addEventListener(){},scrollIntoView(){},focus(){},querySelector(){return null},reportValidity(){return !!this.value}}}
+ const begin=source.indexOf('function closeCustomModelEditor()');
+ const end=source.indexOf('\nfunction ',source.indexOf('\n}\n',source.indexOf('function openCustomModelEditor('))+3);
+ const body=source.slice(begin,end);
+ const api=async(path,payload)=>{req={path,payload};return {models:['@cf/meta/llama-3.1-8b-instruct']}};
+ const x=new Function('$','node','S','api','connectionsFlight',body+';return {renderCustomModelEditor,openCustomModelEditor}')(()=>root,el,{user:{id:'user'}},api,null);
+ function all(n){return [n,...n.children.flatMap(all)]}
+ const get=(tag,label)=>all(root).find(e=>e.tag===tag&&e.text===label);
+ return {root,...x,get,req:()=>req};
+}
+test('personal hall opens Workers AI on the existing form, with official link',()=>{
+ const f=setup();f.renderCustomModelEditor('free');assert.equal(f.root.hidden,true);
+ f.renderCustomModelEditor('personal');f.get('button','Cloudflare Workers AI').onclick();
+ assert.match(f.get('a','去 Cloudflare 获取密钥').href,/^https:\/\/dash\.cloudflare\.com\//);
+ assert.ok(f.get('label','账号 ID'));
+ assert.equal(f.get('label','API 地址'),undefined);
+ assert.equal(f.get('label','API 协议'),undefined);
+});
+test('model lookup uses the entered account and personal token without asking for a URL',async()=>{
+ const f=setup();f.renderCustomModelEditor('personal');f.get('button','Cloudflare Workers AI').onclick();
+ f.get('button','获取模型').onclick();assert.equal(f.req(),undefined);
+ f.get('label','账号 ID').children[0].value='0123456789abcdef0123456789abcdef';
+ f.get('label','API Key').children[0].value='fixture-token';f.get('button','获取模型').onclick();await Promise.resolve();
+ assert.deepEqual(f.req(),{path:'/api/connections/custom',payload:{owner:'user',provider:undefined,revision:undefined,name:'Cloudflare Workers AI',baseUrl:'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',protocol:'openai',apiKey:'fixture-token',model:'',action:'models',confirmTest:false}});
+});
+test('manual providers stay available from the original add button',()=>{
+ const f=setup();f.renderCustomModelEditor('personal');f.get('button','+ 添加模型').onclick();
+ assert.ok(f.get('label','API 地址'));assert.ok(f.get('label','API 协议'));assert.ok(f.get('button','Cloudflare Workers AI'));
+});
