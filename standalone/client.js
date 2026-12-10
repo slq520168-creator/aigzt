@@ -3807,8 +3807,17 @@ function fixedPersonalCatalogKind(saved){
  const base=saved?.baseUrl||"";
  return saved?.custom&&saved.verified?(base.startsWith("https://api.cloudflare.com/")?"cloudflare":base==="https://api.you.com/v1"?"you":""):"";
 }
+const CF_IMAGE_TIERS=Object.freeze({
+ "@cf/black-forest-labs/flux-1-schnell":{label:"极速 · FLUX.1 Schnell",cost:"按原分辨率和 4 步计费"},
+ "@cf/leonardo/lucid-origin":{label:"高清 · Leonardo Lucid Origin",cost:"1024×1024，28 步，估算 2,880 Neurons；超出免费额度约 $0.0317/张",max:2500,maxCost:"2500×2500，28 步，估算 16,236 Neurons；全量计费约 $0.1786/张"},
+ "@cf/black-forest-labs/flux-2-dev":{label:"精细 · FLUX.2 Dev",cost:"1024×1024，25 步，估算 3,750 Neurons；超出免费额度约 $0.0413/张",max:1920,maxCost:"1920×1920，25 步，估算 15,000 Neurons；全量计费约 $0.165/张"}
+});
+function confirmCloudflareImage(model,action="生成",size){
+ const option=CF_IMAGE_TIERS[model];
+ return Boolean(option&&window.confirm(option.label+"\n"+(size==="max"?option.maxCost:option.cost)+"\n仅使用你绑定的 Cloudflare 账号，剩余额度以 Cloudflare 为准。确认"+action+"一张？"));
+}
 function cloudflareCatalogImage(provider,model){
- return fixedPersonalCatalogKind(S.savedProviders?.[provider])==="cloudflare"&&model==="@cf/black-forest-labs/flux-1-schnell";
+ return fixedPersonalCatalogKind(S.savedProviders?.[provider])==="cloudflare"&&Object.hasOwn(CF_IMAGE_TIERS,model);
 }
 const QUICK_MODEL_FAMILIES=[["gpt","GPT",/gpt|(?:^|\/)openai\/|(?:^|\/)o[1-9](?:[-_]|$)/i,"openai"],["claude","Claude",/claude|anthropic/i,"claude"],["gemini","Gemini",/gemini|google\//i,"gemini"],["grok","Grok",/grok|x-ai\//i,"grok"],["deepseek","DeepSeek",/deepseek/i,"deepseek"],["qwen","千问",/qwen|tongyi|alibaba/i,"qwen"],["kimi","Kimi",/kimi|moonshot/i,"kimi"],["llama","Llama",/llama|meta-llama/i,""],["mimo","MiMo",/mimo|xiaomi/i,"xiaomi"],["glm","GLM",/glm|zhipu/i,"zhipu"],["minimax","MiniMax",/minimax/i,"minimax"],["mistral","Mistral",/mistral|mixtral/i,"mistral"],["doubao","豆包",/doubao|bytedance/i,"doubao"]];
 function quickModelFamily(m,id){
@@ -3951,6 +3960,17 @@ function updateComposerModel(){
  if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,modelBrandMark(brand),brand)}
  syncRepoBrand();
  name.hidden=selectedChatMode==="auto"||S.composerMode==="image";
+ const imageTier=selectedChatMode==="personal"&&!name.hidden&&!chatTools.agent&&cloudflareCatalogImage(S.provider,S.model)?CF_IMAGE_TIERS[S.model]:null;
+ let imageSize=$("composerCloudImageSize");
+ if(imageTier?.max&&!line.hidden){
+  if(!imageSize){imageSize=node("select","composer-model-switch");imageSize.id="composerCloudImageSize";imageSize.setAttribute("aria-label","Cloudflare 原生分辨率");name.after(imageSize)}
+  if(imageSize.dataset.model!==S.model){
+   imageSize.dataset.model=S.model;
+   const standard=node("option","","1024 × 1024");standard.value="standard";
+   const largest=node("option","",imageTier.max+" × "+imageTier.max);largest.value="max";
+   imageSize.replaceChildren(standard,largest);
+  }
+ }else imageSize?.remove();
  $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
  if(line.hidden||name.hidden)closeQuickModels();else renderQuickModels();
@@ -5242,7 +5262,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const imageProvider=retryContext?.payload?.imageProvider||selectedImageProvider;
  const pendingCloudImage=submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&cloudflareCatalogImage(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
  if(pendingCloudImage&&(S.attachments.length||useRepo||continueFrom)){flashError("Cloudflare 文生图只接受文字提示，不发送附件、仓库或续写");return}
- if(pendingCloudImage&&!window.confirm("用你的 Cloudflare 额度生成一张图片？可能产生费用。"))return;
+ const cloudImageSize=pendingCloudImage?(retryContext?.payload?retryContext.payload.cloudImageSize:$("composerCloudImageSize")?.value==="max"?"max":undefined):undefined;
+ if(pendingCloudImage&&!confirmCloudflareImage(retryContext?.payload?.model||S.model,"生成",cloudImageSize))return;
  if(submittedMode==="image"&&imageProvider==="replicate"){
   if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate");return}
   if(S.attachments.length){flashError("ComfyUI 当前仅支持文生图，请前往免费工具的图生图分类");return}
@@ -5352,7 +5373,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),freeFallback:false,outputImages:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),freeFallback:false,outputImages:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,...(pendingCloudImage&&personalCloudImage?{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":""),cloudImageSize}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
@@ -5583,7 +5604,7 @@ async function refreshConnectedModelCatalog(provider,allowFixed=false){
   try{
    const data=fixed?await api("/api/connections/custom",{owner,provider,revision:saved.updatedAt,action:"models",baseUrl:saved.baseUrl,protocol:saved.protocol,catalogAll:true},15000):await api("/api/connections/"+provider+"/models",{});
    if(S.user?.id!==owner||S.savedProviders[provider]?.updatedAt!==saved.updatedAt||!Array.isArray(data.models)||!data.models.length||!fixed&&!data.verified)return;
-   const models=fixed?[...new Set([...data.models,saved.model,...(fixed==="cloudflare"?["@cf/black-forest-labs/flux-1-schnell"]:[])])].filter(id=>typeof id==="string"&&id&&(!Object.values(S.savedProviders).some(x=>x.provider!==provider&&x.baseUrl===saved.baseUrl&&x.model===id)||id===saved.model)).map(id=>({id,name:id,type:cloudflareCatalogImage(provider,id)?"image":"text",outputImages:cloudflareCatalogImage(provider,id),author:saved.name,custom:true,catalogOnly:id!==saved.model})):data.models;
+   const models=fixed?[...new Set([...data.models,saved.model,...(fixed==="cloudflare"?Object.keys(CF_IMAGE_TIERS):[])])].filter(id=>typeof id==="string"&&id&&(!Object.values(S.savedProviders).some(x=>x.provider!==provider&&x.baseUrl===saved.baseUrl&&x.model===id)||id===saved.model)).map(id=>({id,name:cloudflareCatalogImage(provider,id)?CF_IMAGE_TIERS[id].label:id,type:cloudflareCatalogImage(provider,id)?"image":"text",outputImages:cloudflareCatalogImage(provider,id),author:saved.name,custom:true,catalogOnly:id!==saved.model})):data.models;
    S.connected[provider]=models;
    for(const model of models){const k=chatModelKey(provider,model.id);const blocked=unavailableChatModels.get(k);if(blocked?.code==="MODEL_UNAVAILABLE")unavailableChatModels.delete(k)}
    refreshSourceChips();if($("modelDialog").open)renderModels();
@@ -5769,7 +5790,7 @@ function rememberCustomConnection(target,item){
  const old=S.savedProviders?.[item.provider];
  target[item.provider]={...item,model:item.model||"",consent:true,verified:true};
  if(old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&S.connected[item.provider]?.length)return;
- S.connected[item.provider]=[{id:item.model,name:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,author:item.name,custom:true}];
+ S.connected[item.provider]=[{id:item.model,name:item.outputImages?CF_IMAGE_TIERS[item.model]?.label||item.model:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,author:item.name,custom:true}];
 }
 function closeCustomModelEditor(){const root=$("customModelEditor");if(!root)return;
  root.replaceChildren();delete root.dataset.editing;
@@ -5883,6 +5904,8 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   if(busy||!current())return;
   if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()&&((!draftBase||draftBase!==payload().baseUrl)&&!payload().credentialProvider)))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
   if(action==="save"&&isFixed&&!model.value){status.textContent="请点「获取模型」，从列表选择一个模型。";return}
+  const cloudImageTest=action==="save"&&isCloudflare&&purpose?.value==="image";
+  if(cloudImageTest&&!confirmCloudflareImage(model.value,"测试"))return;
   if(action==="save"&&draftSave&&!item&&key.value.trim()){
    const base=payload().baseUrl;
    if(!await requestDraft("draft-save")||!current()||key.value||payload().baseUrl!==base||draftBase!==base)return;
@@ -5892,12 +5915,12 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   try{
    if(connectionsFlight?.owner===owner)await connectionsFlight.promise;
    if(!current())return;
-   const data=await api("/api/connections/custom",{...payload(),action,confirmTest:action==="save"},26000);
+   const data=await api("/api/connections/custom",{...payload(),action,confirmTest:action==="save",...(cloudImageTest?{cloudImageConsent:model.value}:{})},cloudImageTest?85000:26000);
    if(S.user?.id!==owner)return;
    if(action==="models"&&current()){
     select.replaceChildren();
     const placeholder=node("option","","请选择模型");placeholder.value="";select.append(placeholder);
-    for(const id of data.models){const option=node("option","",id);option.value=id;select.append(option)}
+    for(const id of data.models){const option=node("option","",isCloudflare&&purpose?.value==="image"?CF_IMAGE_TIERS[id]?.label||id:id);option.value=id;select.append(option)}
     select.hidden=false;select.value=data.models.includes(model.value)?model.value:"";status.textContent=data.catalogOnly?"已列出官方模型；连接是否可用以「测试并保存」为准。":isFixed?"请选择模型，再点「测试并保存」。":"取得 "+data.models.length+" 个模型 ID，也可手动填写。";
    }else if(action==="save"||action==="delete"){
     if(data.connection){
