@@ -42,3 +42,19 @@ test("official model icon files are embedded assets shared by the two pickers an
  }
  assert.match(src,/button\.append\(modelLogo\(m\),label/);assert.match(src,/title\.replaceChildren\(modelLogo\(item\)/);assert.match(src,/setBrandSlot\(catalog,modelBrandMark\(brand\),brand\)/);
 });
+test("Cloudflare text and verified Flux appear in personal composer without leaking into free mode",()=>{
+ function el(tag,cls,value){return {tag,cls,value,children:[],dataset:{},attrs:{},classList:{add(){},toggle(){}},setAttribute(k,v){this.attrs[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},addEventListener(k,v){this[k]=v}}}
+ const cloudText={provider:"custom-"+"a".repeat(28),id:"@cf/openai/gpt-oss-20b",type:"text",custom:true};
+ const cloudImage={provider:"custom-"+"b".repeat(28),id:"@cf/black-forest-labs/flux-1-schnell",type:"image",custom:true,outputImages:true};
+ const publicImage={provider:"replicate",id:"other",type:"image",outputImages:true};
+ const S={user:{id:"u"},provider:"",model:"",savedProviders:{[cloudText.provider]:{verified:true},[cloudImage.provider]:{verified:true}}};
+ function picker(scope){
+  const menu=el("div"),deps={S,$:()=>menu,selectedChatMode:scope,ensureModelHistory(){},allModels:()=>[cloudText,cloudImage,publicImage],modelCatalogScope:()=>"personal",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:()=>({last:0}),modelHistoryRecords:{},retiredVideoModel:()=>false,connected:p=>Boolean(S.savedProviders[p]),unavailableChatModel:()=>null,readFavorites:()=>[],modelFavoriteKey:m=>m.id,modelIsSelected:()=>false,positionQuickModels(){},node:el,modelCapability:()=>({score:0}),modelLogo:()=>el("img"),iconSlot:()=>el("span"),renderIcons(){},providerLabel:()=>"Cloudflare"};
+  new Function(...Object.keys(deps),block("function modelAcceptsNativeImage","function updateComposerModel")+";renderQuickModels()")(...Object.values(deps));
+  return menu.children[1].children;
+ }
+ const rows=picker("personal");assert.equal(rows.length,2);assert.ok(rows.some(row=>row.children[1].children[0].value===cloudImage.id&&row.children[1].children[1].value.includes("文生图")));
+ assert.equal(picker("free")[0].value,"暂无可选模型");
+ const allowed=new Function("S","connected","retiredVideoModel","unavailableChatModel","allModels","modelRoute",block("function modeModelAllowed","function modeCandidate")+";return modeModelAllowed")(S,()=>true,()=>false,()=>false,()=>[cloudText,cloudImage,publicImage],m=>m.provider);
+ assert.equal(allowed(cloudImage.provider,cloudImage.id),true);assert.equal(allowed(publicImage.provider,publicImage.id),false);
+});

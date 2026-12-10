@@ -3655,7 +3655,7 @@ function pickModeModel(mode,records,allowed,freeChoice=()=>false){
 function modeModelAllowed(provider,model){
  if(!provider||provider==="free"||provider==="replicate"||!model||!connected(provider)||retiredVideoModel(provider,model)||unavailableChatModel(provider,model))return false;
  const known=allModels().find(m=>modelRoute(m)===provider&&m.id===model);
- return !known||known.type==="text";
+ return !known||known.type==="text"||known.custom===true&&known.type==="image"&&known.outputImages===true&&S.savedProviders[provider]?.verified===true;
 }
 function modeCandidate(mode){
  ensureModelHistory();
@@ -3807,7 +3807,7 @@ function renderQuickModels(){
  }
  menu.dataset.quickScope=scope;menu.dataset.quickOwner=owner;
  ensureModelHistory();
- const catalog=allModels().filter(m=>m.type==="text"&&modelCatalogScope(m)===scope);
+ const catalog=allModels().filter(m=>(m.type==="text"||scope==="personal"&&m.custom===true&&m.type==="image"&&m.outputImages===true)&&modelCatalogScope(m)===scope);
  if(S.provider&&S.model&&scope!=="auto"&&quickModelRouteSelectable(S.provider)&&modeModelAllowed(S.provider,S.model)&&!catalog.some(m=>modelRoute(m)===S.provider&&m.id===S.model))catalog.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
  const favorites=new Set(readFavorites("models").map(item=>item.key)),seen=new Set();
  const ranked=[];
@@ -3835,7 +3835,7 @@ function renderQuickModels(){
    const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);
    const label=node("span","quick-model-label");
    const name=node("span","",m.name||m.id);name.title=m.name||m.id;
-   const subtitle=[providerLabel(modelRoute(m)),status.label,status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
+   const subtitle=[providerLabel(modelRoute(m)),status.label,m.custom&&m.outputImages?"文生图":"",status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
    label.append(name,node("small","quick-model-meta",subtitle));
    button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
    const badges=node("span","quick-model-badges");
@@ -5803,6 +5803,16 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
      if(item)unavailableChatModels.delete(chatModelKey(item.provider,item.model));
      unavailableChatModels.delete(chatModelKey(data.connection.provider,data.connection.model));
      rememberCustomConnection(S.savedProviders,data.connection);
+     if(!item&&isFixed&&current()&&!S.busy){
+      const chosen=S.connected[data.connection.provider]?.[0];
+      if(chosen){
+       if(inProviderPanel){resetFixedProviderPanel();hide("keyDialog")}else closeCustomModelEditor();
+       composerCatalogMode="personal";
+       setModel({...chosen,provider:data.connection.provider});
+       refreshSourceChips();invalidateUsageOverview(owner);
+       $("prompt").focus({preventScroll:true});return;
+      }
+     }
      if(S.provider===data.connection.provider){S.model=data.connection.model;S.modelTitle=data.connection.model;rememberChatModelSelection();updateModelTitle()}
      if(!item&&current()){S.query="";$("modelSearch").value="";S.filter="all";activateSource("all")}
     }else if(item){
@@ -5995,7 +6005,7 @@ function activateSource(name){
 }
 function refreshSourceChips(){
  initDomesticProviderLinks();const group=$("connectedModelSources");if(!group)return;group.replaceChildren();
- for(const [p,stored] of Object.entries(S.savedProviders)){if(!stored.verified||VIDEO_ONLY_PROVIDERS.has(p)||customProviderId(p))continue;const option=node("option","",providerLabel(p));option.value=p;group.append(option)}
+ for(const [p,stored] of Object.entries(S.savedProviders)){if(!stored.verified||VIDEO_ONLY_PROVIDERS.has(p))continue;const option=node("option","",customProviderId(p)?providerLabel(p)+" · "+stored.model:providerLabel(p));option.value=p;group.append(option)}
  const source=$("modelSourceSelect");if(source)source.value=[...source.options].some(o=>o.value===S.source)?S.source:"";
 }
 const HOME_BRAND_ROUTES=Object.freeze({
@@ -6680,7 +6690,13 @@ function wire(){
   restorePublicCatalog();renderQuickModels();
   if(S.user?.id&&(!S.connectionsLoaded||!modelHistoryLoaded)){
    // Warm the next open; never reorder or replace the current snapshot.
-   if(!S.connectionsLoaded)void fetchConnections();
+   if(!S.connectionsLoaded){
+    const owner=S.user.id,scope=selectedChatMode;
+    void fetchConnections().then(ok=>{
+     if(!ok||menu.hidden||S.user?.id!==owner||selectedChatMode!==scope||menu.dataset.quickOwner!==owner||menu.dataset.quickScope!==scope)return;
+     delete menu.dataset.quickScope;delete menu.dataset.quickOwner;renderQuickModels();
+    });
+   }
    void loadModelHistory();
   }
  });
