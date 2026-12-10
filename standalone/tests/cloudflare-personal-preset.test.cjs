@@ -177,3 +177,17 @@ test('an existing verified Cloudflare image connection can discover text models 
  assert.equal(f.req().payload.apiKey,'');
  assert.equal(f.req().payload.capability,undefined);
 });
+test('fixed verified account can route different text IDs without changing its original binding; other custom models remain pinned',()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const a=worker.indexOf('function fixedConnectionModel('),b=worker.indexOf('const exposeCustomModel=',a);
+ const accepts=new Function('validModelIdentifier','isAudioOnlyModel','fixedProviderDraftKind',worker.slice(a,b)+';return fixedConnectionModel')(m=>typeof m==='string'&&m.length>0,m=>m.includes('whisper'),base=>base.includes('cloudflare.com')?'cloudflare':base==='https://api.you.com/v1'?'you':'');
+ const row={model_id:'@cf/black-forest-labs/flux-1-schnell',protocol:'openai',base_url:'https://api.cloudflare.com/client/v4/accounts/'+'1'.repeat(32)+'/ai/v1'};
+ assert.equal(accepts(row,'@cf/openai/gpt-oss-20b'),true);
+ assert.equal(accepts(row,'@cf/meta/llama-3.1-8b-instruct'),true);
+ assert.equal(accepts(row,'@cf/meta/llama-batch'),false);
+ assert.equal(accepts(row,'@cf/openai/whisper'),false);
+ assert.equal(accepts(row,'openai/gpt-4'),false);
+ assert.equal(accepts({...row,base_url:'https://api.openai.com/v1'},'gpt-4'),false);
+ assert.equal(accepts(null,'@cf/openai/gpt-oss-20b'),false);
+ assert.equal(row.model_id,'@cf/black-forest-labs/flux-1-schnell');
+});
