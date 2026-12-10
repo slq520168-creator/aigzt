@@ -1167,7 +1167,7 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout){
  let res;
  try{res=await personalModelFetch(base.replace(/\/v1$/,"/run/")+CF_PERSONAL_FLUX,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({prompt:String(prompt||"").trim().slice(0,2048),steps:4}),signal:AbortSignal.timeout(timeout)})}
  catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
- if(!res.ok)throw await externalModelFailure(res,null);
+ if(!res.ok)throw await externalModelFailure(res,"cloudflare-workers-ai");
  const reader=res.body?.getReader(),decoder=new TextDecoder();let raw="",size=0;
  if(!reader)throw customModelError("Cloudflare 未返回图片",502,"UPSTREAM_EMPTY");
  try{
@@ -1180,7 +1180,8 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout){
 }
 async function listCustomModels(env,user){
  await ensureCustomModelSchema(env.DB);
- return (await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? AND model_id<>'' ORDER BY updated_at DESC").bind(user.id).all()).results.map(exposeCustomModel);
+ const rows=(await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all()).results;
+ return {models:rows.filter(r=>customModelId(r.provider)&&r.model_id).map(exposeCustomModel),drafts:{cloudflare:rows.some(r=>!r.model_id&&r.provider===fixedProviderDraftId("cloudflare")),you:rows.some(r=>!r.model_id&&r.provider===fixedProviderDraftId("you"))}};
 }
 async function customUpstream(row,key,body=null,timeout=12000){
  const base=customModelEndpoint(row.base_url,row.protocol),anthropic=row.protocol==="anthropic";
@@ -1189,7 +1190,7 @@ async function customUpstream(row,key,body=null,timeout=12000){
  let res;
  try{res=await personalModelFetch(base+(body?(anthropic?"/messages":"/chat/completions"):"/models"),{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(timeout)})}
  catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
- if(!res.ok)throw await externalModelFailure(res,row.base_url==="https://openrouter.ai/api/v1"?"openrouter":null);
+ if(!res.ok)throw await externalModelFailure(res,row.base_url==="https://openrouter.ai/api/v1"?"openrouter":fixedProviderDraftKind(base)==="cloudflare"?"cloudflare-workers-ai":null);
  const reader=res.body?.getReader(),decoder=new TextDecoder();let text="",bytes=0;
  if(!reader)throw customModelError("服务商未返回数据",502,"UPSTREAM_EMPTY");
  try{
@@ -1270,7 +1271,7 @@ async function customModelAction(req,env,user){
    try{res=await personalModelFetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},signal:AbortSignal.timeout(12000)})}
    catch(e){if(e?.code==="UPSTREAM_REDIRECT")throw e;return {ok:true,models:CF_PERSONAL_TEXT,catalogOnly:true}}
    if(res.status===401||res.status===403)throw customModelError("Cloudflare 拒绝授权：请核对账号 ID 与 API Token 是否属于同一账号，以及 Token 的 Workers AI 权限",400,"UPSTREAM_AUTH");
-   if(!res.ok)throw await externalModelFailure(res,null);
+   if(!res.ok)throw await externalModelFailure(res,"cloudflare-workers-ai");
    const catalog=await res.json().catch(()=>null);
    if(catalog?.success!==true||!Array.isArray(catalog.result))throw customModelError("Cloudflare 未返回有效模型目录",502);
    const models=[...new Set(catalog.result.filter(m=>m.task?.name==="Text Generation").map(m=>m.name).filter(m=>validModelIdentifier(m)&&m.startsWith("@cf/")))].slice(0,100);
@@ -1451,6 +1452,12 @@ function replyMedia(parts,images=[]){
 }
 // Distinguish explicit model retirement from a missing route or account entitlement.
 function classifyModelFailure(status,body,provider,visionFailure=false){
+ if(provider==="cloudflare-workers-ai"){
+  const n=body?.errors?.[0]?.code,code=Number.isSafeInteger(n)&&n>0&&n<1000000?n:null;
+  const known={3003:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型接口缺少必要参数"],5004:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型输入格式不兼容"],5007:["MODEL_UNAVAILABLE","Cloudflare 未找到这个模型或任务"],3042:["MODEL_UNAVAILABLE","Cloudflare 不接受这个模型 ID"],5018:["ACCESS","此 Cloudflare 账号无权使用该模型"],3041:["ACCESS","此 Cloudflare 账号无权使用该模型"],5035:["BILLING","Cloudflare 表示此模型需要付费套餐"],3036:["QUOTA","Cloudflare 免费额度已用完"],3040:["CAPACITY","Cloudflare 模型服务繁忙"],10000:["AUTH","Cloudflare 拒绝授权，请核对账号和密钥"]};
+  if(code&&known[code])return {code:known[code][0],message:known[code][1]+"（错误码 "+code+"）"};
+  if(status===400&&code)return {code:"UPSTREAM_ERROR",message:"Cloudflare 拒绝模型请求（错误码 "+code+"）"};
+ }
  const detail=body?.error&&typeof body.error==="object"?body.error:body||{};
  const codes=[detail.code,detail.type].filter(x=>typeof x==="string").map(x=>x.toLowerCase());
  const code=codes[0]||"";
@@ -6447,7 +6454,7 @@ async function main(req,env,ctx){
   requireUser(user);
   const res=await env.DB.prepare("SELECT provider,model_id,consent,updated_at,verified FROM user_api_keys WHERE user_id=? ORDER BY updated_at DESC LIMIT 30").bind(user.id).all();
   const custom=await listCustomModels(env,user).catch(()=>null);
-   return response({ok:true,connections:(res.results||[]).map(r=>({provider:r.provider,model:r.model_id,consent:r.consent===1,updatedAt:r.updated_at,verified:r.verified===1})).concat(custom||[]),...(custom?{}:{customUnavailable:true})});
+   return response({ok:true,connections:(res.results||[]).map(r=>({provider:r.provider,model:r.model_id,consent:r.consent===1,updatedAt:r.updated_at,verified:r.verified===1})).concat(custom?.models||[]),...(custom?{fixedProviderDrafts:custom.drafts}:{customUnavailable:true})});
  }
  if(path==="/api/connections"&&req.method==="POST")return response(await saveUserProvider(env,user,await parseJSON(req)));
  const providerAction=path.match(/^\/api\/connections\/([a-z0-9_-]+)\/(delete|consent|selected|models)$/);

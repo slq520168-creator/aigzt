@@ -620,13 +620,18 @@ function modelBrand(m){
 function modelBrandMark(brand){const mark=providerLogo(brand);mark.classList.add("model-brand-mark");return mark}
 function modelLogo(m){return modelBrandMark(modelBrand(m))}
 function skillIconMark(icon){const mark=node("span","provider-brand-mark skill-icon-mark");mark.setAttribute("aria-hidden","true");mark.append(iconSlot(icon));renderIcons(mark);return mark}
+function fixedPersonalProviderStatus(preset){
+ const matches=Object.values(S.savedProviders||{}).some(x=>x.custom&&x.verified&&(preset==="cloudflare"?x.baseUrl?.startsWith("https://api.cloudflare.com/"):x.baseUrl==="https://api.you.com/v1"));
+ if(matches)return "已连接";
+ return S.fixedProviderDrafts?.owner===S.user?.id&&S.fixedProviderDrafts?.[preset]?"密钥已存 · 待验证":"";
+}
 function renderProviderPicker(){
  const select=$("keyProvider"),picker=$("providerPicker"),summary=$("providerPickerSummary"),list=$("providerPickerList"),p=select.value;
  $("keyProviderNative").hidden=true;picker.hidden=false;
  const summaryKey=p+":"+Boolean(S.savedProviders[p])+":"+Boolean(S.savedProviders[p]?.verified);if(summary.dataset.provider!==summaryKey){summary.dataset.provider=summaryKey;summary.replaceChildren(providerLogo(p),node("strong","",providerLabel(p)),node("span","compact-connect-state",S.savedProviders[p]&&!S.savedProviders[p]?.verified?"待验证":""))}
  if(!picker.open)return;
  const options=Array.from(select.options);
- const signature=keyPanelScope+"|"+p+"|"+options.map(o=>o.value+":"+Boolean(S.savedProviders[o.value])).join("|");
+ const signature=keyPanelScope+"|"+p+"|"+fixedPersonalProviderStatus("cloudflare")+"|"+fixedPersonalProviderStatus("you")+"|"+options.map(o=>o.value+":"+Boolean(S.savedProviders[o.value])).join("|");
  if(list.dataset.signature===signature)return;list.dataset.signature=signature;list.replaceChildren();
  for(const kind of ["official","third"]){
   const heading=node("div","provider-picker-heading",kind==="official"?"官方直连 · 优先绑定":"第三方聚合 / 推理平台");
@@ -639,7 +644,7 @@ function renderProviderPicker(){
   if(kind==="third"&&keyPanelScope==="personal"){
    for(const [preset,label,domain] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com"],["you","You.com","you.com"]]){
     const b=node("button","provider-picker-option");b.type="button";
-    const info=node("span","provider-picker-info");info.append(node("strong","",label));
+    const info=node("span","provider-picker-info");info.append(node("strong","",label),node("small","",fixedPersonalProviderStatus(preset)));
     b.append(compactBrand(domain,label),info);b.onclick=()=>openFixedProviderPanel(preset);grid.append(b);
    }
   }
@@ -700,7 +705,7 @@ async function fetchConnections(){
    if(item.model&&!S.connected[item.provider])S.connected[item.provider]=[{id:item.model,name:item.model,type:item.provider==="replicate"?"image":/(?:^|[\/_-])whisper(?:$|[\/_-])/i.test(item.model)?"audio":"text"}];
   }
   if(result.customUnavailable)for(const item of Object.values(S.savedProviders))if(item.custom)rememberCustomConnection(saved,item);
-  S.savedProviders=saved;S.connectionsLoaded=true;refreshSourceChips();
+  S.savedProviders=saved;if(result.fixedProviderDrafts)S.fixedProviderDrafts={...result.fixedProviderDrafts,owner};S.connectionsLoaded=true;refreshSourceChips();
   if(customProviderId(S.provider)&&!result.customUnavailable){
    const active=saved[S.provider];
    if(!active)restoreSuccessfulMode("personal");
@@ -5749,6 +5754,9 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
  const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isFixed?(item?.name||(isCloudflare?"Cloudflare Workers AI":"You.com")):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":isYou?"https://api.you.com/v1":url.value.trim(),protocol:isFixed?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim(),...(purpose?.value==="image"?{capability:"image"}:{})});
  const updateDraftUI=data=>{
   draftBase=data.saved?data.baseUrl:"";
+  if(S.fixedProviderDrafts?.owner!==owner)S.fixedProviderDrafts={owner};
+  S.fixedProviderDrafts[isCloudflare?"cloudflare":"you"]=Boolean(draftBase);
+  if(inProviderPanel)renderProviderPicker();
   if(draftBase&&account&&!account.value)account.value=draftBase.slice(cloudflareBase.length,-6);
   if(draftRemove)draftRemove.hidden=!draftBase;
   key.placeholder=draftBase?"已保存，留空使用":"输入该服务商的密钥";
@@ -5765,6 +5773,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
    updateDraftUI(data);
    if(action==="draft-save"&&key.value===typedKey){key.value="";status.textContent="密钥已加密保存，尚未测试模型。"}
    if(action==="draft-delete")status.textContent="已清除备用密钥，已绑定的模型不受影响。";
+   return true;
   }catch(e){if(!loading&&current())status.textContent=humanError(e)}
   finally{if(!loading){busy=false;if(draftSave&&current())draftSave.disabled=false}}
  };
@@ -5773,6 +5782,10 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   if(busy||!current())return;
   if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()&&(!draftBase||draftBase!==payload().baseUrl)))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
   if(action==="save"&&isFixed&&!model.value){status.textContent="请点「获取模型」，从列表选择一个模型。";return}
+  if(action==="save"&&draftSave&&key.value.trim()){
+   const base=payload().baseUrl;
+   if(!await requestDraft("draft-save")||!current()||key.value||payload().baseUrl!==base||draftBase!==base)return;
+  }
   busy=true;for(const el of form.elements)el.disabled=true;
   status.textContent=action==="models"?"正在获取真实模型目录…":action==="save"?"正在测试所选模型…":"正在删除…";
   try{
@@ -5801,7 +5814,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
     if($("modelDialog").open&&!root.hidden){const message=node("p","hint",action==="save"?"模型已保存，可在个人模式选择。":"模型已删除。");message.setAttribute("role","status");root.append(message)}
     invalidateUsageOverview(owner);
    }
-  }catch(e){if(current())status.textContent=humanError(e)}
+  }catch(e){if(current())status.textContent=(action==="save"&&draftBase===payload().baseUrl?"密钥已保存；模型未连接。":"")+humanError(e)}
   finally{busy=false;if(current())for(const el of form.elements)el.disabled=false}
  };
  discover.onclick=()=>void request("models");

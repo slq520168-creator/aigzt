@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const source=readFileSync(require('node:path').join(__dirname,'../client.js'),'utf8');
-function setup(){
+function setup(handle){
  const root=el('section','','');let req;
  function el(tag,cls,text){return {tag,cls,text,children:[],hidden:false,dataset:{},value:'',isConnected:true,
   get childElementCount(){return this.children.length},
@@ -13,8 +13,8 @@ function setup(){
  const begin=source.indexOf('function closeCustomModelEditor()');
  const end=source.indexOf('\nfunction ',source.indexOf('\n}\n',source.indexOf('function openCustomModelEditor('))+3);
  const body=source.slice(begin,end);
- const api=async(path,payload)=>{req={path,payload};return {models:['@cf/meta/llama-3.1-8b-instruct']}};
- const x=new Function('$','node','S','api','connectionsFlight',body+';return {renderCustomModelEditor,openCustomModelEditor}')(()=>root,el,{user:{id:'user'}},api,null);
+ const api=async(path,payload)=>{req={path,payload};if(handle)return handle(payload);return {models:['@cf/meta/llama-3.1-8b-instruct']}};
+ const x=new Function('$','node','S','api','connectionsFlight','humanError',body+';return {renderCustomModelEditor,openCustomModelEditor}')(()=>root,el,{user:{id:'user'}},api,null,e=>e.message);
  function all(n){return [n,...n.children.flatMap(all)]}
  const get=(tag,label)=>all(root).find(e=>e.tag===tag&&e.text===label);
  return {root,...x,get,req:()=>req};
@@ -114,4 +114,33 @@ test('old Worker compatibility can send the request and redirects never receive 
  const row={protocol:'openai',base_url:'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',model_id:'@cf/black-forest-labs/flux-1-schnell'};
  await assert.rejects(run(row,'fixture-token','red square',200),e=>e.code==='UPSTREAM_REDIRECT');
  assert.equal(attempts,1);
+});
+test('provider card status distinguishes verified models from a saved key',()=>{
+ const a=source.indexOf('function fixedPersonalProviderStatus('),b=source.indexOf('function renderProviderPicker()',a);
+ assert.ok(a>=0&&b>a);
+ const state={user:{id:'owner'},fixedProviderDrafts:{owner:'owner',cloudflare:true},savedProviders:{}};
+ const status=new Function('S',source.slice(a,b)+';return fixedPersonalProviderStatus')(state);
+ assert.equal(status('cloudflare'),'密钥已存 · 待验证');
+ state.savedProviders.x={custom:true,verified:true,baseUrl:'https://api.cloudflare.com/client/v4/accounts/123/ai/v1'};
+ assert.equal(status('cloudflare'),'已连接');assert.equal(status('you'),'');
+});
+test('test-and-save persists a new key first, then reuses the saved key even if inference fails',async()=>{
+ const calls=[];
+ const f=setup(payload=>{calls.push(payload);if(payload.action==='draft-save')return {saved:true,baseUrl:'https://api.you.com/v1'};if(payload.action==='save')throw Error('HTTP 400');return {models:['fixture-model']}});
+ f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,'you');
+ f.get('label','API Key').children[0].value='fixture-token';
+ f.get('button','获取模型').onclick();await new Promise(setImmediate);
+ const picker=f.get('label','选择模型').children[0];picker.value='fixture-model';picker.onchange();
+ f.get('form',undefined).onsubmit({preventDefault(){}});await new Promise(setImmediate);
+ assert.deepEqual(calls.map(x=>x.action),['models','draft-save','save']);
+ assert.equal(calls[1].apiKey,'fixture-token');assert.equal(calls[2].apiKey,'');
+ assert.equal(f.get('label','API Key').children[0].placeholder,'已保存，留空使用');
+});
+test('Cloudflare HTTP 400 preserves the documented numeric error without exposing raw upstream text',()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const a=worker.indexOf('function classifyModelFailure('),b=worker.indexOf('async function externalModelFailure(',a);
+ const classify=new Function(worker.slice(a,b)+';return classifyModelFailure')();
+ const failure=classify(400,{errors:[{code:5007,message:'private upstream detail'}]},'cloudflare-workers-ai');
+ assert.equal(failure.code,'MODEL_UNAVAILABLE');assert.match(failure.message,/5007/);
+ assert.doesNotMatch(failure.message,/private upstream detail/);
 });
