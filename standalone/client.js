@@ -3802,6 +3802,14 @@ function quickModelBadge(icon,title){
  const badge=iconSlot(icon);badge.classList.add("quick-model-badge");
  badge.title=title;badge.setAttribute("role","img");badge.setAttribute("aria-label",title);renderIcons(badge);return badge;
 }
+// Group by the actual credential route, never by the upstream model author's brand.
+function quickProviderCategory(m){
+ const route=modelRoute(m),saved=S.savedProviders?.[route],base=saved?.baseUrl||"";
+ if(saved?.custom&&base.startsWith("https://api.cloudflare.com/"))return {key:"fixed:cloudflare",label:"Cloudflare"};
+ if(saved?.custom&&base==="https://api.you.com/v1")return {key:"fixed:you",label:"You.com"};
+ if(saved?.custom&&base)return {key:"custom:"+base,label:providerLabel(route)};
+ return {key:route,label:providerLabel(route)};
+}
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
  const scope=selectedChatMode,owner=String(S.user?.id||"");
@@ -3823,22 +3831,30 @@ function renderQuickModels(){
   if(!selectable&&!status.linked&&!status.usedAt&&!geminiBlocked)continue;
   seen.add(key);
   const vision=modelAcceptsNativeImage(route,m.id,m),favorite=favorites.has(modelFavoriteKey(m)),last=status.usedAt;
-  ranked.push({m,vision,favorite,status,selectable,geminiBlocked,group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key});
+  ranked.push({m,vision,favorite,status,selectable,geminiBlocked,category:quickProviderCategory(m),group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key});
  }
  ranked.sort((a,b)=>a.group-b.group||b.score-a.score||(a.key<b.key?-1:a.key>b.key?1:0));
  positionQuickModels();
+ const header=node("div","quick-model-header"),categories=node("div","quick-model-categories");categories.setAttribute("role","group");categories.setAttribute("aria-label","服务商分类");
  const filters=node("div","quick-model-filters");filters.setAttribute("role","group");filters.setAttribute("aria-label","模型筛选");
  const list=node("div","quick-model-list");
- const view=[["all","全部"],["connected","已连接"],["recent","使用历史"]],tabs=new Map();
+ const view=[["all","全部"],["connected","已连接"],["recent","使用历史"]],tabs=new Map(),providerTabs=new Map();
+ const providers=new Map(ranked.map(row=>[row.category.key,row.category.label]));
+ const providerViews=[["","全部服务商"],...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN"))];
+ let activeProvider="",activeSource="all";
  function showRows(source){
+  activeSource=source;
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(key===source));
+  for(const [key,tab] of providerTabs)tab.setAttribute("aria-pressed",String(key===activeProvider));
   const options=[];
-  for(const {m,vision,favorite,status,selectable,geminiBlocked} of ranked){
+  for(const {m,vision,favorite,status,selectable,geminiBlocked,category} of ranked){
+   if(activeProvider&&activeProvider!==category.key)continue;
    if(!modelStatusMatches(status,source)||source==="all"&&!selectable&&!status.linked&&!geminiBlocked)continue;
    const button=node("button","quick-model-option");button.type="button";button.disabled=!selectable;
    const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);
    const label=node("span","quick-model-label");
-   const name=node("span","",m.name||m.id);name.title=m.name||m.id;
+   const display=activeProvider?m.id:m.name||m.id;
+   const name=node("span","",display);name.title=m.id;
    const subtitle=[providerLabel(modelRoute(m)),status.label,m.custom&&m.outputImages?"文生图":"",status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
    label.append(name,node("small","quick-model-meta",subtitle));
    button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
@@ -3849,13 +3865,17 @@ function renderQuickModels(){
    if(badges.children.length)button.append(badges);
    button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});options.push(button);
   }
-  list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="connected"?"本模式暂无已连接模型":source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
+  list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",activeProvider?"该服务商暂无符合条件的模型":source==="connected"?"本模式暂无已连接模型":source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
   menu.scrollTop=0;
  }
  for(const [key,label] of view){
   const tab=node("button","quick-model-filter",label);tab.type="button";tab.addEventListener("click",()=>showRows(key));tabs.set(key,tab);filters.append(tab);
  }
- menu.replaceChildren(filters,list);showRows("all");
+ for(const [key,label] of providerViews){
+  const tab=node("button","quick-model-category",label);tab.type="button";
+  tab.addEventListener("click",()=>{activeProvider=key;showRows(activeSource)});providerTabs.set(key,tab);categories.append(tab);
+ }
+ header.append(categories,filters);menu.replaceChildren(header,list);showRows("all");
 }
 function updateComposerModel(){
  syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();

@@ -26,7 +26,7 @@ test("quick chooser exposes connected and usage history separately on the curren
  const menu=el("div"),S={user:{id:"u"},provider:"groq",model:"known",savedProviders:{groq:{verified:true},openrouter:{verified:false}}};
  const deps={S,$:()=>menu,selectedChatMode:"personal",ensureModelHistory(){},allModels:()=>[{type:"text",provider:"groq",id:"known"},{type:"text",provider:"openrouter",id:"pending"}],modelCatalogScope:()=>"personal",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:(p,m)=>({last:m==="old"?4:0}),modelHistoryRecords:{"cohere\0old":{success:4}},retiredVideoModel:()=>false,connected:p=>Boolean(S.savedProviders[p]),unavailableChatModel:()=>null,readFavorites:()=>[],modelFavoriteKey:m=>m.id,modelIsSelected:m=>m.id==="known",positionQuickModels(){},node:el,modelCapability:()=>({score:0}),modelLogo:()=>el("img"),iconSlot:()=>el("span"),renderIcons(){},providerLabel:p=>p};
  const render=new Function(...Object.keys(deps),block("function modelAcceptsNativeImage","function updateComposerModel")+";return renderQuickModels")(...Object.values(deps));
- render();const [controls,list]=menu.children;
+ render();const [header,list]=menu.children,controls=header.children[1];
  assert.deepEqual(controls.children.map(t=>t.value),["全部","已连接","使用历史"]);
  assert.equal(list.children.length,2);
  controls.children[1].click();assert.equal(list.children.length,1);
@@ -67,4 +67,19 @@ test("verified Workers AI models show the bundled Cloudflare mark rather than th
  const svg=new Function(block("const BUNDLED_BRAND_SVGS=","function bundledBrandURL")+";return BUNDLED_BRAND_SVGS")();
  assert.match(svg["developers.cloudflare.com"],/<title>Cloudflare<\/title>/);
  assert.match(block("function providerLogo","function modelBrand(m)"),/compactBrand\("developers\.cloudflare\.com","Cloudflare Workers AI"\)/);
+});
+test("provider categories isolate actual credential routes and show exact IDs while retaining status filters",()=>{
+ function el(tag,cls,value){return {tag,cls,value,children:[],dataset:{},attrs:{},classList:{add(){},toggle(){}},setAttribute(k,v){this.attrs[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},addEventListener(k,v){this[k]=v}}}
+ const a="custom-"+"a".repeat(28),b="custom-"+"b".repeat(28),base="https://api.cloudflare.com/client/v4/accounts/"+"1".repeat(32)+"/ai/v1";
+ const rows=[{provider:"openrouter",id:"deepseek/deepseek-v4-flash",name:"DeepSeek via OpenRouter",type:"text"},{provider:"deepseek",id:"deepseek-flash",name:"DeepSeek Flash",type:"text"},{provider:a,id:"@cf/openai/gpt-oss-20b",name:"GPT-OSS",type:"text",custom:true},{provider:b,id:"@cf/black-forest-labs/flux-1-schnell",name:"Flux",type:"image",custom:true,outputImages:true}];
+ const S={user:{id:"u"},provider:"",model:"",savedProviders:{openrouter:{verified:true},deepseek:{verified:true},[a]:{verified:true,custom:true,baseUrl:base},[b]:{verified:true,custom:true,baseUrl:base}}},menu=el("div");
+ const deps={S,$:()=>menu,selectedChatMode:"personal",deepVisionModel:()=>false,ensureModelHistory(){},allModels:()=>rows,modelCatalogScope:()=>"personal",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:(p,m)=>({last:p===a?1:0}),modelHistoryRecords:{},retiredVideoModel:()=>false,connected:p=>Boolean(S.savedProviders[p]),unavailableChatModel:()=>null,readFavorites:()=>[],modelFavoriteKey:m=>m.id,modelIsSelected:()=>false,positionQuickModels(){},node:el,modelCapability:()=>({score:0}),modelLogo:()=>el("img"),iconSlot:()=>el("span"),renderIcons(){},providerLabel:p=>p===a||p===b?"Cloudflare Workers AI":p==="openrouter"?"OpenRouter":"DeepSeek"};
+ new Function(...Object.keys(deps),block("function modelAcceptsNativeImage","function updateComposerModel")+";renderQuickModels()")(...Object.values(deps));
+ const [header,list]=menu.children,[categories,states]=header.children,choose=name=>categories.children.find(c=>c.value===name).click(),names=()=>list.children.map(row=>row.children[1]?.children[0]?.value||row.value);
+ assert.equal(categories.children.filter(c=>c.value==="Cloudflare").length,1);
+ choose("Cloudflare");assert.deepEqual(new Set(names()),new Set([rows[2].id,rows[3].id]));
+ states.children[2].click();assert.deepEqual(names(),[rows[2].id]);
+ states.children[0].click();choose("DeepSeek");assert.deepEqual(names(),[rows[1].id]);
+ choose("OpenRouter");assert.deepEqual(names(),[rows[0].id]);
+ choose("全部服务商");assert.equal(names().length,4);
 });
