@@ -3822,6 +3822,23 @@ function quickProviderCategory(m){
  if(saved?.custom&&base)return {key:"custom:"+base,label:providerLabel(route)};
  return {key:route,label:providerLabel(route)};
 }
+// Current means the selected model's actual route and family, not a one-row selection.
+function currentQuickModelGroup(current,m){
+ const route=modelRoute(current),other=modelRoute(m);
+ if(!route||!current.id)return false;
+ const saved=S.savedProviders?.[route];
+ if(fixedPersonalCatalogKind(saved)){
+  const candidate=S.savedProviders?.[other];
+  return Boolean(candidate?.verified&&candidate.baseUrl===saved.baseUrl&&fixedPersonalCatalogKind(candidate)===fixedPersonalCatalogKind(saved));
+ }
+ if(route!==other)return false;
+ // Direct official providers own their full catalog. Aggregators narrow to the selected model's family.
+ if(!["openrouter","groq","cerebras","novai","novai_pro","siliconflow"].includes(route))return true;
+ const family=QUICK_MODEL_FAMILIES.find(x=>quickModelFamily(current,x[0]));
+ if(family)return quickModelFamily(m,family[0]);
+ const author=String(current.id).split("/")[0];
+ return current.id.includes("/")?String(m.id).startsWith(author+"/"):m.id===current.id;
+}
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
  const scope=selectedChatMode,owner=String(S.user?.id||"");
@@ -3857,16 +3874,18 @@ function renderQuickModels(){
  const view=[["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
  const providers=new Map(ranked.map(row=>[row.category.key,row.category.label]));
  const familyLabels=new Set(QUICK_MODEL_FAMILIES.map(x=>x[1]));
- const providerViews=[["","全部系列"],...QUICK_MODEL_FAMILIES.map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
+ const providerViews=[...QUICK_MODEL_FAMILIES.map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
  let activeProvider="",activeSource="all",categoryNotice="";
+ const current=()=>ranked.find(x=>modelRoute(x.m)===S.provider&&x.m.id===S.model)?.m||{provider:S.provider,id:S.model,name:S.modelTitle};
  function showRows(source){
-  activeSource=source;
+  activeSource=source;categories.hidden=source==="current";
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(key===source));
   for(const [key,tab] of providerTabs)tab.setAttribute("aria-pressed",String(key===activeProvider));
   const options=[];
-  for(const {m,vision,favorite,status,selectable,geminiBlocked,category} of ranked){
+  const ordered=source==="current"?[...ranked].sort((a,b)=>Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))):ranked;
+  for(const {m,vision,favorite,status,selectable,geminiBlocked,category} of ordered){
    if(activeProvider&&(activeProvider.startsWith("family:")?!quickModelFamily(m,activeProvider.slice(7)):activeProvider!==category.key))continue;
-   if(source==="current"&&!modelIsSelected(m)||source==="favorites"&&!favorite||!modelStatusMatches(status,source))continue;
+   if(source==="current"&&!currentQuickModelGroup(current(),m)||source==="favorites"&&!favorite||!modelStatusMatches(status,source))continue;
    const button=node("button","quick-model-option");button.type="button";button.disabled=!selectable;
    const selected=modelIsSelected(m);button.setAttribute("aria-pressed",String(selected));button.classList.toggle("selected",selected);
    const label=node("span","quick-model-label");
@@ -3886,26 +3905,38 @@ function renderQuickModels(){
   list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?"本模式暂无已连接模型":source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
   menu.scrollTop=0;
  }
+ function refreshQuickDirectory(route,source,categoryKey,loadPublic=false){
+  if(typeof refreshConnectedModelCatalog!=="function")return;
+  const update=async()=>{
+   let result;
+   if(route&&S.savedProviders?.[route]?.verified&&route!=="openrouter")result=await refreshConnectedModelCatalog(route,true);
+   if(loadPublic&&S.savedProviders?.openrouter?.verified&&typeof loadCatalog==="function"&&typeof catalogRefreshAt==="number"&&Date.now()-catalogRefreshAt>=15*60000)await loadCatalog();
+   return result;
+  };
+  void update().then(result=>{
+   if(menu.hidden||menu.dataset.quickOwner!==owner||menu.dataset.quickScope!==scope||activeSource!==source||activeProvider!==categoryKey)return;
+   categoryNotice=result?.error?"目录暂不可用："+result.error:result?.partial?"服务商目录仅返回部分模型；已显示实际收到的 ID":"";
+   ranked=collectRanked();showRows(activeSource);
+  });
+ }
+ function selectSource(key){
+  activeProvider="";categoryNotice="";showRows(key);
+  if(key==="current"&&S.provider&&S.model)refreshQuickDirectory(S.provider,key,"",S.provider==="openrouter");
+ }
  for(const [key,label] of view){
-  const tab=node("button","quick-model-filter",label);tab.type="button";tab.addEventListener("click",()=>{if(key==="current"){activeProvider="";categoryNotice=""}showRows(key)});tabs.set(key,tab);filters.append(tab);
+  const tab=node("button","quick-model-filter",label);tab.type="button";tab.addEventListener("click",()=>selectSource(key));tabs.set(key,tab);filters.append(tab);
  }
  for(const [key,label] of providerViews){
   const tab=node("button","quick-model-category",label);tab.type="button";
   tab.addEventListener("click",()=>{
-   activeProvider=key;categoryNotice="";showRows(activeSource);
-   if(!key||activeSource==="current"||activeSource==="favorites"||activeSource==="recent"||typeof refreshConnectedModelCatalog!=="function")return;
+   activeProvider=activeProvider===key?"":key;categoryNotice="";showRows(activeSource);
+   if(!activeProvider||activeSource==="current"||activeSource==="favorites"||activeSource==="recent")return;
    const family=key.startsWith("family:")?QUICK_MODEL_FAMILIES.find(x=>x[0]===key.slice(7)):null;
    const route=family?family[3]:key.startsWith("fixed:")||key.startsWith("custom:")?Object.keys(S.savedProviders||{}).sort().find(p=>quickProviderCategory({provider:p}).key===key&&S.savedProviders[p]?.verified):key;
-   const update=async()=>{
-    let result;
-    if(route&&S.savedProviders?.[route]?.verified)result=await refreshConnectedModelCatalog(route,true);
-    if(family&&S.savedProviders?.openrouter?.verified&&typeof loadCatalog==="function"&&typeof catalogRefreshAt==="number"&&Date.now()-catalogRefreshAt>=15*60000)await loadCatalog();
-    return result;
-   };
-   void update().then(result=>{if(menu.hidden||menu.dataset.quickOwner!==owner||menu.dataset.quickScope!==scope||activeProvider!==key)return;categoryNotice=result?.error?"目录暂不可用："+result.error:result?.partial?"服务商目录仅返回部分模型；已显示实际收到的 ID":"";ranked=collectRanked();showRows(activeSource)});
+   refreshQuickDirectory(route,activeSource,key,Boolean(family)||route==="openrouter");
   });providerTabs.set(key,tab);categories.append(tab);
  }
- header.append(filters,categories);menu.replaceChildren(header,list);showRows("all");
+ header.append(filters,categories);menu.replaceChildren(header,list);selectSource(S.provider&&S.model?"current":"all");
 }
 function updateComposerModel(){
  syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();

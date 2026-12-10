@@ -28,7 +28,8 @@ test("quick chooser exposes connected and usage history separately on the curren
  const render=new Function(...Object.keys(deps),block("function modelAcceptsNativeImage","function updateComposerModel")+";return renderQuickModels")(...Object.values(deps));
  render();const [header,list]=menu.children,controls=header.children[0];
  assert.deepEqual(controls.children.map(t=>t.value),["当前模型","收藏模型","使用历史","已连接模型","全部模型"]);
- assert.equal(list.children.length,3);
+ assert.equal(list.children.length,1);assert.equal(header.children[1].hidden,true);
+ controls.children[4].click();assert.equal(list.children.length,3);
  controls.children[3].click();assert.equal(list.children.length,1);
  assert.equal(list.children[0].children[1].children[1].value,"groq · 已连接");
  controls.children[2].click();assert.equal(list.children.length,1);
@@ -83,7 +84,7 @@ test("provider categories isolate actual credential routes and show exact IDs wh
  choose("DeepSeek 直连");assert.deepEqual(names(),[rows[1].id]);
  choose("OpenRouter");assert.deepEqual(names(),[rows[0].id]);
  choose("GPT");assert.deepEqual(names(),[rows[2].id]);
- choose("全部系列");assert.equal(names().length,4);
+ choose("GPT");assert.equal(names().length,4);assert.ok(!categories.children.some(c=>c.value==="全部系列"));
 });
 test("one fixed account catalog fetch populates all received IDs, coalesces requests, and preserves the bound image model",async()=>{
  const id="custom-"+"a".repeat(28),base="https://api.cloudflare.com/client/v4/accounts/"+"1".repeat(32)+"/ai/v1",image="@cf/black-forest-labs/flux-1-schnell";
@@ -97,4 +98,20 @@ test("one fixed account catalog fetch populates all received IDs, coalesces requ
  assert.equal(S.connected[id].find(x=>x.id===image).outputImages,true);
  assert.equal(S.connected[id].find(x=>x.id===ids[0]).catalogOnly,true);
  assert.equal(S.savedProviders[id].model,image);
+});
+test("current tab groups the selected route and family, anchors the selected ID first, and hides secondary category row",()=>{
+ function el(tag,cls,value){return {tag,cls,value,children:[],dataset:{},attrs:{},classList:{add(){},toggle(){}},setAttribute(k,v){this.attrs[k]=v},append(...a){this.children.push(...a)},replaceChildren(...a){this.children=a},addEventListener(k,v){this[k]=v}}}
+ const text="custom-"+"a".repeat(28),image="custom-"+"b".repeat(28),other="custom-"+"c".repeat(28),base="https://api.cloudflare.com/client/v4/accounts/"+"1".repeat(32)+"/ai/v1";
+ const rows=[{provider:"openrouter",id:"openai/gpt-4.1",type:"text"},{provider:"openrouter",id:"openai/gpt-5.4-image-2",type:"text"},{provider:"openrouter",id:"xiaomi/mimo-v2.6-pro",type:"text"},{provider:"openrouter",id:"xiaomi/mimo-v2.6-pro-ultraspeed",type:"text"},{provider:"openai",id:"gpt-4.1",type:"text"},{provider:"deepseek",id:"deepseek-flash",type:"text"},{provider:"deepseek",id:"deepseek-pro",type:"text"},{provider:text,id:"@cf/qwen/qwen2.5-coder-32b-instruct",type:"text",custom:true},{provider:image,id:"@cf/black-forest-labs/flux-1-schnell",type:"image",custom:true,outputImages:true},{provider:other,id:"@cf/openai/gpt-oss-20b",type:"text",custom:true}];
+ const S={user:{id:"u"},provider:"openrouter",model:rows[1].id,savedProviders:{openrouter:{verified:true},openai:{verified:true},deepseek:{verified:true},[text]:{verified:true,custom:true,baseUrl:base},[image]:{verified:true,custom:true,baseUrl:base},[other]:{verified:true,custom:true,baseUrl:base.replace("1","2")}}};
+ function open(provider,id){S.provider=provider;S.model=id;const menu=el("div"),deps={S,$:()=>menu,selectedChatMode:"personal",deepVisionModel:()=>false,ensureModelHistory(){},allModels:()=>rows,modelCatalogScope:()=>"personal",modeModelAllowed:()=>true,modelRoute:m=>m.provider,modelHealth:()=>({last:0}),modelHistoryRecords:{},retiredVideoModel:()=>false,connected:()=>true,unavailableChatModel:()=>null,readFavorites:()=>[],modelFavoriteKey:m=>m.id,modelIsSelected:m=>m.provider===provider&&m.id===id,positionQuickModels(){},node:el,modelCapability:()=>({score:0}),modelLogo:()=>el("img"),iconSlot:()=>el("span"),renderIcons(){},providerLabel:p=>p};
+  new Function(...Object.keys(deps),block("function modelAcceptsNativeImage","function updateComposerModel")+";renderQuickModels()")(...Object.values(deps));const [header,list]=menu.children;
+  assert.equal(header.children[0].children[0].attrs["aria-pressed"],"true");assert.equal(header.children[1].hidden,true);
+  assert.equal(list.children[0].children[2].value,"✓");
+  return list.children.map(r=>r.children[1].children[0].value);
+ }
+ assert.deepEqual(open("openrouter",rows[1].id),[rows[1].id,rows[0].id]);
+ assert.deepEqual(open("openrouter",rows[3].id),[rows[3].id,rows[2].id]);
+ assert.deepEqual(open("deepseek",rows[6].id),[rows[6].id,rows[5].id]);
+ assert.deepEqual(open(text,rows[7].id),[rows[7].id,rows[8].id]);
 });
