@@ -34,3 +34,31 @@ test("only recognized Gemini preconditions yield specific safe notices; raw prov
  assert.doesNotMatch(JSON.stringify([f("other private-data"),f("User location is not supported for the API use. private-data")]),/private-data/);
  assert.equal(f("User location is not supported for the API use.","gemini").code,"UPSTREAM_ERROR");
 });
+test("402 is scoped to the real Gemini site route, not the model currently displayed or personal Gemini",()=>{
+ const state={user:{id:"a"}};
+ const source=block(client,"const unavailableChatModels=","let modelHistoryOwner")+block(client,"function unavailableChatModel(","let catalogRefreshAt");
+ const h=new Function("S","Date","const humanError=e=>e.message;"+source+";return {noteSiteGeminiPrecondition,unavailableChatModel}")(state,{now:()=>1000});
+ const error={code:"QUOTA",upstreamStatus:402,message:"provider error"};
+ assert.equal(h.noteSiteGeminiPrecondition("openrouter","any",error),false);
+ assert.equal(h.noteSiteGeminiPrecondition("gemini","gemini-3.5-flash-lite",error),false);
+ assert.equal(h.noteSiteGeminiPrecondition("site-gemini","gemini-3.5-flash-lite",error),true);
+ assert.equal(h.unavailableChatModel("site-gemini","gemini-3.5-flash-lite").code,"GEMINI_BILLING_BLOCK");
+});
+test("explicit retry cannot silently use the previous failed provider after switching models",()=>{
+ const guard=new Function(block(client,"function retryModelMatches","function chatRetryState")+";return retryModelMatches")();
+ const prior={chatMode:"free",provider:"openrouter",model:"openrouter/free",mode:"general"};
+ assert.equal(guard(prior,"free","site-gemini","gemini-3.5-flash-lite"),false);
+ assert.equal(guard(prior,"free","openrouter","openrouter/free"),true);
+ assert.equal(guard(prior,"personal","openrouter","openrouter/free"),false);
+ assert.match(client,/原请求：.*providerLabel\(requestProvider\).*requestModel/);
+});
+test("Gemini cooldown reads exactly its own route and prevents submission before attachment or conversation writes",async()=>{
+ let q;
+ const body=block(worker,"async function readSiteGeminiState","async function freeRouteStates");
+ const h=new Function("dbGet","workError",body+";return {readSiteGeminiState,assertSiteGeminiReady}")((db,sql,key)=>{q={sql,key};return Promise.resolve({last_status:402,cool_until:2000})},(msg,status)=>Object.assign(Error(msg),{status}));
+ const row=await h.readSiteGeminiState({DB:{}});assert.match(q.sql,/WHERE provider=\? LIMIT 1/);assert.equal(q.key,"site-gemini");
+ assert.throws(()=>h.assertSiteGeminiReady(row,1000),{code:"MODEL_COOLDOWN",upstreamStatus:402});
+ assert.doesNotThrow(()=>h.assertSiteGeminiReady(row,2001));
+ const chat=block(worker,"async function chat(req","const attachments=");
+ assert.ok(chat.includes("assertSiteGeminiReady(siteGeminiState)"));
+});
