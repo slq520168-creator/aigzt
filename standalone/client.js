@@ -5279,7 +5279,6 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    finally{finishComposerRun(check)}
    if(S.busy||S.user?.id!==owner||S.provider!==provider||S.model!==model||S.savedProviders?.[provider]!==saved||epoch!==chatOpenEpoch||selectedChatMode!=="personal"||$("prompt").value.trim()!==prompt||S.attachments.length||($("composerCloudImageSize")?.value==="max")!==(cloudImageSize==="max"))return;
   }
-  if(cloudImageFreeOnly&&cloudImageSize==="max"){flashError("此分辨率单张超过免费日额度，请选择 1024 × 1024");return}
   if(!cloudImageFreeOnly&&!confirmCloudflareImage(model,"生成",cloudImageSize))return;
  }
  if(submittedMode==="image"&&imageProvider==="replicate"){
