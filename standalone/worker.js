@@ -1147,7 +1147,28 @@ async function customModelRow(env,user,provider){
  await ensureCustomModelSchema(env.DB);
  return dbGet(env.DB,"SELECT * FROM personal_custom_models WHERE user_id=? AND provider=?",user.id,provider);
 }
-const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true});
+const CF_PERSONAL_FLUX="@cf/black-forest-labs/flux-1-schnell";
+// Official supported catalog; listing it does not verify the user's account.
+const CF_PERSONAL_TEXT=["@cf/meta/llama-3.1-8b-instruct","@cf/openai/gpt-oss-20b","@cf/openai/gpt-oss-120b"];
+const cfPersonalImage=r=>r?.protocol==="openai"&&r.base_url?.startsWith("https://api.cloudflare.com/")&&r.model_id===CF_PERSONAL_FLUX;
+const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(cfPersonalImage(r)?{outputImages:true}:{})});
+async function callCloudflarePersonalImage(row,key,prompt,timeout){
+ if(!cfPersonalImage(row))throw customModelError("仅支持已绑定的 Cloudflare 文生图模型");
+ const base=customModelEndpoint(row.base_url,row.protocol);
+ let res;
+ try{res=await fetch(base.replace(/\/v1$/,"/run/")+CF_PERSONAL_FLUX,{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({prompt:String(prompt||"").trim().slice(0,2048),steps:4}),redirect:"error",signal:AbortSignal.timeout(timeout)})}
+ catch(e){throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
+ if(!res.ok)throw await externalModelFailure(res,null);
+ const reader=res.body?.getReader(),decoder=new TextDecoder();let raw="",size=0;
+ if(!reader)throw customModelError("Cloudflare 未返回图片",502,"UPSTREAM_EMPTY");
+ try{
+  for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>7400000){void reader.cancel().catch(()=>{});throw Error("size")}raw+=decoder.decode(part.value,{stream:true})}
+  const data=JSON.parse(raw+decoder.decode()),encoded=data?.result?.image;
+  if(data.success!==true||typeof encoded!=="string"||encoded.length>7300000||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(encoded))throw Error("invalid image");
+  return {content:"",actualModel:CF_PERSONAL_FLUX,usage:verifiedTokenUsage(data),images:["data:image/jpeg;base64,"+encoded],incomplete:false};
+ }catch{throw customModelError("Cloudflare 未返回有效的 JPEG 图片",502,"UPSTREAM_EMPTY")}
+ finally{reader.releaseLock()}
+}
 async function listCustomModels(env,user){
  await ensureCustomModelSchema(env.DB);
  return (await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all()).results.map(exposeCustomModel);
@@ -1206,10 +1227,11 @@ async function customModelAction(req,env,user){
  const row={base_url:base,protocol,model_id:typeof b.model==="string"?b.model.trim():""};
  if(b.action==="models"){
   if(base.startsWith("https://api.cloudflare.com/")){
+   if(b.capability==="image")return {ok:true,models:[CF_PERSONAL_FLUX],catalogOnly:true};
    const endpoint=base.replace(/\/v1$/,"/models/search")+"?task=Text%20Generation&per_page=100";
    let res;
    try{res=await fetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}
-   catch(e){throw customModelError(e?.name==="TimeoutError"?"Cloudflare 模型目录响应超时":"无法取得 Cloudflare 模型目录",503,"UPSTREAM_NETWORK")}
+   catch{return {ok:true,models:CF_PERSONAL_TEXT,catalogOnly:true}}
    if(res.status===401||res.status===403)throw customModelError("Cloudflare 拒绝授权：请核对账号 ID 与 API Token 是否属于同一账号，以及 Token 的 Workers AI 权限",400,"UPSTREAM_AUTH");
    if(!res.ok)throw await externalModelFailure(res,null);
    const catalog=await res.json().catch(()=>null);
@@ -1226,6 +1248,8 @@ async function customModelAction(req,env,user){
  const name=typeof b.name==="string"?b.name.trim():"";
  if(!name||name.length>64||/[\u0000-\u001f\u007f]/.test(name))throw customModelError("请输入 1 至 64 字的服务商名称");
  if(!validModelIdentifier(row.model_id)||isAudioOnlyModel(row.model_id)||base.startsWith("https://api.cloudflare.com/")&&!row.model_id.startsWith("@cf/"))throw customModelError("请填写有效的文字模型 ID；Cloudflare 仅支持 @cf/ 原生模型");
+ const cloudImage=cfPersonalImage(row);
+ if(b.capability==="image"&&!cloudImage||cloudImage&&b.capability!=="image")throw customModelError("请在「文生图」用途下选择支持的 Cloudflare 模型");
  if(b.confirmTest!==true)throw customModelError("请确认测试和调用可能消耗服务商额度");
  await ensureCustomModelSchema(env.DB);
  const id=provider||"custom-"+crypto.randomUUID().replaceAll("-","").slice(0,28);
@@ -1236,7 +1260,7 @@ async function customModelAction(req,env,user){
  }
  const started=Date.now();
  let verified;
- try{verified=await callCustomModel(row,plain,[{role:"user",body:"Reply with just OK."}],128,18000)}
+ try{verified=cloudImage?await callCloudflarePersonalImage(row,plain,"A tiny red square on a plain white background",18000):await callCustomModel(row,plain,[{role:"user",body:"Reply with just OK."}],128,18000)}
  catch(e){await recordModelUsage(env,user,id,row.model_id,"short",started,{actualModel:row.model_id,failed:true,usage:e.usage},id,"personal",["model-test"]);throw e}
  await recordModelUsage(env,user,id,row.model_id,"short",started,verified,id,"personal",["model-test"]);
  const sql=old?"UPDATE personal_custom_models SET name=?,base_url=?,protocol=?,model_id=?,iv=?,ciphertext=?,updated_at=? WHERE user_id=? AND provider=? AND updated_at=?":"INSERT INTO personal_custom_models(name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM personal_custom_models WHERE user_id=?)<30";
@@ -3190,7 +3214,7 @@ async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,par
  const customRoute=customModelId(provider);
  if(resourceMode==="personal"&&body.apiKey)throw workError("个人模式只使用已绑定并授权的 API Key",403);
  if(!customRoute&&typeof body.model==="string"&&env.AIGZT_ADMIN_ROUTE_CONTROLS==="1")await requireAdminRoute(env,"model",provider+":"+body.model);
- if(customRoute&&(body.chatMode!=="personal"||body.agent||body.deepWork||body.outputImages||body.imageOnly))throw customModelError("自定义模型仅支持个人模式文字聊天",403);
+ if(customRoute&&(body.chatMode!=="personal"||body.agent||body.deepWork))throw customModelError("自定义模型只供个人模式使用",403);
  if(body.agent)return chatAgentTurn(req,env,user,body,markMutation);
  if(body.connectorRequest===true||/^连接器[：:]/.test(typed))throw workError("请从聊天输入框选择已授权的连接器",400);
  const promptBatch=/(?:提示词|image\s*prompts?)/i.test(typed)&&/(?:[2-9]|[1-9]\d|[二三四五六七八九十]+)\s*(?:套|组|个|条|sets?|prompts?)/i.test(typed);
@@ -3239,6 +3263,9 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(provider!=="free"&&!siteGemini&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
  const customConnection=customRoute?await customModelRow(env,user,provider):null;
  if(customRoute&&(!customConnection||customConnection.model_id!==model))throw customModelError("自定义模型已修改或删除，请重新选择",409);
+ const customCloudImage=cfPersonalImage(customConnection);
+ if(customRoute&&(body.outputImages||body.imageOnly)&&!customCloudImage)throw customModelError("这个模型不支持生图",400);
+ if(customCloudImage&&(!body.imageOnly||!body.outputImages||body.allowPaid!==true||body.continueFrom||attachments.length||body.repositoryId||!typed))throw customModelError("Cloudflare 文生图需要个人额度授权和纯文字提示，不接收附件或续写",400);
  if(customRoute&&nativeFiles.length)throw customModelError("自定义模型暂不接收图片或 PDF，请选择已有识图或文件分析模型",400,"ATTACHMENT_UNSUPPORTED");
  const deepCtx=await deepContext(env,user,body,provider,model),handoff=!!(deepCtx?.manualHandoff||deepCtx?.connectedHandoff);
  const workTrace=new Map(),emitWorkActivity=deepCtx?event=>{
@@ -3431,7 +3458,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    primarySucceeded=true;
   }else if(customConnection){
    const key=requireIndependentModelKey(env,await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext)),started=Date.now();
-   try{result=await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()))}
+   try{result=customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining())):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()))}
    catch(e){if(e.code!=="MODEL_COOLDOWN")await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage});throw e}
    await recordAttempt(provider,model,started,result);
    primarySucceeded=true;

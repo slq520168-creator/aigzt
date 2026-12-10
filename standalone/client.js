@@ -3892,7 +3892,7 @@ function setModel(row){
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
  if(!quickModelRouteSelectable(route))return;
  if(unavailableChatModel(route,row.id)){flashError("此模型当前不可调用，请选择其他模型");return}
- if(row.type!=="text"&&!(row.type==="image"&&row.availableWith==="openrouter-key"&&row.outputImages)){
+ if(row.type!=="text"&&!(row.type==="image"&&(row.availableWith==="openrouter-key"||row.custom)&&row.outputImages)){
   if(row.type==="audio")return;
   freeModeChoosing=false;hide("modelDialog");
   if(row.type==="image"){setComposerMode("image");$("prompt").focus({preventScroll:true})}
@@ -5146,6 +5146,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   visionSwitch=true;
  }
  const imageProvider=retryContext?.payload?.imageProvider||selectedImageProvider;
+ const pendingCloudImage=submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&S.savedProviders[retryContext?.payload?.provider||S.provider]?.outputImages===true;
+ if(pendingCloudImage&&(S.attachments.length||useRepo||continueFrom)){flashError("Cloudflare 文生图只接受文字提示，不发送附件、仓库或续写");return}
+ if(pendingCloudImage&&!window.confirm("用你的 Cloudflare 额度生成一张图片？可能产生费用。"))return;
  if(submittedMode==="image"&&imageProvider==="replicate"){
   if(!S.savedProviders.replicate?.verified||!S.savedProviders.replicate?.consent){openKeyPanel("replicate");return}
   if(S.attachments.length){flashError("ComfyUI 当前仅支持文生图，请前往免费工具的图生图分类");return}
@@ -5222,7 +5225,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,stopMedia);
  else loadingBubble.replaceChildren();
  
- const textReading=submittedMode==="text"&&!(requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages));
+ const personalCloudImage=requestChatMode==="personal"&&S.savedProviders[requestProvider]?.outputImages===true&&S.savedProviders[requestProvider]?.model===requestModel;
+ const textReading=submittedMode==="text"&&!personalCloudImage&&!(requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages));
  const releaseReadingSpace=textReading&&!retryContext?positionNewTextReply(loading,sentRow,$("conversation")):null;
  const startedAt=Date.now();
  const imageTimer=isImageMessage?window.setInterval(()=>{
@@ -5254,7 +5258,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),freeFallback:false,outputImages:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),freeFallback:false,outputImages:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo?{autoRepo:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
@@ -5662,7 +5666,7 @@ function modelDetail(item,via,price,rank,verified,saved,blocked){const root=$("m
 function customProviderId(provider){return /^custom-[a-f0-9]{28}$/.test(provider)}
 function rememberCustomConnection(target,item){
  target[item.provider]={...item,model:item.model||"",consent:true,verified:true};
- S.connected[item.provider]=[{id:item.model,name:item.model,type:"text",author:item.name,custom:true}];
+ S.connected[item.provider]=[{id:item.model,name:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,author:item.name,custom:true}];
 }
 function closeCustomModelEditor(){const root=$("customModelEditor");if(!root)return;
  root.replaceChildren();delete root.dataset.editing;
@@ -5721,21 +5725,30 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   protocol.value=item?.protocol||"openai";protocolLabel.append(protocol);fields.append(protocolLabel);
  }
  const key=field("API Key","password","",item?"留空保留现有密钥":"输入该服务商的密钥");key.autocomplete="new-password";key.maxLength=1500;key.autocapitalize="none";key.spellcheck=false;
- const model=field("模型 ID","text",item?.model,"可自动获取或手动填写");model.required=true;model.maxLength=160;model.autocapitalize="none";model.spellcheck=false;
- const select=node("select");select.hidden=true;select.setAttribute("aria-label","选择已获取的模型");model.parentElement.append(select);
- select.onchange=()=>{if(select.value)model.value=select.value};
- const invalidate=()=>{select.hidden=true;select.replaceChildren()};(account||url)?.addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
+ const select=node("select");select.setAttribute("aria-label","选择已获取的模型");
+ const option=(label,value)=>{const o=node("option","",label);o.value=value;return o};
+ let purpose=null,model;
+ if(isCloudflare){const label=node("label","","用途");purpose=node("select");purpose.append(option("文字对话","text"),option("文生图","image"));purpose.value=item?.outputImages?"image":"text";label.append(purpose);fields.append(label)}
+ if(isFixed){
+  model={value:item?.model||""};const label=node("label","","选择模型");select.required=true;
+  select.append(option("先点下方「获取模型」",""));if(model.value)select.append(option(model.value,model.value));select.value=model.value;label.append(select);fields.append(label);
+ }else{
+  model=field("模型 ID","text",item?.model,"可自动获取或手动填写");model.required=true;model.maxLength=160;model.autocapitalize="none";model.spellcheck=false;select.hidden=true;model.parentElement.append(select);
+ }
+ select.onchange=()=>{if(isFixed||select.value)model.value=select.value};
+ const invalidate=()=>{select.replaceChildren();if(isFixed){model.value="";select.append(option("先点下方「获取模型」",""));select.value=""}else select.hidden=true};
+ purpose?.addEventListener("change",invalidate);(account||url)?.addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
  const button=(title,type="button",cls="outline")=>{const x=node("button",cls,title);x.type=type;actions.append(x);return x};
  const discover=button("获取模型"),save=button("测试并保存","submit","primary"),cancel=button("取消"),remove=item?button("删除"):null;
- const note=node("p","hint",isCloudflare?"此处只接文字模型。点「获取模型」选择；测试可能消耗你的 Cloudflare 额度。":"仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
+ const note=node("p","hint",isCloudflare?"点「获取模型」选官方模型；测试可能消耗你的 Cloudflare 额度。":"仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
  form.append(heading,fields,note,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  let busy=false,confirmDelete=false;
- const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isFixed?(item?.name||(isCloudflare?"Cloudflare Workers AI":"You.com")):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":isYou?"https://api.you.com/v1":url.value.trim(),protocol:isFixed?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim()});
+ const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isFixed?(item?.name||(isCloudflare?"Cloudflare Workers AI":"You.com")):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":isYou?"https://api.you.com/v1":url.value.trim(),protocol:isFixed?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim(),...(purpose?.value==="image"?{capability:"image"}:{})});
  const request=async(action)=>{
   if(busy||!current())return;
   if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
-  if(action==="save"&&isCloudflare&&(!model.value.trim().startsWith("@cf/")||/\/flux[.-]/i.test(model.value))){status.textContent="此入口不支持生图。请点「获取模型」选择 Cloudflare 文字模型。";return}
+  if(action==="save"&&isFixed&&!model.value){status.textContent="请点「获取模型」，从列表选择一个模型。";return}
   busy=true;for(const el of form.elements)el.disabled=true;
   status.textContent=action==="models"?"正在获取真实模型目录…":action==="save"?"正在测试所选模型…":"正在删除…";
   try{
@@ -5747,7 +5760,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
     select.replaceChildren();
     const placeholder=node("option","","请选择模型");placeholder.value="";select.append(placeholder);
     for(const id of data.models){const option=node("option","",id);option.value=id;select.append(option)}
-    select.hidden=false;select.value=data.models.includes(model.value)?model.value:"";status.textContent="取得 "+data.models.length+" 个模型 ID，也可手动填写。";
+    select.hidden=false;select.value=data.models.includes(model.value)?model.value:"";status.textContent=data.catalogOnly?"已列出官方模型；连接是否可用以「测试并保存」为准。":isFixed?"请选择模型，再点「测试并保存」。":"取得 "+data.models.length+" 个模型 ID，也可手动填写。";
    }else if(action==="save"||action==="delete"){
     if(data.connection){
      if(item)unavailableChatModels.delete(chatModelKey(item.provider,item.model));

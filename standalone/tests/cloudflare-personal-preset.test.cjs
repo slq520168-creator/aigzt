@@ -60,3 +60,25 @@ test('You.com model discovery sends only the personal key to its fixed API route
  assert.equal(f.req().payload.baseUrl,'https://api.you.com/v1');
  assert.equal(f.req().payload.protocol,'openai');assert.equal(f.req().payload.action,'models');
 });
+test('fixed providers use a real dropdown instead of asking people to type IDs',()=>{
+ const f=setup();f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,true);
+ assert.ok(f.get('label','选择模型'));
+ assert.equal(f.get('label','模型 ID'),undefined);
+ assert.ok(f.get('label','用途'));
+});
+test('Native Cloudflare image adapter sends one allowed request and validates actual image bytes',async()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const a=worker.indexOf('const CF_PERSONAL_FLUX='),b=worker.indexOf('async function listCustomModels',a);
+ let captured;
+ const result=new Function('fetch','customModelEndpoint','customModelError','verifiedTokenUsage','externalModelFailure',worker.slice(a,b)+';return {callCloudflarePersonalImage,exposeCustomModel}')(
+  async(url,init)=>{captured={url,init};return Response.json({success:true,result:{image:'/9j/4AAQSkZJRg=='}})},x=>x,(m,s)=>Object.assign(new Error(m),{status:s}),()=>null,()=>new Error('upstream'));
+ const row={protocol:'openai',base_url:'https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/v1',model_id:'@cf/black-forest-labs/flux-1-schnell'};
+ const data=await result.callCloudflarePersonalImage(row,'fixture-token','red square',200);
+ assert.equal(captured.url,row.base_url.replace(/\/v1$/,'/run/')+row.model_id);
+ assert.equal(captured.init.redirect,'error');
+ assert.equal(captured.init.headers.authorization,'Bearer fixture-token');
+ assert.deepEqual(JSON.parse(captured.init.body),{prompt:'red square',steps:4});
+ assert.deepEqual(data.images,['data:image/jpeg;base64,/9j/4AAQSkZJRg==']);
+ assert.equal(result.exposeCustomModel(row).outputImages,true);
+ await assert.rejects(result.callCloudflarePersonalImage({...row,model_id:'other'},'fixture','test',200));
+});
