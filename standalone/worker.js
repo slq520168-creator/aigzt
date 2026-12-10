@@ -295,7 +295,7 @@ async function rememberSuccessfulModel(env,userId,provider,model){
  ]);
 }
 function validModelIdentifier(id){
- return typeof id==="string"&&id.length>0&&id.length<=160&&/^[\w.:/\-\[\]一-龥]+$/.test(id);
+ return typeof id==="string"&&id.length>0&&id.length<=160&&(/^[\w.:/\-\[\]一-龥]+$/.test(id)||/^@cf\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+$/.test(id));
 }
 function normalizeModelPreference(input){
  const mode=input?.mode,provider=input?.provider,model=input?.model,title=input?.title;
@@ -1130,7 +1130,8 @@ const customModelError=(message,status=400,code)=>Object.assign(Error(message),{
 function customModelEndpoint(value,protocol){
  if(!["openai","anthropic"].includes(protocol))throw customModelError("请选择支持的 API 协议");
  let u;try{u=new URL(String(value||"").trim())}catch{throw customModelError("请填写官方 HTTPS API 地址")}
- const base=Object.hasOwn(CUSTOM_MODEL_ORIGINS,u.hostname)?CUSTOM_MODEL_ORIGINS[u.hostname][protocol==="anthropic"?1:0]:null;
+ const cfPath=protocol==="openai"&&u.hostname==="api.cloudflare.com"?u.pathname.match(/^\/client\/v4\/accounts\/([a-f0-9]{32})\/ai\/v1(?:\/(?:chat\/completions|models))?\/?$/):null;
+ const base=cfPath?"/client/v4/accounts/"+cfPath[1]+"/ai/v1":Object.hasOwn(CUSTOM_MODEL_ORIGINS,u.hostname)?CUSTOM_MODEL_ORIGINS[u.hostname][protocol==="anthropic"?1:0]:null;
  const path=u.pathname.replace(/\/+$/,""),method=protocol==="anthropic"?"/messages":"/chat/completions";
  if(u.protocol!=="https:"||u.username||u.password||u.port||u.search||u.hash||!base||!["",base,base+method,base+"/models"].includes(path))
   throw customModelError("该协议或地址不是已支持的官方 HTTPS 接口");
@@ -1204,6 +1205,16 @@ async function customModelAction(req,env,user){
  const plain=requireIndependentModelKey(env,key||await revealKey(env,user.id,provider,old.iv,old.ciphertext));
  const row={base_url:base,protocol,model_id:typeof b.model==="string"?b.model.trim():""};
  if(b.action==="models"){
+  if(base.startsWith("https://api.cloudflare.com/")){
+   const endpoint=base.replace(/\/v1$/,"/models/search")+"?task=Text%20Generation&per_page=100";
+   const res=await fetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+   if(!res.ok)throw await externalModelFailure(res,null);
+   const catalog=await res.json();
+   if(catalog.success!==true||!Array.isArray(catalog.result))throw customModelError("Cloudflare 未返回有效模型目录",502);
+   const models=[...new Set(catalog.result.filter(m=>m.task?.name==="Text Generation").map(m=>m.name).filter(m=>validModelIdentifier(m)&&m.startsWith("@cf/")))].slice(0,100);
+   if(!models.length)throw customModelError("未返回文字模型，可手动填写官方模型 ID 后测试");
+   return {ok:true,models};
+  }
   const catalog=await customUpstream(row,plain);
   const models=[...new Set((Array.isArray(catalog.data)?catalog.data:[]).map(m=>m?.id).filter(validModelIdentifier))].slice(0,500);
   if(!models.length)throw customModelError("未返回可用模型 ID，可手动填写后测试");
@@ -1211,7 +1222,7 @@ async function customModelAction(req,env,user){
  }
  const name=typeof b.name==="string"?b.name.trim():"";
  if(!name||name.length>64||/[\u0000-\u001f\u007f]/.test(name))throw customModelError("请输入 1 至 64 字的服务商名称");
- if(!validModelIdentifier(row.model_id)||isAudioOnlyModel(row.model_id))throw customModelError("请填写有效的文字模型 ID");
+ if(!validModelIdentifier(row.model_id)||isAudioOnlyModel(row.model_id)||base.startsWith("https://api.cloudflare.com/")&&!row.model_id.startsWith("@cf/"))throw customModelError("请填写有效的文字模型 ID；Cloudflare 仅支持 @cf/ 原生模型");
  if(b.confirmTest!==true)throw customModelError("请确认测试和调用可能消耗服务商额度");
  await ensureCustomModelSchema(env.DB);
  const id=provider||"custom-"+crypto.randomUUID().replaceAll("-","").slice(0,28);
