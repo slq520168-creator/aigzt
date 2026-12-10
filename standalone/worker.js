@@ -429,7 +429,10 @@ async function planNativeChatAttachments(env,provider,model,files){
   route="gemini";
  }else throw Object.assign(Error("当前所选模型的附件分析接口不支持该文件"),{code:"ATTACHMENT_UNSUPPORTED"});
  const parts=[];
- for(const file of files){
+ // Automatic attachments use bounded pairs of reads; preserve original order and bytes.
+ for(let offset=0;offset<files.length;offset+=(provider==="free"?2:1)){
+ const batch=files.slice(offset,offset+(provider==="free"?2:1));
+ const prepared=await Promise.all(batch.map(async file=>{
   const obj=await env.MEDIA.get(file.key);
   if(!obj||obj.size!==file.size)throw Error("附件不存在或已变化，请重新选择");
   const bytes=new Uint8Array(await obj.arrayBuffer());
@@ -441,7 +444,9 @@ async function planNativeChatAttachments(env,provider,model,files){
   }
   if(file.type==="application/pdf"&&!String.fromCharCode(...bytes.slice(0,1024)).includes("%PDF-"))throw Error("PDF文件格式无效");
   const data="data:"+actualType+";base64,"+(typeof bytes.toBase64==="function"?bytes.toBase64():toB64(bytes));
-  parts.push(file.type==="application/pdf"?{type:"file",file:{filename:file.name,file_data:data}}:{type:"image_url",image_url:{url:data}});
+  return file.type==="application/pdf"?{type:"file",file:{filename:file.name,file_data:data}}:{type:"image_url",image_url:{url:data}};
+ }));
+ parts.push(...prepared);
  }
  return {provider:route,model:selected,parts,candidates,groqCandidate,visionOnly};
 }
