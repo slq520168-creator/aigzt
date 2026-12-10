@@ -58,3 +58,13 @@ test("Cloudflare text and verified Flux appear in personal composer without leak
  const allowed=new Function("S","connected","retiredVideoModel","unavailableChatModel","allModels","modelRoute",block("function modeModelAllowed","function modeCandidate")+";return modeModelAllowed")(S,()=>true,()=>false,()=>false,()=>[cloudText,cloudImage,publicImage],m=>m.provider);
  assert.equal(allowed(cloudImage.provider,cloudImage.id),true);assert.equal(allowed(publicImage.provider,publicImage.id),false);
 });
+test("verified Workers AI models show the bundled Cloudflare mark rather than the model author's mark",()=>{
+ const id="custom-"+"a".repeat(28),S={savedProviders:{[id]:{custom:true,verified:true,baseUrl:"https://api.cloudflare.com/client/v4/accounts/"+"1".repeat(32)+"/ai/v1"}}};
+ const brand=new Function("S","customProviderId","domesticGroupFor","russianGroupFor","modelRoute",block("function modelBrand(m)","function modelBrandMark")+";return modelBrand")(S,p=>p===id,()=>null,()=>null,m=>m.provider);
+ assert.equal(brand({provider:id,id:"@cf/openai/gpt-oss-20b"}),"cloudflare");
+ assert.equal(brand({provider:id,id:"@cf/black-forest-labs/flux-1-schnell"}),"cloudflare");
+ assert.equal(brand({provider:"openai",id:"gpt-4.1"}),"openai");
+ const svg=new Function(block("const BUNDLED_BRAND_SVGS=","function bundledBrandURL")+";return BUNDLED_BRAND_SVGS")();
+ assert.match(svg["developers.cloudflare.com"],/<title>Cloudflare<\/title>/);
+ assert.match(block("function providerLogo","function modelBrand(m)"),/compactBrand\("developers\.cloudflare\.com","Cloudflare Workers AI"\)/);
+});

@@ -606,6 +606,7 @@ function cloneLocalModelBrand(source){
  return logo;
 }
 function providerLogo(p){
+ if(p==="cloudflare")return compactBrand("developers.cloudflare.com","Cloudflare Workers AI");
  if(["free","auto","freepool"].includes(p))return brandMark(SITE_BRAND_ICON,"IM",true);
  if(Object.hasOwn(OFFICIAL_MODEL_MARKS,p))return brandMark(OFFICIAL_MODEL_MARKS[p],providerLabel(p));
  const source=LOCAL_BRANDS[p]&&document.querySelector('#homeAiBrands [data-brand="'+LOCAL_BRANDS[p]+'"] svg');
@@ -613,6 +614,9 @@ function providerLogo(p){
  const url=bundledBrandURL(p);return url?brandMark(url,providerLabel(p)):compactBrand(PROVIDER_BRAND_DOMAINS[p],providerLabel(p));
 }
 function modelBrand(m){
+ // For a verified Workers AI connection, show the billing/connection provider, not just the model author.
+ const saved=customProviderId(m.provider)?S.savedProviders[m.provider]:null;
+ if(saved?.custom&&saved.verified&&saved.baseUrl?.startsWith("https://api.cloudflare.com/"))return "cloudflare";
  const identity=[m.sharedModel,m.id,m.name,m.author].filter(Boolean).join(" ").toLowerCase();
  const rules=[["claude",/claude|anthropic/],["openai",/\bgpt[-_ ]|openai\/|\bo[1-9](?:[-_ ]|$)/],["gemini",/gemini|google\//],["grok",/grok|x-ai\//],["deepseek",/deepseek/],["qwen",/qwen|tongyi/],["kimi",/kimi|moonshot/],["meta",/llama|meta-llama/],["xiaomi",/\bmimo[-_ ]|xiaomi/],["zhipu",/\bglm[-_ ]|zhipu/],["minimax",/minimax/],["doubao",/doubao|bytedance-seed/],["longcat",/longcat/],["stepfun",/stepfun|\bstep[-_]/]];
  const group=domesticGroupFor(m);const authors=[["gemma",/\bgemma[-_ ]|google\/gemma/],["sambanova",/sambanova/],["mistral",/mistral|mixtral/],["cohere",/cohere|command-r/],["nvidia",/nvidia|nemotron/],["perplexity",/perplexity|sonar/],["huggingface",/huggingface|hugging-face/]];return rules.find(([,pattern])=>pattern.test(identity))?.[0]||group?.api||group?.id||authors.find(([,pattern])=>pattern.test(identity))?.[0]||russianGroupFor(m)?.id||modelRoute(m);
