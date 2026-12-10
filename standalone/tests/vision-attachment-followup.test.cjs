@@ -43,3 +43,47 @@ test("provider-only text removes confirmed image reference lines; keeps typed te
  assert.equal(strip("请描述图片\n"+link(first)+"\n"+pdf,new Set([first])),"请描述图片\n"+pdf);
  assert.equal(strip("原有文字没有变化",new Set()),"原有文字没有变化");
 });
+
+const retryBranch=source.split("\n").find(line=>line.includes("!deepCtx&&!emitted&&")&&line.includes("e.safeRetry=true"));
+assert.ok(retryBranch,"chat failure retry branch must exist");
+const classify=new Function("e","provider","nativePlan","emitted","deepCtx",retryBranch+";return e.safeRetry===true");
+test("auto vision can explicitly retry pre-output transport failures, but no other mode or partial reply changes",()=>{
+ for(const code of ["UPSTREAM_NETWORK","UPSTREAM_ERROR"]){
+  assert.equal(classify({code},"free",{visionOnly:true},false,null),true);
+  assert.equal(classify({code},"free",{visionOnly:true},true,null),false);
+  assert.equal(classify({code},"free",null,false,null),false);
+  assert.equal(classify({code},"free",{visionOnly:false},false,null),false);
+  assert.equal(classify({code},"openrouter",{visionOnly:true},false,null),false);
+  assert.equal(classify({code},"openai",{visionOnly:true},false,null),false);
+ }
+});
+test("explicit retry of an interrupted auto vision request reuses the original receipt, message and attachments",async()=>{
+ const create=new Function(source.replace("__HTML__",'""').replace("__CSS__",'""').replace("__CLIENT__",'""').replace("__LOCAL_MODEL_ASSETS__","{}").replace("export default {","const worker={")+"\nreturn reservedSubmission");
+ const reserve=create();
+ let receipt=null,insertions=0,attempts=0;
+ const env={DB:{async batch(){return []},prepare(sql){return {bind(...args){return {
+  async first(){return receipt},
+  async run(){
+   if(sql.includes("INSERT INTO imai_request_receipts")){insertions++;receipt={fingerprint:args[2],state:"pending",result_json:null,created_at:args[3]};}
+   if(sql.includes("SET state='pending'")){assert.equal(receipt.state,"retryable");receipt.state="pending";}
+   if(sql.includes("SET state='retryable'")){receipt.state="retryable";receipt.result_json=args[0];}
+   if(sql.includes("SET state='complete'")){receipt.state="complete";receipt.result_json=args[0];}
+   return {meta:{changes:1}};
+  }
+ }}}}}};
+ const user={id:"owner"},savedTurn={chatId:"prior-chat",userMessageId:"image-message"};
+ const body={provider:"free",model:"free:auto",chatMode:"auto",requestId:"abcdef00-aaaa-4aaa-aaaa-aaaaaaaaaaa1",attachments:[first,second],message:"比较两张图"};
+ const request=(b=body)=>new Request("https://example.test/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(b)});
+ await assert.rejects(reserve(request(),env,user,"chat",async (mark,saved,payload)=>{
+  attempts++;assert.equal(saved,null);assert.deepEqual(payload.attachments,body.attachments);mark();
+  const e=Object.assign(Error("服务商回复中断"),{code:"UPSTREAM_NETWORK",savedTurn});
+  classify(e,"free",{visionOnly:true},false,null);
+  throw e;
+ }),{code:"SAVED_RETRYABLE"});
+ assert.equal(attempts,1);
+ await assert.rejects(reserve(request({...body,attachments:[first]}),env,user,"chat",async()=>{throw Error("must not submit changed inputs")}),{code:"REQUEST_CONFLICT"});
+ const result=await reserve(request(),env,user,"chat",async (_mark,saved,payload)=>{attempts++;assert.deepEqual(saved,savedTurn);assert.deepEqual(payload.attachments,body.attachments);return {...saved,ok:true,reply:"fixture"}});
+ assert.equal(result.userMessageId,savedTurn.userMessageId);
+ const replay=await reserve(request(),env,user,"chat",async()=>{throw Error("must not submit a completed request")});
+ assert.equal(replay.replayed,true);assert.equal(attempts,2);assert.equal(insertions,1);
+});
