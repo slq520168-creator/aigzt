@@ -1207,10 +1207,13 @@ async function customModelAction(req,env,user){
  if(b.action==="models"){
   if(base.startsWith("https://api.cloudflare.com/")){
    const endpoint=base.replace(/\/v1$/,"/models/search")+"?task=Text%20Generation&per_page=100";
-   const res=await fetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+   let res;
+   try{res=await fetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)})}
+   catch(e){throw customModelError(e?.name==="TimeoutError"?"Cloudflare 模型目录响应超时":"无法取得 Cloudflare 模型目录",503,"UPSTREAM_NETWORK")}
+   if(res.status===401||res.status===403)throw customModelError("Cloudflare 拒绝授权：请核对账号 ID 与 API Token 是否属于同一账号，以及 Token 的 Workers AI 权限",400,"UPSTREAM_AUTH");
    if(!res.ok)throw await externalModelFailure(res,null);
-   const catalog=await res.json();
-   if(catalog.success!==true||!Array.isArray(catalog.result))throw customModelError("Cloudflare 未返回有效模型目录",502);
+   const catalog=await res.json().catch(()=>null);
+   if(catalog?.success!==true||!Array.isArray(catalog.result))throw customModelError("Cloudflare 未返回有效模型目录",502);
    const models=[...new Set(catalog.result.filter(m=>m.task?.name==="Text Generation").map(m=>m.name).filter(m=>validModelIdentifier(m)&&m.startsWith("@cf/")))].slice(0,100);
    if(!models.length)throw customModelError("未返回文字模型，可手动填写官方模型 ID 后测试");
    return {ok:true,models};

@@ -637,9 +637,11 @@ function renderProviderPicker(){
    b.append(providerLogo(id),info);b.addEventListener("click",()=>{select.value=id;picker.open=false;refreshKeyPanel()});grid.append(b);
   }
   if(kind==="third"&&keyPanelScope==="personal"){
-   const b=node("button","provider-picker-option");b.type="button";
-   const info=node("span","provider-picker-info");info.append(node("strong","","Cloudflare Workers AI"));
-   b.append(brandMark(bundledBrandURL("developers.cloudflare.com"),"Cloudflare"),info);b.onclick=openCloudflareProviderPanel;grid.append(b);
+   for(const [preset,label,domain] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com"],["you","You.com","you.com"]]){
+    const b=node("button","provider-picker-option");b.type="button";
+    const info=node("span","provider-picker-info");info.append(node("strong","",label));
+    b.append(compactBrand(domain,label),info);b.onclick=()=>openFixedProviderPanel(preset);grid.append(b);
+   }
   }
   list.append(heading,grid);
  }
@@ -894,7 +896,7 @@ async function fetchMe(){
  try{
   const v=await api("/api/me",undefined,8000);if(epoch!==accountFetchEpoch)return;
   const old=String(S.user?.id||""),owner=String(v.user?.id||"");
-  if(old!==owner){closeCustomModelEditor();resetCloudflareProviderPanel();++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
+  if(old!==owner){closeCustomModelEditor();resetFixedProviderPanel();++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
   S.user=v.user;syncChatToolsOwner();S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;S.voiceMeloConfigured=v.voiceMeloConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();if(owner){void fetchChats()}}setAuthUI();
   restoreChatModelSelection();chatModelPreferenceReady=true;updateModelTitle();void loadModelHistory();
   if(owner){void hydrateModelPreferences(owner);if(!S.connectionsLoaded)void fetchConnections();if($("modelDialog").open)void syncCatalogFavorites("models");if(S.freeToolsMode)void syncCatalogFavorites("tools")}
@@ -5674,20 +5676,20 @@ function renderCustomModelEditor(scope){
  add.onclick=()=>openCustomModelEditor();
  root.append(add);
 }
-function resetCloudflareProviderPanel(){
- const root=$("keyCloudflareEditor");if(!root)return;
+function resetFixedProviderPanel(){
+ const root=$("keyFixedProviderEditor");if(!root)return;
  root.replaceChildren();delete root.dataset.editing;root.hidden=true;$("keyForm").hidden=false;
 }
-function openCloudflareProviderPanel(){
+function openFixedProviderPanel(preset){
  if(keyPanelScope!=="personal")return;
- const root=$("keyCloudflareEditor");
+ const root=$("keyFixedProviderEditor");
  $("keyForm").hidden=true;root.hidden=false;
- openCustomModelEditor(null,false,true,root);
+ openCustomModelEditor(null,false,preset,root);
 }
-function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=false,root=$("customModelEditor")){
- const owner=S.user?.id,inProviderPanel=root.id==="keyCloudflareEditor";
+function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root=$("customModelEditor")){
+ const owner=S.user?.id,inProviderPanel=root.id==="keyFixedProviderEditor";
  if(root.hidden)return;
- if(!owner){if(inProviderPanel){resetCloudflareProviderPanel();$("keyStatus").textContent="请先登录，再添加个人模型。";return}const old=root.querySelector(".hint");if(!old)root.append(node("p","hint","请先登录，再添加个人模型。"));return}
+ if(!owner){if(inProviderPanel){resetFixedProviderPanel();$("keyStatus").textContent="请先登录，再添加个人模型。";return}const old=root.querySelector(".hint");if(!old)root.append(node("p","hint","请先登录，再添加个人模型。"));return}
  root.replaceChildren();root.dataset.editing=item?.provider||"new";
  const form=node("form","custom-model-form"),heading=node("strong","",item?"编辑模型":"添加模型"),fields=node("div","custom-model-fields"),actions=node("div","custom-model-actions");
  const status=node("p","hint");status.setAttribute("role","status");
@@ -5696,14 +5698,21 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
  };
  const cloudflareBase="https://api.cloudflare.com/client/v4/accounts/";
  const savedAccount=String(item?.baseUrl||"").match(/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([a-f0-9]{32})\/ai\/v1$/)?.[1];
- const isCloudflare=cloudflarePreset||Boolean(savedAccount);
+ const isCloudflare=fixedPreset===true||fixedPreset==="cloudflare"||Boolean(savedAccount);
+ const isYou=fixedPreset==="you"||item?.baseUrl==="https://api.you.com/v1"&&item?.protocol==="openai";
+ const isFixed=isCloudflare||isYou;
  let name,url,protocol,account;
- if(isCloudflare){
-  heading.textContent="Cloudflare Workers AI";
-  const official=node("a","outline","去 Cloudflare 获取密钥");
-  official.href="https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai";official.target="_blank";official.rel="noopener noreferrer";
-  fields.append(official,node("p","hint","在官方页面点 Use REST API，复制 Account ID 和 API Token。"));
-  account=field("账号 ID","text",savedAccount,"粘贴 Cloudflare Account ID");account.required=true;account.maxLength=32;account.pattern="[A-Fa-f0-9]{32}";account.autocapitalize="none";account.spellcheck=false;
+ if(isFixed){
+  heading.textContent=isCloudflare?"Cloudflare Workers AI":"You.com";
+  const official=node("a","outline",isCloudflare?"去 Cloudflare 获取密钥":"去 You.com 获取密钥"),mcp=node("a","outline","MCP 链接");
+  official.href=isCloudflare?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":"https://you.com/platform/api-keys";
+  mcp.href=isCloudflare?"https://mcp.cloudflare.com/mcp":"https://api.you.com/mcp";
+  for(const link of [official,mcp]){link.target="_blank";link.rel="noopener noreferrer"}
+  fields.append(official,mcp);
+  if(isCloudflare){
+   fields.append(node("p","hint","在官方页面点 Use REST API，复制 Account ID 和 API Token。"));
+   account=field("账号 ID","text",savedAccount,"粘贴 Cloudflare Account ID");account.required=true;account.maxLength=32;account.pattern="[A-Fa-f0-9]{32}";account.autocapitalize="none";account.spellcheck=false;
+  }
  }else{
   name=field("服务商名称","text",item?.name,"如 You.com");name.required=true;name.maxLength=64;
   url=field("API 地址","url",item?.baseUrl,"https://api.you.com/v1");url.required=true;url.maxLength=240;url.autocapitalize="none";url.spellcheck=false;
@@ -5715,17 +5724,17 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
  const model=field("模型 ID","text",item?.model,"可自动获取或手动填写");model.required=true;model.maxLength=160;model.autocapitalize="none";model.spellcheck=false;
  const select=node("select");select.hidden=true;select.setAttribute("aria-label","选择已获取的模型");model.parentElement.append(select);
  select.onchange=()=>{if(select.value)model.value=select.value};
- const invalidate=()=>{select.hidden=true;select.replaceChildren()};(account||url).addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
+ const invalidate=()=>{select.hidden=true;select.replaceChildren()};(account||url)?.addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
  const button=(title,type="button",cls="outline")=>{const x=node("button",cls,title);x.type=type;actions.append(x);return x};
  const discover=button("获取模型"),save=button("测试并保存","submit","primary"),cancel=button("取消"),remove=item?button("删除"):null;
  const note=node("p","hint",isCloudflare?"此处只接文字模型。点「获取模型」选择；测试可能消耗你的 Cloudflare 额度。":"仅支持已登记的官方 HTTPS API。测试会发送一条简短消息，测试和使用均可能消耗你在服务商的额度。");
  form.append(heading,fields,note,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  let busy=false,confirmDelete=false;
- const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isCloudflare?(item?.name||"Cloudflare Workers AI"):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":url.value.trim(),protocol:isCloudflare?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim()});
+ const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isFixed?(item?.name||(isCloudflare?"Cloudflare Workers AI":"You.com")):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":isYou?"https://api.you.com/v1":url.value.trim(),protocol:isFixed?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim()});
  const request=async(action)=>{
   if(busy||!current())return;
-  if(action!=="delete"&&(!(account||url).reportValidity()||(!item&&!key.value.trim()))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":"请填写有效的 API 地址和该服务商的 API Key。";return}
+  if(action!=="delete"&&((account||url)?.reportValidity()===false||(!item&&!key.value.trim()))){status.textContent=isCloudflare?"请填写 Cloudflare 账号 ID 和 API Token。":isYou?"请填写 You.com Inference Router 的 API Key。":"请填写有效的 API 地址和该服务商的 API Key。";return}
   if(action==="save"&&isCloudflare&&(!model.value.trim().startsWith("@cf/")||/\/flux[.-]/i.test(model.value))){status.textContent="此入口不支持生图。请点「获取模型」选择 Cloudflare 文字模型。";return}
   busy=true;for(const el of form.elements)el.disabled=true;
   status.textContent=action==="models"?"正在获取真实模型目录…":action==="save"?"正在测试所选模型…":"正在删除…";
@@ -5750,7 +5759,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
      delete S.savedProviders[item.provider];delete S.connected[item.provider];
      if(S.provider===item.provider)restoreSuccessfulMode("personal");
     }
-    if(current()){if(inProviderPanel){resetCloudflareProviderPanel();if(keyBackPage==="modelDialog")backDialog("keyDialog");else $("keyStatus").textContent="模型已保存，可在个人模式选择。"}else closeCustomModelEditor()}
+    if(current()){if(inProviderPanel){resetFixedProviderPanel();if(keyBackPage==="modelDialog")backDialog("keyDialog");else $("keyStatus").textContent="模型已保存，可在个人模式选择。"}else closeCustomModelEditor()}
     refreshSourceChips();if($("modelDialog").open)renderModels();
     if($("modelDialog").open&&!root.hidden){const message=node("p","hint",action==="save"?"模型已保存，可在个人模式选择。":"模型已删除。");message.setAttribute("role","status");root.append(message)}
     invalidateUsageOverview(owner);
@@ -5760,7 +5769,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,cloudflarePreset=fals
  };
  discover.onclick=()=>void request("models");
  form.onsubmit=e=>{e.preventDefault();void request("save")};
- cancel.onclick=()=>{if(inProviderPanel)resetCloudflareProviderPanel();else{closeCustomModelEditor();renderCustomModelEditor("personal")}};
+ cancel.onclick=()=>{if(inProviderPanel)resetFixedProviderPanel();else{closeCustomModelEditor();renderCustomModelEditor("personal")}};
  if(remove)remove.onclick=()=>{
   if(!confirmDelete){confirmDelete=true;remove.textContent="确认删除";status.textContent="删除后，该自定义模型将不能再调用，历史聊天和用量记录仍保留。";return}
   void request("delete");
@@ -5975,7 +5984,7 @@ function openModels(preserveFilter=false,modeScope=null){
 }
 function openKeyPanel(provider,backPage=null){
  keyBackPage=backPage;keyPanelScope=backPage==="modelDialog"?(composerCatalogMode||selectedChatMode):"personal";
- resetCloudflareProviderPanel();$("providerPicker").open=false;
+ resetFixedProviderPanel();$("providerPicker").open=false;
  if(typeof provider==="string"&&$("keyProvider").querySelector('option[value="'+provider+'"]'))$("keyProvider").value=provider;
  else $("keyProvider").value="openai";
  if(S.user&&!S.connectionsLoaded){
@@ -6696,7 +6705,7 @@ function wire(){
  $("drawCancel").addEventListener("click",stopDrawBatch);
  drawPrefs();wireImageViewer();
  // Closing the page must not cancel a task or delete images; cancellation is explicit via drawCancel.
- $("keyDialog").addEventListener("close",()=>{if(!$("keyDialog").open){resetCloudflareProviderPanel();keyBackPage=null;homeBrandBinding=null}});
+ $("keyDialog").addEventListener("close",()=>{if(!$("keyDialog").open){resetFixedProviderPanel();keyBackPage=null;homeBrandBinding=null}});
  if(VOICE_CHAT_ENABLED)voiceWire();
  wireDictation();wireReplyLevel();wireChatScrollArrows();
 }

@@ -40,8 +40,23 @@ test('manual providers stay available from the original add button',()=>{
 });
 test('Workers AI is a provider card in the existing Add Model dialog, not a duplicate at the bottom',()=>{
  const html=readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
- assert.match(html,/<dialog id="keyDialog"[\s\S]*?<\/form>\s*<section id="keyCloudflareEditor"[^>]*hidden/);
+ assert.match(html,/<dialog id="keyDialog"[\s\S]*?<\/form>\s*<section id="keyFixedProviderEditor"[^>]*hidden/);
  const picker=source.slice(source.indexOf('function renderProviderPicker()'),source.indexOf('function connected(p)'));
- assert.match(picker,/kind==="third"&&keyPanelScope==="personal"[\s\S]*?"Cloudflare Workers AI"[\s\S]*?openCloudflareProviderPanel/);
+ assert.match(picker,/kind==="third"&&keyPanelScope==="personal"[\s\S]*?"Cloudflare Workers AI"[\s\S]*?openFixedProviderPanel/);
  const f=setup();f.renderCustomModelEditor('personal');assert.equal(f.get('button','Cloudflare Workers AI'),undefined);
+});
+test('You.com has a fixed provider preset and both providers preserve their official MCP endpoints',()=>{
+ const f=setup();f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,'you');
+ assert.match(f.get('a','去 You.com 获取密钥').href,/^https:\/\/you\.com\/platform/);
+ assert.equal(f.get('label','API 地址'),undefined);
+ assert.equal(f.get('label','账号 ID'),undefined);
+ assert.equal(f.get('a','MCP 链接').href,'https://api.you.com/mcp');
+ f.openCustomModelEditor(null,false,true);
+ assert.equal(f.get('a','MCP 链接').href,'https://mcp.cloudflare.com/mcp');
+});
+test('You.com model discovery sends only the personal key to its fixed API route',async()=>{
+ const f=setup();f.renderCustomModelEditor('personal');f.openCustomModelEditor(null,false,'you');
+ f.get('label','API Key').children[0].value='fixture-token';f.get('button','获取模型').onclick();await Promise.resolve();
+ assert.equal(f.req().payload.baseUrl,'https://api.you.com/v1');
+ assert.equal(f.req().payload.protocol,'openai');assert.equal(f.req().payload.action,'models');
 });
