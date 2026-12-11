@@ -731,6 +731,7 @@ async function fetchConnections(){
  })();
  return flight.promise;
 }
+function groqModerationModel(provider,id){return provider==="groq"&&["openai/gpt-oss-safeguard-20b","meta-llama/llama-prompt-guard-2-86m","meta-llama/llama-prompt-guard-2-22m","meta-llama/llama-guard-4-12b"].includes(id)}
 function isFreeModel(provider,model){
  if(provider==="site-gemini")return model==="gemini-3.5-flash-lite";
  if(provider==="free")return true;
@@ -3658,7 +3659,7 @@ function pickModeModel(mode,records,allowed,freeChoice=()=>false){
  return candidates.sort((a,b)=>b.at-a.at)[0]||null;
 }
 function modeModelAllowed(provider,model){
- if(cloudflarePaidOnly(provider,model))return false;
+ if(cloudflarePaidOnly(provider,model)||groqModerationModel(provider,model))return false;
  if(!provider||provider==="free"||provider==="replicate"||!model||!connected(provider)||retiredVideoModel(provider,model)||unavailableChatModel(provider,model))return false;
  const known=allModels().find(m=>modelRoute(m)===provider&&m.id===model);
  return !known||known.type==="text"||known.custom===true&&known.type==="image"&&known.outputImages===true&&S.savedProviders[provider]?.verified===true;
@@ -3916,7 +3917,7 @@ function renderQuickModels(){
    const label=node("span","quick-model-label");
    const display=m.id;
    const name=node("span","",display);name.title=m.id;
-   const subtitle=scope==="personal"?quickPersonalModelSubtitle(providerLabel(modelRoute(m)),status.label):[providerLabel(modelRoute(m)),m.catalogOnly&&status.linked?"账号已连接 · 模型未单独测试":status.label,m.custom&&m.outputImages?"文生图":"",status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
+   const subtitle=scope==="personal"?quickPersonalModelSubtitle(providerLabel(modelRoute(m)),status.label)+(modelRoute(m)==="openrouter"?" · 需账户额度":""):[providerLabel(modelRoute(m)),m.catalogOnly&&status.linked?"账号已连接 · 模型未单独测试":status.label,m.custom&&m.outputImages?"文生图":"",status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
    label.append(name,node("small","quick-model-meta",subtitle));
    button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
    const badges=node("span","quick-model-badges");
@@ -4016,7 +4017,7 @@ function acceptGeminiRoute(){
  return true;
 }
 function setModel(row){
- if(cloudflarePaidOnly(modelRoute(row),row.id))return;
+ if(cloudflarePaidOnly(modelRoute(row),row.id)||groqModerationModel(modelRoute(row),row.id))return;
  if(row.type==="video"||retiredVideoModel(row.provider,row.id)||catalogModeRestriction(row))return;
  if(row.provider==="replicate"){chooseReplicateImage();return}
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
@@ -4919,7 +4920,7 @@ function chatResponseError(details,message){
  });
 }
 function confirmedChatModelRate(error){
- return error?.upstreamStatus===429&&["RATE_LIMIT","UPSTREAM_RATE_LIMIT"].includes(error.code)&&!["site","internal","github"].includes(error.retrySource);
+ return [429,413].includes(error?.upstreamStatus)&&["RATE_LIMIT","UPSTREAM_RATE_LIMIT"].includes(error.code)&&!["site","internal","github"].includes(error.retrySource);
 }
 function retryModelMatches(payload,mode,provider,model){
  if(!payload||payload.chatMode==="auto"||payload.agent||payload.deepWork||payload.mode==="image")return true;
@@ -5308,6 +5309,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
+ if(submittedMode==="text"&&requestChatMode!=="auto"&&groqModerationModel(requestProvider,requestModel)){flashError("此模型专用于内容审核，请选择对话模型");openModels(false,requestChatMode);return}
  if(submittedMode==="text"&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
   if(requestChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return;
   if(S.provider!=="site-gemini"&&!S.connectionsLoaded&&!connected(S.provider)){
@@ -5494,6 +5496,21 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    });
    choose.append(node("span","","切换模型"));
    status.append(node("span","","原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)),choose);bubble.append(status);return;
+  }
+  const routerBilling=requestProvider==="openrouter"&&e?.upstreamStatus===402&&["BILLING","BILLING_LIMIT","QUOTA"].includes(e.code);
+  const wrongTask=e?.code==="MODEL_TASK_MISMATCH";
+  if(!workTurn&&submittedMode==="text"&&requestChatMode!=="auto"&&(routerBilling||wrongTask)){
+   const choose=messageTool("sliders",routerBilling?"查看免费模型":"选择对话模型",()=>{
+    if(S.busy||S.user?.id!==mediaOwner||!sentRow.isConnected)return;
+    const input=$("prompt");
+    if((input.value.trim()||S.attachments.length)&&!confirm("恢复本轮消息会替换当前未发送草稿，继续吗？"))return;
+    input.value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft();
+    openModels(false,routerBilling?"free":requestChatMode);
+   });
+   choose.append(node("span","",routerBilling?"查看免费模型":"选择对话模型"));
+   status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);
+   status.append(node("span","",routerBilling?"OpenRouter 拒绝本次计费请求，原消息已保留。":"此模型专用于内容审核，原消息已保留。"),choose);
+   bubble.append(status);flashError("");return;
   }
   const retry=messageTool("refresh-cw",automaticTurn?"继续":isImageMessage?"重新作图":"重试",async()=>{
    if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
@@ -5790,13 +5807,13 @@ function allModels(){
   if(!image&&m.type!=="text")continue;
   index.set(provider+"\0"+id,{...m,provider,id,name:image?CF_IMAGE_TIERS[id].label:m.name||id,type:image?"image":"text",outputImages:image,custom:true,ownKey:true,free:false,catalogOnly:saved.model!==id});
  }
- return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id)&&!cloudflarePaidOnly(m.provider,m.id));
+ return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id)&&!cloudflarePaidOnly(m.provider,m.id)&&!groqModerationModel(modelRoute(m),m.id));
 }
 function hasFreeAccess(m){return m.free===true||m.freeTier===true}
 function modelCatalogScope(m){const route=modelRoute(m);return route==="free"?"auto":personalFreeChoice(route,m.id)?"free":"personal"}
 function catalogModeRestriction(m){const mode=modelCatalogScope(m);return mode===(composerCatalogMode||selectedChatMode)?"":mode==="auto"?"自动模式":mode==="free"?"自由模式":"个人模式"}
 function modelMatches(m,favoriteRank=null){
- if(cloudflarePaidOnly(modelRoute(m),m.id))return false;
+ if(cloudflarePaidOnly(modelRoute(m),m.id)||groqModerationModel(modelRoute(m),m.id))return false;
  if(m.type==="video"||retiredVideoModel(m.provider,m.id)||catalogModeRestriction(m))return false;
  const route=modelRoute(m);
  const query=S.query.trim().toLowerCase();
@@ -6116,7 +6133,7 @@ function renderModels(){
   const row=node("div","model-row"+(selected?" selected":"")),info=node("div","model-info"),title=node("strong","",item.name||item.id);
   if(selected){row.setAttribute("aria-current","true");row.setAttribute("aria-label","当前聊天模型："+(item.name||item.id))}
   const saved=S.savedProviders[via],verified=!!saved?.verified,blocked=unavailableChatModel(via,item.id),rank=ranks.get(item);
-  const priceLabel=item.siteProvided?"站点免费":item.freeTier?"个人免费":item.free===true?"限额免费":via==="openrouter"&&item.inputPrice!=null&&item.outputPrice!=null?"付费":"按账号";
+  const priceLabel=item.siteProvided?"站点免费":via==="openrouter"?(isFreeModel(via,item.id)?"限额免费":"需账户额度"):item.freeTier?"个人免费":item.free===true?"限额免费":"按账号";
   title.replaceChildren(modelLogo(item),node("span","model-name",item.name||item.id));const line=node("div","model-compact-line"),status=modelListStatus(item);
   line.append(node("span","",priceLabel+" · "),node("span",status.linked?"model-linked":"",status.label));
   if(scope!=="auto"){line.prepend(node("span","",providerLabel(via)+" · "));if(status.usedAt)line.append(node("span",""," · 已用过"))}

@@ -46,7 +46,7 @@ test('Cloudflare paid-only models are excluded from the catalogue and cannot reu
  assert.match(worker,/CF_PAID_ONLY_MODELS\.has\(row\.model_id\)/);
  const client=fs.readFileSync('standalone/client.js','utf8');
  assert.match(client,/!cloudflarePaidOnly\(m\.provider,m\.id\)/);
- assert.match(client,/if\(cloudflarePaidOnly\(provider,model\)\)return false/);
+ assert.match(client,/if\(cloudflarePaidOnly\(provider,model\)\|\|groqModerationModel\(provider,model\)\)return false/);
 });
 test('Cloudflare nested and string error codes preserve actual reason without guessing a balance',()=>{
  const classify=new Function(snippet('function classifyModelFailure','async function externalModelFailure')+';return classifyModelFailure')();
@@ -72,7 +72,7 @@ test('Cloudflare favorites and image options reuse existing verified credentials
  const S={savedProviders:{'custom-one':saved},connected:{},freeModels:[],sharedFreeModels:[],remoteModels:[],freeTierModels:[]};
  const tiers={'@cf/a/image':{label:'Image'},'@cf/a/image2':{label:'Image 2'}};
  const favorites=[{model:{provider:'custom-one',id:'@cf/a/favorite',type:'text'}},{model:{provider:'custom-one',id:'@cf/a/paid',type:'text'}},{model:{provider:'missing',id:'@cf/a/old',type:'text'}}];
- const result=new Function('S','CF_IMAGE_TIERS','fixedPersonalCatalogKind','readFavorites','cloudflarePaidOnly','cloudflareCatalogImage','retiredVideoModel',client.slice(start,end)+';return allModels()')(S,tiers,s=>s?.verified?'cloudflare':'',()=>favorites,(p,id)=>id==='@cf/a/paid',(p,id)=>Object.hasOwn(tiers,id),()=>false);
+ const result=new Function('S','CF_IMAGE_TIERS','fixedPersonalCatalogKind','readFavorites','cloudflarePaidOnly','cloudflareCatalogImage','retiredVideoModel','modelRoute','groqModerationModel',client.slice(start,end)+';return allModels()')(S,tiers,s=>s?.verified?'cloudflare':'',()=>favorites,(p,id)=>id==='@cf/a/paid',(p,id)=>Object.hasOwn(tiers,id),()=>false,m=>m.provider,()=>false);
  assert.equal(result.filter(m=>m.provider==='custom-one'&&m.outputImages).length,2);
  assert.equal(result.find(m=>m.id==='@cf/a/favorite').catalogOnly,true);
  assert.ok(!result.some(m=>m.id==='@cf/a/paid'||m.id==='@cf/a/old'));
@@ -89,4 +89,15 @@ test('Cloudflare 4006 quota rejection is not a capacity or paid-plan error',()=>
  assert.equal(classify(403,{errors:[{code:5035}]},'cloudflare-workers-ai').code,'MODEL_PAID_PLAN');
  assert.notEqual(classify(429,{error:{code:4006}},'openrouter').code,'QUOTA');
  const client=fs.readFileSync('standalone/client.js','utf8');assert.match(client,/cloudflareQuota\?"Cloudflare 免费额度暂不可用。原消息已保留"/);
+});
+
+test('Groq moderation models are not presented as chat models and rate limits are not context failures',()=>{
+ const model=new Function(snippet('function groqModerationModel','function isAudioOnlyModel')+';return groqModerationModel')();
+ assert.equal(model('groq','openai/gpt-oss-safeguard-20b'),true);assert.equal(model('groq','openai/gpt-oss-20b'),false);
+ const classify=new Function(snippet('function classifyModelFailure','async function externalModelFailure')+';return classifyModelFailure')();
+ assert.equal(classify(413,{error:{message:'Request too large on tokens per minute (TPM)'}},'groq').code,'RATE_LIMIT');
+ assert.equal(classify(413,{error:{message:'maximum context length exceeded'}},'groq').code,'CAPACITY');
+ assert.equal(classify(413,{},'groq').code,'UPSTREAM_ERROR');
+ assert.match(worker,/if\(classified413\)throw classified413/);
+ const client=fs.readFileSync('standalone/client.js','utf8');assert.match(client,/groqModerationModel\(requestProvider,requestModel\)/);assert.match(client,/routerBilling\?"查看免费模型"/);
 });
