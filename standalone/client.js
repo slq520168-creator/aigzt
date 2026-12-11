@@ -5636,6 +5636,8 @@ function modelOrdering(m){
 function unavailableChatModel(provider,model){
  const entry=unavailableChatModels.get(chatModelKey(provider,model));
  if(!entry)return null;
+ // Cloudflare can reject a model/task without retiring it. Keep manual selection available.
+ if(entry.code==="MODEL_UNAVAILABLE"&&fixedPersonalCatalogKind(S.savedProviders?.[provider])==="cloudflare")return null;
  if(entry.code!=="MODEL_RETIRED"&&Date.now()-entry.at>=15*60000){unavailableChatModels.delete(chatModelKey(provider,model));return null}
  return entry;
 }
@@ -5658,7 +5660,7 @@ async function refreshConnectedModelCatalog(provider,allowFixed=false){
    for(const model of models){const k=chatModelKey(provider,model.id);const blocked=unavailableChatModels.get(k);if(blocked?.code==="MODEL_UNAVAILABLE")unavailableChatModels.delete(k)}
    refreshSourceChips();if($("modelDialog").open)renderModels();
    entry.result={partial:data.partial===true};return entry.result;
-  }catch(e){entry.result={error:humanError(e)};if(e?.code==="AUTH"&&S.user?.id===owner&&S.savedProviders[provider]){S.savedProviders[provider].verified=false;if($("modelDialog").open)renderModels();if($("keyDialog").open&&$("keyProvider").value===provider&&!$("personalKey").value){refreshKeyPanel();$("keyStatus").textContent=humanError(e)}}}
+  }catch(e){entry.result={error:humanError(e)};if(e?.code==="AUTH"&&fixed!=="cloudflare"&&S.user?.id===owner&&S.savedProviders[provider]){S.savedProviders[provider].verified=false;if($("modelDialog").open)renderModels();if($("keyDialog").open&&$("keyProvider").value===provider&&!$("personalKey").value){refreshKeyPanel();$("keyStatus").textContent=humanError(e)}}}
   finally{entry.pending=null}
   return entry.result;
  })();
