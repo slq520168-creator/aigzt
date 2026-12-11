@@ -28,3 +28,31 @@ test("chat reads the validated mode, not the model id; work keeps its old settin
  assert.match(worker,/visionInstruction,customInstruction,explicitText/);
  assert.match(client,/api\("\/api\/mode-directive",\{mode:state\.mode,instruction\}\)/);
 });
+
+test("image prompt preferences never leak into ordinary knowledge queries or other subjects",()=>{
+ const h=new Function(cut(worker,"function visualPromptPreference","async function loadUserProvider")+";return {modeDirectiveForTurn,imagePromptTaskIntent,ordinaryTaskHistory,recallOtherChatContext}")();
+ const imagePreference="以后提示词必须包含人物外貌、自然光线、真实摄影和9:16竖屏";
+ assert.equal(h.modeDirectiveForTurn(imagePreference,h.imagePromptTaskIntent("刘德华")),"");
+ assert.equal(h.modeDirectiveForTurn(imagePreference,h.imagePromptTaskIntent("王嘉尔简介")),"");
+ assert.equal(h.modeDirectiveForTurn(imagePreference,h.imagePromptTaskIntent("给我一套人物作图提示词")),imagePreference);
+ assert.equal(h.modeDirectiveForTurn("用中文简洁回答",false),"用中文简洁回答");
+ assert.equal(h.recallOtherChatContext("刘德华"),false);
+ assert.equal(h.recallOtherChatContext("上次聊天讨论了什么"),true);
+ assert.match(worker,/modeDirectiveForTurn\(directive,imagePreferenceTask\)/);
+ assert.match(worker,/!recallOtherChatContext\(typed\)\?\{results:\[\]\}/);
+});
+test("new text task does not carry preceding image task or its failed replies, but real text followups keep their anchor",()=>{
+ const h=new Function(cut(worker,"function visualPromptPreference","async function loadUserProvider")+";return ordinaryTaskHistory")();
+ const turns=[{id:"old",role:"user",body:"人物作图提示词"},{id:"oldanswer",role:"assistant",body:"此前图片任务的回复"},{id:"follow",role:"user",body:"继续"},{id:"followanswer",role:"assistant",body:"此前任务错误回复"},{id:"new",role:"user",body:"刘德华"},{id:"reply",role:"assistant",body:"演员简介"},{id:"next",role:"user",body:"简介"}];
+ assert.deepEqual(h(turns,"new","刘德华",false,false).slice(0,1),[turns[4]]);
+ assert.deepEqual(h(turns,"next","简介",false,false),turns.slice(4));
+ assert.equal(h(turns,"follow","继续",true,false),turns);
+ assert.equal(h(turns,"next","简介",false,true),turns);
+ assert.equal(h(turns,"next","简介",true,false),turns);
+});
+
+test("a completed generated image is also a task boundary for new normal questions",()=>{
+ const h=new Function(cut(worker,"function visualPromptPreference","async function loadUserProvider")+";return ordinaryTaskHistory")();
+ const turns=[{id:"draw",role:"user",body:"一座森林小屋"},{id:"picture",role:"assistant",body:"图片已生成（保存在设备）"},{id:"text",role:"user",body:"王嘉尔"}];
+ assert.deepEqual(h(turns,"text","王嘉尔",false,false),[turns[2]]);
+});

@@ -4936,6 +4936,10 @@ function retryModelMatches(payload,mode,provider,model){
 function chatRetryState(error){
  return error?.retryState||(error?.code==="REQUEST_RETRYABLE"||error?.code==="SAVED_RETRYABLE"?error.code:null);
 }
+function chatRetainedError(cause,retained){
+ const text=String(cause||"回复未完成").trim();
+ return /(?:原图|原消息|原附件|消息|附件).{0,24}(?:已保留|未删除)/.test(text)?text:text+" · "+retained;
+}
 function chatRatePause(error,now=Date.now()){
  return [error?.cooldownUntil,error?.providerRetryAt].some(until=>Number.isSafeInteger(until)&&until>now);
 }
@@ -5551,7 +5555,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
   const cloudflareQuota=e?.code==="QUOTA"&&requestModel?.startsWith("@cf/")&&fixedPersonalCatalogKind(S.savedProviders[requestProvider])==="cloudflare";
    const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
- const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?"免费识图线路暂不可用，原图和消息已保留。":"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?cause+" · "+retained:cause;
+ const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?chatRetainedError(humanError(e),retained):"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
   bubble.append(status);if(cloudflareQuota)status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);else if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }

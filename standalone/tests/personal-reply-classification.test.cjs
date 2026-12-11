@@ -53,3 +53,15 @@ test('personal custom HTTP 200 error envelope is not an empty successful reply',
   x=>x,async()=>Response.json({error:{message:'private upstream detail'}}),(message,status,code)=>Object.assign(Error(message),{status,code}));
  await assert.rejects(fn(model,'fixture',{model:model.model_id}),e=>e.code==='UPSTREAM_ERROR'&&!e.message.includes('private upstream detail'));
 });
+
+test('attachment failures retain the actual cause and never duplicate the retained-message notice',()=>{
+ const c=fs.readFileSync('standalone/client.js','utf8');
+ const format=new Function(c.slice(c.indexOf('function chatRetainedError('),c.indexOf('function chatRatePause('))+';return chatRetainedError')();
+ const legacy='本轮未能完成回复，原消息和附件已保留';
+ assert.equal(format(legacy,'原图及消息已保留'),legacy);
+ assert.equal(format('模型连接超时','原图及消息已保留'),'模型连接超时 · 原图及消息已保留');
+ assert.equal(format('原图已保留。','原图及消息已保留'),'原图已保留。');
+ assert.match(w,/识图线路暂处冷却/);
+ assert.match(w,/附件分析没有可用的兼容线路，本轮未发起模型请求/);
+ assert.match(c,/nativeAnalysis\|\|attached\.length\?chatRetainedError\(humanError\(e\),retained\)/);
+});

@@ -99,3 +99,16 @@ test("ordinary automatic chat adds no second router prompt and retains the exact
  assert.match(w,/if\(mode==="general"&&!nativePersonal&&!nativeAuto\)messages\.unshift/);
  assert.match(w,/if\(\(!nativePersonal&&!nativeAuto\)\|\|replyLevel!=="standard"\)messages\.unshift/);
 });
+
+test("automatic attachment exhaustion exposes confirmed generic reasons instead of a vague error or provider internals",async()=>{
+ const f=routes(p=>p==="groq"?sse("","stop",true):sse("partial PDF",null));
+ await assert.rejects(f.vision([{type:"image_url",image_url:{url:"data:image/png;base64,AA=="}}]),e=>e.code==="FREE_FALLBACK_FAILED"&&/识图未完成/.test(e.message)&&/模型连接超时或中断|模型未返回有效内容/.test(e.message)&&!/(Groq|OpenRouter|fixture)/i.test(e.message));
+ assert.equal(f.exposed.length,0);
+});
+
+test("confirmed upstream 429 cooldown is named without sending another vision request",async()=>{
+ const future=Date.now()+30000;
+ const f=routes(()=>assert.fail("no inference during the existing hold"),new Map([["vision:groq:qwen/qwen3.8-27b",{cool_until:future,last_status:429}],["auto:openrouter:pool",{cool_until:future,last_status:429}]]));
+ await assert.rejects(f.vision([{type:"image_url",image_url:{url:"data:image/png;base64,AA=="}}]),e=>e.code==="MODEL_COOLDOWN"&&/此前上游返回429/.test(e.message)&&/本轮未发起模型请求/.test(e.message));
+ assert.equal(f.calls.length,0);
+});
