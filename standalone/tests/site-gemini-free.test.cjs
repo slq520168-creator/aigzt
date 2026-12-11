@@ -21,7 +21,7 @@ test("direct requests cannot bypass mode, region, consent or attachment limits",
  for(const b of [{outputImages:true},{projectId:"test"},{continueFrom:"test"}])await assert.rejects(requireSiteGemini(kh,{}, {...body,...b}),{code:"ATTACHMENT_UNSUPPORTED"});
  await assert.rejects(requireSiteGemini(kh,{}, {...body,attachments:["test"],geminiFreeConsent:"18plus-text-v1"}),{code:"CONSENT_REQUIRED"});
  await assert.rejects(requireSiteGemini(kh,{}, {...body,attachments:["test"]}),{code:"MODEL_UNAVAILABLE"});
- const lane=block("}else if(siteGemini){","}else if(customConnection){");
+ const lane=block("}else if(siteGemini){","}else if(siteZai){");
  assert.match(lane,/\[\{role:"user",body:thisTurn\}\]/);
  assert.doesNotMatch(lane,/selectedMessages|chatProviderHistory/);
 });
@@ -43,13 +43,13 @@ test("site Gemini wire uses exactly one user content even though common history 
  assert.deepEqual(body.contents[0],{role:"user",parts:[{text:input[0].body},{inlineData:{mimeType:"image/png",data:"YQ=="}},{inlineData:{mimeType:"application/pdf",data:"Yg=="}}]});
  assert.throws(()=>build([{role:"system",body:"private"},...input],[pic],256),{code:"MODEL_UNAVAILABLE"});
  const call=block("async function callExternal","const FREE_ROUTER_SOURCE_IDS");
- assert.match(call,/siteGeminiTurn\?\[\]:chatProviderHistory\(messages\)/);
+ assert.match(call,/siteGeminiTurn\?\[\]:chatProviderHistory\(messages,policy\?\.nativePersonal===true\)/);
  assert.match(call,/body=siteGeminiTurn\?siteGeminiWireBody\(messages,inputParts,maxTokens\)/);
  assert.doesNotMatch(call,/Gemini 站点附件只接受本轮请求/);
 });
 test("Gemini consent uses a choice in the existing list, never a send-time confirmation dialog",()=>{
  const c=fs.readFileSync(p.join(__dirname,"../client.js"),"utf8");
- const send=c.slice(c.indexOf("let geminiFreeConsent;"),c.indexOf("if(submittedMode",c.indexOf("let geminiFreeConsent;")));
+ const send=c.slice(c.indexOf("let geminiFreeConsent;"),c.indexOf("if(submittedMode===\"text\"&&requestChatMode!==\"auto\"&&imageAttachments",c.indexOf("let geminiFreeConsent;")));
  assert.match(send,/if\(!geminiRouteAccepted\(\)\)\{openModels\(false,"free"\);return\}/);
  assert.doesNotMatch(send,/confirm\(/);
  assert.match(c,/geminiConsentPending&&!acceptGeminiRoute\(\)/);

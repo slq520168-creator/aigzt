@@ -14,8 +14,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAAh+QQJEQAGACwAAAAAJAAwAILd2/prx/aSjN5NbMEkHmIAAAAAAAAAAAAI/wANCBxIsKDBgwgTHgwAoKHChw8DBBAAAKLFhQMGCLjIcaBEih1DDpgYEmLDhgIoOix58KTLlywJMkQ5gIBNjSpjGpgJgECBnzYJ4FwZ0qVPAgJq3gSQkujFAANQFiDANKXNqk0DcJSIlKnQAVPBCr0ZVetTqFEF3AyaUmlSAAO2SsSZsebUhmLpdpQ4sW3Qr2yZlmSIM6Vhwyc3xmzLlydKnQYQ81U6Mi7kuhQn3+Q7sClEqADmdm08cu7GjCnNJqx50m3NxlApJkVsUKNGqEJR2ky62a0A3DkP9s7oFalQlXC/esWJsGZl4ht5q4za83hSjQh5EzCt2ADq5ctTd6wvmHEtSYLQTVe8rRrh3IOH44+HmLH58YxoU0IWqNumaOz7JbabWl3tZ0BVcAnk3En7EQhgVcdBlphlCl5VUUwNSeSURqG111GGH3WHIGclodRXd4d1WGJVJ3pkmIYXcoRSfB6h1lSMFiGnEkgChYiSUw9ZZSOPBx6GGUdD1kRkf2nhaJJLSZG3G0wWvYQXetZR+VBpfKWmWoi2TWYRbGiR1xaXEp2V5pgGxhQQACH5BAkZAAcALAAAAAAkADAAguHg+3PX+J2S4laB0i0wdgABmgAAAAAAAAj/AA8IHEiwoMGDCBMiDABAocOHASIKeEjxYIABAyZW3CjwYkaOIDFqLAigIciBDAGINEmw5MkDJWPKjDkQQACYLCHKFECgJ4GMLlEG1VlyAAEDBnz+HDD0ZsWdSTMqFQCAKsuUDiPGPCrgIoCeAgQwpaqRodOFAX5WTcozqVKfNjdGxFi1p9GeHsEyzZnVY1ijPPHa9Ml0AMe5YsX6jDpV7OEAYjOGnZw4pmOOGA/8HcDQquXLDsMOXEp5LuGRAunyTY2R84ACVAHbvIiUwIGIrMOuFmh3LlCef31HhHyAgO7dvAnkJVDU+M/hflX2HDowslHXKwETxvgcMljUqZVi2Yxo/OvPn2R5jg8LFmFkuyIVg60a+/tk5NzPi9Zst+R0AWxNRpxCmRUkW1deXRfWRQ/ZZhBluk12QEYMvqRga/EJBB5I7PWWlnEvkbQVekcxh9xGMgF2l1Uh1mTXSJP91KKGisGo4IwlaUWQbNRxlKNXBOkm0UslIbgfTALidlJREtkomY4gVeUaaF09yVCURVJWXXwy+RhZeltKltiGCW224kj0KUiVjymCuKUBe/Wo0ExZDnSXZF0+FJxwhrGWEYZzUQSdR2dNeFFk0PUJEXRkajhehTOeFBAAIfkECREABgAsAAAAACQAMACC3tv6ccf2cnzOGBpUDwBbAQAAAAAAAAAACP8ADQgcSLCgwYMIEyYEoLChQwMAIj6cWDCARQEUMxq4iFEjxQACOnpsGABASJEjDVqMaDIkS4YpBa58SVNiypUlI550yXIkgJwmBwwoQJTATpsfXwogUEAoAaEDjsKcCJLl0AEXhQrQuXWqQ44/hbYMoDVk1Z9UQW4lG5Wo0wFPXYL8qFZAVLtNBZDNe1Ijx5NMjeKNi/Kj2Z2ISxbWaHZmzZgD9Wa9C3ngS4sgoWL2mrFuRMxqQacMCVVvVNA8ferUqjUz1gCqrd4FulNgX4WYT3KNqrOk1pZ6ORckTXoATN667W49LLxgVNYY5a5VvFx3w8YWDexEfTJzV4XEMWuPZ4357knkCYsrh7gauVDFP0OCNy//ZdnfMmE/lF/fpUjeJlVml1iReQeZUiKRhpRHn61EEE8lqZabV1U5yOBPHFkWmoUZxVfXQHVJ1pxCn0kmn0yI9URRTXqBqNtLFCFmnUDxyRgjT8p5pZ6KD9XU0oO/wdhjVzUmmGKJDkmWW4sFbifaV6DNNZyT2VXmUUAAOw==";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.300-free-mode-choice";
-const ASSET_VERSION="804-free-mode-choice";
+const VERSION="aigzt-cf-5.301-site-free-route";
+const ASSET_VERSION="805-site-free-route";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -37,6 +37,28 @@ async function requireSiteGemini(req,env,body){
   throw Object.assign(workError("Gemini 免费线路只分析本轮明确发送的内容，不生成图片、不读取项目或续写资料",400),{code:"ATTACHMENT_UNSUPPORTED"});
  const key=await siteGeminiKey(env);
  if(!key)throw Object.assign(workError("Gemini 免费线路暂不可用，请在自由模式切换其他模型",503),{code:"MODEL_UNAVAILABLE"});
+ return key;
+}
+const SITE_ZAI_MODELS=Object.freeze([
+ {id:"glm-4.7-flash",provider:"site-zai",author:"Z.ai",name:"GLM-4.7-Flash",type:"text",free:true,siteProvided:true,inputImages:false},
+ {id:"glm-4.6v-flash",provider:"site-zai",author:"Z.ai",name:"GLM-4.6V-Flash",type:"text",free:true,siteProvided:true,inputImages:true}
+]);
+function siteZaiModel(id){return SITE_ZAI_MODELS.find(m=>m.id===id)}
+function siteZaiKey(env){const key=String(env.AIGZT_ZAI_FREE_API_KEY||"").trim();return key.length>=12&&key.length<=1500&&!/[\r\n\0]/.test(key)?key:null}
+async function siteZaiVerificationKey(key,model){return "site-zai:verified:"+model+":"+await sha(key)}
+async function verifiedSiteZaiModels(env){
+ const key=siteZaiKey(env);if(!key)return [];
+ const models=[];
+ for(const item of SITE_ZAI_MODELS){
+  const row=await dbGet(env.DB,"SELECT last_status FROM free_provider_state WHERE provider=? LIMIT 1",await siteZaiVerificationKey(key,item.id)).catch(()=>null);
+  if(row?.last_status===200&&await adminRoutingAllowed(env,"model","site-zai:"+item.id))models.push(item);
+ }
+ return models;
+}
+async function requireSiteZai(env,body){
+ const key=siteZaiKey(env);
+ if(!key||!(await verifiedSiteZaiModels(env)).some(m=>m.id===body.model))throw Object.assign(workError("该 Z.ai 免费模型尚未通过实际调用验证，未发送请求",503),{code:"MODEL_UNAVAILABLE"});
+ if(body.outputImages||body.imageOnly)throw Object.assign(workError("该模型仅提供文字或识图，不生成图片",400),{code:"ATTACHMENT_UNSUPPORTED"});
  return key;
 }
 const HOSTS={
@@ -302,7 +324,7 @@ function normalizeModelPreference(input){
  if(mode!=="chat"||typeof provider!=="string"||typeof model!=="string"||typeof title!=="string"||title.length>240)return null;
  if(mode==="chat"&&provider==="free"){
   if(model!=="free:auto"&&(!sharedFreeModelId(model)||!model.endsWith(":free")||!validModelIdentifier(model)))return null;
- }else if(provider==="site-gemini"){if(model!==SITE_GEMINI_MODEL)return null;}else if(!(Object.hasOwn(HOSTS,provider)||customModelId(provider))||!validModelIdentifier(model))return null;
+ }else if(provider==="site-gemini"){if(model!==SITE_GEMINI_MODEL)return null;}else if(provider==="site-zai"){if(!siteZaiModel(model))return null;}else if(!(Object.hasOwn(HOSTS,provider)||customModelId(provider))||!validModelIdentifier(model))return null;
  return {mode,provider,model,title};
 }
 function requireModelId(model){if(!validModelIdentifier(model))throw Error("模型编号不合法")}
@@ -431,6 +453,8 @@ async function planNativeChatAttachments(env,provider,model,files){
  }else if(provider==="groq"&&groqVisionModel(model)&&!pdfs.length){
   if(images.length>3)throw Error("当前 Groq 视觉模型每次最多分析三张图片");
   if(totalBytes>2800000)throw Object.assign(Error("所选 Groq 模型的原图合计最多 2.8 MB；可换用支持较大原图的识图模型"),{status:413,code:"ATTACHMENT_UNSUPPORTED"});
+ }else if(provider==="site-zai"&&siteZaiModel(model)?.inputImages&&!pdfs.length){
+  route="site-zai";
  }else if(provider==="site-gemini"&&model===SITE_GEMINI_MODEL&&images.length+pdfs.length===files.length){
   route="gemini";
  }else throw Object.assign(Error("当前所选模型的附件分析接口不支持该文件"),{code:"ATTACHMENT_UNSUPPORTED"});
@@ -715,7 +739,7 @@ function queueUsageQuota(env,channel,usedModel,key,headers,userId=null,allowProb
   return saveQuotaSnapshot(env,scope,channel,usedModel,snap);
  }).catch(()=>console.warn("usage quota snapshot write failed",channel));
 }
-function modelUsageMode(provider,model,chatMode){if(provider==="site-gemini")return "free";if(chatMode==="work")return "work";if(provider==="free")return model==="free:auto"?"auto":"shared";return chatMode==="free"&&isPersonalFreeChoice(provider,model)?"free":"personal"}
+function modelUsageMode(provider,model,chatMode){if(provider==="site-gemini"||provider==="site-zai")return "free";if(chatMode==="work")return "work";if(provider==="free")return model==="free:auto"?"auto":"shared";return chatMode==="free"&&isPersonalFreeChoice(provider,model)?"free":"personal"}
 function utcUsageDay(at){return new Date(at).toISOString().slice(0,10)}
 function beijingUsageDay(at){return utcUsageDay(at+28800000)}
 function usageWindow(at,range){const today=Date.parse(beijingUsageDay(at)+"T00:00:00Z")-28800000;const days=range==="7"?7:range==="30"?30:1,end=range==="yesterday"?today:today+86400000,start=end-days*86400000;return {range,day:beijingUsageDay(at),start,end,first:"bj:"+beijingUsageDay(start),last:"bj:"+beijingUsageDay(end-1)}}
@@ -1093,7 +1117,7 @@ async function revealKey(env,userId,provider,iv,ciphertext){
 // Resource boundary: platform model credentials are exclusively for explicit automatic chat.
 function requireIndependentModelKey(env,key){
  const credential=typeof key==="string"?key.trim():key;
- if(credential&&[env.GROQ_FREE_KEY,env.OPENROUTER_FREE_KEY,env.GEMINI_API_KEY].some(shared=>typeof shared==="string"&&shared.trim()===credential))
+ if(credential&&[env.GROQ_FREE_KEY,env.OPENROUTER_FREE_KEY,env.GEMINI_API_KEY,env.AIGZT_ZAI_FREE_API_KEY,env.AION_API_KEY].some(shared=>typeof shared==="string"&&shared.trim()===credential))
   throw Object.assign(workError("该密钥属于网站公共资源，请绑定独立账户的 API Key",403),{code:"MODEL_RESOURCE_ISOLATION"});
  return credential;
 }
@@ -1103,7 +1127,11 @@ function checkChatResourceMode(body,provider){
   if(mode!=="free"||body.model!==SITE_GEMINI_MODEL||work||body.apiKey||body.allowPaid===true)throw Object.assign(workError("Gemini 网站免费额度仅供自由模式",403),{code:"MODEL_RESOURCE_ISOLATION"});
   return "free";
  }
- if(mode==="free")throw Object.assign(workError("自由模式仅保留站点 Gemini，不调用自动模式额度",403),{code:"MODEL_RESOURCE_ISOLATION"});
+ if(provider==="site-zai"){
+  if(mode!=="free"||!siteZaiModel(body.model)||work||body.apiKey||body.allowPaid===true)throw Object.assign(workError("Z.ai 网站免费额度仅供自由模式",403),{code:"MODEL_RESOURCE_ISOLATION"});
+  return "free";
+ }
+ if(mode==="free")throw Object.assign(workError("自由模式只使用已验证的独立站点免费线路",403),{code:"MODEL_RESOURCE_ISOLATION"});
  if(body.deepWork?.handoff==="openrouter-free")throw Object.assign(workError("公共免费线路接替已关闭；原任务保留，请用独立授权的模型继续",403),{code:"MODEL_RESOURCE_ISOLATION"});
  if(provider==="free"){
   if(mode!=="auto"||body.model!=="free:auto"||work||body.apiKey)throw Object.assign(workError("公共模型只允许自动模式调用",403),{code:"MODEL_RESOURCE_ISOLATION"});
@@ -1754,7 +1782,8 @@ function classifyModelFailure(status,body,provider,visionFailure=false){
  if(provider==="site-gemini"&&status===400){
   if(detail.status==="INVALID_ARGUMENT")return {code:"GEMINI_INVALID_REQUEST",message:"Google 未接受本轮 Gemini 请求"};
   if(detail.status==="FAILED_PRECONDITION"){
-   const reason=/user location is not supported|free tier is not available in your country/.test(message)?"Google 不允许当前请求地区使用 Gemini 免费线路":
+   const reason=/user location is not supported/.test(message)?"Google API HTTP 400 · FAILED_PRECONDITION · User location is not supported（地区）":
+    /free tier is not available in your country/.test(message)?"Google API HTTP 400 · FAILED_PRECONDITION · Free tier is not available in your country（地区）":
     /free tier is not available for this project|project (?:is )?not eligible for the (?:gemini api )?free tier/.test(message)?"Google 项目当前不具备 Gemini 免费线路资格":
     "Google 暂未允许这条 Gemini 免费线路处理请求";
    return {code:"GEMINI_PRECONDITION",message:reason};
@@ -1831,13 +1860,14 @@ async function readChatCompletionStream(res,model,onDelta,provider,automaticAtte
 }
 async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,maxTokens=750,onDelta=null,outputImages=false,imageOnly=false,inputParts=[],chatDeadline=null,zeroOnly=false,policy=null){
  requireModelId(model);
- if(!HOSTS[provider])throw Error("不支持的个人服务商");
+ if(!HOSTS[provider]&&provider!=="site-zai")throw Error("不支持的个人服务商");
  if(typeof key!=="string"||key.length<12||key.length>1500||/[\r\n\0]/.test(key))throw Error("请先输入自己的 API Key");
  const isOpenRouterFree=provider==="openrouter"&&(model==="openrouter/free"||model.endsWith(":free"));
  const isPublishedFree=providerModelIsFree(provider,model);
  if(!isOpenRouterFree&&!isPublishedFree&&consent!==true)throw Object.assign(Error("请先确认使用本人额度；若账户启用付费可能产生费用"),{code:"CONSENT_REQUIRED"});
  if(provider==="replicate")throw Error("Replicate ComfyUI 仅用于作图，请使用作图入口");
- const host=HOSTS[provider],headers={"content-type":"application/json","accept":"application/json"};
+ const host=provider==="site-zai"?{host:"api.z.ai",path:"/api/paas/v4/chat/completions"}:HOSTS[provider],headers={"content-type":"application/json","accept":"application/json"};
+ if(provider==="site-zai"&&!siteZaiModel(model))throw Object.assign(Error("未批准的 Z.ai 模型"),{code:"MODEL_RESOURCE_ISOLATION"});
  if(provider==="gemini")headers["x-goog-api-key"]=key;
  else if(provider==="claude"){headers["x-api-key"]=key;headers["anthropic-version"]="2026-10-21";}
  else if(provider==="yandex"){
@@ -1875,7 +1905,8 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
    if(parts.some(p=>!p))throw Error("OpenAI 附件格式不支持");
    body.input=history.map((m,i)=>i===index?{...m,content:[{type:"input_text",text:m.content},...parts]}:m);
   }else{
-   if(!["openrouter","groq","deepseek"].includes(provider))throw Error("附件输入接口不支持当前服务商");
+   if(!["openrouter","groq","deepseek","site-zai"].includes(provider))throw Error("附件输入接口不支持当前服务商");
+   if(provider==="site-zai"&&(!siteZaiModel(model)?.inputImages||inputParts.some(p=>p.type!=="image_url")))throw Object.assign(Error("当前 Z.ai 模型不支持原生附件"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
    if(provider==="deepseek"&&(!deepVisionModel(model)||inputParts.some(p=>p.type!=="image_url")))throw Object.assign(Error("DeepSeek 图片输入需要 Flash 模型"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
    body.messages=attachNativeChatParts(body.messages,inputParts);
    // Use native PDF input only; do not silently enable a paid OCR parser.
@@ -3536,6 +3567,7 @@ async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,par
  const body=parsedBody||await parseChatRequest(req),provider=body.provider==="free"?"free":String(body.provider||"free");
  const resourceMode=checkChatResourceMode(body,provider);
  const siteGemini=provider==="site-gemini",siteGeminiCredential=siteGemini?await requireSiteGemini(req,env,body):null;
+ const siteZai=provider==="site-zai",zaiCredential=siteZai?await requireSiteZai(env,body):null;
  const siteGeminiState=siteGemini?await readSiteGeminiState(env):null;
  if(siteGemini)assertSiteGeminiReady(siteGeminiState);
  const typed=typeof body.message==="string"?body.message.trim():"",longPersonal=personalLongChat(body),textLimit=longPersonal?PERSONAL_CHAT_REQUEST_BYTES:ATTACHMENT_TEXT_MAX;
@@ -3595,7 +3627,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const sharedModel=provider==="free"&&sharedFreeModelId(model)?await verifiedSharedFreeModel(env,model):null;
  if(provider==="free"&&!sharedModel&&!FREE_MODELS.some(m=>m.id===model))throw Error("免费模型选择无效");
  if(sharedModel&&(body.outputImages||body.imageOnly))throw Object.assign(Error("该共享模型不支持图片生成"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
- if(provider!=="free"&&!siteGemini&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
+ if(provider!=="free"&&!siteGemini&&!siteZai&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
  const customStored=customRoute?await customModelRow(env,user,provider):null;
  if(customStored?.base_url?.startsWith("https://api.cloudflare.com/")&&CF_PAID_ONLY_MODELS.has(model))throw customModelError("此模型需要付费套餐，请选择其他 Cloudflare 免费模型",400,"MODEL_PAID_PLAN");
  const customConnection=customStored&&fixedConnectionModel(customStored,model)?{...customStored,model_id:model}:null;
@@ -3715,8 +3747,8 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const visualTask=!!nativePlan||!!body.outputImages||!!body.imageOnly||body.creativeMode==="imagePrompt"||imagePromptTaskIntent(typed)||visualFollowup||!!continuation&&priorVisualTask(earlierVisual);
  if(!deepCtx&&!siteGemini)messages=ordinaryTaskHistory(messages,messageId,typed,visualTask,!!continuation);
  // Explicit memory notes and project instructions remain available; other raw chats are only recalled on request.
- const preference=deepCtx||siteGemini?null:await dbGet(env.DB,"SELECT memory_enabled FROM user_preferences WHERE user_id=?",user.id);
- if(!siteGemini&&!deepCtx&&preference?.memory_enabled!==0){
+ const preference=deepCtx||siteGemini||siteZai?null:await dbGet(env.DB,"SELECT memory_enabled FROM user_preferences WHERE user_id=?",user.id);
+ if(!siteGemini&&!siteZai&&!deepCtx&&preference?.memory_enabled!==0){
   const [notes,activeProject]=await Promise.all([env.DB.prepare("SELECT note FROM memory_notes WHERE user_id=? ORDER BY created_at DESC LIMIT 10").bind(user.id).all(),dbGet(env.DB,"SELECT project_id FROM chats WHERE id=? AND user_id=?",chatId,user.id)]);
   const [project,former]=await Promise.all([activeProject?.project_id?dbGet(env.DB,"SELECT name,instructions FROM projects WHERE id=? AND user_id=?",activeProject.project_id,user.id):null,!recallOtherChatContext(typed)?{results:[]}:activeProject?.project_id?
     env.DB.prepare("SELECT m.role,m.body,c.title FROM messages m JOIN chats c ON c.id=m.chat_id AND c.user_id=m.user_id WHERE m.user_id=? AND c.project_id=? AND c.id<>? AND m.role='user' ORDER BY m.created_at DESC LIMIT 8").bind(user.id,activeProject.project_id,chatId).all():
@@ -3811,6 +3843,9 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
     throw error;
    }
    await freeRouteRecover(env,"site-gemini",old);
+   primarySucceeded=true;
+  }else if(siteZai){
+   result=await callExternal("site-zai",model,zaiCredential,selectedMessages,true,15000,chatOutputBudget("site-zai",model,replyLevel),null,false,false,nativePlan?.parts||[],remaining(),false,{recordAttempt,visionFailure:!!nativePlan});
    primarySucceeded=true;
   }else if(customConnection){
    const key=freeCloudImageKey||requireIndependentModelKey(env,await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext)),started=Date.now();
@@ -6529,7 +6564,7 @@ async function requireAdminRoute(env,kind,key){
  if(!await adminRoutingAllowed(env,kind,key))throw Object.assign(workError(kind==="model"?"该模型已由站点所有者停用":"该连接器已由站点所有者停用",409),{code:"ROUTE_DISABLED"});
 }
 function adminModelRouteKey(provider,model){
- if(typeof provider!=="string"||!(provider==="free"||Object.hasOwn(HOSTS,provider)))return null;
+ if(typeof provider!=="string"||!(provider==="free"||provider==="site-zai"||Object.hasOwn(HOSTS,provider)))return null;
  if(typeof model!=="string"||!(model==="*"||/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,175}$/.test(model)))return null;
  return provider+":"+model;
 }
@@ -6549,11 +6584,26 @@ async function adminRouting(env,params){
   env.DB.prepare("SELECT kind,key,enabled,revision,updated_at FROM aigzt_admin_route_controls WHERE kind='connector' ORDER BY key").bind().all()
  ]);
  const items=[...models.results.slice(0,20),...connectors.results].map(x=>({...x,enabled:x.enabled===1,effectiveEnabled:x.enabled===1&&!x.blockedBy}));
- return response({ok:true,active:true,items,modelSources:["free",...Object.keys(HOSTS)],connectorIds:[...ADMIN_CONNECTOR_IDS],page,more:models.results.length>20});
+ return response({ok:true,active:true,items,modelSources:["free","site-zai",...Object.keys(HOSTS)],connectorIds:[...ADMIN_CONNECTOR_IDS],page,more:models.results.length>20});
+}
+async function verifySiteZaiRoute(env,model){
+ const entry=siteZaiModel(model),key=siteZaiKey(env);
+ if(!entry||!key)return fail("未配置与官方零价模型匹配的站点 Z.ai 密钥",400);
+ if(!await adminRoutingAllowed(env,"model","site-zai:"+model))return fail("该线路已停用",409);
+ const verificationKey=await siteZaiVerificationKey(key,model);
+ const text=entry.inputImages?"只用一个中文颜色词回答：这张纯色图片是什么颜色？":"仅回复 AIGZT_OK，不写其他内容。";
+ const parts=entry.inputImages?[{type:"image_url",image_url:{url:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAX0lEQVR4nO3PQQ0AIBDAMMC/50MEj4ZkVbDtWX87OuBVA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA9oFUoUBf3Xr7AgAAAAASUVORK5CYII="}}]:[];
+ try{
+  const result=await callExternal("site-zai",model,key,[{role:"user",body:text}],true,15000,256,null,false,false,parts,30000,false,{});
+  if(!(entry.inputImages?/红|\bred\b/i:/AIGZT_OK/i).test(result.content))return fail("模型返回内容未通过实际能力验证",502);
+  await dbRun(env.DB,"INSERT INTO free_provider_state(provider,cool_until,failures,last_status,updated_at) VALUES(?,0,0,200,?) ON CONFLICT(provider) DO UPDATE SET cool_until=0,failures=0,last_status=200,updated_at=excluded.updated_at",verificationKey,Date.now());
+  return response({ok:true,model,verified:true,usage:result.usage||null});
+ }catch(e){return response({ok:false,error:String(e.message||"实际请求失败"),upstreamStatus:e.upstreamStatus||null,code:e.code||null},502);}
 }
 async function adminSetRouting(req,env,user){
  if(!adminRoutingOn(env))return fail("平台路由管理尚未启用",503);
  const b=await parseJSON(req,2048),kind=b?.kind;let key;
+ if(b?.action==="verify-site-zai")return verifySiteZaiRoute(env,b.model);
  if(typeof b?.enabled!=="boolean"||!Number.isSafeInteger(b.revision)||b.revision<0)return fail("状态或版本参数无效",400);
  if(kind==="connector"&&ADMIN_CONNECTOR_IDS.has(b.connector))key=b.connector;
  if(kind==="model")key=adminModelRouteKey(b.provider,b.model);
@@ -6807,7 +6857,7 @@ async function main(req,env,ctx){
  if(path==="/api/catalog-favorites"&&req.method==="POST")return catalogFavorites(req,env,user);
  if(path==="/api/models"&&req.method==="GET"){
   const catalog=await listModels(env);
-  return response({...catalog,siteModel:siteGeminiRegion(req)&&await siteGeminiKey(env)?SITE_GEMINI_CATALOG:null});
+  return response({...catalog,siteModel:siteGeminiRegion(req)&&await siteGeminiKey(env)?SITE_GEMINI_CATALOG:null,siteZaiModels:await verifiedSiteZaiModels(env)});
  }
  if(path==="/api/free/status"&&req.method==="GET")return response({ok:true,routes:await freeRouteCatalog(env)});
  if(path==="/api/me"&&req.method==="GET"){
