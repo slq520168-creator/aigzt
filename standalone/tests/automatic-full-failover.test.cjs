@@ -44,3 +44,16 @@ test('automatic Groq sends the original history untouched and leaves provider re
   ()=>{throw Error('model history must not go through the local truncating planner');});
  assert.equal((await h({},messages)).content,'ok');
 });
+test('all automatic attachment failures produce one terminal notice without upstream details',async()=>{
+ const routes=['first','second'].map(model=>({provider:'openrouter',model,key:model}));
+ const parts=[{type:'image_url',image_url:{url:'fixture'}}],failure=Object.assign(Error('internal provider detail'),{code:'UPSTREAM_EMPTY'});
+ let sent=0;const output=[];
+ const h=new Function('visionRoutePerformance','freeRouteStates','visionAttemptRoutes','chatOutputBudget','callExternal','freeRouteFailure','freeRouteRecover',
+  part(w,'async function autoFreeAttachmentReply(','function legacyQueryPrompt')+';return autoFreeAttachmentReply')(
+  new Map(),async()=>new Map(),()=>routes,()=>512,async()=>{sent++;throw failure},async()=>{},async()=>{});
+ await assert.rejects(h({}, {parts,visionOnly:true,candidates:['first','second']},[],'standard',x=>output.push(x),()=>45000),e=>{
+  assert.equal(e.message,'这次没收到回复，原消息和附件已保留。');
+  assert.equal(e.code,'FREE_FALLBACK_FAILED');assert.equal(e.cause,failure);return true;
+ });
+ assert.equal(sent,2);assert.deepEqual(output,[]);
+});
