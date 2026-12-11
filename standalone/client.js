@@ -5525,10 +5525,11 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
-  const cause=submittedMode==="text"&&requestChatMode!=="auto"?"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
- const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":(automaticTurn||transient)?cause+" · "+retained:cause;
+  const cloudflareQuota=e?.code==="QUOTA"&&requestModel?.startsWith("@cf/")&&fixedPersonalCatalogKind(S.savedProviders[requestProvider])==="cloudflare";
+   const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
+ const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":cloudflareQuota?cause:(automaticTurn||transient)?cause+" · "+retained:cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
-  bubble.append(status);if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
+  bubble.append(status);if(cloudflareQuota)status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);else if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
  finally{stopWorkAnimation(workRun);finishComposerRun(composerRun);if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
 }

@@ -79,3 +79,14 @@ test('Cloudflare favorites and image options reuse existing verified credentials
  assert.match(client,/refreshConnectedModelCatalog\(name,true\)/);
  assert.match(worker,/if\(customCloudImage&&body.cloudImageSize==="max"/);
 });
+
+test('Cloudflare 4006 quota rejection is not a capacity or paid-plan error',()=>{
+ const classify=new Function(snippet('function classifyModelFailure','async function externalModelFailure')+';return classifyModelFailure')();
+ const cf=classify(429,{errors:[{code:4006,message:'you have used up your daily free allocation of 10,000 neurons'}]},'cloudflare-workers-ai');
+ assert.equal(cf.code,'QUOTA');assert.equal(cf.limitKind,'cloudflare_daily_neurons');assert.match(cf.message,/实际用量及恢复时间以 Cloudflare 为准/);
+ assert.equal(classify(429,{error:{code:'4006'}},'cloudflare-workers-ai').code,'QUOTA');
+ assert.equal(classify(429,{errors:[{code:3040}]},'cloudflare-workers-ai').code,'CAPACITY');
+ assert.equal(classify(403,{errors:[{code:5035}]},'cloudflare-workers-ai').code,'MODEL_PAID_PLAN');
+ assert.notEqual(classify(429,{error:{code:4006}},'openrouter').code,'QUOTA');
+ const client=fs.readFileSync('standalone/client.js','utf8');assert.match(client,/cloudflareQuota\?"Cloudflare 免费额度暂不可用。原消息已保留"/);
+});
