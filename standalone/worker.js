@@ -1310,9 +1310,10 @@ async function customUpstream(row,key,body=null,timeout=12000){
    if(bytes>4*1024*1024){void reader.cancel().catch(()=>{});throw Error("size")}
    text+=decoder.decode(chunk.value,{stream:true});
   }
-  const data=JSON.parse(text+decoder.decode());if(!data||typeof data!=="object"||data.error)throw Error("invalid");
+  const data=JSON.parse(text+decoder.decode());if(!data||typeof data!=="object")throw Error("invalid");
+  if(data.error||data.success===false)throw customModelError("服务商返回错误响应，未提供可用回复",502,"UPSTREAM_ERROR");
   return data;
- }catch{throw customModelError("服务商返回了无效或过大的响应",502,"UPSTREAM_EMPTY")}
+ }catch(e){if(e?.code==="UPSTREAM_ERROR")throw e;throw customModelError("服务商返回了无效或过大的响应",502,"UPSTREAM_EMPTY")}
  finally{reader.releaseLock()}
 }
 // Workers AI chat templates may require one leading system message and alternating turns.
@@ -1329,15 +1330,18 @@ function cloudflareTextHistory(messages){
  if(turns[0]?.role==="assistant")system.push("此前助手回复（历史上下文）：\n"+turns.shift().content);
  return [...(system.length?[{role:"system",content:system.join("\n\n")}]:[]),...turns];
 }
-async function callCustomModel(row,key,history,limit,timeout){
+async function callCustomModel(row,key,history,limit,timeout,personalChat=false){
  const original=chatProviderHistory(history),messages=row.base_url.startsWith("https://api.cloudflare.com/")?cloudflareTextHistory(original):original;const anthropic=row.protocol==="anthropic";
  const modernOpenAI=row.base_url==="https://api.openai.com/v1"&&/^(?:gpt-5|o[134])/.test(row.model_id);
  const body=anthropic?{model:row.model_id,max_tokens:limit,system:messages.filter(m=>m.role==="system").map(m=>m.content).join("\n\n"),messages:messages.filter(m=>m.role!=="system")}:
   {model:row.model_id,messages,[modernOpenAI?"max_completion_tokens":"max_tokens"]:limit,stream:false};
  const p=await customUpstream(row,key,body,timeout),choice=p.choices?.[0],parts=anthropic?p.content:choice?.message?.content;
- const content=(typeof parts==="string"?parts:Array.isArray(parts)?parts.filter(x=>x?.type==="text"&&typeof x.text==="string").map(x=>x.text).join(""):"").trim();
+ const reason=anthropic?p.stop_reason:choice?.finish_reason;
+ const explicitRefusal=personalChat&&typeof choice?.message?.refusal==="string"?choice.message.refusal.trim():"";
+ const policyOutcome=personalChat&&(reason==="content_filter"||reason==="refusal"||!!explicitRefusal);
+ const content=(typeof parts==="string"?parts:Array.isArray(parts)?parts.filter(x=>x?.type==="text"&&typeof x.text==="string").map(x=>x.text).join(""):"").trim()||explicitRefusal||(policyOutcome?"所选模型的内容安全规则限制了本次回复。":"");
  if(!content)throw Object.assign(customModelError("所选模型没有返回可用文字，请核对模型 ID 和账号权限",502,"UPSTREAM_EMPTY"),{usage:verifiedTokenUsage(p)});
- return {content:truncate(content,CHAT_REPLY_CHARS),actualModel:typeof p.model==="string"&&validModelIdentifier(p.model)?p.model:row.model_id,usage:verifiedTokenUsage(p),images:[],incomplete:content.length>CHAT_REPLY_CHARS||["length","max_tokens"].includes(anthropic?p.stop_reason:choice?.finish_reason),costUsd:row.base_url==="https://openrouter.ai/api/v1"?measuredUsageBilling("openrouter",p):null};
+ return {content:truncate(content,CHAT_REPLY_CHARS),actualModel:typeof p.model==="string"&&validModelIdentifier(p.model)?p.model:row.model_id,usage:verifiedTokenUsage(p),images:[],incomplete:!policyOutcome&&(content.length>CHAT_REPLY_CHARS||["length","max_tokens"].includes(reason)),costUsd:row.base_url==="https://openrouter.ai/api/v1"?measuredUsageBilling("openrouter",p):null};
 }
 function fixedProviderDraftId(kind){
  return kind==="cloudflare"?"draft-fixed-cloudflare":kind==="you"?"draft-fixed-you":"";
@@ -1846,15 +1850,18 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
   return attemptResult;
  }
  let out;try{out=await res.json()}catch{throw Object.assign(Error("服务商返回格式异常"),{code:"UPSTREAM_EMPTY"})}
+ if(policy?.personalChat&&(out?.error||out?.success===false))throw Object.assign(Error("服务商返回错误响应，未提供可用回复"),{code:"UPSTREAM_ERROR",status:502});
  attemptUsage=verifiedTokenUsage(out);attemptCost=measuredUsageBilling(provider,out);attemptSearch=confirmedWebSearch(out);
  const message=out.choices?.[0]?.message;
  const parts=provider==="gemini"?(out.candidates?.[0]?.content?.parts||[]):provider==="openai"?(out.output||[]).flatMap(o=>o.type==="image_generation_call"?[o]:o.content||[]):provider==="claude"?(out.content||[]):message?.content;
  const parsed=replyMedia(parts);
  for(const item of Array.isArray(message?.images)?message.images:[])parsed.add(item?.image_url||item?.url||item);
- const text=parsed.content||out.output_text||"";
- if(!String(text).trim()&&!parsed.images.length)throw Object.assign(Error("服务商没有返回有效内容"),{code:"UPSTREAM_EMPTY"});
  const reason=out?.choices?.[0]?.finish_reason||out?.stop_reason||out?.candidates?.[0]?.finishReason||"";
- attemptResult={content:truncate(text,CHAT_REPLY_CHARS),images:parsed.images,actualModel:out.model||model,usage:attemptUsage,costUsd:attemptCost,webSearch:attemptSearch,incomplete:replyWasLimited(reason)||out?.status==="incomplete"||text.length>CHAT_REPLY_CHARS};return attemptResult;
+ const explicitRefusal=policy?.personalChat?([message?.refusal,...(provider==="openai"&&Array.isArray(parts)?parts.filter(p=>p?.type==="refusal").map(p=>p.refusal):[])].find(x=>typeof x==="string"&&x.trim())||""):"";
+ const policyOutcome=policy?.personalChat&&(!!explicitRefusal||["content_filter","refusal","SAFETY","PROHIBITED_CONTENT","BLOCKLIST"].includes(reason));
+ const text=parsed.content||out.output_text||explicitRefusal||(policyOutcome?"所选模型的内容安全规则限制了本次回复。":"");
+ if(!String(text).trim()&&!parsed.images.length)throw Object.assign(Error("服务商没有返回有效内容"),{code:"UPSTREAM_EMPTY"});
+ attemptResult={content:truncate(text,CHAT_REPLY_CHARS),images:parsed.images,actualModel:out.model||model,usage:attemptUsage,costUsd:attemptCost,webSearch:attemptSearch,incomplete:!policyOutcome&&(replyWasLimited(reason)||out?.status==="incomplete"||text.length>CHAT_REPLY_CHARS)};return attemptResult;
  }finally{if(attemptStarted!==null&&policy?.recordAttempt)await policy.recordAttempt(provider,model,attemptStarted,attemptResult||((attemptUsage||attemptCost!==null||attemptSearch)?{actualModel:model,usage:attemptUsage,costUsd:attemptCost,webSearch:attemptSearch,failed:true}:null));}
 }
 // Storage uploads retain bounded protection; ordinary free text and work do not use daily quotas.
@@ -3649,6 +3656,9 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  // Native attachment bytes are transmitted only to the chosen compatible API, never written into chat history.
  const mode=body.mode==="code"?"code":"general";
  if(mode==="general")messages.unshift({role:"system",body:"你正在普通聊天界面与用户交流。不要虚构执行状态。用户明确要求详细说明、写作成稿或完整代码时，应满足其要求。使用用户当前消息的语言回答；中文问题默认用中文，包括必要的限制说明。用户要求其他语言的内容时按要求输出。遵循适用安全规则，不将正常创作任务误判为网络故障。当前日期仅表示时钟，不代表知识已更新。涉及现实人物、公司、作品、奖项、日期、数量、婚姻或健康时，不得为填满模板而猜测，不确定则省略或说明未核实；严禁将其他人物作品或事件移植到当前对象。没有本轮检索证据时，不得声称已查阅网站、新闻或官方公告，不得虚构媒体采访、日期和引用；对时效性事实说明尚未核实。"});
+ // Ordinary personal chat should distinguish unavailable live evidence from a safety decision.
+ // Keep provider restrictions intact and do not retry or switch routes after a refusal.
+ if(resourceMode==="personal"&&mode==="general"&&!deepCtx&&!body.outputImages&&!body.imageOnly&&!continuation)messages.unshift({role:"system",body:"按当前请求独立判断并回答。历史回复只是上下文，不能代替本轮判断。公开人物的公开作品、公开照片来源、普通网站导航等正常信息请求，提供有把握的有用信息；没有实时检索能力时，明确说明未联网核实，只提供确定的来源名称、可用的搜索关键词或用户可执行的查找方法，不编造链接。缺少实时证据不等同于内容安全限制。确有适用安全限制时，遵守限制，并在允许的范围内回答可处理的部分。"});
  const levelInstruction={short:"简短回复：先回答核心问题，只保留必要的要点，不冗长。",standard:"标准回复：自然对话，说明关键原因、步骤和必要细节。",long:"详细回复：全面回答，包含充分的解释、可执行步骤和必要边界条件，不随意省略关键内容。"}[replyLevel];
  messages.unshift({role:"system",body:levelInstruction+" 用户当前明确要求的内容优先，尤其不能截断完整代码、写作成稿和必需数据。"});
  const directive=resourceMode==="work"?(await dbGet(env.DB,"SELECT instruction FROM model_directives WHERE user_id=? AND provider=? AND model_id=?",user.id,provider,model))?.instruction:await readModeDirective(env.DB,user.id,resourceMode);
@@ -3710,7 +3720,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    primarySucceeded=true;
   }else if(customConnection){
    const key=freeCloudImageKey||requireIndependentModelKey(env,await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext)),started=Date.now();
-   try{result=customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()))}
+   try{result=customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal")}
    catch(e){if(!["MODEL_COOLDOWN","UPSTREAM_COOLDOWN"].includes(e.code))await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage});throw e}
    await recordAttempt(provider,model,started,result);
    primarySucceeded=true;
@@ -3720,7 +3730,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    const capacity=await cachedChatCapacity(env,provider,model);
    const outputLimit=chatOutputBudget(provider,model,replyLevel,capacity);
    const keyHash=await sha(connected.key),scope=provider==="groq"?keyHash:null;
-   try{result=await callExternal(provider,model,connected.key,selectedMessages,connected.consent===true,15000,outputLimit,forward,body.outputImages===true,body.imageOnly===true,nativePlan?.parts||[],remaining(),body.chatMode==="free"&&provider==="openrouter",{scope,level:replyLevel,capacity,visionFailure:resourceMode==="free"&&nativePlan?.visionOnly===true,continuation:!!continuation&&!deepCtx,recordQuota:(usedModel,headers,ok)=>recordQuota(provider,usedModel,connected.key,headers,true,ok),recordAttempt})}
+   try{result=await callExternal(provider,model,connected.key,selectedMessages,connected.consent===true,15000,outputLimit,forward,body.outputImages===true,body.imageOnly===true,nativePlan?.parts||[],remaining(),body.chatMode==="free"&&provider==="openrouter",{scope,level:replyLevel,capacity,personalChat:resourceMode==="personal",visionFailure:resourceMode==="free"&&nativePlan?.visionOnly===true,continuation:!!continuation&&!deepCtx,recordQuota:(usedModel,headers,ok)=>recordQuota(provider,usedModel,connected.key,headers,true,ok),recordAttempt})}
    catch(error){
     if(provider==="openrouter"&&resourceMode==="free"&&error.upstreamStatus===429&&error.limitKind==="openrouter_free_tier_daily"){
      const snapshot=await openRouterQuota(env,quotaKeyScope(user.id,keyHash),connected.key,true).catch(()=>null);
