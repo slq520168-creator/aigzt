@@ -316,15 +316,17 @@ function historicalMediaText(body){
  return value;
 }
 // Server clock is authoritative for calendar questions; it is not evidence of current events.
-function currentTimeContext(now=new Date()){
+function currentTimeContext(now=new Date(),nativePersonal=false){
  const utc=now.toISOString();
  const beijing=new Date(now.getTime()+8*3600000).toISOString().slice(0,19).replace("T"," ");
- return "本轮服务器当前日期时间（北京时间 UTC+8）："+beijing+"；UTC："+utc+"。这是本轮真实时钟，不是模型训练截止日期。理解今天、昨天、今年等相对时间时以北京时间为准。当前日期不代表已获取最新事件。涉及最新新闻、现任人员、价格、政策、版本等变化信息时，仅在本轮确实获得可靠且有时间依据的来源后才可称已核实；没有实时来源就明确说明未核实，标出已有知识的时间范围，不得把历史资料当作最新事实、编造引用或声称已经联网。历史对话中的旧日期不能覆盖本轮当前日期。";
+ const clock="本轮服务器当前日期时间（北京时间 UTC+8）："+beijing+"；UTC："+utc+"。";
+ if(nativePersonal)return clock;
+ return clock+"这是本轮真实时钟，不是模型训练截止日期。理解今天、昨天、今年等相对时间时以北京时间为准。当前日期不代表已获取最新事件。涉及最新新闻、现任人员、价格、政策、版本等变化信息时，仅在本轮确实获得可靠且有时间依据的来源后才可称已核实；没有实时来源就明确说明未核实，标出已有知识的时间范围，不得把历史资料当作最新事实、编造引用或声称已经联网。历史对话中的旧日期不能覆盖本轮当前日期。";
 }
 // Preserve the full current user turn; bound only historical context.
-function chatProviderHistory(messages){
+function chatProviderHistory(messages,nativePersonal=false){
  const newest=messages.findLastIndex(m=>m.role==="user");
- return [{role:"system",content:currentTimeContext()},...messages.map((m,i)=>{const body=m.role==="assistant"?historicalMediaText(m.body):String(m.body||"");return {role:m.role==="assistant"?"assistant":m.role==="system"?"system":"user",content:i===newest||m.fullContext===true?body:m.role==="assistant"&&body.length>3000?body.slice(0,900)+"\n[中间内容省略]\n"+body.slice(-2080):truncate(body,m.role==="system"?8000:3000)}})];
+ return [{role:"system",content:currentTimeContext(new Date(),nativePersonal)},...messages.map((m,i)=>{const body=m.role==="assistant"?historicalMediaText(m.body):String(m.body||"");return {role:m.role==="assistant"?"assistant":m.role==="system"?"system":"user",content:i===newest||m.fullContext===true?body:m.role==="assistant"&&body.length>3000?body.slice(0,900)+"\n[中间内容省略]\n"+body.slice(-2080):truncate(body,m.role==="system"?8000:3000)}})];
 }
 function deepVisionModel(model){return ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(String(model||"").toLowerCase())}
 function groqVisionModel(model){
@@ -1330,8 +1332,8 @@ function cloudflareTextHistory(messages){
  if(turns[0]?.role==="assistant")system.push("此前助手回复（历史上下文）：\n"+turns.shift().content);
  return [...(system.length?[{role:"system",content:system.join("\n\n")}]:[]),...turns];
 }
-async function callCustomModel(row,key,history,limit,timeout,personalChat=false){
- const original=chatProviderHistory(history),messages=row.base_url.startsWith("https://api.cloudflare.com/")?cloudflareTextHistory(original):original;const anthropic=row.protocol==="anthropic";
+async function callCustomModel(row,key,history,limit,timeout,personalChat=false,nativePersonal=false){
+ const original=chatProviderHistory(history,nativePersonal),messages=row.base_url.startsWith("https://api.cloudflare.com/")?cloudflareTextHistory(original):original;const anthropic=row.protocol==="anthropic";
  const modernOpenAI=row.base_url==="https://api.openai.com/v1"&&/^(?:gpt-5|o[134])/.test(row.model_id);
  const body=anthropic?{model:row.model_id,max_tokens:limit,system:messages.filter(m=>m.role==="system").map(m=>m.content).join("\n\n"),messages:messages.filter(m=>m.role!=="system")}:
   {model:row.model_id,messages,[modernOpenAI?"max_completion_tokens":"max_tokens"]:limit,stream:false};
@@ -1779,7 +1781,7 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
  else headers.authorization="Bearer "+key;
  let target="https://"+(provider==="novai"&&novaHealthyUntil>Date.now()&&novaHealthyHost===host.backup?host.backup:host.host)+(host.path||"/"),body;
  const siteGeminiTurn=provider==="gemini"&&model===SITE_GEMINI_MODEL&&policy?.siteGeminiMedia===true;
- const history=siteGeminiTurn?[]:chatProviderHistory(messages);
+ const history=siteGeminiTurn?[]:chatProviderHistory(messages,policy?.nativePersonal===true);
  const groqScope=provider==="groq"&&policy?.scope?policy.scope+"\u0000"+model:null;
  const groqBudget=provider==="groq"?Math.max(0,groqTotalBudget(model,groqScope?groqQuotaProfiles.get(groqScope):null)-2048*inputParts.filter(p=>p.type==="image_url").length):null;
  if(provider==="gemini"){
@@ -3655,12 +3657,11 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if((defaultImageRequest||context.length)&&messages.length)messages[messages.length-1]={...messages[messages.length-1],body:[defaultImageRequest,modelMessage,...context].filter(Boolean).join("\n\n")};
  // Native attachment bytes are transmitted only to the chosen compatible API, never written into chat history.
  const mode=body.mode==="code"?"code":"general";
- if(mode==="general")messages.unshift({role:"system",body:"你正在普通聊天界面与用户交流。不要虚构执行状态。用户明确要求详细说明、写作成稿或完整代码时，应满足其要求。使用用户当前消息的语言回答；中文问题默认用中文，包括必要的限制说明。用户要求其他语言的内容时按要求输出。遵循适用安全规则，不将正常创作任务误判为网络故障。当前日期仅表示时钟，不代表知识已更新。涉及现实人物、公司、作品、奖项、日期、数量、婚姻或健康时，不得为填满模板而猜测，不确定则省略或说明未核实；严禁将其他人物作品或事件移植到当前对象。没有本轮检索证据时，不得声称已查阅网站、新闻或官方公告，不得虚构媒体采访、日期和引用；对时效性事实说明尚未核实。"});
- // Ordinary personal chat should distinguish unavailable live evidence from a safety decision.
- // Keep provider restrictions intact and do not retry or switch routes after a refusal.
- if(resourceMode==="personal"&&mode==="general"&&!deepCtx&&!body.outputImages&&!body.imageOnly&&!continuation)messages.unshift({role:"system",body:"按当前请求独立判断并回答。历史回复只是上下文，不能代替本轮判断。公开人物的公开作品、公开照片来源、普通网站导航等正常信息请求，提供有把握的有用信息；没有实时检索能力时，明确说明未联网核实，只提供确定的来源名称、可用的搜索关键词或用户可执行的查找方法，不编造链接。缺少实时证据不等同于内容安全限制。确有适用安全限制时，遵守限制，并在允许的范围内回答可处理的部分。"});
+ // Personal ordinary chat uses the selected provider's native behavior; only explicit user options and functional context are kept.
+ const nativePersonal=resourceMode==="personal"&&mode==="general"&&!deepCtx&&!body.outputImages&&!body.imageOnly;
+ if(mode==="general"&&!nativePersonal)messages.unshift({role:"system",body:"你正在普通聊天界面与用户交流。不要虚构执行状态。用户明确要求详细说明、写作成稿或完整代码时，应满足其要求。使用用户当前消息的语言回答；中文问题默认用中文，包括必要的限制说明。用户要求其他语言的内容时按要求输出。遵循适用安全规则，不将正常创作任务误判为网络故障。当前日期仅表示时钟，不代表知识已更新。涉及现实人物、公司、作品、奖项、日期、数量、婚姻或健康时，不得为填满模板而猜测，不确定则省略或说明未核实；严禁将其他人物作品或事件移植到当前对象。没有本轮检索证据时，不得声称已查阅网站、新闻或官方公告，不得虚构媒体采访、日期和引用；对时效性事实说明尚未核实。"});
  const levelInstruction={short:"简短回复：先回答核心问题，只保留必要的要点，不冗长。",standard:"标准回复：自然对话，说明关键原因、步骤和必要细节。",long:"详细回复：全面回答，包含充分的解释、可执行步骤和必要边界条件，不随意省略关键内容。"}[replyLevel];
- messages.unshift({role:"system",body:levelInstruction+" 用户当前明确要求的内容优先，尤其不能截断完整代码、写作成稿和必需数据。"});
+ if(!nativePersonal||replyLevel!=="standard")messages.unshift({role:"system",body:levelInstruction+" 用户当前明确要求的内容优先，尤其不能截断完整代码、写作成稿和必需数据。"});
  const directive=resourceMode==="work"?(await dbGet(env.DB,"SELECT instruction FROM model_directives WHERE user_id=? AND provider=? AND model_id=?",user.id,provider,model))?.instruction:await readModeDirective(env.DB,user.id,resourceMode);
  const customInstruction=directive&&!handoff?"用户保存的自定义回复要求：\n"+truncate(directive,1600):"";
  const selectedMessages=customInstruction?[{role:"system",body:customInstruction},...messages]:messages;
@@ -3720,7 +3721,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    primarySucceeded=true;
   }else if(customConnection){
    const key=freeCloudImageKey||requireIndependentModelKey(env,await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext)),started=Date.now();
-   try{result=customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal")}
+   try{result=customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativePersonal)}
    catch(e){if(!["MODEL_COOLDOWN","UPSTREAM_COOLDOWN"].includes(e.code))await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage});throw e}
    await recordAttempt(provider,model,started,result);
    primarySucceeded=true;
@@ -3730,7 +3731,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    const capacity=await cachedChatCapacity(env,provider,model);
    const outputLimit=chatOutputBudget(provider,model,replyLevel,capacity);
    const keyHash=await sha(connected.key),scope=provider==="groq"?keyHash:null;
-   try{result=await callExternal(provider,model,connected.key,selectedMessages,connected.consent===true,15000,outputLimit,forward,body.outputImages===true,body.imageOnly===true,nativePlan?.parts||[],remaining(),body.chatMode==="free"&&provider==="openrouter",{scope,level:replyLevel,capacity,personalChat:resourceMode==="personal",visionFailure:resourceMode==="free"&&nativePlan?.visionOnly===true,continuation:!!continuation&&!deepCtx,recordQuota:(usedModel,headers,ok)=>recordQuota(provider,usedModel,connected.key,headers,true,ok),recordAttempt})}
+   try{result=await callExternal(provider,model,connected.key,selectedMessages,connected.consent===true,15000,outputLimit,forward,body.outputImages===true,body.imageOnly===true,nativePlan?.parts||[],remaining(),body.chatMode==="free"&&provider==="openrouter",{scope,level:replyLevel,capacity,personalChat:resourceMode==="personal",nativePersonal,visionFailure:resourceMode==="free"&&nativePlan?.visionOnly===true,continuation:!!continuation&&!deepCtx,recordQuota:(usedModel,headers,ok)=>recordQuota(provider,usedModel,connected.key,headers,true,ok),recordAttempt})}
    catch(error){
     if(provider==="openrouter"&&resourceMode==="free"&&error.upstreamStatus===429&&error.limitKind==="openrouter_free_tier_daily"){
      const snapshot=await openRouterQuota(env,quotaKeyScope(user.id,keyHash),connected.key,true).catch(()=>null);
