@@ -3798,6 +3798,9 @@ function modelsWithUsageHistory(scope,models){
 }
 function quickModelRouteSelectable(provider){return provider!=="site-gemini"||S.siteModel?.provider===provider&&geminiRouteAccepted()}
 function quickModelRank({vision,favorite,last}){return vision?(favorite?0:1):last>0?2:3}
+function quickPersonalModelSubtitle(provider,status){
+ return [provider,status].filter(Boolean).join(" · ");
+}
 function quickModelBadge(icon,title){
  const badge=iconSlot(icon);badge.classList.add("quick-model-badge");
  badge.title=title;badge.setAttribute("role","img");badge.setAttribute("aria-label",title);renderIcons(badge);return badge;
@@ -3807,7 +3810,9 @@ function fixedPersonalCatalogKind(saved){
  const base=saved?.baseUrl||"";
  return saved?.custom&&saved.verified?(base.startsWith("https://api.cloudflare.com/")?"cloudflare":base==="https://api.you.com/v1"?"you":""):"";
 }
+const CF_KLEIN_4B="@cf/black-forest-labs/flux-2-klein-4b";
 const CF_IMAGE_TIERS=Object.freeze({
+ [CF_KLEIN_4B]:{label:"FLUX.2 Klein 4B",cost:"1024×1024，估算 104.2 Neurons；超出免费额度约 $0.00115/张",max:1920,maxCost:"1920×1920，估算 416.8 Neurons；超出免费额度约 $0.00459/张"},
  "@cf/black-forest-labs/flux-1-schnell":{label:"极速 · FLUX.1 Schnell",cost:"按原分辨率和 4 步计费"},
  "@cf/leonardo/lucid-origin":{label:"高清 · Leonardo Lucid Origin",cost:"1024×1024，28 步，估算 2,880 Neurons；超出免费额度约 $0.0317/张",max:2500,maxCost:"2500×2500，28 步，估算 16,236 Neurons；全量计费约 $0.1786/张"},
  "@cf/black-forest-labs/flux-2-dev":{label:"精细 · FLUX.2 Dev",cost:"1024×1024，25 步，估算 3,750 Neurons；超出免费额度约 $0.0413/张",max:1920,maxCost:"1920×1920，25 步，估算 15,000 Neurons；全量计费约 $0.165/张"}
@@ -3906,17 +3911,20 @@ function renderQuickModels(){
    const label=node("span","quick-model-label");
    const display=m.id;
    const name=node("span","",display);name.title=m.id;
-   const subtitle=[providerLabel(modelRoute(m)),m.catalogOnly&&status.linked?"账号已连接 · 模型未单独测试":status.label,m.custom&&m.outputImages?"文生图":"",status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
+   const subtitle=scope==="personal"?quickPersonalModelSubtitle(providerLabel(modelRoute(m)),status.label):[providerLabel(modelRoute(m)),m.catalogOnly&&status.linked?"账号已连接 · 模型未单独测试":status.label,m.custom&&m.outputImages?"文生图":"",status.usedAt?"已用过":"",!selectable&&(status.linked||m.provider==="site-gemini")?"暂不可选":""].filter(Boolean).join(" · ");
    label.append(name,node("small","quick-model-meta",subtitle));
    button.append(modelLogo(m),label,node("span","composer-mode-mark",selected?"✓":""));
    const badges=node("span","quick-model-badges");
    if(favorite)badges.append(quickModelBadge("star","已收藏"));
    if(status.usedAt>0)badges.append(quickModelBadge("history","已成功使用"));
    if(vision)badges.append(quickModelBadge("scan","支持识图"));
+   if(scope==="personal"&&m.custom&&m.outputImages)badges.append(quickModelBadge("image","文生图"));
+   if(scope==="personal"&&m.catalogOnly&&status.linked)badges.append(quickModelBadge("info","模型尚未单独验证"));
    if(badges.children.length)button.append(badges);
    button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});options.push(button);
   }
-  if(categoryNotice)options.unshift(node("p","quick-model-empty",categoryNotice));
+  if(categoryNotice&&scope!=="personal")options.unshift(node("p","quick-model-empty",categoryNotice));
+  if(scope==="personal"){list.title=categoryNotice;list.setAttribute("aria-description",categoryNotice)}
   list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?"本模式暂无已连接模型":source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
   menu.scrollTop=0;
  }
@@ -5754,6 +5762,19 @@ function allModels(){
    if(old?.freeTier){index.set(k,{...old,...x,id:x.id,name:x.name||old.name,provider,type:x.type||old.type,free:false,freeTier:true,ownKey:true,requiresPersonalKey:true,availableWith:undefined});continue}
    if(!old)index.set(k,{...x,id:x.id,name:x.name||x.id,provider,type:x.type||"text",free:!!x.free,ownKey:true,availableWith:undefined});
   }
+ }
+ // Offer the documented image model through the existing credential even if the
+ // provider's text-model directory is unavailable. Never create a new connection.
+ const cloudflareAccounts=new Map();
+ for(const [provider,saved] of Object.entries(S.savedProviders)){
+  if(fixedPersonalCatalogKind(saved)!=="cloudflare")continue;
+  const current=cloudflareAccounts.get(saved.baseUrl);
+  if(!current||saved.model===CF_KLEIN_4B)cloudflareAccounts.set(saved.baseUrl,{provider,saved});
+ }
+ const listedKleinAccounts=new Set([...index.values()].filter(m=>m.id===CF_KLEIN_4B&&m.outputImages).map(m=>S.savedProviders[m.provider]?.baseUrl));
+ for(const [baseUrl,{provider,saved}] of cloudflareAccounts){
+  if(listedKleinAccounts.has(baseUrl))continue;
+  index.set(provider+"\0"+CF_KLEIN_4B,{id:CF_KLEIN_4B,name:CF_IMAGE_TIERS[CF_KLEIN_4B].label,provider,type:"image",outputImages:true,author:saved.name,custom:true,ownKey:true,free:false,catalogOnly:saved.model!==CF_KLEIN_4B});
  }
  return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id));
 }
