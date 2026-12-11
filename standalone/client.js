@@ -5296,7 +5296,9 @@ function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
 }
 async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false){
  // Explicit reply drawing uses the existing site image service, never a selected chat key.
- replyDraw=replyDraw===true||retryContext?.replyDraw===true;
+ replyDraw=replyDraw===true||retryContext?.replyDraw===true||(!retryContext&&!forceText&&voiceTurn===null&&!continueFrom&&selectedChatMode==="free"&&S.composerMode==="image");
+ const originatingMode=retryContext?.originatingMode||selectedChatMode;
+ if(replyDraw&&originatingMode!==selectedChatMode){flashError("请切回原模式继续作图");return}
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
  
  if(S.busy||chatOpenLoading)return;
@@ -5333,7 +5335,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(approvalCommand&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请使用已授权的 DeepSeek 个人模型确认原任务");return}
  const submittedMode=agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
  if(replyDraw&&(submittedMode!=="image"||S.attachments.length)){flashError("请先处理未发送附件，再使用回复作图");return}
- if(selectedChatMode==="free"&&submittedMode!=="text"&&!replyDraw){flashError("自由模式不使用自动作图额度；原内容已保留");return}
+ if(selectedChatMode==="free"&&submittedMode!=="text"&&!replyDraw){flashError("请点击作图工具后发送；原内容已保留");return}
  const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
  const deepImages=deepNative&&S.attachments.some(a=>a.type?.startsWith("image/"));
  if(deepNative&&S.attachments.some(a=>a.type==="application/pdf")){flashError("DeepSeek 当前不支持原生 PDF，请选择支持 PDF 的模型；附件已保留");return}
@@ -5571,7 +5573,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   const retry=messageTool("refresh-cw",automaticTurn?"继续":isImageMessage?"重新作图":"重试",async()=>{
    if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
    if(chatRatePause(e)){flashError("这次请求仍在限流等待中，暂未重新发送");return}
-   if(submittedPayload?.chatMode&&submittedPayload.chatMode!==selectedChatMode){flashError("请切回原模式重试；不会跨模式占用额度");return}
+   if(replyDraw?selectedChatMode!==originatingMode:submittedPayload?.chatMode&&submittedPayload.chatMode!==selectedChatMode){flashError("请切回原模式重试；不会跨模式占用额度");return}
    if(submittedMode==="text"&&!["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)&&!retryModelMatches(submittedPayload,selectedChatMode,S.provider,S.model)){flashError("原请求模型是 "+requestModel+"；当前已切换为 "+S.model+"。请切回原模型重试，或使用当前模型重新发送");return}
    const input=$("prompt");
    if((input.value.trim()||S.attachments.length)&&!confirm("重新发送会替换当前未发送的草稿和附件，继续吗？"))return;
@@ -5594,7 +5596,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     S.uploading=true;retry.disabled=true;try{retryAttachments=await repairSavedImageAttachments(attached,mediaOwner);if(S.user?.id!==mediaOwner||!sentRow.isConnected)return;retryPayload={...submittedPayload,attachments:retryAttachments.map(x=>x.id)}}catch(err){flashError(humanError(err));return}finally{S.uploading=false;retry.disabled=false}
    }
    input.value=prompt;S.attachments=retryAttachments;renderAttachments();
-   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload,replyDraw});
+   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload,replyDraw,originatingMode});
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
