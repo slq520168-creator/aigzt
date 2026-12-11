@@ -3724,6 +3724,14 @@ function restoreSuccessfulMode(mode){
  freeModeChoosing=false;chatModelPreferenceReady=true;modelPrefSync.versions.chat++;
  rememberChatModelSelection();updateModelTitle();return true;
 }
+function scopeTextRouteFailure(status,mode,current){
+ status.dataset.textRouteFailureMode=mode;
+ status.hidden=mode!==current;
+}
+function syncTextRouteFailures(mode){
+ for(const status of $("conversation")?.querySelectorAll("[data-text-route-failure-mode]")||[])
+  status.hidden=status.dataset.textRouteFailureMode!==mode;
+}
 function switchChatMode(mode){
  if(mode!==selectedChatMode){stopDictation(true);stopMessageReader();if(voiceSession.active||voiceSession.opening||voiceSession.reading||voiceSession.request)voiceStop()}
  closeChatToolsPanel();chatTools.repositoryConsent=false;
@@ -3740,6 +3748,7 @@ function switchChatMode(mode){
 function chatModeLabel(){return selectedChatMode==="auto"?"自动模式":selectedChatMode==="free"?"自由模式":"个人模式"}
 function composerDisplayMode(){return S.composerMode==="image"?"作图":chatModeLabel()}
 function refreshChatModeUI(){
+ syncTextRouteFailures(selectedChatMode);
  const current=$("chatModeCurrent"),auto=$("chatAutoChoice"),mark=$("chatAutoMark"),manual=$("chatBoundChoice"),manualMark=$("chatBoundMark"),personal=$("chatPersonalChoice"),personalMark=$("chatPersonalMark");
  if(!current||!auto||!mark||!manual||!manualMark)return;
  const selected=chatModeLabel()==="自动模式";current.textContent=chatModeLabel();current.title=freeModeChoosing?"请选择模型":chatSelectedName();
@@ -5368,7 +5377,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  let geminiFreeConsent;
  if(requestProvider==="site-gemini"){
   const blocked=unavailableChatModel(requestProvider,requestModel);
-  if(blocked&&["GEMINI_PRECONDITION","GEMINI_BILLING_BLOCK"].includes(blocked.code)){flashError(blocked.message);openModels(false,"free");return}
+  if(blocked?.code==="GEMINI_BILLING_BLOCK"){flashError(blocked.message);return}
   if(!connected(requestProvider)){flashError("站点 Gemini 暂不可用；本轮没有切到自动模式");return}
   if(continueFrom||S.activeProjectId){flashError("Gemini 免费线路只分析本轮发送的内容，不读取项目或续写资料；草稿已保留。");return}
   if(!geminiRouteAccepted()){openModels(false,"free");return}
@@ -5502,8 +5511,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     unavailableChatModels.set(chatModelKey(requestProvider,requestModel),{code:e.code,at:Date.now()});
     if(e.code==="MODEL_UNAVAILABLE")void refreshConnectedModelCatalog(requestProvider);
    }
-   const geminiPrecondition=submittedMode==="text"&&noteSiteGeminiPrecondition(requestProvider,requestModel,e);
-   if(geminiPrecondition){
+   const geminiBillingPause=submittedMode==="text"&&noteSiteGeminiPrecondition(requestProvider,requestModel,e);
+   if(geminiBillingPause){
     if(S.provider===requestProvider&&S.model===requestModel){closeQuickModels();updateComposerModel()}
     if(document.getElementById("modelDialog")?.open)renderModels();
    }
@@ -5528,29 +5537,21 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    edit.append(node("span","","补充仓库名"));
    status.append(node("span","",humanError(e)),edit);bubble.append(status);return;
   }
-  if(geminiPrecondition){
-   const choose=messageTool("sliders","切换模型",()=>{
-    if(S.busy||selectedChatMode!=="free"||S.user?.id!==mediaOwner||!sentRow.isConnected)return;
-    const input=$("prompt");
-    if(!input.value.trim()&&!S.attachments.length){input.value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft()}
-    openModels(false,"free");
-   });
-   choose.append(node("span","","切换模型"));
-   status.append(node("span","","原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)),choose);bubble.append(status);return;
-  }
+  if(submittedMode==="text"&&requestProvider==="site-gemini")scopeTextRouteFailure(status,requestChatMode,selectedChatMode);
   const routerBilling=requestProvider==="openrouter"&&e?.upstreamStatus===402&&["BILLING","BILLING_LIMIT","QUOTA"].includes(e.code);
   const wrongTask=e?.code==="MODEL_TASK_MISMATCH";
   if(!workTurn&&submittedMode==="text"&&requestChatMode!=="auto"&&(routerBilling||wrongTask)){
-   const choose=messageTool("sliders",routerBilling?"查看免费模型":"选择对话模型",()=>{
-    if(S.busy||S.user?.id!==mediaOwner||!sentRow.isConnected)return;
+   const choose=messageTool("sliders","选择对话模型",()=>{
+    if(S.busy||S.user?.id!==mediaOwner||selectedChatMode!==requestChatMode||!sentRow.isConnected)return;
     const input=$("prompt");
     if((input.value.trim()||S.attachments.length)&&!confirm("恢复本轮消息会替换当前未发送草稿，继续吗？"))return;
     input.value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft();
-    openModels(false,routerBilling?"free":requestChatMode);
+    openModels(false,requestChatMode);
    });
-   choose.append(node("span","",routerBilling?"查看免费模型":"选择对话模型"));
+   choose.append(node("span","","选择对话模型"));
+   scopeTextRouteFailure(status,requestChatMode,selectedChatMode);
    status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);
-   status.append(node("span","",routerBilling?"OpenRouter 拒绝本次计费请求，原消息已保留。":"此模型专用于内容审核，原消息已保留。"),choose);
+   status.append(node("span","",routerBilling?"个人模式 · OpenRouter 拒绝本次请求（402），原消息已保留。":"此模型专用于内容审核，原消息已保留。"),choose);
    bubble.append(status);flashError("");return;
   }
   const retry=messageTool("refresh-cw",automaticTurn?"继续":isImageMessage?"重新作图":"重试",async()=>{
@@ -5595,9 +5596,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
 const unavailableChatModels=new Map();
 const chatModelKey=(provider,model)=>String(S.user?.id||"")+"\0"+provider+"\0"+model;
 function noteSiteGeminiPrecondition(provider,model,error){
- if(provider!=="site-gemini"||error?.code!=="GEMINI_PRECONDITION"&&error?.upstreamStatus!==402)return false;
- const billing=error?.upstreamStatus===402;
- unavailableChatModels.set(chatModelKey(provider,model),{code:billing?"GEMINI_BILLING_BLOCK":error.code,message:billing?"站点 Gemini 独立免费线路收到 Google 402，暂不重复请求":humanError(error),at:Date.now()});
+ if(provider!=="site-gemini"||error?.upstreamStatus!==402||!Number.isSafeInteger(error.cooldownUntil)||error.cooldownUntil<=Date.now())return false;
+ unavailableChatModels.set(chatModelKey(provider,model),{code:"GEMINI_BILLING_BLOCK",message:"Google 拒绝本次 Gemini 请求（402），目前暂停调用；不会转为付费。",until:error.cooldownUntil});
  return true;
 }
 let modelHistoryOwner=null,modelHistoryRecords={},modelHistoryLoaded=false,modelHistoryPending=null;
@@ -5677,6 +5677,10 @@ function modelOrdering(m){
 function unavailableChatModel(provider,model){
  const entry=unavailableChatModels.get(chatModelKey(provider,model));
  if(!entry)return null;
+ if(entry.code==="GEMINI_BILLING_BLOCK"){
+  if(entry.until>Date.now())return entry;
+  unavailableChatModels.delete(chatModelKey(provider,model));return null;
+ }
  // Cloudflare can reject a model/task without retiring it. Keep manual selection available.
  if(entry.code==="MODEL_UNAVAILABLE"&&fixedPersonalCatalogKind(S.savedProviders?.[provider])==="cloudflare")return null;
  if(entry.code!=="MODEL_RETIRED"&&Date.now()-entry.at>=15*60000){unavailableChatModels.delete(chatModelKey(provider,model));return null}

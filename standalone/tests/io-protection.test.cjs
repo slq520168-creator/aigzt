@@ -102,7 +102,7 @@ test('Groq moderation models are not presented as chat models and rate limits ar
  assert.equal(classify(413,{error:{message:'maximum context length exceeded'}},'groq').code,'CAPACITY');
  assert.equal(classify(413,{},'groq').code,'UPSTREAM_ERROR');
  assert.match(worker,/if\(classified413\)throw classified413/);
- const client=fs.readFileSync('standalone/client.js','utf8');assert.match(client,/groqModerationModel\(requestProvider,requestModel\)/);assert.match(client,/routerBilling\?"查看免费模型"/);
+ const client=fs.readFileSync('standalone/client.js','utf8');assert.match(client,/groqModerationModel\(requestProvider,requestModel\)/);assert.match(client,/routerBilling\?"个人模式 · OpenRouter 拒绝本次请求/);
 });
 
 test('automatic vision admits currently documented zero-price image models, not just previous successes',()=>{
