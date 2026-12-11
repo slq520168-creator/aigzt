@@ -42,7 +42,7 @@ test('Cloudflare paid-only models are excluded from the catalogue and cannot reu
  assert.equal(helpers.CF_PAID_ONLY_MODELS.size,9);
  for(const model of helpers.CF_PAID_ONLY_MODELS)assert.equal(helpers.fixedConnectionModel(row,model),false);
  for(const model of ['@cf/zai-org/glm-4.7-flash','@cf/black-forest-labs/flux-2-dev','@cf/black-forest-labs/flux-2-klein-4b'])assert.equal(helpers.fixedConnectionModel(row,model),true);
- assert.match(worker,/!CF_PAID_ONLY_MODELS\.has\(m\)/);
+ assert.match(worker,/!CF_PAID_ONLY_MODELS\.has\(id\)/);
  assert.match(worker,/CF_PAID_ONLY_MODELS\.has\(row\.model_id\)/);
  const client=fs.readFileSync('standalone/client.js','utf8');
  assert.match(client,/!cloudflarePaidOnly\(m\.provider,m\.id\)/);
@@ -54,4 +54,28 @@ test('Cloudflare nested and string error codes preserve actual reason without gu
  assert.equal(classify(429,{error:{code:'3036'}},'cloudflare-workers-ai').limitKind,'cloudflare_daily_neurons');
  assert.equal(classify(429,{},'cloudflare-workers-ai').code,'LIMIT_UNKNOWN');
  assert.match(classify(429,{},'cloudflare-workers-ai').message,/未自动重试/);
+});
+
+test('Cloudflare directory uses bounded 50-item pages, rejects paid or batch IDs and stops on rate limit',async()=>{
+ const run=new Function('personalModelFetch','externalModelFailure','customModelError','validModelIdentifier','CF_PAID_ONLY_MODELS',snippet('async function loadCloudflareTextDirectory','const fixedCatalogCache=')+';return loadCloudflareTextDirectory');
+ const calls=[],fake=(id)=>({name:id,task:{name:'Text Generation'}});
+ const fetcher=async(url)=>{const p=new URL(url).searchParams;calls.push(p.get('page'));assert.equal(p.get('per_page'),'50');const page=Number(p.get('page'));return Response.json({success:true,result:page===1?[fake('@cf/a/one'),fake('@cf/a/paid'),fake('@cf/a/test-batch')]:[fake('@cf/a/two')],result_info:{total_count:51}})};
+ const fn=run(fetcher,()=>Error('http'),Error,()=>true,new Set(['@cf/a/paid']));
+ assert.deepEqual(await fn('https://api.cloudflare.com/client/v4/accounts/fixture/ai/v1','fixture'),{ok:true,models:['@cf/a/one','@cf/a/two'],partial:false});
+ assert.deepEqual(calls,['1','2']);
+ let attempts=0;const limited=run(async()=>{attempts++;return new Response('',{status:429})},()=>Error('quota'),Error,()=>true,new Set());
+ await assert.rejects(limited('https://api.cloudflare.com/client/v4/accounts/fixture/ai/v1','fixture'),/quota/);assert.equal(attempts,1);
+});
+test('Cloudflare favorites and image options reuse existing verified credentials without binding',()=>{
+ const client=fs.readFileSync('standalone/client.js','utf8'),start=client.indexOf('function allModels(){'),end=client.indexOf('function hasFreeAccess',start);
+ const saved={provider:'custom-one',model:'@cf/a/one',baseUrl:'https://api.cloudflare.com/a',verified:true,custom:true};
+ const S={savedProviders:{'custom-one':saved},connected:{},freeModels:[],sharedFreeModels:[],remoteModels:[],freeTierModels:[]};
+ const tiers={'@cf/a/image':{label:'Image'},'@cf/a/image2':{label:'Image 2'}};
+ const favorites=[{model:{provider:'custom-one',id:'@cf/a/favorite',type:'text'}},{model:{provider:'custom-one',id:'@cf/a/paid',type:'text'}},{model:{provider:'missing',id:'@cf/a/old',type:'text'}}];
+ const result=new Function('S','CF_IMAGE_TIERS','fixedPersonalCatalogKind','readFavorites','cloudflarePaidOnly','cloudflareCatalogImage','retiredVideoModel',client.slice(start,end)+';return allModels()')(S,tiers,s=>s?.verified?'cloudflare':'',()=>favorites,(p,id)=>id==='@cf/a/paid',(p,id)=>Object.hasOwn(tiers,id),()=>false);
+ assert.equal(result.filter(m=>m.provider==='custom-one'&&m.outputImages).length,2);
+ assert.equal(result.find(m=>m.id==='@cf/a/favorite').catalogOnly,true);
+ assert.ok(!result.some(m=>m.id==='@cf/a/paid'||m.id==='@cf/a/old'));
+ assert.match(client,/refreshConnectedModelCatalog\(name,true\)/);
+ assert.match(worker,/if\(customCloudImage&&body.cloudImageSize==="max"/);
 });

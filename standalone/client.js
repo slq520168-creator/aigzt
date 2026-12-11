@@ -5769,18 +5769,25 @@ function allModels(){
    if(!old)index.set(k,{...x,id:x.id,name:x.name||x.id,provider,type:x.type||"text",free:!!x.free,ownKey:true,availableWith:undefined});
   }
  }
- // Offer the documented image model through the existing credential even if the
- // provider's text-model directory is unavailable. Never create a new connection.
+ // Keep documented image options and previously saved Cloudflare favorites usable through
+ // the existing account even before its text directory has loaded. No new bindings.
  const cloudflareAccounts=new Map();
  for(const [provider,saved] of Object.entries(S.savedProviders)){
   if(fixedPersonalCatalogKind(saved)!=="cloudflare")continue;
-  const current=cloudflareAccounts.get(saved.baseUrl);
-  if(!current||saved.model===CF_KLEIN_4B)cloudflareAccounts.set(saved.baseUrl,{provider,saved});
+  if(!cloudflareAccounts.has(saved.baseUrl))cloudflareAccounts.set(saved.baseUrl,{provider,saved});
  }
- const listedKleinAccounts=new Set([...index.values()].filter(m=>m.id===CF_KLEIN_4B&&m.outputImages).map(m=>S.savedProviders[m.provider]?.baseUrl));
  for(const [baseUrl,{provider,saved}] of cloudflareAccounts){
-  if(listedKleinAccounts.has(baseUrl))continue;
-  index.set(provider+"\0"+CF_KLEIN_4B,{id:CF_KLEIN_4B,name:CF_IMAGE_TIERS[CF_KLEIN_4B].label,provider,type:"image",outputImages:true,author:saved.name,custom:true,ownKey:true,free:false,catalogOnly:saved.model!==CF_KLEIN_4B});
+  for(const [id,tier] of Object.entries(CF_IMAGE_TIERS)){
+   const existing=[...index.values()].some(m=>m.id===id&&m.outputImages&&S.savedProviders[m.provider]?.baseUrl===baseUrl);
+   if(!existing)index.set(provider+"\0"+id,{id,name:tier.label,provider,type:"image",outputImages:true,author:saved.name,custom:true,ownKey:true,free:false,catalogOnly:saved.model!==id});
+  }
+ }
+ for(const entry of readFavorites("models")){
+  const m=entry.model,provider=m?.provider,id=m?.id,saved=S.savedProviders[provider];
+  if(fixedPersonalCatalogKind(saved)!=="cloudflare"||typeof id!=="string"||!id.startsWith("@cf/")||/-batch$/i.test(id)||cloudflarePaidOnly(provider,id)||index.has(provider+"\0"+id))continue;
+  const image=cloudflareCatalogImage(provider,id);
+  if(!image&&m.type!=="text")continue;
+  index.set(provider+"\0"+id,{...m,provider,id,name:image?CF_IMAGE_TIERS[id].label:m.name||id,type:image?"image":"text",outputImages:image,custom:true,ownKey:true,free:false,catalogOnly:saved.model!==id});
  }
  return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id)&&!cloudflarePaidOnly(m.provider,m.id));
 }
@@ -6177,7 +6184,7 @@ function activateSource(name){
  if(name==="family:russian"||name.startsWith("family:ru:"))for(const g of RUSSIAN_MODEL_GROUPS)if(S.savedProviders[g.id]?.verified&&(name==="family:russian"||name==="family:ru:"+g.id))void refreshConnectedModelCatalog(g.id);
  for(const [provider] of FAMILY_CONNECTIONS[name.slice(7)]||[])if(S.savedProviders[provider]?.verified)void refreshConnectedModelCatalog(provider);
  if(name==="family:gpt"&&S.savedProviders.openai)void refreshConnectedModelCatalog("openai");
- else if(S.savedProviders[name])void refreshConnectedModelCatalog(name);
+ else if(S.savedProviders[name])void refreshConnectedModelCatalog(name,true);
 }
 function refreshSourceChips(){
  initDomesticProviderLinks();const group=$("connectedModelSources");if(!group)return;group.replaceChildren();
@@ -6214,8 +6221,8 @@ function openModels(preserveFilter=false,modeScope=null){
  for(const el of els("#sourceChips .chip"))el.classList.toggle("active",el.dataset.source===S.source);
  S.modelPage=0;$("chatModeMenu").open=false;show("modelDialog");if(S.user?.id&&!S.connectionsLoaded)void fetchConnections();void loadCatalog();renderModels();void syncCatalogFavorites("models");$("modelScroll").scrollTop=0;$("sourceChips").scrollLeft=0;void loadModelHistory();
  if(S.source==="family:gpt"&&S.savedProviders.openai)void refreshConnectedModelCatalog("openai");
- else if(S.savedProviders[S.source])void refreshConnectedModelCatalog(S.source);
- else if(S.provider!=="free"&&S.savedProviders[S.provider])void refreshConnectedModelCatalog(S.provider);
+ else if(S.savedProviders[S.source])void refreshConnectedModelCatalog(S.source,true);
+ else if(S.provider!=="free"&&S.savedProviders[S.provider])void refreshConnectedModelCatalog(S.provider,true);
  if(S.source==="family:china"||S.source.startsWith("family:cn:"))void loadConnectedDomesticCatalogs();
 }
 function openKeyPanel(provider,backPage=null){
