@@ -746,6 +746,10 @@ let restoredChatModelOwner=null,chatModelPreferenceReady=false,freeModeChoosing=
 let selectedChatMode="auto",modeSwitchSerial=0,composerCatalogMode=null;
 function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId)}
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
+function dedicatedFreeChoice(provider,model){return provider==="site-gemini"&&model==="gemini-3.5-flash-lite"}
+function pinDedicatedFreeModel(){
+ selectedChatMode="free";S.provider="site-gemini";S.model="gemini-3.5-flash-lite";S.modelTitle=S.siteModel?.name||"Gemini 3.5 Flash-Lite";S.allowPaid=false;S.selectedFree=true;
+}
 function personalFreeChoice(provider,model){return provider!=="free"&&!!provider&&!!model&&(isFreeModel(provider,model)||PERSONAL_FREE_CHOICES.has(provider+"\0"+model))}
 function modeStorageKey(owner){return chatModelStorageKey(owner)+":mode"}
 function saveModeIdentity(){if(S.user?.id){writeModelPref(modeStorageKey(S.user.id),{mode:selectedChatMode,provider:S.provider,model:S.model});if(S.provider&&S.model&&selectedChatMode!=="auto")writeModelPref(modeStorageKey(S.user.id)+":"+selectedChatMode,{provider:S.provider,model:S.model,title:S.modelTitle})}}
@@ -787,7 +791,11 @@ function rememberChatModelSelection(){
  const pref={provider:S.provider,model:S.model,title:S.modelTitle};
  freeModeChoosing=false;
  if(S.provider==="free"){selectedChatMode="auto";if(S.model!=="free:auto"){setFreeDefault(false);pref.model=S.model;pref.title=S.modelTitle}}
- else if(S.provider&&S.model){selectedChatMode=personalFreeChoice(S.provider,S.model)?"free":"personal";writeModelPref(chatModelStorageKey(S.user.id)+":manual",pref)}
+ else if(S.provider&&S.model){
+  if(personalFreeChoice(S.provider,S.model)){pinDedicatedFreeModel();Object.assign(pref,{provider:S.provider,model:S.model,title:S.modelTitle})}
+  else selectedChatMode="personal";
+  writeModelPref(chatModelStorageKey(S.user.id)+":manual",pref);
+ }
  saveModeIdentity();if(!S.provider||!S.model)return;
  try{localStorage.setItem(chatModelStorageKey(S.user.id),JSON.stringify(pref))}catch{}
  enqueueModelPref("chat",pref);
@@ -829,7 +837,8 @@ function restoreChatModelSelection(){
  if(!id||restoredChatModelOwner===id)return;
  restoredChatModelOwner=id;
  const localMode=readModelPref(modeStorageKey(id));
- if(localMode&&["free","personal"].includes(localMode.mode)&&!localMode.model){selectedChatMode=localMode.mode;S.provider="";S.model="";S.modelTitle="";S.allowPaid=false;S.selectedFree=false;updateModelTitle();return}
+ if(localMode?.mode==="free"){pinDedicatedFreeModel();updateModelTitle();return}
+ if(localMode?.mode==="personal"&&!localMode.model){selectedChatMode=localMode.mode;S.provider="";S.model="";S.modelTitle="";S.allowPaid=false;S.selectedFree=false;updateModelTitle();return}
  let saved=null;
  try{saved=JSON.parse(localStorage.getItem(chatModelStorageKey(id))||"null")}catch{}
  if(saved&&typeof saved.provider==="string"&&/^[a-z][a-z0-9_-]{0,35}$/.test(saved.provider)&&
@@ -842,6 +851,7 @@ function restoreChatModelSelection(){
   // Respect saved consent only after connections have loaded; login requests may finish in either order.
   S.allowPaid=S.connectionsLoaded===true&&Boolean(S.savedProviders[S.provider]?.consent);
   S.selectedFree=isFreeModel(S.provider,S.model);
+  if(selectedChatMode==="free")pinDedicatedFreeModel();
   if(!isAutoChatModel())writeModelPref(chatModelStorageKey(id)+":manual",{provider:S.provider,model:S.model,title:S.modelTitle});
  }else setFreeDefault(false);
  updateModelTitle();
@@ -2945,7 +2955,7 @@ function voiceChatModelIssue(){
  // Voice turns use the same automatic route as typed messages, regardless of a saved personal selection.
  if(selectedChatMode==="auto")return "";
  if(!S.provider||S.provider==="free"||!S.model)return "请先在当前模式选择模型";
- if(selectedChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return "请先选择自由模式可用的模型";
+ if(selectedChatMode==="free"&&!dedicatedFreeChoice(S.provider,S.model))return "自由模式仅使用站点 Gemini";
  if(!connected(S.provider))return "模型未连接，请先选择可用模型";
  if(S.provider!=="site-gemini"&&!isFreeModel(S.provider,S.model)&&!S.allowPaid)return "当前模型未授权使用额度";
  return "";
@@ -3684,8 +3694,9 @@ function modeModelAllowed(provider,model){
  return !known||known.type==="text"||known.custom===true&&known.type==="image"&&known.outputImages===true&&S.savedProviders[provider]?.verified===true;
 }
 function modeCandidate(mode){
+ if(mode==="free")return {provider:"site-gemini",model:"gemini-3.5-flash-lite"};
  ensureModelHistory();
- const allowed=(provider,model)=>modeModelAllowed(provider,model)&&(mode==="free"?personalFreeChoice(provider,model):!personalFreeChoice(provider,model));
+ const allowed=(provider,model)=>modeModelAllowed(provider,model)&&!personalFreeChoice(provider,model);
  const chosen=readModelPref(modeStorageKey(S.user?.id||"")+":"+mode);if(chosen&&allowed(chosen.provider,chosen.model))return chosen;
  const last=readModelPref(chatModelStorageKey(S.user?.id||"")+":success:"+mode);
  if(last&&allowed(last.provider,last.model)&&modelHealth(last.provider,last.model).success)return last;
@@ -4055,7 +4066,7 @@ function setModel(row){
  chatTools.agent="";chatTools.ids=[];chatTools.repositoryConsent=false;closeChatToolsPanel();syncChatToolsBadge();
  if(via==="free"){switchChatMode("auto");hide("modelDialog");return}
  modeSwitchSerial++;
- if(composerCatalogMode==="free"&&!personalFreeChoice(via,row.id))return;
+ if(composerCatalogMode==="free"&&!dedicatedFreeChoice(via,row.id))return;
  selectedChatMode=personalFreeChoice(via,row.id)?"free":"personal";
  S.provider=via;S.model=row.id;S.modelTitle=row.name||row.id;
  S.allowPaid=Boolean(S.savedProviders[via]?.consent);S.selectedFree=isFreeModel(via,S.model);
@@ -5268,6 +5279,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
  
  if(S.busy||chatOpenLoading)return;
+ if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")){flashError("自由模式只使用站点 Gemini；原内容已保留");return}
  syncChatToolsOwner();
  const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
  const repoTurn=selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
@@ -5299,6 +5311,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  if(approvalCommand&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请使用已授权的 DeepSeek 个人模型确认原任务");return}
  const submittedMode=agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
+ if(selectedChatMode==="free"&&submittedMode!=="text"){flashError("自由模式不使用自动作图额度；原内容已保留");return}
  const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
  const deepImages=deepNative&&S.attachments.some(a=>a.type?.startsWith("image/"));
  if(deepNative&&S.attachments.some(a=>a.type==="application/pdf")){flashError("DeepSeek 当前不支持原生 PDF，请选择支持 PDF 的模型；附件已保留");return}
@@ -5337,9 +5350,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
+ if(requestChatMode==="free"&&!dedicatedFreeChoice(requestProvider,requestModel)){flashError("自由模式仅保留站点 Gemini，请用它重新发送；原内容已保留");return}
  if(submittedMode==="text"&&requestChatMode!=="auto"&&groqModerationModel(requestProvider,requestModel)){flashError("此模型专用于内容审核，请选择对话模型");openModels(false,requestChatMode);return}
  if(submittedMode==="text"&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
-  if(requestChatMode==="free"&&!personalFreeChoice(S.provider,S.model))return;
   if(S.provider!=="site-gemini"&&!S.connectionsLoaded&&!connected(S.provider)){
    const selectedProvider=S.provider,selectedModel=S.model,viewEpoch=chatOpenEpoch,owner=S.user?.id;
    const preflight=beginComposerRun(owner);
@@ -5356,7 +5369,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(requestProvider==="site-gemini"){
   const blocked=unavailableChatModel(requestProvider,requestModel);
   if(blocked&&["GEMINI_PRECONDITION","GEMINI_BILLING_BLOCK"].includes(blocked.code)){flashError(blocked.message);openModels(false,"free");return}
-  if(!connected(requestProvider)){flashError("Gemini 免费线路暂不可用，请切换其他自由模式模型");return}
+  if(!connected(requestProvider)){flashError("站点 Gemini 暂不可用；本轮没有切到自动模式");return}
   if(continueFrom||S.activeProjectId){flashError("Gemini 免费线路只分析本轮发送的内容，不读取项目或续写资料；草稿已保留。");return}
   if(!geminiRouteAccepted()){openModels(false,"free");return}
   geminiFreeConsent="18plus-media-v2";
@@ -5840,7 +5853,7 @@ function allModels(){
  return [...index.values()].filter(m=>m.type!=="video"&&!retiredVideoModel(m.provider,m.id)&&!cloudflarePaidOnly(m.provider,m.id)&&!groqModerationModel(modelRoute(m),m.id));
 }
 function hasFreeAccess(m){return m.free===true||m.freeTier===true}
-function modelCatalogScope(m){const route=modelRoute(m);return route==="free"?"auto":personalFreeChoice(route,m.id)?"free":"personal"}
+function modelCatalogScope(m){const route=modelRoute(m);return route==="free"?"auto":dedicatedFreeChoice(route,m.id)?"free":personalFreeChoice(route,m.id)?"disabled-free":"personal"}
 function catalogModeRestriction(m){const mode=modelCatalogScope(m);return mode===(composerCatalogMode||selectedChatMode)?"":mode==="auto"?"自动模式":mode==="free"?"自由模式":"个人模式"}
 function modelMatches(m,favoriteRank=null){
  if(cloudflarePaidOnly(modelRoute(m),m.id)||groqModerationModel(modelRoute(m),m.id))return false;
@@ -6119,8 +6132,8 @@ function arrangeModelHall(scope,models,favoriteRank){
 function renderModels(){
  refreshChatModeUI();
  const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);ensureModelHistory();renderCustomModelEditor(scope);
- $("modelExtra").hidden=scope==="auto";$("mistralOfficialLinks").hidden=scope!=="personal";$("bindProviderQuick").hidden=scope==="auto";$("bindProviderQuick").textContent=scope==="personal"?"连接现有服务商":"添加模型";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope==="auto";
- $("modelSourceSelect").hidden=scope==="auto";
+ $("modelExtra").hidden=scope!=="personal";$("mistralOfficialLinks").hidden=scope!=="personal";$("bindProviderQuick").hidden=scope!=="personal";$("bindProviderQuick").textContent=scope==="personal"?"连接现有服务商":"添加模型";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope!=="personal";
+ $("modelSourceSelect").hidden=scope!=="personal";
  initDomesticProviderLinks();
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
  const layout=arrangeModelHall(scope,models,favoriteRank);
@@ -6129,7 +6142,7 @@ function renderModels(){
  renderModelHallManus(scope);
  if(S.source==="favorites"){const known=new Set(models.map(modelFavoriteKey));for(const entry of savedFavorites){if(!known.has(entry.key)&&entry.model?.id&&entry.model?.provider&&!customProviderId(entry.model.provider)&&!retiredVideoModel(entry.model.provider,entry.model.id)){models.push({...entry.model,unlisted:true,favoriteMissing:true});known.add(entry.key)}}}
  if(S.source==="recent")models.push(...modelsWithUsageHistory(scope,models).slice(models.length));
- if(scope==="auto")$("modelRegionLinks").hidden=true;else renderChinaBrands(models.filter(m=>!catalogModeRestriction(m)));
+ if(scope!=="personal")$("modelRegionLinks").hidden=true;else renderChinaBrands(models.filter(m=>!catalogModeRestriction(m)));
  let visible=models.filter(m=>modelMatches(m,favoriteRank)&&(!freeModeChoosing||m.id!=="free:auto"));
  if(S.source==="favorites"){const seen=new Set();visible=visible.filter(m=>{const k=modelFavoriteKey(m);if(seen.has(k))return false;seen.add(k);return true})}
  if(S.provider&&S.model&&S.provider!=="free"&&(!customProviderId(S.provider)||S.savedProviders[S.provider]?.model===S.model)&&!visible.some(modelIsSelected)){

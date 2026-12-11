@@ -4,7 +4,7 @@ const start=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+a.lengt
 const environment={GROQ_FREE_KEY:"only-automatic-groq",OPENROUTER_FREE_KEY:"only-automatic-openrouter"};
 const err=(msg,status)=>Object.assign(Error(msg),{status});
 function boundary(){
- return vm.runInNewContext(start("function requireIndependentModelKey","async function loadUserProvider")+";({requireIndependentModelKey,checkChatResourceMode})",{workError:err,isPersonalFreeChoice:(p,m)=>p==="openrouter"&&m.endsWith(":free")});
+ return vm.runInNewContext(start("function requireIndependentModelKey","async function loadUserProvider")+";({requireIndependentModelKey,checkChatResourceMode})",{SITE_GEMINI_MODEL:"gemini-3.5-flash-lite",workError:err,isPersonalFreeChoice:(p,m)=>p==="openrouter"&&m.endsWith(":free")});
 }
 test("no personal/work adapter may reuse an exact shared key even under different provider",()=>{
  const {requireIndependentModelKey:key}=boundary();
@@ -16,7 +16,8 @@ test("automatic admission only accepts original router, never a personal, legacy
  assert.equal(admit({chatMode:"auto",model:"free:auto"},"free"),"auto");
  for(const [b,p] of [[{chatMode:"personal",model:"free:auto"},"free"],[{model:"free:auto"},"free"],[{chatMode:"auto",model:"free:openrouter"},"free"],[{chatMode:"auto",model:"free:auto",deepWork:{}},"free"],[{chatMode:"auto",model:"deepseek-v4-flash"},"deepseek"],[{chatMode:"personal",deepWork:{handoff:"openrouter-free"}},"openrouter"]])assert.throws(()=>admit(b,p));
  assert.equal(admit({chatMode:"personal",model:"deepseek-v4-flash",deepWork:{autoFreeHandoff:42}},"deepseek"),"work");
- assert.equal(admit({chatMode:"free",model:"example:free"},"openrouter"),"free");
+ assert.throws(()=>admit({chatMode:"free",model:"example:free"},"openrouter"),{code:"MODEL_RESOURCE_ISOLATION"});
+ assert.equal(admit({chatMode:"free",model:"gemini-3.5-flash-lite"},"site-gemini"),"free");
 });
 test("a genuine work 402 leaves the existing checkpoint paused; explicit auto still uses its own router",async()=>{
  const calls=[],checkpoint=[["README.md","prior evidence"]],work=vm.runInNewContext(start("async function deepAgent","async function chat(req")+";deepAgent",{
