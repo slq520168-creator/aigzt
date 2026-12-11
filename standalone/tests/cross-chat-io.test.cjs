@@ -55,3 +55,16 @@ test('fast path emits the newest six from other chats in one query with owner ch
  assert.equal(sql.length,1);
  db.close();
 });
+
+test('former assistant answers are never injected as memories, including errors and archived replies',async()=>{
+ const {db,api,sql,add}=fixture();
+ const insert=db.prepare('INSERT INTO messages VALUES(?,?,?,?,?,?)');
+ for(let i=0;i<40;i++)insert.run('bad'+i,'other','u','assistant','抱歉，我无法满足此请求。',900+i);
+ const {results}=await run(api,'u','open');
+ assert.ok(results.length>0);assert.ok(results.every(r=>r.role==='user'));
+ assert.ok(results.every(r=>!r.body.includes('无法满足')));
+ assert.equal(db.prepare("SELECT count(*) AS n FROM messages WHERE role='assistant'").get().n,40);
+ assert.match(source,/c\.project_id=\? AND c\.id<>\? AND m\.role='user'/);
+ assert.match(source,/former\.results\|\|\[\]\)\.filter\(m=>m\.role==="user"\)/);
+ db.close();
+});

@@ -3309,6 +3309,11 @@ async function fullUserMessageText(row,fallback){
  const owner=S.user?.id,r=await fetch(match[1],{credentials:"same-origin",cache:"no-store"});if(!r.ok)throw Error("完整长消息读取失败");
  const value=await r.text();if(owner!==S.user?.id)throw Error("账号已切换");return value;
 }
+// The original media composer handles generation, consent, saved jobs and retries.
+function replyDrawPrompt(row,content){
+ if(!row?.classList.contains("assistant")||row.dataset.messageKind||row.dataset.incomplete==="1"||row.querySelector(".chat-prompt-generate, img.chat-generated-image"))return "";
+ return imagePromptPayload(content);
+}
 function appendMessageCopy(row,content){
  if(!row?.classList?.contains("message"))return;
  if(messageReader?.row===row)stopMessageReader();
@@ -3337,6 +3342,8 @@ function appendMessageCopy(row,content){
   bm.dataset.action="bookmark";bm.classList.toggle("is-active",row.dataset.saved==="1");bar.append(bm);
  }
  if(!user){
+  const drawPrompt=replyDrawPrompt(row,text);
+  if(drawPrompt)bar.append(messageTool("image","使用此回复作图",()=>messageDraft(drawPrompt,true,"image")));
   if(!retiredImageMessage(row))bar.append(messageTool("refresh-cw","重新生成",()=>retryMessage(row)));
   if(MESSAGE_READ_ALOUD_ENABLED&&!image){
    const play=messageTool("volume-2","朗读回复",b=>startMessageReader(row,text,b));

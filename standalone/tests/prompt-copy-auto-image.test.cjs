@@ -17,3 +17,14 @@ test('image resource questions remain text while genuine creation remains media'
  for(const p of ["作图最快免费的开源网站","作图免费的平台有哪些","画图工具推荐","绘图最快的开源模型","生成图片免费网站","图片生成平台怎么用","推荐免费作图模型","帮我查找作图网站","作图平台价格","作图软件？","作图最快免费的开源网站？","生成网站代码","生成20套人物作图提示词"]){assert.equal(h.isDirectImageRequest(p),false,p);assert.equal(h.automaticImagePrompt(p),false,p)}
  for(const p of ["帮我画一张海边照片","作图 一个森林里的小屋","绘制一张人物插画","生成一张海边图片","画一个免费网站的首页效果图","生成一张网站宣传海报"])assert.equal(h.isDirectImageRequest(p),true,p);
 });
+
+test('ordinary assistant text has an actionable draw entry while existing prompt cards stay separate',()=>{
+ const fn=new Function('imagePromptPayload',js.slice(js.indexOf('function replyDrawPrompt('),js.indexOf('function appendMessageCopy('))+';return replyDrawPrompt')(h.imagePromptPayload);
+ const row=(kind='',incomplete='0',hasPrompt=false,role='assistant')=>({classList:{contains:x=>x===role},dataset:{messageKind:kind,incomplete},querySelector:()=>hasPrompt?{}:null});
+ const description='一座森林小屋，暖色光线，电影感构图';
+ assert.equal(fn(row(),description),description);
+ assert.equal(fn(row('','0',true),description),'');
+ assert.equal(fn(row('image'),description),'');assert.equal(fn(row('','1'),description),'');assert.equal(fn(row('','0',false,'user'),description),'');
+ assert.match(js,/messageTool\("image","使用此回复作图",\(\)=>messageDraft\(drawPrompt,true,"image"\)\)/);
+ assert.match(js,/messageDraft\(text,true,"image"\)/);
+});
