@@ -1626,7 +1626,12 @@ function classifyModelFailure(status,body,provider,visionFailure=false){
   const detail=body?.errors?.[0]||body?.error?.errors?.[0]||body?.error||body||{};
   const raw=detail.code,n=typeof raw==="string"&&/^\d{1,6}$/.test(raw)?Number(raw):raw,code=Number.isSafeInteger(n)&&n>0&&n<1000000?n:null;
   const known={3003:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型接口缺少必要参数"],5004:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型输入格式不兼容"],5007:["MODEL_UNAVAILABLE","Cloudflare 未找到这个模型或任务"],3042:["MODEL_UNAVAILABLE","Cloudflare 不接受这个模型 ID"],5018:["ACCESS","此 Cloudflare 账号无权使用该模型"],3041:["ACCESS","此 Cloudflare 账号无权使用该模型"],5035:["MODEL_PAID_PLAN","此 Cloudflare 模型仅限 Workers 付费套餐，其他模型不受此限制"],5028:["MODEL_RETIRED","Cloudflare 已停止此模型"],5016:["ACCESS","此模型需要接受 Cloudflare 模型条款"],3036:["QUOTA","Cloudflare 免费额度已用完"],3040:["CAPACITY","Cloudflare 模型服务繁忙"],10000:["AUTH","Cloudflare 拒绝授权，请核对账号和密钥"]};
-  if(status===429&&(code===3036||code===4006))return {code:"QUOTA",limitKind:"cloudflare_daily_neurons",message:"Cloudflare 免费额度暂不可用（"+code+"），实际用量及恢复时间以 Cloudflare 为准"};
+  // 4006 is not a documented Workers AI quota code; use explicit upstream wording, never infer the balance.
+  const legacy429=status===429&&code===4006?String(detail.message||"").slice(0,1200).toLowerCase():"";
+  const dailyQuota=/(?:used up|exhausted|exceeded) (?:your |the )?daily free (?:allocation|quota)|daily free (?:allocation|quota).{0,50}(?:used up|exhausted|exceeded)/.test(legacy429);
+  if(status===429&&code===3036||dailyQuota)return {code:"QUOTA",limitKind:"cloudflare_daily_neurons",message:"Cloudflare 免费额度暂不可用（"+code+"），实际用量及恢复时间以 Cloudflare 为准"};
+  if(/(?:out of|insufficient) capacity|capacity (?:temporarily )?(?:exceeded|unavailable)/.test(legacy429))return {code:"CAPACITY",message:"Cloudflare 模型服务繁忙（错误码 4006）"};
+  if(/rate limit|too many requests/.test(legacy429))return {code:"RATE_LIMIT",message:"Cloudflare 请求频率受限（错误码 4006）"};
   if(code&&known[code])return {code:known[code][0],message:known[code][1]+"（错误码 "+code+"）"};
   if(code===8007){
    const message=String(detail.message||"").slice(0,1200).toLowerCase();
