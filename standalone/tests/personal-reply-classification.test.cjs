@@ -31,8 +31,8 @@ test('personal non-streaming reply preserves refusal while other routes keep ori
 });
 test('ordinary personal chat no longer receives platform general-answer directives',()=>{
  assert.match(w,/const nativePersonal=resourceMode==="personal"&&mode==="general"&&!deepCtx&&!body\.outputImages&&!body\.imageOnly/);
- assert.match(w,/if\(mode==="general"&&!nativePersonal\)messages\.unshift/);
- assert.match(w,/if\(!nativePersonal\|\|replyLevel!=="standard"\)messages\.unshift/);
+ assert.match(w,/if\(mode==="general"&&!nativePersonal&&!nativeAuto\)messages\.unshift/);
+ assert.match(w,/if\(\(!nativePersonal&&!nativeAuto\)\|\|replyLevel!=="standard"\)messages\.unshift/);
  assert.doesNotMatch(w,/缺少实时证据不等同于内容安全限制/);
  assert.match(w,/personalChat:resourceMode==="personal",nativePersonal/);
  assert.match(w,/chatProviderHistory\(messages,policy\?\.nativePersonal===true\)/);

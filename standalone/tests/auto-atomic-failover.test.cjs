@@ -87,3 +87,15 @@ test("429 after partial output cools the confirmed pool and uses the other visio
  assert.deepEqual(f.exposed,["complete"]);
  assert.equal(f.health.length,0); // pool hold, not conflicting per-model cooldown
 });
+
+test("ordinary automatic chat adds no second router prompt and retains the exact original user turn",async()=>{
+ const f=routes(()=>sse("normal model reply","stop",true));
+ await f.text();
+ assert.equal(f.calls.length,1);
+ assert.deepEqual(f.calls[0].body.messages,f.messages);
+ assert.match(w,/const nativeAuto=isAuto&&mode==="general"&&!taskPolicy/);
+ assert.match(w,/chatProviderHistory\(messages,nativeAuto\)/);
+ assert.match(w,/const nativeAuto=resourceMode==="auto"&&mode==="general"&&!nativePlan/);
+ assert.match(w,/if\(mode==="general"&&!nativePersonal&&!nativeAuto\)messages\.unshift/);
+ assert.match(w,/if\(\(!nativePersonal&&!nativeAuto\)\|\|replyLevel!=="standard"\)messages\.unshift/);
+});

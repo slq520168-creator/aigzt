@@ -1976,9 +1976,11 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
  const started=Date.now();
  const levelHint={short:"回复简短，优先结论与必要要点。",standard:"回复适中，清晰说明必要理由与步骤。",long:"详细完整回复，展开相关分析、步骤与关键细节。"}[replyLevel]||"回复适中。";
  const system=(mode==="code"?"你是中文编程助手，给出可运行代码、错误处理和验证方法。":"你是中文 AI 助手，准确回答，不能编造事实。")+" "+levelHint+" 若用户明确要求完整代码或详细资料，优先满足用户要求。";
- const history=chatProviderHistory(messages);
- const states=await freeRouteStates(env),now=Date.now();
  const isAuto=sharedAuto&&preferred==="free:auto";
+ // Ordinary automatic chat uses its model's own reply behavior, without a second router prompt.
+ const nativeAuto=isAuto&&mode==="general"&&!taskPolicy;
+ const history=chatProviderHistory(messages,nativeAuto);
+ const states=await freeRouteStates(env),now=Date.now();
  // Standard conversation reaches the existing Groq fast route without waiting on the external catalog.
  const base=freeSources(env),fast=isAuto&&mode!=="code"?base.filter(s=>s.id==="groq"&&s.key).slice(0,1):[];
  const blockedProviders=new Set(),attemptedRoutes=new Set();
@@ -2004,8 +2006,8 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   const recent=source.query?legacyQueryPrompt(history):null;
   // Legacy prompt-only endpoints cannot receive a long request intact.
   if(source.query&&recent===null){errors.push(source.id+" 上下文容量不足");continue;}
-  const payload=source.query?{prompt:system+"\n"+notes+"\n"+recent}:
-   {model:source.model,messages:[{role:"system",content:system},...history],max_tokens:chatFailover?chatOutputBudget(source.id,source.model,replyLevel,source.capacity):replyLevel==="short"?600:replyLevel==="long"?4096:1200,stream:false};
+  const payload=source.query?{prompt:nativeAuto?[notes,recent].filter(Boolean).join("\n"):system+"\n"+notes+"\n"+recent}:
+   {model:source.model,messages:nativeAuto?history:[{role:"system",content:system},...history],max_tokens:chatFailover?chatOutputBudget(source.id,source.model,replyLevel,source.capacity):replyLevel==="short"?600:replyLevel==="long"?4096:1200,stream:false};
   if(source.zeroOnly)payload.provider={max_price:{prompt:0,completion:0,request:0,image:0},allow_fallbacks:true};
   if(taskPolicy?.workModel)payload.max_tokens=Math.min(payload.max_tokens||2048,2048);
   if(source.id==="groq"){
@@ -3659,9 +3661,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const mode=body.mode==="code"?"code":"general";
  // Personal ordinary chat uses the selected provider's native behavior; only explicit user options and functional context are kept.
  const nativePersonal=resourceMode==="personal"&&mode==="general"&&!deepCtx&&!body.outputImages&&!body.imageOnly;
- if(mode==="general"&&!nativePersonal)messages.unshift({role:"system",body:"你正在普通聊天界面与用户交流。不要虚构执行状态。用户明确要求详细说明、写作成稿或完整代码时，应满足其要求。使用用户当前消息的语言回答；中文问题默认用中文，包括必要的限制说明。用户要求其他语言的内容时按要求输出。遵循适用安全规则，不将正常创作任务误判为网络故障。当前日期仅表示时钟，不代表知识已更新。涉及现实人物、公司、作品、奖项、日期、数量、婚姻或健康时，不得为填满模板而猜测，不确定则省略或说明未核实；严禁将其他人物作品或事件移植到当前对象。没有本轮检索证据时，不得声称已查阅网站、新闻或官方公告，不得虚构媒体采访、日期和引用；对时效性事实说明尚未核实。"});
+ const nativeAuto=resourceMode==="auto"&&mode==="general"&&!nativePlan&&!deepCtx&&!body.outputImages&&!body.imageOnly;
+ if(mode==="general"&&!nativePersonal&&!nativeAuto)messages.unshift({role:"system",body:"你正在普通聊天界面与用户交流。不要虚构执行状态。用户明确要求详细说明、写作成稿或完整代码时，应满足其要求。使用用户当前消息的语言回答；中文问题默认用中文，包括必要的限制说明。用户要求其他语言的内容时按要求输出。遵循适用安全规则，不将正常创作任务误判为网络故障。当前日期仅表示时钟，不代表知识已更新。涉及现实人物、公司、作品、奖项、日期、数量、婚姻或健康时，不得为填满模板而猜测，不确定则省略或说明未核实；严禁将其他人物作品或事件移植到当前对象。没有本轮检索证据时，不得声称已查阅网站、新闻或官方公告，不得虚构媒体采访、日期和引用；对时效性事实说明尚未核实。"});
  const levelInstruction={short:"简短回复：先回答核心问题，只保留必要的要点，不冗长。",standard:"标准回复：自然对话，说明关键原因、步骤和必要细节。",long:"详细回复：全面回答，包含充分的解释、可执行步骤和必要边界条件，不随意省略关键内容。"}[replyLevel];
- if(!nativePersonal||replyLevel!=="standard")messages.unshift({role:"system",body:levelInstruction+" 用户当前明确要求的内容优先，尤其不能截断完整代码、写作成稿和必需数据。"});
+ if((!nativePersonal&&!nativeAuto)||replyLevel!=="standard")messages.unshift({role:"system",body:levelInstruction+" 用户当前明确要求的内容优先，尤其不能截断完整代码、写作成稿和必需数据。"});
  const directive=resourceMode==="work"?(await dbGet(env.DB,"SELECT instruction FROM model_directives WHERE user_id=? AND provider=? AND model_id=?",user.id,provider,model))?.instruction:await readModeDirective(env.DB,user.id,resourceMode);
  const customInstruction=directive&&!handoff?"用户保存的自定义回复要求：\n"+truncate(directive,1600):"";
  const selectedMessages=customInstruction?[{role:"system",body:customInstruction},...messages]:messages;
