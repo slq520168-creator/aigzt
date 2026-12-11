@@ -4575,12 +4575,13 @@ const AUTO_IMAGE_SPACES=Object.freeze({
  "klein-4b":{origin:"https://black-forest-labs-flux-2-klein-4b.hf.space",model:"FLUX.2 Klein 4B"},
  "qwen-edit":{origin:"https://qwen-qwen-image-edit-2511.hf.space",model:AUTO_QWEN_EDIT_MODEL}
 });
-const AUTO_IMAGE_STAGES=Object.freeze(["zimage","flux-schnell",...IMAGE_STAGES_V11.slice(1)]);
-// 5.288 receipts keep their original indices, but never submit new Klein jobs.
-const RETIRED_BATCH2_STAGES=Object.freeze(["zimage","klein-4b",...AUTO_IMAGE_STAGES.slice(1)]);
+// 5.287 and 5.288 receipts retain their stage indices only to recover old tasks.
+const RETIRED_BATCH1_STAGES=Object.freeze(["zimage","flux-schnell",...IMAGE_STAGES_V11.slice(1)]);
+const RETIRED_BATCH2_STAGES=Object.freeze(["zimage","klein-4b",...RETIRED_BATCH1_STAGES.slice(1)]);
+function retiredAutoImageStage(stage){return stage==="flux-schnell"||stage==="klein-4b"}
 const AUTO_EDIT_STAGES=Object.freeze(["qwen-edit"]);
 function imageStages(ref){
- if(ref.v===11)return ref.autoModelExpansion===2?RETIRED_BATCH2_STAGES:ref.autoModelExpansion===true?AUTO_IMAGE_STAGES:IMAGE_STAGES_V11;
+ if(ref.v===11)return ref.autoModelExpansion===2?RETIRED_BATCH2_STAGES:ref.autoModelExpansion===true?RETIRED_BATCH1_STAGES:IMAGE_STAGES_V11;
  return ref.v===14?AUTO_EDIT_STAGES:ref.v===10?IMAGE_STAGES_V10:ref.v===9?IM_IMAGE_STAGES_QUICK:ref.v===6?IM_IMAGE_STAGES_FAST:IM_IMAGE_STAGES;
 }
 function imageSpaceNextAfterQuota(ref,stage){
@@ -4626,7 +4627,7 @@ async function submitZImageFast(env,ref){
  return id;
 }
 async function submitAutomaticSpaceImage(env,user,ref,stage){
- if(stage==="klein-4b")throw Object.assign(Error("作图来源已撤下"),{code:"IMAGE_ROUTE_RETIRED"});
+ if(retiredAutoImageStage(stage))throw Object.assign(Error("作图来源已撤下"),{code:"IMAGE_ROUTE_RETIRED"});
  const imageSpace=AUTO_IMAGE_SPACES[stage],headers={accept:"application/json"};
  let data;
  if(stage==="qwen-edit"){
@@ -4643,10 +4644,7 @@ async function submitAutomaticSpaceImage(env,user,ref,stage){
    files.push({path,url:imageSpace.origin+"/gradio_api/file="+path,orig_name:name,mime_type:mime,meta:{_type:"gradio.FileData"}});
   }
   data=[files,ref.p,ref.seed,false,4,28,256,256,false];
- }else{
-  const [width,height]=imageQualityShape(ref.s,stage,ref.v);
-  data=[ref.p,ref.seed,false,width,height,4];
- }
+ }else throw Error("未知改图来源");
  let r;
  try{r=await fetch(imageSpace.origin+"/gradio_api/call/infer",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({data}),redirect:"manual",signal:AbortSignal.timeout(12000)})}
  catch{throw Object.assign(Error("提交结果未确认，不重复发送"),{uncertain:true})}
@@ -4751,7 +4749,7 @@ async function submitKrea(req,env,user,markMutation=()=>{},autoImage=false){
  // Persist first, then schedule exactly one upstream submission on status read.
  // Existing v6 jobs and their stage positions remain compatible with deployment restarts.
  markMutation();const now=Date.now(),id=crypto.randomUUID();
- const ref={v:11,stage:0,phase:"new",id:"",taskId:"",p:prompt,s:shape,t:style,seed:Math.floor(Math.random()*2147483647),stageAt:now,...(autoImage?{autoModelExpansion:true}:{})};
+ const ref={v:11,stage:0,phase:"new",id:"",taskId:"",p:prompt,s:shape,t:style,seed:Math.floor(Math.random()*2147483647),stageAt:now};
  await dbRun(env.DB,"DELETE FROM image_jobs WHERE id IN (SELECT id FROM image_jobs WHERE user_id=? AND created_at<? AND charged_day='image-unmetered' AND status='failed' AND message_id IS NULL ORDER BY created_at ASC LIMIT 24)",user.id,now-7*86400000).catch(()=>{});
  await dbRun(env.DB,"INSERT INTO image_jobs(id,user_id,external_id,status,created_at,checked_at,charged_day) VALUES(?,?,?,'pending',?,0,'image-unmetered')",id,user.id,JSON.stringify(ref),now);
  return {ok:true,pending:true,jobId:id,model:"免费作图"};
@@ -5002,7 +5000,7 @@ async function imageV4Status(env,user,job,ref){
    return imageV4Deliver(env,user,job,ref,ref.url);
   if(ref.phase==="unknown")return imageV4Pending(env,job,ref);
   if(ref.phase==="new"){
-   if(stage==="klein-4b")return imageV4Move(env,job,ref,ref.stage+1);
+   if(retiredAutoImageStage(stage))return imageV4Move(env,job,ref,ref.stage+1);
    if(routeKey){
     const health=await dbGet(env.DB,"SELECT provider,cool_until,failures FROM free_provider_state WHERE provider=? LIMIT 1",routeKey).catch(()=>null);
     if((health?.cool_until||0)>now)return imageV4Move(env,job,ref,imageSpaceNextAfterQuota(ref,stage),"免费来源暂不可用");
