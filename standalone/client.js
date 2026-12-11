@@ -1938,7 +1938,7 @@ async function pollImageJob(bubble,id,manual){
     bubble.classList.remove("chat-image-task");renderDeviceMedia(bubble,blob,"video");
     if(!cached)mediaCacheWarning(bubble);setPortraitState(bubble.closest(".message"),"finished");return;
    }
-   if(r.failed){showImageRetry(bubble);if(r.error&&["Qwen-Image-Edit-2511","ComfyUI · Replicate"].includes(bubble.closest(".message")?.dataset.usedModel))bubble.prepend(node("p","",String(r.error)));return}
+   if(r.failed){showImageRetry(bubble);if(r.error&&["Qwen-Image-Edit-2511","Qwen Image Edit 2511","ComfyUI · Replicate"].includes(bubble.closest(".message")?.dataset.usedModel))bubble.prepend(node("p","",String(r.error)));return}
    const img=blob instanceof Blob?localImageElement(blob):node("img","chat-generated-image");
    img.alt="生成图片";img.loading="eager";bubble.dataset.imageFinalizing=id;
    img.onload=()=>{
@@ -3134,17 +3134,29 @@ function messageDraft(content,send=false,mode="text",continueFrom=null){
  return true;
 }
 function retiredImageMessage(row){
+ if(row?.dataset.usedModel==="Qwen Image Edit 2511")return false;
  if(/^(?:Qwen-Image-Edit-2511|FLUX\.2 Klein 4B$|agnes-image-2\.5-flash$)/.test(row?.dataset.usedModel||""))return true;
  return Boolean(row?.dataset.mediaFormat)||row?.dataset.messageKind==="video"||/图生图/.test(String(row?.dataset.usedModel||""))||/^(?:图生图失败|图生图排队超时|图生图已下线)/.test(String(row?.textContent||"").trim())||/\[文件：参考图\]\(\/api\/files\//.test(messageQuestion(row));
 }
 function retryImageMessage(row){
  if(S.busy||S.freeToolsMode||!row?.isConnected||retiredImageMessage(row))return;
  const original=messageQuestion(row);
+ if(row.dataset.usedModel==="Qwen Image Edit 2511"){
+  if(selectedChatMode!=="auto"){flashError("请切回自动模式后重试改图");return}
+  const refs=[...original.matchAll(/\[文件：[^\]\n]+\]\(\/api\/files\/([0-9a-f-]{36})\)/gi)];
+  const prompt=original.replace(/\n\[文件：[^\]\n]+\]\(\/api\/files\/[0-9a-f-]{36}\)/gi,"").trim();
+  if(!refs.length||!prompt){flashError("请重新选择原参考图");return}
+  if(S.attachments.length&&!confirm("用原参考图替换当前未发送的附件？"))return;
+  if(!messageDraft(prompt,false,"text"))return;
+  S.attachments=refs.map(m=>({id:m[1],url:"/api/files/"+m[1],type:"image/*",name:"参考图"}));renderAttachments();
+  return;
+ }
  if(/\[文件：/.test(original))return;
  if(messageDraft(original,false,"image"))void sendMessage();
 }
 function retryMessage(row){
  if(retiredImageMessage(row))return;
+ if(row?.dataset.usedModel==="Qwen Image Edit 2511")return retryImageMessage(row);
  const text=messageQuestion(row);
  if(!text){flashError("找不到当前回复对应的问题");return}
  const image=row.dataset.messageKind==="image"||!!row.querySelector("img.chat-generated-image");
@@ -5238,6 +5250,11 @@ async function continueTextReply(row,original,button,handoff=false){
   }
  }finally{stopWorkAnimation(workRun);finishComposerRun(composerRun);button.disabled=false;button.removeAttribute("aria-busy");if(line)delete line.dataset.continuationBusy;syncWorkHandoffRow(row.querySelector(":scope > .message-continuation"),row);if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
 }
+function automaticReferenceEdit(value){
+ const p=String(value||"").trim();
+ if(!p||imagePromptDiscussion(p)||/(?:不要|不用|无需|别|禁止|先别|不需要)\s*(?:再|直接)?\s*(?:修改|编辑|重绘|生成|换|改|作图|画图)|\b(?:don't|do not|no need to)\s+(?:edit|modify|generate|change|replace)\b/i.test(p))return false;
+ return /^(?:(?:请|麻烦|帮我|给我|请你|直接|现在|再|继续)\s*){0,5}(?:图生图|重绘|改图|修图|编辑(?:这|原|图片|照片|参考图)|修改(?:这|原|图片|照片|参考图)|把(?=[^。！？\n]{0,30}(?:图|照片|背景|衣服|服装|发型|风格|颜色))[^。！？\n]{1,35}(?:换|改|变|去掉|移除|加上|删除|替换)|(?:换|改|变)(?:背景|衣服|服装|发型|风格|颜色)|(?:去掉|移除|删除|添加|增加)(?:图片|照片|参考图|背景)|根据.{0,25}(?:重绘|重新生成))/.test(p)||/^(?:please\s+)?(?:(?:edit|modify|redraw|restyle|transform)\b.{0,45}\b(?:image|photo|picture|background|portrait)|(?:change|replace|remove)\b.{0,45}\b(?:background|outfit|color|image|photo))\b/i.test(p);
+}
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
  if(code||continueFrom)return {mode:"text"};
@@ -5272,10 +5289,10 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
  const requestedVideo=isDirectVideoRequest(prompt);
  const originalMode=retryContext?.payload?.mode;
- if(originalMode==="edit"){flashError("图生图已下线。请重新发送图片进行识别");return}
- const autoMedia=originalMode==="video"||(!originalMode&&autoMediaMode&&requestedVideo)?"video":null;
+ const requestedEdit=autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&automaticReferenceEdit(prompt);
+ const autoMedia=originalMode==="video"||originalMode==="edit"?originalMode:!originalMode&&autoMediaMode?(requestedVideo?"video":requestedEdit?"edit":null):null;
  if(autoMedia&&selectedChatMode!=="auto"){flashError("请切回自动模式后继续生成");return}
- if(autoMedia&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>1)){
+ if(autoMedia==="video"&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>1)){
   flashError("视频最多使用一张参考图");return;
  }
  if(!autoMedia&&!forceText&&voiceTurn===null&&originalMode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length)){flashError("图生图已下线。请重新发送图片进行识别");return}
@@ -5421,7 +5438,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:{})};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
