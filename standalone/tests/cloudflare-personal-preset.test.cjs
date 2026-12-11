@@ -96,7 +96,7 @@ test('draft storage encrypts, confines by user and provider, and never returns t
   async()=>{},async(db,sql,uid,id)=>{assert.equal(uid,'owner');assert.equal(id,'draft-fixed-you');return writes.length&&{base_url:'https://api.you.com/v1'}},
   async(db,sql,...args)=>{writes.push({sql,args})},x=>x,async(...args)=>{protectedArgs=args;return {iv:'sealed-iv',ciphertext:'encrypted'}},(env,key)=>key,Error);
  const env={DB:{}},u={id:'owner'};
- const data=await handle(env,u,{action:'draft-save',fixedProvider:'you',baseUrl:'https://api.you.com/v1',apiKey:'fixture-token'});
+ const data=await handle(env,u,{action:'draft-save',fixedProvider:'you',baseUrl:'https://api.you.com/v1',apiKey:'\u200bBearer fixture-token\u200b'});
  assert.equal(data.saved,true);
  assert.equal(protectedArgs[2],'draft-fixed-you');assert.equal(protectedArgs[3],'fixture-token');
  assert.ok(writes[0].args.includes('encrypted'));assert.ok(!writes[0].args.includes('fixture-token'));
@@ -190,4 +190,19 @@ test('fixed verified account can route different text IDs without changing its o
  assert.equal(accepts({...row,base_url:'https://api.openai.com/v1'},'gpt-4'),false);
  assert.equal(accepts(null,'@cf/openai/gpt-oss-20b'),false);
  assert.equal(row.model_id,'@cf/black-forest-labs/flux-1-schnell');
+});
+test('You.com pasted bearer value is normalized for model discovery without inference',async()=>{
+ const worker=readFileSync(require('node:path').join(__dirname,'../worker.js'),'utf8');
+ const source=worker.slice(worker.indexOf('function fixedProviderDraftId('),worker.indexOf('/* GigaChat authorization keys'));
+ let calls=0;
+ const custom=new Function('parseJSON','customModelEndpoint','requireIndependentModelKey','customUpstream','sha','validModelIdentifier','customModelError',source+';return customModelAction')(
+  async r=>r,x=>x,(_env,key)=>key,async(_row,key,body)=>{calls++;assert.equal(key,'fixture-token');assert.equal(body,undefined);return {data:[{id:'router/test'}]}},async x=>x,()=>true,Error);
+ const you={owner:'owner',baseUrl:'https://api.you.com/v1',protocol:'openai',action:'models'};
+ const env={},user={id:'owner'};
+ assert.deepEqual(await custom({...you,apiKey:'\u200bBearer fixture-token\u200b'},env,user),{ok:true,models:['router/test']});
+ await assert.rejects(custom({...you,apiKey:'Bearer fixture token'},env,user),/格式无效/);
+ await assert.rejects(custom({...you,apiKey:'https://api.you.com/mcp'},env,user),/格式无效/);
+ await assert.rejects(custom({...you,apiKey:'Bearer fixture-token\r\nX-test: value'},env,user),/格式无效/);
+ await assert.rejects(custom({...you,baseUrl:'https://api.openai.com/v1',apiKey:'Bearer fixture-token'},env,user),/格式无效/);
+ assert.equal(calls,1);
 });
