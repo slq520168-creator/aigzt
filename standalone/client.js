@@ -5271,9 +5271,18 @@ async function continueTextReply(row,original,button,handoff=false){
  }finally{stopWorkAnimation(workRun);finishComposerRun(composerRun);button.disabled=false;button.removeAttribute("aria-busy");if(line)delete line.dataset.continuationBusy;syncWorkHandoffRow(row.querySelector(":scope > .message-continuation"),row);if(row.isConnected&&S.chatId===chatId){const state=row.querySelector(":scope > .avatar-ai")?.dataset.state;if(state==="thinking"||state==="speaking")setPortraitState(row,"idle");revealContinuationStatus(row)}}
 }
 function automaticReferenceEdit(value){
- const p=String(value||"").trim();
- if(!p||imagePromptDiscussion(p)||/(?:不要|不用|无需|别|禁止|先别|不需要)\s*(?:再|直接)?\s*(?:修改|编辑|重绘|生成|换|改|作图|画图)|\b(?:don't|do not|no need to)\s+(?:edit|modify|generate|change|replace)\b/i.test(p))return false;
- return /^(?:(?:请|麻烦|帮我|给我|请你|直接|现在|再|继续)\s*){0,5}(?:图生图|重绘|改图|修图|编辑(?:这|原|图片|照片|参考图)|修改(?:这|原|图片|照片|参考图)|把(?=[^。！？\n]{0,30}(?:图|照片|背景|衣服|服装|发型|风格|颜色))[^。！？\n]{1,35}(?:换|改|变|去掉|移除|加上|删除|替换)|(?:换|改|变)(?:背景|衣服|服装|发型|风格|颜色)|(?:去掉|移除|删除|添加|增加)(?:图片|照片|参考图|背景)|根据.{0,25}(?:重绘|重新生成))/.test(p)||/^(?:please\s+)?(?:(?:edit|modify|redraw|restyle|transform)\b.{0,45}\b(?:image|photo|picture|background|portrait)|(?:change|replace|remove)\b.{0,45}\b(?:background|outfit|color|image|photo))\b/i.test(p);
+ const p=String(value||"").trim().replace(/^[\s*#>]+/,"");
+ if(!p||/^(?:(?:请|麻烦|帮我|请你|给我)\s*)*(?:如何|怎么|为什么|是否|什么是|分析|识别|检查|解释|评价|描述|推荐|比较|查找|寻找|介绍|写|提供|给出|整理|列出|查询|搜索|教我|what\b|why\b|how\b|explain\b|describe\b|analy[sz]e\b|compare\b)/i.test(p)||/(?:只|仅)(?:写|生成|输出|提供|给出).{0,20}提示词|(?:修改|优化|写|提供|给出|生成).{0,12}提示词/i.test(p))return false;
+ const clauses=p.split(/[，。！？；,;!?\n]+/).map(x=>x.trim()).filter(Boolean);
+ const subject="(?:发型|头发|刘海|发色|衣服|服装|穿搭|裙子|裤子|鞋子|帽子|背景|颜色|风格|姿势|动作|表情|妆容|光线|构图|人物|脸|图片|照片|参考图|原图|这张图|这张照片)";
+ const action="(?:修改|编辑|调整|更换|替换|变换|改变|换|改|变|去掉|移除|删除|加上|添加|增加|重绘|重新生成)";
+ const actionFirst=new RegExp("^"+action+".{0,36}"+subject+"|^"+subject+".{0,28}"+action+"|^(?:把|将|让|给|为|根据|按照|使用|用).{0,55}(?:"+subject+".{0,30}"+action+"|"+action+".{0,30}"+subject+")");
+ return clauses.some(raw=>{
+  const q=raw.replace(/^(?:(?:请|麻烦|帮我|给我|请你|直接|现在|再|继续|能不能|可以|能否|可不可以|为我|你)\s*){0,8}/," ").trim();
+  if(/^(?:不要|不用|无需|别|禁止|先别|不需要|保持|保留|不改变|不修改|不换|don't\b|do not\b|no need to\b|keep\b|preserve\b)/i.test(q))return false;
+  if(/^(?:图生图|重绘|改图|修图|(?:编辑|修改|调整|更换|换|改)(?:一下|下)?(?:这|原|图片|照片|参考图)|根据.{0,30}(?:重绘|重新生成))/.test(q)||actionFirst.test(q))return true;
+  return /^(?:please\s+|can you\s+|could you\s+)?(?:(?:edit|modify|redraw|restyle|transform|change|replace|remove|add|adjust)\b.{0,70}\b(?:image|photo|picture|background|portrait|hair|hairstyle|outfit|clothes|clothing|color|colour|dress|pose|lighting))\b/i.test(q);
+ });
 }
 // Resolve each turn independently; the chosen chat model is never overwritten by media tools.
 function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
