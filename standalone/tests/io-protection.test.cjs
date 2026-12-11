@@ -34,3 +34,24 @@ test('Cloudflare capacity, paid-plan and quota errors remain distinct',()=>{
  assert.equal(classifyCode(429,3040).code,'CAPACITY');
  assert.equal(classifyCode(429,3036).limitKind,'cloudflare_daily_neurons');
 });
+test('Cloudflare paid-only models are excluded from the catalogue and cannot reuse a saved connection',()=>{
+ const start=worker.indexOf('const CF_PAID_ONLY_MODELS=');
+ const end=worker.indexOf('const exposeCustomModel=',start);
+ const helpers=new Function('validModelIdentifier','isAudioOnlyModel','fixedProviderDraftKind',worker.slice(start,end)+';return {CF_PAID_ONLY_MODELS,fixedConnectionModel}')(()=>true,()=>false,()=> 'cloudflare');
+ const row={base_url:'https://api.cloudflare.com/client/v4/accounts/fixture/ai/v1',protocol:'openai',model_id:'@cf/zai-org/glm-5.3'};
+ assert.equal(helpers.CF_PAID_ONLY_MODELS.size,9);
+ for(const model of helpers.CF_PAID_ONLY_MODELS)assert.equal(helpers.fixedConnectionModel(row,model),false);
+ for(const model of ['@cf/zai-org/glm-4.7-flash','@cf/black-forest-labs/flux-2-dev','@cf/black-forest-labs/flux-2-klein-4b'])assert.equal(helpers.fixedConnectionModel(row,model),true);
+ assert.match(worker,/!CF_PAID_ONLY_MODELS\.has\(m\)/);
+ assert.match(worker,/CF_PAID_ONLY_MODELS\.has\(row\.model_id\)/);
+ const client=fs.readFileSync('standalone/client.js','utf8');
+ assert.match(client,/!cloudflarePaidOnly\(m\.provider,m\.id\)/);
+ assert.match(client,/if\(cloudflarePaidOnly\(provider,model\)\)return false/);
+});
+test('Cloudflare nested and string error codes preserve actual reason without guessing a balance',()=>{
+ const classify=new Function(snippet('function classifyModelFailure','async function externalModelFailure')+';return classifyModelFailure')();
+ assert.equal(classify(429,{error:{errors:[{code:'3040'}]}},'cloudflare-workers-ai').code,'CAPACITY');
+ assert.equal(classify(429,{error:{code:'3036'}},'cloudflare-workers-ai').limitKind,'cloudflare_daily_neurons');
+ assert.equal(classify(429,{},'cloudflare-workers-ai').code,'LIMIT_UNKNOWN');
+ assert.match(classify(429,{},'cloudflare-workers-ai').message,/未自动重试/);
+});
