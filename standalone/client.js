@@ -731,7 +731,7 @@ async function fetchConnections(){
  })();
  return flight.promise;
 }
-function groqModerationModel(provider,id){return provider==="groq"&&["openai/gpt-oss-safeguard-20b","meta-llama/llama-prompt-guard-2-86m","meta-llama/llama-prompt-guard-2-22m","meta-llama/llama-guard-4-12b"].includes(id)}
+function groqModerationModel(provider,id){return provider==="openrouter"?["meta-llama/llama-guard-4-12b","meta-llama/llama-guard-4-12b:free"].includes(id):provider==="groq"&&["openai/gpt-oss-safeguard-20b","meta-llama/llama-prompt-guard-2-86m","meta-llama/llama-prompt-guard-2-22m","meta-llama/llama-guard-4-12b"].includes(id)}
 function isFreeModel(provider,model){
  if(provider==="site-gemini")return model==="gemini-3.5-flash-lite";
  if(provider==="free")return true;

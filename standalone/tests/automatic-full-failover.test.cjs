@@ -1,0 +1,46 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const w=fs.readFileSync(__dirname+'/../worker.js','utf8'),c=fs.readFileSync(__dirname+'/../client.js','utf8');
+const part=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert.ok(i>=0&&j>i);return s.slice(i,j)};
+test('OpenRouter Llama Guard is not a chat model in either layer; ordinary and image routes are unchanged',()=>{
+ for(const [src,end] of [[w,'function isAudioOnlyModel('],[c,'function isFreeModel(']]){
+  const m=new Function(part(src,'function groqModerationModel(',end)+';return groqModerationModel')();
+  assert.equal(m('openrouter','meta-llama/llama-guard-4-12b'),true);
+  assert.equal(m('openrouter','meta-llama/llama-guard-4-12b:free'),true);
+  assert.equal(m('openrouter','meta-llama/llama-3.3-70b-instruct'),false);
+  assert.equal(m('groq','openai/gpt-oss-safeguard-20b'),true);
+  assert.equal(m('openrouter','black-forest-labs/flux-2-dev'),false);
+ }
+});
+test('automatic visual failover reaches a fourth capable zero-price route with the exact original attachment',async()=>{
+ const routes=Array.from({length:4},(_,i)=>({provider:'openrouter',model:'vendor/'+i+':free',key:'vision:'+i}));
+ const parts=[{type:'image_url',image_url:{url:'fixture-original'}}],messages=[{role:'user',content:'原始问题'}];
+ const attempted=[];
+ const h=new Function('visionRoutePerformance','freeRouteStates','visionAttemptRoutes','chatOutputBudget','callExternal','freeRouteFailure','freeRouteRecover',
+  part(w,'async function autoFreeAttachmentReply(','function legacyQueryPrompt')+';return autoFreeAttachmentReply')(
+  new Map(),async()=>new Map(),()=>routes,()=>1000,async(p,m,k,input,allowed,t,b,stream,oi,io,attachments)=>{
+   assert.strictEqual(attachments,parts);assert.strictEqual(input,messages);attempted.push(m);
+   if(attempted.length<4)throw Object.assign(Error('failed'),{code:'UPSTREAM_EMPTY'});
+   return {content:'answer'};
+  },async()=>{},async()=>{});
+ const out=await h({}, {parts,visionOnly:true,candidates:routes.map(x=>x.model)},messages,'standard',null,()=>45000);
+ assert.equal(out.content,'answer');assert.deepEqual(attempted,routes.map(x=>x.model));
+});
+function textRoute(routes,fetch,buildGroq){
+ const source=part(w,'const SITE_AUTO_TEXT=','/* Reuse the site');
+ return new Function('chatProviderHistory','freeRouteStates','freeSources','automaticFreeSources','chatOutputBudget','groqRequestPlan','groqTotalBudget','groqReasoning','fetch','freeRouteFailure','freeRouteRecover','verifiedTokenUsage','measuredUsageBilling','confirmedWebSearch','truncate','CHAT_REPLY_CHARS','replyWasLimited','readChatCompletionStream',source+
+ ';return (env,m)=>freeText(env,m,"general","free:auto",40000,false,"standard",true,true,true,null,null,null,null,null,SITE_AUTO_TEXT)')(
+ m=>m,async()=>new Map(),()=>routes,async()=>routes,()=>1200,buildGroq,()=>7000,()=>({}),fetch,async()=>{},async()=>{},()=>null,()=>null,()=>false,x=>x,100000,()=>false,async()=>({content:'ok'}));
+}
+test('automatic text does not end after six definite model refusals while a seventh authorized route is available',async()=>{
+ const routes=Array.from({length:7},(_,i)=>({id:'fixture'+i,key:'authorized',model:'m'+i,ms:1000,endpoint:'fixture'+i}));
+ let called=0;
+ const h=textRoute(routes,async()=>++called<7?new Response(null,{status:503}):Response.json({choices:[{message:{content:'ok'}}]}));
+ assert.equal((await h({},[{role:'user',content:'question'}])).content,'ok');assert.equal(called,7);
+});
+test('automatic Groq sends the original history untouched and leaves provider rejection to the fallback chain',async()=>{
+ const messages=[{role:'user',content:'prior'},{role:'assistant',content:'prior reply'.repeat(2000)},{role:'user',content:'original question'}];
+ const h=textRoute([{id:'groq',key:'authorized',model:'openai/gpt-oss-20b',ms:1000,endpoint:'fixture'}],
+  async(_,init)=>{const p=JSON.parse(init.body);assert.deepEqual(p.messages,messages);assert.equal(p.max_completion_tokens,1200);return new Response('mock stream')},
+  ()=>{throw Error('model history must not go through the local truncating planner');});
+ assert.equal((await h({},messages)).content,'ok');
+});
