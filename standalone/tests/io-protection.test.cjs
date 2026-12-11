@@ -101,3 +101,33 @@ test('Groq moderation models are not presented as chat models and rate limits ar
  assert.match(worker,/if\(classified413\)throw classified413/);
  const client=fs.readFileSync('standalone/client.js','utf8');assert.match(client,/groqModerationModel\(requestProvider,requestModel\)/);assert.match(client,/routerBilling\?"查看免费模型"/);
 });
+
+test('automatic vision admits currently documented zero-price image models, not just previous successes',()=>{
+ const models=[
+ {id:'nvidia/nemotron-3.5-super-vl:free',free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:true},
+ {id:'google/gemma-4-31b:free',free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:true},
+ {id:'test/text:free',free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:false},
+ {id:'test/paid-image:free',free:true,zeroText:true,zeroImage:false,outputText:true,inputImages:true},
+ {id:'test/paid',free:false,zeroText:false,zeroImage:false,outputText:true,inputImages:true}
+ ];
+ const fn=new Function(snippet('function freeVisionModelIds','function openAIVisionModel')+';return verifiedAutoVisionIds')();
+ assert.deepEqual(fn({models}),['nvidia/nemotron-3.5-super-vl:free','google/gemma-4-31b:free']);
+ assert.match(worker,/candidates=hasRouter&&visionOnly\?\[\.\.\.matches,"openrouter\/free"\]/);
+});
+test('automatic vision uses healthy alternatives after upstream formatting, capacity or availability failures',async()=>{
+ const run=new Function('freeRouteStates','callExternal','chatOutputBudget','freeRouteRecover','freeRouteFailure','sha','rememberAutoOpenRouterPool',snippet('const visionRoutePerformance=','function legacyQueryPrompt')+';return autoFreeAttachmentReply');
+ const parts=[{type:'image_url',image_url:{url:'data:image/jpeg;base64,fixture'}}],messages=[{role:'user',body:'describe'}];
+ const calls=[],now=Date.now(),states=new Map([['vision:bad:free',{cool_until:now-1000,failures:5}],['vision:other-bad:free',{cool_until:now-1000,failures:5}]]);
+ const fn=run(async()=>states,async(provider,model,key,msg,_consent,_ms,_tokens,_stream,_images,_only,received,_deadline,zero)=>{
+  calls.push({provider,model,key});assert.equal(received,parts);assert.equal(msg,messages);
+  if(provider==='groq')throw Object.assign(Error('429'),{code:'RATE_LIMIT',upstreamStatus:429});
+  assert.equal(zero,true);
+  if(model==='healthy:free')throw Object.assign(Error('upstream format'),{code:'ATTACHMENT_UNSUPPORTED',upstreamStatus:415});
+  if(model==='openrouter/free')return {content:'verified response fixture',incomplete:false};
+  throw Object.assign(Error('503'),{code:'UPSTREAM_NETWORK',upstreamStatus:503});
+ },()=>600,async()=>{},async()=>{},async()=> 'fixture-hash',async()=>false);
+ const reply=await fn({GROQ_FREE_KEY:'platform-groq',OPENROUTER_FREE_KEY:'platform-router'},{groqCandidate:true,visionOnly:true,candidates:['bad:free','other-bad:free','healthy:free','openrouter/free'],parts},messages,'standard',null,()=>50000);
+ assert.equal(reply.content,'verified response fixture');
+ assert.deepEqual(calls.map(x=>x.model),['qwen/qwen3.8-27b','healthy:free','openrouter/free']);
+ assert.equal(calls.length,3);
+});
