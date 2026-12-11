@@ -3138,9 +3138,10 @@ function messageDraft(content,send=false,mode="text",continueFrom=null){
  if(S.busy||S.freeToolsMode)return false;
  const text=String(content||"").trim(),input=$("prompt");if(!text)return false;
  if(input.value.trim()&&input.value.trim()!==text&&!confirm("替换当前未发送的草稿？"))return false;
+ if(send&&mode==="image"&&S.attachments.length){flashError("当前有未发送附件，请先发送或移除后再使用回复作图");return false}
  if(send&&/\[文件：/.test(text)){flashError("原消息包含附件，请重新选择文件后发送");return false}
  input.value=text;setComposerMode(mode);
- if(send)void sendMessage(continueFrom);else input.focus();
+ if(send)void sendMessage(continueFrom,false,null,null,false,mode==="image");else input.focus();
  return true;
 }
 function retiredImageMessage(row){
@@ -3162,7 +3163,7 @@ function retryImageMessage(row){
   return;
  }
  if(/\[文件：/.test(original))return;
- if(messageDraft(original,false,"image"))void sendMessage();
+ messageDraft(original,true,"image");
 }
 function retryMessage(row){
  if(retiredImageMessage(row))return;
@@ -5293,11 +5294,13 @@ function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
  if(isDirectImageRequest(prompt)||(provider==="free"&&automaticImagePrompt(prompt)))return {mode:"image"};
  return {mode:"text"};
 }
-async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false){
+async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false){
+ // Explicit reply drawing uses the existing site image service, never a selected chat key.
+ replyDraw=replyDraw===true||retryContext?.replyDraw===true;
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
  
  if(S.busy||chatOpenLoading)return;
- if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")){flashError("自由模式只使用站点 Gemini；原内容已保留");return}
+ if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")&&!replyDraw){flashError("自由模式只使用站点 Gemini；原内容已保留");return}
  syncChatToolsOwner();
  const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
  const repoTurn=selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
@@ -5315,7 +5318,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(agentTurn&&useRepo&&!chatTools.ids.includes("bbb0df76-66bd-4a24-ae4f-2aac4750d90b")){flashError("请先勾选已授权的 GitHub 连接器，或取消本轮仓库选择");return}
  closeChatToolsPanel();
  const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
- const autoMediaMode=selectedChatMode==="auto"&&!forceFreeOnce&&!forceText&&voiceTurn===null&&!submittedCode&&!continueFrom;
+ const autoMediaMode=selectedChatMode==="auto"&&!replyDraw&&!forceFreeOnce&&!forceText&&voiceTurn===null&&!submittedCode&&!continueFrom;
  const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
  const requestedVideo=isDirectVideoRequest(prompt);
  const originalMode=retryContext?.payload?.mode;
@@ -5329,7 +5332,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  if(approvalCommand&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请使用已授权的 DeepSeek 个人模型确认原任务");return}
  const submittedMode=agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
- if(selectedChatMode==="free"&&submittedMode!=="text"){flashError("自由模式不使用自动作图额度；原内容已保留");return}
+ if(replyDraw&&(submittedMode!=="image"||S.attachments.length)){flashError("请先处理未发送附件，再使用回复作图");return}
+ if(selectedChatMode==="free"&&submittedMode!=="text"&&!replyDraw){flashError("自由模式不使用自动作图额度；原内容已保留");return}
  const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
  const deepImages=deepNative&&S.attachments.some(a=>a.type?.startsWith("image/"));
  if(deepNative&&S.attachments.some(a=>a.type==="application/pdf")){flashError("DeepSeek 当前不支持原生 PDF，请选择支持 PDF 的模型；附件已保留");return}
@@ -5339,7 +5343,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(!confirm("DeepSeek Pro 不支持图片。本轮使用支持图片的 DeepSeek Flash，并消耗同一账户的个人额度？默认模型仍保留 Pro。"))return;
   visionSwitch=true;
  }
- const imageProvider=retryContext?.payload?.imageProvider||selectedImageProvider;
+ const imageProvider=replyDraw?"free":retryContext?.payload?.imageProvider||selectedImageProvider;
  const pendingCloudImage=submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&cloudflareCatalogImage(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
  if(pendingCloudImage&&(S.attachments.length||useRepo||continueFrom)){flashError("Cloudflare 文生图只接受文字提示，不发送附件、仓库或续写");return}
  const cloudImageSize=pendingCloudImage?(retryContext?.payload?retryContext.payload.cloudImageSize:$("composerCloudImageSize")?.value==="max"?"max":undefined):undefined;
@@ -5367,7 +5371,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(submittedMode!=="text"&&!prompt){flashError("请输入图片生成描述");return}
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
- const requestChatMode=retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
+ const requestChatMode=replyDraw?"auto":retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
+ if(replyDraw){requestProvider="free";requestModel="free:auto"}
  if(requestChatMode==="free"&&!dedicatedFreeChoice(requestProvider,requestModel)){flashError("自由模式仅保留站点 Gemini，请用它重新发送；原内容已保留");return}
  if(submittedMode==="text"&&requestChatMode!=="auto"&&groqModerationModel(requestProvider,requestModel)){flashError("此模型专用于内容审核，请选择对话模型");openModels(false,requestChatMode);return}
  if(submittedMode==="text"&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
@@ -5384,7 +5389,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
  let geminiFreeConsent;
- if(requestProvider==="site-gemini"){
+ if(submittedMode==="text"&&requestProvider==="site-gemini"){
   const blocked=unavailableChatModel(requestProvider,requestModel);
   if(blocked?.code==="GEMINI_BILLING_BLOCK"){flashError(blocked.message);return}
   if(!connected(requestProvider)){flashError("站点 Gemini 暂不可用；本轮没有切到自动模式");return}
@@ -5589,7 +5594,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     S.uploading=true;retry.disabled=true;try{retryAttachments=await repairSavedImageAttachments(attached,mediaOwner);if(S.user?.id!==mediaOwner||!sentRow.isConnected)return;retryPayload={...submittedPayload,attachments:retryAttachments.map(x=>x.id)}}catch(err){flashError(humanError(err));return}finally{S.uploading=false;retry.disabled=false}
    }
    input.value=prompt;S.attachments=retryAttachments;renderAttachments();
-   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload});
+   void sendMessage(continueFrom,forceFreeOnce||(requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload,replyDraw});
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
