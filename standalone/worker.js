@@ -14,8 +14,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.277-klein-personal-picker";
-const ASSET_VERSION="788-klein-personal-picker";
+const VERSION="aigzt-cf-5.278-model-availability";
+const ASSET_VERSION="789-model-availability";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -635,18 +635,48 @@ async function refreshDeepSeekWorkBalance(env,userId,key){
   if(snapshot)await saveQuotaSnapshot(env,scope,"deepseek","account",snapshot);
  }catch{/* An unavailable balance is not a zero balance. Do not replace verified evidence. */}
 }
-async function openRouterQuota(env,scope,key){
- const now=Date.now(),cached=quotaRefreshes.get(scope);
- if(cached&&now<cached)return;
- if(quotaRefreshes.size>=256)quotaRefreshes.delete(quotaRefreshes.keys().next().value);
- quotaRefreshes.set(scope,now+QUOTA_REFRESH_MS);
- try{
-  if(!await claimUsageMaintenance(env,"quota:"+scope,now,QUOTA_REFRESH_MS))return;
-  const res=await fetch("https://openrouter.ai/api/v1/key",{headers:{authorization:"Bearer "+key,accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(5000)});
-  if(!res.ok)return;
-  const json=await res.json();if(!json?.data||typeof json.data!=="object")return;
-  await saveQuotaSnapshot(env,scope,"openrouter","account",openRouterQuotaData(json.data));
- }catch{console.warn("usage quota snapshot refresh failed","openrouter")}
+async function openRouterQuota(env,scope,key,needEvidence=false){
+ const now=Date.now();let entry=quotaRefreshes.get(scope);
+ if(!entry||now>=entry.until){
+  if(quotaRefreshes.size>=256&&!quotaRefreshes.has(scope))quotaRefreshes.delete(quotaRefreshes.keys().next().value);
+  entry={until:now+QUOTA_REFRESH_MS,snapshot:null,flight:null,readDone:false,readFlight:null};
+  quotaRefreshes.set(scope,entry);
+  entry.flight=(async()=>{
+   try{
+    if(!await claimUsageMaintenance(env,"quota:"+scope,now,QUOTA_REFRESH_MS))return null;
+    const res=await fetch("https://openrouter.ai/api/v1/key",{headers:{authorization:"Bearer "+key,accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(5000)});
+    if(!res.ok)return null;
+    const json=await res.json();if(!json?.data||typeof json.data!=="object")return null;
+    const snapshot=openRouterQuotaData(json.data);
+    entry.snapshot=snapshot;
+    await saveQuotaSnapshot(env,scope,"openrouter","account",snapshot).catch(()=>{});
+    return snapshot;
+   }catch{return null}
+  })().finally(()=>{entry.flight=null});
+ }
+ if(entry.flight)await entry.flight;
+ if(entry.snapshot||!needEvidence)return entry.snapshot;
+ // Reuse the existing durable lease. Only a failed request may read the exact last snapshot.
+ if(!entry.readDone){
+  entry.readDone=true;
+  entry.readFlight=(async()=>{
+   try{
+    const row=await dbGet(env.DB,"SELECT snapshot_json FROM provider_quota_snapshots WHERE scope=? AND provider='openrouter' AND model='account' LIMIT 1",scope);
+    const snapshot=row?JSON.parse(row.snapshot_json):null;
+    if(snapshot&&Number.isFinite(snapshot.at)&&snapshot.at<=Date.now()&&Date.now()-snapshot.at<QUOTA_REFRESH_MS)entry.snapshot=snapshot;
+   }catch{}
+  })().finally(()=>{entry.readFlight=null});
+ }
+ if(entry.readFlight)await entry.readFlight;
+ return entry.snapshot;
+}
+function describeOpenRouterDailyEvidence(error,snapshot,now=Date.now()){
+ if(error?.upstreamStatus!==429||error.limitKind!=="openrouter_free_tier_daily")return false;
+ const field=snapshot?.fields?.find(f=>f.label==="免费模型每日请求");
+ if(!field||!Number.isFinite(snapshot.at)||snapshot.at>now||now-snapshot.at>=QUOTA_REFRESH_MS||!Number.isFinite(field.resetAt)||field.resetAt<=now||!Number.isSafeInteger(field.limit)||field.limit<=0||!Number.isSafeInteger(field.remaining)||field.remaining<0||field.remaining>field.limit)return false;
+ const stamp=new Date(snapshot.at+28800000).toISOString().slice(0,19).replace("T"," ");
+ error.message="OpenRouter 返回免费日额度限制（429）；同一 Key 官方额度快照："+field.remaining+"/"+field.limit+" 次剩余（北京时间 "+stamp+"）"+(field.remaining>0?"。快照仍有剩余，本次拒绝的实际原因未确认":"。该快照显示剩余0次");
+ return true;
 }
 function queueUsageQuota(env,channel,usedModel,key,headers,userId=null,allowProbe=true){
  if(!key)return Promise.resolve();
@@ -757,7 +787,7 @@ function dailyRequestPool(quotas,kind,now){
  const total=entries.reduce((v,x)=>v+x.total,0),remaining=entries.reduce((v,x)=>v+x.remaining,0);
  return {total:entries.length?total:null,used:entries.length?total-remaining:null,remaining:entries.length?remaining:null,known:entries.length,unknown:unknown.size,entries};
 }
-async function modelUsageOverview(env,user,range="today"){
+async function modelUsageOverview(env,user,range="today",verifyOpenRouter=false){
  requireUser(user);
  const now=Date.now();range=["today","yesterday","7","30"].includes(range)?range:"today";const win=usageWindow(now,range),day=win.day,dayStart=win.start;
  const [daily,meta,keys,historical,legacy,images,messageCount,billing,features]=await Promise.all([
@@ -779,7 +809,9 @@ async function modelUsageOverview(env,user,range="today"){
    // Same exact key must not become a second independent quota pool.
    if(kind==="personal"&&sharedKeys.get(provider)===key)return {...base,sharesSitePool:true};
    const scope=quotaKeyScope(kind==="personal"?user.id:null,await sha(key));
-   const snapshots=await readQuotaSnapshots(env,scope,provider);
+   // Explicit manual refresh only; use the same shared quota refresh lease and the exact user's key.
+   const checked=verifyOpenRouter&&kind==="personal"&&provider==="openrouter"?await openRouterQuota(env,scope,key,true).catch(()=>null):null;
+   const snapshots=checked?[{model:"account",...checked}]:await readQuotaSnapshots(env,scope,provider);
    return {...base,snapshots};
   }catch{return {...base,unavailable:true}}
  }
@@ -1222,7 +1254,7 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout,nativeSize){
  }else{headers["content-type"]="application/json";body=JSON.stringify(parameters)}
  let res;
  try{res=await personalModelFetch(base.replace(/\/v1$/,"/run/")+model,{method:"POST",headers,body,signal:AbortSignal.timeout(timeout)})}
- catch(e){if(["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
+ catch(e){if(e?.upstreamStatus||["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"Cloudflare 生图请求超时":"无法连接 Cloudflare 生图接口",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,"cloudflare-workers-ai");
  const reader=res.body?.getReader(),decoder=new TextDecoder();let raw="",size=0;
  if(!reader)throw customModelError("Cloudflare 未返回图片",502,"UPSTREAM_EMPTY");
@@ -1247,7 +1279,7 @@ async function customUpstream(row,key,body=null,timeout=12000){
  if(body)headers["content-type"]="application/json";
  let res;
  try{res=await personalModelFetch(base+(body?(anthropic?"/messages":"/chat/completions"):"/models"),{method:body?"POST":"GET",headers,body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(timeout)})}
- catch(e){if(["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
+ catch(e){if(e?.upstreamStatus||["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,row.base_url==="https://openrouter.ai/api/v1"?"openrouter":fixedProviderDraftKind(base)==="cloudflare"?"cloudflare-workers-ai":null);
  const reader=res.body?.getReader(),decoder=new TextDecoder();let text="",bytes=0;
  if(!reader)throw customModelError("服务商未返回数据",502,"UPSTREAM_EMPTY");
@@ -1363,7 +1395,7 @@ async function customModelAction(req,env,user){
    const endpoint=base.replace(/\/v1$/,"/models/search")+"?task=Text%20Generation&per_page=100";
    let res;
    try{res=await personalModelFetch(endpoint,{headers:{authorization:"Bearer "+plain,accept:"application/json"},signal:AbortSignal.timeout(12000)})}
-   catch(e){if(["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError("Cloudflare 模型目录暂不可用，请稍后再试",503,"UPSTREAM_NETWORK")}
+   catch(e){if(e?.upstreamStatus||["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError("Cloudflare 模型目录暂不可用，请稍后再试",503,"UPSTREAM_NETWORK")}
    if(res.status===401||res.status===403)throw customModelError("Cloudflare 拒绝授权：请核对账号 ID 与 API Token 是否属于同一账号，以及 Token 的 Workers AI 权限",400,"UPSTREAM_AUTH");
    if(!res.ok)throw await externalModelFailure(res,"cloudflare-workers-ai");
    const catalog=await res.json().catch(()=>null);
@@ -1553,7 +1585,7 @@ function replyMedia(parts,images=[]){
 function classifyModelFailure(status,body,provider,visionFailure=false){
  if(provider==="cloudflare-workers-ai"){
   const n=body?.errors?.[0]?.code,code=Number.isSafeInteger(n)&&n>0&&n<1000000?n:null;
-  const known={3003:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型接口缺少必要参数"],5004:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型输入格式不兼容"],5007:["MODEL_UNAVAILABLE","Cloudflare 未找到这个模型或任务"],3042:["MODEL_UNAVAILABLE","Cloudflare 不接受这个模型 ID"],5018:["ACCESS","此 Cloudflare 账号无权使用该模型"],3041:["ACCESS","此 Cloudflare 账号无权使用该模型"],5035:["BILLING","Cloudflare 表示此模型需要付费套餐"],3036:["QUOTA","Cloudflare 免费额度已用完"],3040:["CAPACITY","Cloudflare 模型服务繁忙"],10000:["AUTH","Cloudflare 拒绝授权，请核对账号和密钥"]};
+  const known={3003:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型接口缺少必要参数"],5004:["UPSTREAM_ERROR","Cloudflare 拒绝请求：模型输入格式不兼容"],5007:["MODEL_UNAVAILABLE","Cloudflare 未找到这个模型或任务"],3042:["MODEL_UNAVAILABLE","Cloudflare 不接受这个模型 ID"],5018:["ACCESS","此 Cloudflare 账号无权使用该模型"],3041:["ACCESS","此 Cloudflare 账号无权使用该模型"],5035:["MODEL_PAID_PLAN","此 Cloudflare 模型仅限 Workers 付费套餐，其他模型不受此限制"],5028:["MODEL_RETIRED","Cloudflare 已停止此模型"],5016:["ACCESS","此模型需要接受 Cloudflare 模型条款"],3036:["QUOTA","Cloudflare 免费额度已用完"],3040:["CAPACITY","Cloudflare 模型服务繁忙"],10000:["AUTH","Cloudflare 拒绝授权，请核对账号和密钥"]};
   if(status===429&&code===3036)return {code:"QUOTA",limitKind:"cloudflare_daily_neurons",message:"Cloudflare 本次请求超过免费额度，北京时间早上 8 点重置"};
   if(code&&known[code])return {code:known[code][0],message:known[code][1]+"（错误码 "+code+"）"};
   if(code===8007){
@@ -1799,7 +1831,7 @@ async function automaticFreeSources(env,mode,level){
  const primary=base.filter(x=>x.key&&x.id!=="openrouter"),generic=base.filter(x=>x.id==="openrouter").map(x=>({...x,zeroOnly:true,ms:level==="long"?65000:18000}));
  const publicRoutes=base.filter(x=>!x.key);
  // Distinct quota pools before additional models on one OpenRouter account.
- const preferred=named.length?[named[0]]:generic.slice(0,1),rest=named.length?[...named.slice(1),...generic]:generic.slice(1);
+ const preferred=named.length?[named[0]]:generic.slice(0,1),rest=named.length?[...generic,...named.slice(1)]:generic.slice(1);
  const first=primary.slice(0,1),alternates=primary.slice(1);
  // Use independent quota pools first, then additional Groq model quotas before exhausting the shared OpenRouter request pool.
  return level==="long"||mode==="code"?[...preferred,...first,...alternates,...publicRoutes,...rest]:[...first,...preferred,...alternates,...publicRoutes,...rest];
@@ -1928,7 +1960,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   const alternateBudget=isAuto&&attempts<3&&remaining>12000?remaining-6000:remaining;
   const totalMs=Math.min(taskPolicy?.workModel?(isAuto?18000:45000):streaming?Math.max(source.ms,replyLevel==="long"?65000:35000):isAuto?(taskPolicy?Math.max(source.ms,taskPolicy.routeMs||9000):Math.min(source.ms,9000)):source.ms,alternateBudget);
   const totalTimer=setTimeout(()=>controller.abort(),totalMs);
-  const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?14000:8000);
+  const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?25000:15000);
   const firstTimer=isAuto&&streaming?setTimeout(()=>controller.abort(),firstMs):null;
   const clearFirst=()=>{if(firstTimer!==null)clearTimeout(firstTimer)};
   try{
@@ -3633,7 +3665,16 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    const capacity=await cachedChatCapacity(env,provider,model);
    const outputLimit=chatOutputBudget(provider,model,replyLevel,capacity);
    const keyHash=await sha(connected.key),scope=provider==="groq"?keyHash:null;
-   result=await callExternal(provider,model,connected.key,selectedMessages,connected.consent===true,15000,outputLimit,forward,body.outputImages===true,body.imageOnly===true,nativePlan?.parts||[],remaining(),body.chatMode==="free"&&provider==="openrouter",{scope,level:replyLevel,capacity,visionFailure:resourceMode==="free"&&nativePlan?.visionOnly===true,continuation:!!continuation&&!deepCtx,recordQuota:(usedModel,headers,ok)=>recordQuota(provider,usedModel,connected.key,headers,true,ok),recordAttempt});
+   try{result=await callExternal(provider,model,connected.key,selectedMessages,connected.consent===true,15000,outputLimit,forward,body.outputImages===true,body.imageOnly===true,nativePlan?.parts||[],remaining(),body.chatMode==="free"&&provider==="openrouter",{scope,level:replyLevel,capacity,visionFailure:resourceMode==="free"&&nativePlan?.visionOnly===true,continuation:!!continuation&&!deepCtx,recordQuota:(usedModel,headers,ok)=>recordQuota(provider,usedModel,connected.key,headers,true,ok),recordAttempt})}
+   catch(error){
+    if(provider==="openrouter"&&resourceMode==="free"&&error.upstreamStatus===429&&error.limitKind==="openrouter_free_tier_daily"){
+     const snapshot=await openRouterQuota(env,quotaKeyScope(user.id,keyHash),connected.key,true).catch(()=>null);
+     describeOpenRouterDailyEvidence(error,snapshot);
+     // An internal pause prevents accidental immediate repeated inference. It is not the provider's reset time.
+     error.cooldownUntil=Date.now()+60000;
+    }
+    throw error;
+   }
    primarySucceeded=true;
   }
   // Continuation is explicit: never automatically generate a second answer.
@@ -6565,7 +6606,7 @@ async function main(req,env,ctx){
   return workRoutes(req,env,user,path);
  }
  if(path==="/api/usage/work/you-balance")return youCreditRoute(req);
- if(path==="/api/usage/overview"&&req.method==="GET")return response(await modelUsageOverview(env,user,url.searchParams.get("range")||"today"));
+ if(path==="/api/usage/overview"&&req.method==="GET")return response(await modelUsageOverview(env,user,url.searchParams.get("range")||"today",url.searchParams.get("verify")==="openrouter"));
  
  if(path==="/api/model-preferences"&&req.method==="GET"){
   const rows=(await env.DB.prepare("SELECT mode,provider,model,title,updated_at FROM user_model_preferences WHERE user_id=? AND mode='chat'").bind(user.id).all()).results||[];

@@ -1459,7 +1459,7 @@ async function loadUsageOverview(force=false){
  if(cached){if(usageRenderedRange!==flight.range||root.dataset.usageState!=="ready")renderUsageOverview(cached.data);target.textContent="更新中 · 当前显示本期上次记录";}
  else{usageRenderedRange=null;root.dataset.usageState="loading";$("settingsUsageDetails").replaceChildren();usageLoadingPlaceholder(root);target.textContent="读取中…";}
  flight.job=(async()=>{try{
-  const d=await api("/api/usage/overview?range="+encodeURIComponent(flight.range),undefined,15000);
+  const d=force?await api("/api/usage/overview?range="+encodeURIComponent(flight.range)+"&verify=openrouter",undefined,20000):await api("/api/usage/overview?range="+encodeURIComponent(flight.range),undefined,15000);
   if(S.user?.id!==owner||usageOverviewFlight!==flight||flight.generation!==usageGeneration)return;
   if(d.range!==flight.range||d.day!==usageDay())throw Error("日期已变化，请刷新");
   usageOverviewCache={owner,at:Date.now(),data:d};usageRangeCache.set(flight.range,usageOverviewCache);renderUsageOverview(d);
@@ -5447,7 +5447,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     void fetchChats();return;
    }
    if(e?.savedTurn?.chatId&&e.savedTurn.userMessageId){S.chatId=e.savedTurn.chatId;sentRow.dataset.messageId=e.savedTurn.userMessageId;if(e.savedTurn.userMessageBody){delete sentRow._longInputText;appendMessage("user",e.savedTurn.userMessageBody,null,sentRow,false,e.savedTurn.userMessageId)}appendMessageCopy(sentRow,e.savedTurn.userMessageBody||displayBody);void fetchChats()}
-   if(submittedMode==="text"&&["MODEL_RETIRED","MODEL_UNAVAILABLE","BILLING","BILLING_LIMIT","QUOTA","AUTH","ACCESS","UPSTREAM_NETWORK","UPSTREAM_EMPTY","FREE_FALLBACK_FAILED"].includes(e?.code))recordModelOutcome(requestProvider,requestModel,false,e.code);
+   if(submittedMode==="text"&&["MODEL_RETIRED","MODEL_UNAVAILABLE","MODEL_PAID_PLAN","BILLING","BILLING_LIMIT","QUOTA","AUTH","ACCESS","UPSTREAM_NETWORK","UPSTREAM_EMPTY","FREE_FALLBACK_FAILED"].includes(e?.code))recordModelOutcome(requestProvider,requestModel,false,e.code);
    if(submittedMode==="text"&&requestChatMode!=="auto"&&confirmedChatModelRate(e))recordModelOutcome(requestProvider,requestModel,false,e.code,Date.now(),false,{rateLimited:true,providerRetryAt:e.providerRetryAt});
    if(submittedMode==="text"&&requestProvider!=="free"&&["MODEL_RETIRED","MODEL_UNAVAILABLE"].includes(e?.code)){
     unavailableChatModels.set(chatModelKey(requestProvider,requestModel),{code:e.code,at:Date.now()});

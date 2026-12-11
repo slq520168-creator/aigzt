@@ -78,3 +78,19 @@ test("quota counters expire after the existing thirty minute refresh window inst
  assert.equal(quota(q,now),null);
  assert.match(client,/API Key 消费限额剩余（非账户余额）/);
 });
+test("OpenRouter daily refusal displays exact same-key evidence, including a nonzero contradictory snapshot, without guessing",()=>{
+ const describe=new Function("QUOTA_REFRESH_MS",block(worker,"function describeOpenRouterDailyEvidence","function queueUsageQuota")+";return describeOpenRouterDailyEvidence")(1800000);
+ const now=1700000000000,error={upstreamStatus:429,limitKind:"openrouter_free_tier_daily",message:"unknown"};
+ const snapshot={at:now,fields:[{label:"免费模型每日请求",limit:50,remaining:38,resetAt:now+1000}]};
+ assert.equal(describe(error,snapshot,now),true);assert.match(error.message,/38\/50.*实际原因未确认/);
+ assert.equal(describe(error,{...snapshot,at:now-1800000},now),false);
+ assert.equal(describe({...error,limitKind:"upstream_provider_shared_pool"},snapshot,now),false);
+});
+test("the existing quota refresh coalesces official key reads and does not resubmit inference",async()=>{
+ const src=block(worker,"async function openRouterQuota(","function describeOpenRouterDailyEvidence");
+ let requests=0,claims=0,writes=0;
+ const quota=new Function("quotaRefreshes","QUOTA_REFRESH_MS","claimUsageMaintenance","fetch","openRouterQuotaData","saveQuotaSnapshot","dbGet",src+";return openRouterQuota")(new Map(),1800000,async()=>{claims++;return true},async(url,init)=>{requests++;assert.equal(url,"https://openrouter.ai/api/v1/key");assert.equal(init.headers.authorization,"Bearer test-key");return Response.json({data:{free_model_daily_requests:{limit:50,remaining:38}}})},d=>({at:Date.now(),fields:[{label:"免费模型每日请求",...d.free_model_daily_requests,resetAt:Date.now()+10000}]}),async()=>{writes++},async()=>null);
+ const [first,second]=await Promise.all([quota({},"personal:u:hash","test-key",true),quota({},"personal:u:hash","test-key",true)]);
+ assert.equal(first.fields[0].remaining,38);assert.equal(second.fields[0].remaining,38);
+ await quota({},"personal:u:hash","test-key",true);assert.deepEqual([requests,claims,writes],[1,1,1]);
+});

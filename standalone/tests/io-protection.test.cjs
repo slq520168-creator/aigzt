@@ -27,3 +27,10 @@ test('provider throttling prevents a second real fetch during Retry-After',async
  await assert.rejects(fetch('https://api.you.com/v1/chat/completions',init),{code:'UPSTREAM_COOLDOWN'});assert.equal(calls,1);
  await fetch('https://api.you.com/v1/models',{headers:{authorization:'Bearer different-key'}});assert.equal(calls,2);
 });
+test('Cloudflare capacity, paid-plan and quota errors remain distinct',()=>{
+ const classify=new Function(snippet('function classifyModelFailure','async function externalModelFailure')+';return classifyModelFailure')();
+ const classifyCode=(status,code)=>classify(status,{errors:[{code}]},'cloudflare-workers-ai');
+ assert.equal(classifyCode(403,5035).code,'MODEL_PAID_PLAN');
+ assert.equal(classifyCode(429,3040).code,'CAPACITY');
+ assert.equal(classifyCode(429,3036).limitKind,'cloudflare_daily_neurons');
+});
