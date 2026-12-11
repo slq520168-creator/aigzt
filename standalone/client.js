@@ -629,6 +629,58 @@ function fixedPersonalProviderStatus(preset){
  if(matches)return "已连接";
  return S.fixedProviderDrafts?.owner===S.user?.id&&S.fixedProviderDrafts?.[preset]?"密钥已存 · 待验证":"";
 }
+// A fixed official-entry directory, not a list of inference model IDs.
+const PERSONAL_TASK_PLATFORMS=Object.freeze([
+ {id:"manus",name:"Manus",domain:"manus.im",url:"https://manus.im/app?show_settings=integrations&app_name=api",docs:"https://open.manus.im/docs/v2/introduction",status:"已接入任务 API",action:"manus"},
+ {id:"workbuddy",name:"WorkBuddy",domain:"codebuddy.cn",url:"https://www.codebuddy.cn/downloads/",docs:"https://cloud.tencent.com/document/api/1831/138581",status:"企业 API · 未接入",detail:"企业会话与事件接口；个人积分不等于 API 额度"},
+ {id:"you",name:"You.com",domain:"you.com",url:"https://you.com/platform/api-keys",docs:"https://you.com/docs/api-reference/research/v1-research",status:"研究 API · 搜索 MCP",action:"you",detail:"个人模型连接可用；非仓库或部署执行器"},
+ {id:"gpt-dots",name:"GPT Dots",domain:"chatgpt.com",url:"https://chatgpt.com/dots",docs:"https://help.openai.com/en/articles/20001530-getting-started-with-your-dot",status:"官方入口 · 无已核实任务 API",detail:"ChatGPT 个人智能体，手机使用官方 App"},
+ {id:"qwen-go",name:"千问 Go!",domain:"qianwen.com",url:"https://www.qianwen.com/chat/workbench",status:"官方入口 · 无已核实任务 API",detail:"千问个人智能体"},
+ {id:"dola",name:"Dola",domain:"dola.com",url:"https://www.dola.com/chat/",status:"官方入口 · 无已核实任务 API",detail:"多模态助手与工作工具"},
+ {id:"qwenwork",name:"千问办公",domain:"qwenwork.cn",url:"https://qwenwork.cn/app",docs:"https://help.aliyun.com/zh/qwenwork/developer-overview",status:"企业开放平台 · 未接入",detail:"租户级接口；任务提交 API 未核实"}
+]);
+function taskPlatformLink(url,label){const a=node("a","outline task-platform-action",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
+function openTaskPlatformConnection(id,fromHall){
+ if(!S.user){show("authDialog");return}
+ if(id==="you"){
+  if(fromHall){hide("modelDialog");openKeyPanel(undefined,"modelDialog")}
+  openFixedProviderPanel("you");return;
+ }
+ if(id==="manus"){
+  if(!fromHall)backDialog("keyDialog");
+  openModels(false,"personal");
+  const details=$("modelHallManusAuthorization").querySelector("details");
+  if(details){details.open=true;details.scrollIntoView({block:"nearest"})}
+ }
+}
+function renderTaskPlatformEntries(root,fromHall){
+ if(!root)return;
+ const visible=PERSONAL_TASK_PLATFORMS.filter(p=>!fromHall||p.id!=="manus");
+ const manusConnected=!!S.user?.id&&chatTools.owner===S.user.id&&chatTools.manusConnected;
+ const signature=JSON.stringify([fromHall,S.user?.id||"",manusConnected,fixedPersonalProviderStatus("you")]);
+ if(root.dataset.signature===signature)return;
+ root.dataset.signature=signature;root.replaceChildren();
+ for(const p of visible){
+  const row=node("div","task-platform-row");row.dataset.platform=p.id;
+  const info=node("div","task-platform-info"),title=node("strong","",p.name);
+  const status=p.id==="you"?[p.status,fixedPersonalProviderStatus("you")].filter(Boolean).join(" · "):p.id==="manus"&&manusConnected?"已授权 · 任务 API":p.status;
+  info.append(title,node("small","",status));
+  if(p.detail)info.append(node("small","",p.detail));
+  const actions=node("div","task-platform-actions");
+  if(p.action){const b=node("button","outline task-platform-action",p.action==="manus"?"授权管理":"获取／添加");b.type="button";b.addEventListener("click",()=>openTaskPlatformConnection(p.action,fromHall));actions.append(b)}
+  actions.append(taskPlatformLink(p.url,p.action?"官方获取":"官方入口"));
+  if(p.docs)actions.append(taskPlatformLink(p.docs,p.id==="gpt-dots"?"使用说明":"API 文档"));
+  row.append(compactBrand(p.domain,p.name),info,actions);root.append(row);
+ }
+}
+function renderModelHallTaskPlatforms(scope){
+ const panel=$("modelHallTaskPlatforms");panel.hidden=scope!=="personal";
+ if(!panel.hidden)renderTaskPlatformEntries($("modelHallTaskPlatformList"),true);
+}
+function renderKeyTaskPlatforms(){
+ const panel=$("keyTaskPlatforms");panel.hidden=keyPanelScope!=="personal"||$("keyForm").hidden;
+ if(!panel.hidden)renderTaskPlatformEntries($("keyTaskPlatformList"),false);
+}
 function renderProviderPicker(){
  const select=$("keyProvider"),picker=$("providerPicker"),summary=$("providerPickerSummary"),list=$("providerPickerList"),p=select.value;
  $("keyProviderNative").hidden=true;picker.hidden=false;
@@ -659,7 +711,7 @@ function connected(p){return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==
 function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"连接";b.classList.toggle("connected-button",ok)}
 function refreshKeyPanel(){
  const provider=$("keyProvider").value,rec=S.savedProviders[provider],site=KEY_SITES[provider];
- renderProviderPicker();
+ renderProviderPicker();renderKeyTaskPlatforms();
  const a=$("providerKeyLink");a.href=site.url;a.textContent="获取";a.title=site.name;
  $("providerHelp").textContent=provider==="yandex"?"使用 AI Studio 创建的密钥与同一文件夹 ID。需要有效计费账户；本站不自动开通付费。":
  provider==="replicate"?"复制官方 r8_ 开头的40字符 Token；连接只验证账户，不生成图片。作图可能收费，需授权个人额度。":
@@ -5949,12 +6001,12 @@ function renderCustomModelEditor(scope){
 }
 function resetFixedProviderPanel(){
  const root=$("keyFixedProviderEditor");if(!root)return;
- root.replaceChildren();delete root.dataset.editing;root.hidden=true;$("keyForm").hidden=false;
+ root.replaceChildren();delete root.dataset.editing;root.hidden=true;$("keyForm").hidden=false;renderKeyTaskPlatforms();
 }
 function openFixedProviderPanel(preset){
  if(keyPanelScope!=="personal")return;
  const root=$("keyFixedProviderEditor");
- $("keyForm").hidden=true;root.hidden=false;
+ $("keyForm").hidden=true;root.hidden=false;renderKeyTaskPlatforms();
  openCustomModelEditor(null,false,preset,root);
 }
 function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root=$("customModelEditor")){
@@ -6169,7 +6221,7 @@ function renderModels(){
  const layout=arrangeModelHall(scope,models,favoriteRank);
  const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]'),favoriteText="收藏 "+(layout.compact?layout.favorites:savedFavorites.length+"/40");
  if(favoriteChip.textContent!==favoriteText)favoriteChip.textContent=favoriteText;
- renderModelHallManus(scope);
+ renderModelHallManus(scope);renderModelHallTaskPlatforms(scope);
  if(S.source==="favorites"){const known=new Set(models.map(modelFavoriteKey));for(const entry of savedFavorites){if(!known.has(entry.key)&&entry.model?.id&&entry.model?.provider&&!customProviderId(entry.model.provider)&&!retiredVideoModel(entry.model.provider,entry.model.id)){models.push({...entry.model,unlisted:true,favoriteMissing:true});known.add(entry.key)}}}
  if(S.source==="recent")models.push(...modelsWithUsageHistory(scope,models).slice(models.length));
  if(scope!=="personal")$("modelRegionLinks").hidden=true;else renderChinaBrands(models.filter(m=>!catalogModeRestriction(m)));
@@ -7467,7 +7519,7 @@ function renderConnectorSelection(root,t){
 }
 function renderModelHallManus(scope){
  const slot=$("modelHallManus"),account=$("modelHallManusAuthorization");
- const visible=scope==="personal"&&S.source==="all"&&(!S.query||/manus/i.test(S.query));
+ const visible=scope==="personal";
  slot.hidden=account.hidden=!visible;
  if(!visible)return;
  const owner=S.user?.id||"";
@@ -7485,6 +7537,8 @@ function appendManusAccount(root,authorizationRoot){
  const row=node("div","chat-tool-choice"),title=node("span","chat-tool-choice-name","Manus Lite");
  const action=node("button","outline",chatTools.agent==="manus"?"已选择":chatTools.manusConnected?"使用":"连接");action.type="button";
  row.append(providerLogo("manus"),title,action);section.append(row);
+ const source=PERSONAL_TASK_PLATFORMS[0],links=node("div","task-platform-actions manus-platform-links");
+ links.append(node("small","","已接入任务 API"),taskPlatformLink(source.url,"官方获取"),taskPlatformLink(source.docs,"API 文档"));section.append(links);
  const account=node("details","chat-tool-add");account.append(node("summary","","授权管理"));
  const form=node("form","chat-tool-form"),key=toolInput("password","Manus API Key"),save=node("button","outline full","验证并连接"),status=node("p","small-note","");
  save.type="submit";const link=node("a","","获取官方授权");link.href=MANUS_INTEGRATIONS_URL+"&app_name=api";link.target="_blank";link.rel="noopener noreferrer";

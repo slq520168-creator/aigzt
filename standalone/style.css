@@ -1790,3 +1790,18 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .custom-model-fields :is(input,select){width:100%;min-width:0}
 .custom-model-actions{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:640px){.custom-model-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Fixed personal task-platform directory, shared by the existing hall and add-model page. */
+.task-platform-section{min-width:0;border:1px solid var(--appearance-line,#e6e9ed);border-radius:12px;background:var(--appearance-surface,#fff);padding:10px;margin:8px 0}
+.task-platform-section[hidden]{display:none!important}
+.task-platform-section h3{margin:0 0 8px;font-size:.875rem;font-weight:700}
+.task-platform-list{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.task-platform-row{display:grid;grid-template-columns:32px minmax(0,1fr);gap:4px 8px;align-items:center;padding:8px;border:1px solid var(--appearance-line,#e6e9ed);border-radius:10px;min-width:0}
+.task-platform-row>.provider-brand-mark{width:32px;height:32px;min-width:32px}
+.task-platform-info{min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
+.task-platform-info strong{font-size:.875rem;line-height:1.35}
+.task-platform-info small,.manus-platform-links small{font-size:.6875rem;line-height:1.4;color:var(--appearance-muted,#607181)}
+.task-platform-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:0}
+.task-platform-row>.task-platform-actions{grid-column:2}
+.task-platform-actions .task-platform-action{flex:0 1 auto;font-size:.75rem;padding:5px 8px;min-height:30px;text-decoration:none;white-space:normal;text-align:center}
+.manus-platform-links{padding:0 0 8px 40px}
