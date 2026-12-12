@@ -21,11 +21,13 @@ test("free composer keeps only Gemini and does not send a free-mode media reques
  assert.match(client,/selectedChatMode==="free"&&submittedMode!=="text"/);
  assert.match(worker,/if\(b\.chatMode==="free"\)throw[\s\S]{0,160}MODEL_RESOURCE_ISOLATION/);
 });
-test("restoring an existing free-mode Groq selection pins Gemini, never automatic",()=>{
- const S={user:{id:"owner"},provider:"groq",model:"openai/gpt-oss-120b",allowPaid:true};
+test("restoring an old Groq preference keeps free mode and uses Gemini only when published",()=>{
  const start=client.indexOf("function restoreChatModelSelection("),rest=client.slice(start),end=rest.indexOf("\nfunction ",1),selection=rest.slice(0,end);
- const run=new Function("S","readModelPref","modeStorageKey","updateModelTitle","localStorage",
-  "let selectedChatMode='auto',restoredChatModelOwner=null;"+cut(client,"function dedicatedFreeChoice(","function personalFreeChoice(")+selection+";return ()=>{restoreChatModelSelection();return selectedChatMode}")(
-   S,()=>({mode:"free",provider:"groq",model:"openai/gpt-oss-120b"}),x=>x,()=>{},null);
- assert.equal(run(),"free");assert.equal(S.provider,"site-gemini");assert.equal(S.model,MODEL);assert.equal(S.allowPaid,false);
+ const restore=new Function("S","readModelPref","modeStorageKey","updateModelTitle","localStorage",
+  "let selectedChatMode='auto',restoredChatModelOwner=null;"+cut(client,"function dedicatedFreeChoice(","function personalFreeChoice(")+selection+";return ()=>{restoreChatModelSelection();return selectedChatMode}");
+ for(const siteModel of [null,{provider:"site-gemini",id:MODEL,name:"Gemini"}]){
+  const S={user:{id:"owner"},provider:"groq",model:"openai/gpt-oss-120b",allowPaid:true,siteModel};
+  const run=restore(S,()=>({mode:"free",provider:"groq",model:"openai/gpt-oss-120b"}),x=>x,()=>{},null);
+  assert.equal(run(),"free");assert.equal(S.provider,siteModel?.provider||"");assert.equal(S.model,siteModel?.id||"");assert.equal(S.allowPaid,false);
+ }
 });

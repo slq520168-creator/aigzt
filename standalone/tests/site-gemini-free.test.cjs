@@ -11,6 +11,7 @@ const provider="site-gemini",key="AQ.test-key-AZ_0123456789",body={chatMode:"fre
 test("free route pins the trimmed Cloudflare key and requires current attestation",async()=>{
  const env={GEMINI_API_KEY:"  "+key+"\r\n",AIGZT_GEMINI_FREE_KEY_SHA256:await sha(key),AIGZT_GEMINI_FREE_VERIFIED_UNTIL:"3999-01-01"};
  assert.equal(await requireSiteGemini(kh,env,body),key);
+ assert.equal(await requireSiteGemini(kh,env,{...body,projectId:"project-container"}),key);
  for(const e of [{GEMINI_API_KEY:key+"x"},{AIGZT_GEMINI_FREE_KEY_SHA256:null},{AIGZT_GEMINI_FREE_VERIFIED_UNTIL:"2020-01-01"}])await assert.rejects(requireSiteGemini(kh,{...env,...e},body),{code:"MODEL_UNAVAILABLE"});
 });
 test("direct requests cannot bypass mode, region, consent or attachment limits",async()=>{
@@ -18,7 +19,7 @@ test("direct requests cannot bypass mode, region, consent or attachment limits",
  for(const b of [{chatMode:"auto"},{chatMode:"personal"},{chatMode:"work"},{apiKey:key},{allowPaid:true},{agent:"manus"},{deepWork:{}},{model:"gemini-pro"}])assert.throws(()=>checkChatResourceMode({...body,...b},provider),{code:"MODEL_RESOURCE_ISOLATION"});
  for(const req of [{},{cf:{country:"GB"}},{headers:new Headers({"cf-ipcountry":"KH"})}])await assert.rejects(requireSiteGemini(req,{},body),{code:"CONSENT_REQUIRED"});
  await assert.rejects(requireSiteGemini(kh,{}, {...body,geminiFreeConsent:false}),{code:"CONSENT_REQUIRED"});
- for(const b of [{outputImages:true},{projectId:"test"},{continueFrom:"test"}])await assert.rejects(requireSiteGemini(kh,{}, {...body,...b}),{code:"ATTACHMENT_UNSUPPORTED"});
+ for(const b of [{outputImages:true},{continueFrom:"test"}])await assert.rejects(requireSiteGemini(kh,{}, {...body,...b}),{code:"ATTACHMENT_UNSUPPORTED"});
  await assert.rejects(requireSiteGemini(kh,{}, {...body,attachments:["test"],geminiFreeConsent:"18plus-text-v1"}),{code:"CONSENT_REQUIRED"});
  await assert.rejects(requireSiteGemini(kh,{}, {...body,attachments:["test"]}),{code:"MODEL_UNAVAILABLE"});
  const lane=block("}else if(siteGemini){","}else if(siteZai){");
@@ -52,5 +53,28 @@ test("Gemini consent uses a choice in the existing list, never a send-time confi
  const send=c.slice(c.indexOf("let geminiFreeConsent;"),c.indexOf("if(submittedMode===\"text\"&&requestChatMode!==\"auto\"&&imageAttachments",c.indexOf("let geminiFreeConsent;")));
  assert.match(send,/if\(!geminiRouteAccepted\(\)\)\{openModels\(false,"free"\);return\}/);
  assert.doesNotMatch(send,/confirm\(/);
+ assert.doesNotMatch(send,/S\.activeProjectId/);
  assert.match(c,/geminiConsentPending&&!acceptGeminiRoute\(\)/);
+});
+test("free mode does not pin an unpublished model or take an automatic or personal model",()=>{
+ const c=fs.readFileSync(p.join(__dirname,"../client.js"),"utf8"), S={siteModel:null,siteZaiModels:[]};
+ const code=c.slice(c.indexOf("function dedicatedFreeChoice("),c.indexOf("function pinDedicatedFreeModel("));
+ const pick=new Function("S",code+";return dedicatedFreeCandidate")(S);
+ const gemini={provider:"site-gemini",model:"gemini-3.5-flash-lite"};
+ assert.equal(pick(gemini),null);
+ S.siteZaiModels=[{provider:"groq",id:"other"},{provider:"site-zai",id:"glm-4.6v-flash",name:"Z.ai Vision"}];
+ assert.deepEqual(pick(gemini),{provider:"site-zai",model:"glm-4.6v-flash",title:"Z.ai Vision"});
+ S.siteModel={provider:gemini.provider,id:gemini.model,name:"Gemini"};
+ assert.equal(pick(gemini).provider,"site-gemini");
+});
+test("Gemini provider safety response remains a terminal policy result and preserves the output limit",async()=>{
+ const code=block("async function callExternal(","// Storage uploads retain bounded protection");
+ const wire=new Function(block("function geminiInlineParts(","async function planNativeChatAttachments(")+";return siteGeminiWireBody")();
+ let request;
+ const call=new Function("requireModelId","HOSTS","SITE_GEMINI_MODEL","providerModelIsFree","siteGeminiWireBody","fetch","replyMedia","verifiedTokenUsage","measuredUsageBilling","confirmedWebSearch","truncate","CHAT_REPLY_CHARS",code+";return callExternal")(
+  ()=>{},{gemini:{host:"example.invalid"}},body.model,()=>true,wire,async(_url,init)=>{request=JSON.parse(init.body);return Response.json({promptFeedback:{blockReason:"SAFETY"}})},()=>({content:"",images:[]}),()=>null,()=>null,()=>false,x=>x,240000);
+ const result=await call("gemini",body.model,key,[{role:"user",body:"fixture"}],true,15000,150,null,false,false,[],1000,false,{siteGeminiMedia:true});
+ assert.match(result.content,/内容安全规则/);
+ assert.equal(result.incomplete,false);
+ assert.equal(request.generationConfig.maxOutputTokens,150);
 });

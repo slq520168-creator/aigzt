@@ -41,3 +41,13 @@ test("the existing native transport retains all ordered complete originals for a
  const prior=env.MEDIA.get;env.MEDIA.get=async k=>k==="1"?null:prior(k);
  await assert.rejects(plan(env,"openai","gpt-4.1-mini",files),/附件不存在/);
 });
+test("automatic Groq vision accepts an original larger than the retired site cap with no router available",async()=>{
+ const original=png(1024,1100,97);
+ assert.ok(original.length>2800000&&original.length<12000000);
+ const source=worker.slice(worker.indexOf("function deepVisionModel("),worker.indexOf("const visionRoutePerformance="));
+ const plan=new Function("listModels","toB64",source+";return planNativeChatAttachments")(async()=>({models:[]}),x=>Buffer.from(x).toString("base64"));
+ const env={GROQ_FREE_KEY:"fixture-groq-key",MEDIA:{get:async()=>({size:original.length,arrayBuffer:async()=>Uint8Array.from(original).buffer})}};
+ const result=await plan(env,"free","free:auto",[{key:"original",type:"image/png",size:original.length}]);
+ assert.equal(result.groqCandidate,true);
+ assert.deepEqual(Buffer.from(result.parts[0].image_url.url.split(",")[1],"base64"),original);
+});

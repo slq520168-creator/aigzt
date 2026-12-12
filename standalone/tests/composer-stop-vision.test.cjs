@@ -26,6 +26,15 @@ test("terminal automatic vision failure does not submit the original image again
  const t=transport(async()=>new Response('data: {"type":"error","code":"SAVED_RETRYABLE"}\n\n'));
  await assert.rejects(t.apiChatStream({requestId:"original-request",provider:"free",chatMode:"auto",attachments:["original-image"]},()=>{}),{code:"SAVED_RETRYABLE"});
 });
+test("automatic text and independent free chat recover their own receipt after a transport drop",async()=>{
+ for(const [chatMode,provider] of [["auto","free"],["free","site-gemini"]]){
+  const payload={chatMode,provider,requestId:"saved-request",message:"original"};
+  let posts=0,reads=0;
+  const t=transport(async()=>{posts++;return new Response("")},async request=>{assert.strictEqual(request,payload);reads++;return {chatId:"chat",reply:"saved reply"}});
+  assert.equal((await t.apiChatStream(payload,()=>{})).reply,"saved reply");
+  assert.deepEqual([posts,reads],[1,1]);
+ }
+});
 test("the original send button becomes Stop and aborts a stalled request before first token",async()=>{
  let pendingSignal,requests=0;
  const t=transport((_,o)=>{requests++;pendingSignal=o.signal;return new Promise((resolve,reject)=>o.signal.addEventListener("abort",()=>reject(o.signal.reason),{once:true}))});

@@ -49,6 +49,23 @@ test("429, abort/timeout, and empty reply each switch to the other provider exac
   assert.deepEqual(f.calls.map(c=>c.provider),["groq","openrouter"]);
  }
 });
+test("automatic text leaves enough time for another model when one model returns 403",async()=>{
+ const groq={id:"groq",key:"fixture-key",model:"first",endpoint:"https://example.invalid",ms:65000};
+ const router={id:"openrouter",key:"shared-router",model:"free",endpoint:"https://router.invalid",ms:65000,zeroOnly:true};
+ const fallback={...groq,model:"second",routeKey:"groq:second"};
+ const grant=Symbol(),attempts=[],timers=[];
+ const fn=new Function("SITE_AUTO_TEXT","freeSources","automaticFreeSources","freeRouteStates","chatProviderHistory","chatOutputBudget","groqReasoning","fetch","freeRouteFailure","freeRouteRecover","readChatCompletionStream","setTimeout","clearTimeout",
+  part("async function freeText","/* Reuse the site's existing free text providers")+";return freeText")(
+  grant,()=>[groq,router],async()=>[groq,router,fallback],async()=>new Map(),m=>m,()=>600,()=>({}),
+  async(_url,init)=>{const payload=JSON.parse(init.body);attempts.push(payload);return new Response(null,{status:payload.model==="second"?200:403})},
+  async()=>{},async()=>{},async()=>({content:"接力完成"}),(_handler,ms)=>timers.push(ms),()=>{});
+ const messages=[{role:"user",content:"同一份完整上下文"}];
+ const answer=await fn({},messages,"general","free:auto",50000,false,"long",false,true,true,null,null,null,null,null,grant);
+ assert.equal(answer.content,"接力完成");
+ assert.deepEqual(attempts.map(x=>x.model),["first","free","second"]);
+ assert.ok(timers[0]<=38000);
+ for(const p of attempts)assert.deepEqual(p.messages,messages);
+});
 test("partial two-image response is not shown; both routes receive the same exact originals and context",async()=>{
  const f=routes(p=>p==="openrouter"?sse("abandoned image result",null):sse("two images recognized","stop",true));
  const parts=[{type:"image_url",image_url:{url:"data:image/png;base64,AA=="}},{type:"image_url",image_url:{url:"data:image/png;base64,AQ=="}}];
