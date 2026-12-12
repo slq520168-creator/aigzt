@@ -14,8 +14,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.316-free-routing";
-const ASSET_VERSION="814-free-routing";
+const VERSION="aigzt-cf-5.317-reference-resume";
+const ASSET_VERSION="815-reference-resume";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -2171,13 +2171,13 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
    yield source;
   }
  }
- const errors=[];let accountLimit=null;
+ const errors=[];let accountLimit=null,transient=false;
  for await(const source of candidates()){
   if(env.AIGZT_ADMIN_ROUTE_CONTROLS==="1"&&!await adminRoutingAllowed(env,"model",source.id+":"+source.model))continue;
   if(shouldStop&&await shouldStop())throw Object.assign(Error("创作已停止"),{code:"FILM_CANCELLED"});
   // The deadline and unique route keys bound work review just like chat.
   const remaining=timeBudget-(Date.now()-started);
-  if(remaining<1500)break;
+  if(remaining<1500){transient=true;break;}
   const routeKey=source.routeKey||source.id,sourceState=states.get(routeKey),notes=history.filter(m=>m.role==="system").slice(-2).map(m=>m.content).join("\n").slice(0,1600);
   const recent=source.query?legacyQueryPrompt(history):null;
   // Legacy prompt-only endpoints cannot receive a long request intact.
@@ -2220,6 +2220,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
    if(recordQuota)recordQuota(source.id,source.model,source.key,res.headers);
    if(!res.ok){
     clearFirst();const status=res.status;
+    if(status===408||status===429||status>=500)transient=true;
     let accountLimited=false;
     // Only confirmed account-wide limits stop other candidates on this credential.
     if(isAuto&&status===429&&source.id==="openrouter"&&typeof res.body?.getReader==="function"){
@@ -2276,13 +2277,13 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
    const failureHeaders=error?.retrySeconds?{get:name=>name==="retry-after"?String(error.retrySeconds):res?.headers?.get(name)}:res?.headers;
    if(!accountLimited&&![400,413,415,422].includes(upstreamStatus))await freeRouteFailure(env,routeKey,upstreamStatus|| (controller.signal.aborted?503:502),sourceState,failureHeaders);
    // Tentative automatic output was never delivered, so another bounded attempt may take over.
-   if(chatFailover&&(isAuto||!visible)){errors.push(source.id+" 上游未完整回复");continue}
+   if(chatFailover&&(isAuto||!visible)){if(!upstreamStatus||upstreamStatus===429||upstreamStatus>=500)transient=true;errors.push(source.id+" 上游未完整回复");continue}
    throw error;
   }finally{clearFirst();clearTimeout(totalTimer);if(!visible&&controller.signal.aborted)try{void res?.body?.cancel().catch(()=>{})}catch{}if(recordAttempt)await recordAttempt(source.id,source.model,attemptStarted,attemptResult||((attemptUsage||attemptCost!==null||attemptSearch)?{actualModel:source.model,usage:attemptUsage,costUsd:attemptCost,webSearch:attemptSearch,failed:true}:null));}
  }
  // Keep individual error details in the server-side cooldown table, not in UI responses.
  if(taskPolicy?.workModel){const reasons=errors.slice(0,4).join("；");throw Object.assign(Error(reasons?"免费审核未获得有效回复："+reasons:"所选免费线路当前处于限流或冷却状态；可切换模型或稍后重试。"),{status:503,code:"WORK_FREE_UNAVAILABLE"})}
- throw Object.assign(Error("本轮未能完成回复，原消息和附件已保留"),{status:503,code:"FREE_FALLBACK_FAILED",cause:accountLimit});
+ throw Object.assign(Error("本轮未能完成回复，原消息和附件已保留"),{status:503,code:"FREE_FALLBACK_FAILED",transient:transient||errors.some(x=>/空响应|响应格式异常/.test(x))||!errors.length&&(attemptedRoutes.size>0||[...states.values()].some(s=>s.cool_until>now)),cause:accountLimit});
 }
 /* Reuse the site's existing free text providers without chat history writes.
  * Translation is ephemeral and per click, with the ordinary API rate limiter. */
@@ -2352,6 +2353,7 @@ let stabilitySchema=null;
 function ensureStabilitySchema(env){
  if(!stabilitySchema)stabilitySchema=env.DB.batch([
   env.DB.prepare("CREATE TABLE IF NOT EXISTS imai_request_receipts(user_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,state TEXT NOT NULL,result_json TEXT,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,request_id))"),
+  env.DB.prepare("CREATE INDEX IF NOT EXISTS imai_auto_due ON imai_request_receipts(created_at) WHERE state IN ('auto_wait','auto_run')"),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS imai_catalog_favorites(user_id TEXT NOT NULL,kind TEXT NOT NULL,items_json TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(user_id,kind))")
  ]).catch(e=>{stabilitySchema=null;throw e});
  return stabilitySchema;
@@ -2410,15 +2412,17 @@ function chatResponseReceipt(result){
 }
 async function commitCompletedWorkReply(env,userId,reservation,result,body,usageJson,checkpoint=null){
  const {chatId,userMessageId,assistantMessageId,usedModel,provider,model,createdAt}=result;
- const fence="EXISTS(SELECT 1 FROM imai_request_receipts WHERE user_id=? AND request_id=? AND fingerprint=? AND state='pending' AND created_at=?)";
+ const state=reservation.queued?"auto_run":"pending";
+ const latest=reservation.queued?" AND ?=(SELECT id FROM messages WHERE chat_id=? AND user_id=? ORDER BY created_at DESC,id DESC LIMIT 1)":"";
+ const fence="EXISTS(SELECT 1 FROM imai_request_receipts WHERE user_id=? AND request_id=? AND fingerprint=? AND state='"+state+"' AND created_at=?)";
  const args=[userId,reservation.id,reservation.fingerprint,reservation.claimedAt];
  const ownReply="EXISTS(SELECT 1 FROM messages WHERE id=? AND chat_id=? AND user_id=? AND role='assistant')";
  const reply=[assistantMessageId,chatId,userId];
  const batch=await env.DB.batch([
-  env.DB.prepare("INSERT INTO messages(id,chat_id,user_id,role,body,model,created_at,usage_json) SELECT ?,?,?,'assistant',?,?,?,? WHERE "+fence+" AND EXISTS(SELECT 1 FROM messages WHERE id=? AND chat_id=? AND user_id=? AND role='user') AND EXISTS(SELECT 1 FROM chats WHERE id=? AND user_id=?)").bind(...reply,body,usedModel,createdAt,usageJson,...args,userMessageId,chatId,userId,chatId,userId),
+  env.DB.prepare("INSERT INTO messages(id,chat_id,user_id,role,body,model,created_at,usage_json) SELECT ?,?,?,'assistant',?,?,?,? WHERE "+fence+" AND EXISTS(SELECT 1 FROM messages WHERE id=? AND chat_id=? AND user_id=? AND role='user') AND EXISTS(SELECT 1 FROM chats WHERE id=? AND user_id=?)"+latest).bind(...reply,body,usedModel,createdAt,usageJson,...args,userMessageId,chatId,userId,chatId,userId,...(reservation.queued?[userMessageId,chatId,userId]:[])),
   env.DB.prepare("UPDATE chats SET provider=?,model=?,updated_at=? WHERE id=? AND user_id=? AND "+ownReply+" AND "+fence).bind(provider,model,Date.now(),chatId,userId,...reply,...args),
   ...(checkpoint?[env.DB.prepare("INSERT INTO imai_deep_checkpoints(user_id,chat_id,message_id,payload,expires_at) SELECT ?,?,?,?,? WHERE "+ownReply+" AND "+fence).bind(userId,chatId,assistantMessageId,checkpoint.payload,checkpoint.expiresAt,...reply,...args)]:[]),
-  env.DB.prepare("UPDATE imai_request_receipts SET state='complete',result_json=? WHERE user_id=? AND request_id=? AND fingerprint=? AND created_at=? AND state='pending' AND "+ownReply).bind(JSON.stringify(chatResponseReceipt(result)),...args,...reply)
+  env.DB.prepare("UPDATE imai_request_receipts SET state='complete',result_json=? WHERE user_id=? AND request_id=? AND fingerprint=? AND created_at=? AND state='"+state+"' AND "+ownReply).bind(JSON.stringify(chatResponseReceipt(result)),...args,...reply)
  ]);
  if(batch.length!==(checkpoint?4:3)||batch.some(item=>(item.meta?.changes??item.changes)!==1))throw Object.assign(Error("工作回复状态已变化，请先核对原请求"),{status:409,code:"REQUEST_UNCERTAIN"});
  reservation.published=true;
@@ -2458,6 +2462,76 @@ async function commitDeepContinuation(env,userId,reservation,result,previous,bod
  if([0,1,3,4,5].some(i=>changes(i)!==1)||checkpoint&&changes(2)!==1)throw Object.assign(Error("工作续接状态已变化，请先核对原请求"),{status:409,code:"REQUEST_UNCERTAIN"});
  reservation.published=true;
 }
+// A queued turn is a receipt, not a second copy of a conversation. Only the
+// latest unchanged turn can be dispatched. No cookies or API keys are retained.
+function autoQueueable(b,e){
+ if(b.provider!=="free"||b.chatMode!=="auto"||b.model!=="free:auto"||b.apiKey||b.allowPaid||b.agent||b.deepWork||b.continueFrom||b.outputImages||b.imageOnly||b.repositoryId)return false;
+ if(!e?.savedTurn?.userMessageId||!e.savedTurn.chatId||!e.safeRetry)return false;
+ if(e.code==="MODEL_COOLDOWN"||e.transient===true)return true;
+ if(e.code!=="FREE_FALLBACK_FAILED")return false;
+ if(e.transient!==undefined)return e.transient;
+ const cause=e.cause;
+ return ["RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY","QUOTA","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","MODEL_COOLDOWN"].includes(cause?.code)||cause?.upstreamStatus===429||cause?.upstreamStatus>=500;
+}
+function autoDue(attempt,now=Date.now()){
+ return now+Math.min(3600000,30000*2**Math.min(7,attempt))+Math.floor(Math.random()*10000);
+}
+function publicAutoWait(row){
+ const {saved}=JSON.parse(row.result_json);
+ return {ok:true,queued:true,reply:"",requestId:row.request_id,chatId:saved.chatId,userMessageId:saved.userMessageId,
+  nextAt:row.state==="auto_wait"?row.created_at:Date.now()+30000};
+}
+async function enqueueAutomatic(env,user,b,e,res){
+ const saved={chatId:e.savedTurn.chatId,userMessageId:e.savedTurn.userMessageId};
+ const item={saved,length:String(b.message||"").trim().length,mode:b.mode==="code"?"code":"general",
+  level:b.replyLevel,attachments:b.attachments||[],attempt:0};
+ const due=autoDue(0),json=JSON.stringify(item);
+ const claim=await dbRun(env.DB,"UPDATE imai_request_receipts SET state='auto_wait',created_at=?,result_json=? WHERE user_id=? AND request_id=? AND fingerprint=? AND state='pending' AND created_at=? AND COALESCE(result_json,'')<>'stop-auto'",due,json,user.id,res.id,res.fingerprint,res.claimedAt);
+ if(claim.meta?.changes===1)return publicAutoWait({request_id:res.id,state:"auto_wait",created_at:due,result_json:json});
+ return null;
+}
+async function resumeAutomatic(env,row){
+ const now=Date.now(),id=row.request_id,uid=row.user_id;
+ // A stale lease is reclaimable only after the full Worker generation budget.
+ const claim=await dbRun(env.DB,"UPDATE imai_request_receipts SET state='auto_run',created_at=? WHERE user_id=? AND request_id=? AND state=? AND created_at=?",now,uid,id,row.state,row.created_at);
+ if(!claim.meta?.changes)return;
+ const move=(state,json,due)=>dbRun(env.DB,"UPDATE imai_request_receipts SET state=?,result_json=?,created_at=? WHERE user_id=? AND request_id=? AND state='auto_run' AND created_at=?",state,json,due,uid,id,now);
+ const item=JSON.parse(row.result_json),saved=item.saved;
+ const end=()=>move("retryable",JSON.stringify(saved),Date.now());
+ const active=env.AIGZT_ADMIN_ACCOUNT_CONTROLS==="1"?" AND NOT EXISTS (SELECT 1 FROM aigzt_admin_disabled_users d WHERE d.user_id=u.id)":"";
+ const user=await dbGet(env.DB,"SELECT u.id,u.email FROM users u WHERE u.id=? AND EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=u.id AND s.expires_at>?)"+active,uid,now);
+ if(!user)return end();
+ const turn=await dbGet(env.DB,"SELECT id,body FROM messages WHERE user_id=? AND chat_id=? ORDER BY created_at DESC,id DESC LIMIT 1",uid,saved.chatId);
+ if(turn?.id!==saved.userMessageId)return end();
+ const b={provider:"free",model:"free:auto",chatMode:"auto",chatId:saved.chatId,requestId:id,mode:item.mode,
+  message:turn.body.slice(0,item.length),attachments:item.attachments,replyLevel:item.level};
+ const reservation={id,fingerprint:row.fingerprint,claimedAt:now,queued:true,published:false};
+ try{
+  await chat(null,env,user,null,()=>{},saved,b,null,reservation);
+  if(!reservation.published)return end();
+ }catch(e){
+  if(!autoQueueable(b,e))return end();
+  item.attempt++;
+  await move("auto_wait",JSON.stringify(item),autoDue(item.attempt));
+ }
+}
+async function drainAutomatic(env){
+ await ensureStabilitySchema(env);
+ const now=Date.now();
+ const due=await env.DB.prepare("SELECT user_id,request_id,fingerprint,state,created_at,result_json FROM imai_request_receipts WHERE state IN ('auto_wait','auto_run') AND created_at<=? AND (state='auto_wait' OR created_at<?) ORDER BY created_at LIMIT 4").bind(now,now-300000).all();
+ const users=new Set(),tasks=[];
+ for(const row of due.results||[]){
+  if(users.has(row.user_id))continue;
+  users.add(row.user_id);tasks.push(resumeAutomatic(env,row));
+ }
+ await Promise.all(tasks);
+}
+async function cancelAutomatic(env,user,id){
+ requireUser(user);await ensureStabilitySchema(env);
+ await dbRun(env.DB,"UPDATE imai_request_receipts SET result_json='stop-auto' WHERE user_id=? AND request_id=? AND state='pending' AND result_json IS NULL",user.id,id);
+ await dbRun(env.DB,"UPDATE imai_request_receipts SET state='retryable',result_json=json_extract(result_json,'$.saved'),created_at=? WHERE user_id=? AND request_id=? AND state IN ('auto_wait','auto_run')",Date.now(),user.id,id);
+ return chatReceiptStatus(env,user,id);
+}
 async function reservedSubmission(req,env,user,kind,execute){
  requireUser(user);
  const b=kind==="chat"?await parseChatRequest(req):await parseJSON(req.clone(),CHAT_REQUEST_BYTES);
@@ -2469,6 +2543,7 @@ async function reservedSubmission(req,env,user,kind,execute){
  const existing=async()=>dbGet(env.DB,"SELECT fingerprint,state,result_json,created_at FROM imai_request_receipts WHERE user_id=? AND request_id=?",user.id,id);
  const replay=async row=>{
   if(!row||row.fingerprint!==fingerprint)throw Object.assign(Error("请求参数已改变，请重新发送"),{status:409,code:"REQUEST_CONFLICT"});
+  if(["auto_wait","auto_run"].includes(row.state))return publicAutoWait({...row,request_id:id});
   if(row.state==="complete"&&row.result_json){const receipt=JSON.parse(row.result_json);if(receipt.replyFromMessage){const saved=await dbGet(env.DB,"SELECT body FROM messages WHERE id=? AND user_id=?",receipt.assistantMessageId,user.id);if(!saved)throw Object.assign(Error("原回复已不存在"),{status:404});receipt.reply=saved.body;delete receipt.replyFromMessage}return {...receipt,replayed:true}}
   if(row.state==="retryable")throw Object.assign(Error("本次未完成，可重新发送"),{status:409,code:"REQUEST_RETRYABLE"});
   if(Date.now()-Number(row.created_at||Date.now())>300000)throw Object.assign(Error("原请求结果未确认，请先核对聊天记录"),{status:409,code:"REQUEST_UNCERTAIN"});
@@ -2493,6 +2568,10 @@ async function reservedSubmission(req,env,user,kind,execute){
   await dbRun(env.DB,"UPDATE imai_request_receipts SET state='complete',result_json=? WHERE user_id=? AND request_id=? AND state='pending'",JSON.stringify(receipt),user.id,id);
   return result;
  }catch(e){
+  if(kind==="chat"&&autoQueueable(b,e)){
+   const wait=await enqueueAutomatic(env,user,b,e,reservation).catch(()=>null);
+   if(wait)return wait;
+  }
   // Only explicitly proven pre-commit failures are retryable. Unknown outcomes keep the reservation.
   if(!began||e?.safeRetry===true){
    const recovery=kind==="chat"&&e?.savedTurn?.userMessageId?e.savedTurn:null;
@@ -3999,7 +4078,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   // Automatic vision may explicitly reclaim its saved turn after pre-output route failure; partial or uncertain responses are not resubmitted.
   if(resourceMode==="auto"&&e.code==="MODEL_COOLDOWN"&&nativePlan){
    // All eligible attachments routes are cooling. Do not disclose model or provider internals.
-   delete e.cooldownUntil;delete e.retrySource;
+   e.transient=true;delete e.cooldownUntil;delete e.retrySource;
    e.code="FREE_FALLBACK_FAILED";e.status=503;e.message="识图未完成，线路暂时限流。原附件已保留。";
   }
  if(siteGemini&&!emitted&&e?.upstreamStatus===400&&["GEMINI_PRECONDITION","GEMINI_INVALID_REQUEST"].includes(e.code))e.safeRetry=true;
@@ -4024,7 +4103,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const images=Array.isArray(result.images)?result.images:[],remote=images.filter(x=>x.startsWith("https:")),temporary=images.filter(x=>x.startsWith("data:"));
  let storedReply=[result.content,...remote.map(x=>"![模型图片]("+x.replace(/[()]/g,ch=>encodeURIComponent(ch))+")"),...(!result.content&&!remote.length&&temporary.length?["图片已生成（仅当前会话展示）"]:[])].filter(Boolean).join("\n\n");
  const chatResult=()=>({ok:true,chatId,userMessageId:messageId,...(largePrompt?{userMessageBody:storedMessage}:{}),assistantMessageId,usage:result.usage||null,reply:continuation||remote.length?storedReply:result.content,images:temporary,createdAt:stamp,model,usedModel:result.actualModel,provider,freeFallback,primarySucceeded:provider==="free"||primarySucceeded,primaryFailure,incomplete:Boolean(result.incomplete)});
- const atomicallyPublish=Boolean(reservation&&deepCtx&&!deepApproval&&(continuation||messageId));
+ const atomicallyPublish=Boolean(reservation&&(reservation.queued||deepCtx&&!deepApproval&&(continuation||messageId)));
  if(continuation){
   if(!storedReply.trim()||images.length)throw Object.assign(Error("续写未返回有效文字"),{status:502});
   if(continuationCodeAnchor){storedReply=mergeCodeContinuation(continuation.body,storedReply,continuationCodeAnchor)}else{
@@ -4040,7 +4119,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    if(changed.meta?.changes!==1)throw Object.assign(Error("回复已在其他设备更新，请重新进入聊天"),{status:409});
   }
  }else if(atomicallyPublish){
-  const checkpoint=result.incomplete?deepCheckpointRecord(deepCtx,model,result.checkpoint||[]):null;
+  const checkpoint=deepCtx&&result.incomplete?deepCheckpointRecord(deepCtx,model,result.checkpoint||[]):null;
   await commitCompletedWorkReply(env,user.id,reservation,chatResult(),storedReply,JSON.stringify(savedUsage),checkpoint);
  }else await dbRun(env.DB,"INSERT INTO messages(id,chat_id,user_id,role,body,model,created_at,usage_json) VALUES(?,?,?,?,?,?,?,?)",assistantMessageId,chatId,user.id,"assistant",storedReply,result.actualModel,stamp,JSON.stringify(savedUsage));
  if(deepCtx&&!deepApproval){
@@ -4147,6 +4226,7 @@ async function chatReceiptStatus(env,user,id){
   if(typeof receipt.reply!=="string")return response({ok:true,state:"unavailable"});
   return response({ok:true,state:"complete",result:{...receipt,replayed:true}});
  }
+ if(["auto_wait","auto_run"].includes(row.state))return response({ok:true,state:"queued",result:publicAutoWait({...row,request_id:id})});
  if(row.state==="retryable")return response({ok:true,state:"retryable",savedTurn:row.result_json?JSON.parse(row.result_json):null});
  return response({ok:true,state:Date.now()-Number(row.created_at||Date.now())>300000?"uncertain":"pending"});
 }
@@ -4164,7 +4244,7 @@ function chatStream(req,env,user,ctx){
    timer=setInterval(()=>enqueue(": heartbeat\n\n"),5000);
    const task=(async()=>{try{
     const result=await reservedSubmission(req,env,user,"chat",(mark,saved,b,reservation)=>chat(req,env,user,token=>send({type:"delta",text:token}),mark,saved,b,activity=>send({type:"activity",...activity}),reservation,ctx));
-    send({type:"done",chatId:result.chatId,userMessageId:result.userMessageId,userMessageBody:result.userMessageBody,assistantMessageId:result.assistantMessageId,reply:result.reply,images:result.images||[],createdAt:result.createdAt,model:result.model,usedModel:result.usedModel,provider:result.provider,freeFallback:result.freeFallback===true,primarySucceeded:result.primarySucceeded===true,primaryFailure:result.primaryFailure||null,usage:result.usage||null,incomplete:result.incomplete,mediaMode:result.mediaMode,requestId:result.requestId,pending:result.pending,replayed:result.replayed===true});
+    send({type:"done",queued:result.queued,nextAt:result.nextAt,chatId:result.chatId,userMessageId:result.userMessageId,userMessageBody:result.userMessageBody,assistantMessageId:result.assistantMessageId,reply:result.reply,images:result.images||[],createdAt:result.createdAt,model:result.model,usedModel:result.usedModel,provider:result.provider,freeFallback:result.freeFallback===true,primarySucceeded:result.primarySucceeded===true,primaryFailure:result.primaryFailure||null,usage:result.usage||null,incomplete:result.incomplete,mediaMode:result.mediaMode,requestId:result.requestId,pending:result.pending,replayed:result.replayed===true});
    }catch(e){send({type:"error",error:e?.message||"回复未完成",code:e?.code||null,upstreamStatus:e?.upstreamStatus||null,savedTurn:e?.savedTurn||null,...modelLimitDetails(e),...githubRateDetails(e)})}
    finally{if(timer!==null)clearInterval(timer);if(!closed){closed=true;try{controller.close()}catch{}}}
    })();
@@ -4611,7 +4691,7 @@ async function mediaChat(req,env,user,markMutation=()=>{}){
   const writes=[];
   if(autoMedia||edit){
    markMutation();
-   const mediaRef=edit?{v:14,stage:0,phase:"new",editFallback:true,agnesBackup:agnesVideoEnabled(env),hfFreeAccount:true,editOrder:"lightning-first",p:prompt,refs:b.imageIds,seed:Math.floor(Math.random()*2147483647),stageAt:now}:ref;
+   const mediaRef=edit?{v:14,stage:0,phase:"new",editFallback:true,agnesBackup:agnesVideoEnabled(env),agnesFirst:true,hfFreeAccount:true,editOrder:"lightning-first",p:prompt,refs:b.imageIds,seed:Math.floor(Math.random()*2147483647),stageAt:now}:ref;
    writes.push(env.DB.prepare("INSERT INTO image_jobs(id,user_id,external_id,status,created_at,checked_at,charged_day) VALUES(?,?,?,'pending',?,0,?)").bind(result.jobId,user.id,JSON.stringify(mediaRef),now,edit?"image-unmetered":AGNES_MEDIA_KIND));
   }
   if(!exists)writes.push(env.DB.prepare("INSERT INTO chats(id,user_id,title,provider,model,created_at,updated_at,project_id) VALUES(?,?,?,?,?,?,?,?)").bind(chatId,user.id,prompt.slice(0,36),"free","free:auto",now,now,projectId));
@@ -4811,7 +4891,7 @@ function imageStages(ref){
    if(ref.editOrder==="lightning-first")stages.unshift("qwen-edit-lightning");
    else stages.push("qwen-edit-lightning");
   }
-  if(ref.agnesBackup)stages.push("agnes-image");
+  if(ref.agnesBackup){if(ref.agnesFirst)stages.unshift("agnes-image");else stages.push("agnes-image")}
   return stages;
  }
  return ref.v===10?IMAGE_STAGES_V10:ref.v===9?IM_IMAGE_STAGES_QUICK:ref.v===6?IM_IMAGE_STAGES_FAST:IM_IMAGE_STAGES;
@@ -5198,7 +5278,7 @@ async function agnesImageRequest(env,user,ref){
  }
  const ratio=({square:"1:1",portrait:"2:3",portrait916:"9:16",landscape:"3:2",landscape169:"16:9"})[ref.s];
  return {model:AGNES_IMAGE_MODEL,prompt:ref.v===14?ref.p:imagePromptWithExclusions(ref.p,ref.n),
-  size:"2K",...(ratio?{ratio}:{}),extra_body:{response_format:"url",...(image.length?{image}:{})}};
+  size:"2K",...(ratio?{ratio}:{}),extra_body:{response_format:ref.v===14?"b64_json":"url",...(image.length?{image}:{})}};
 }
 async function agnesImageDownload(env,url,ref){
  const safe=agnesResultUrl(url,env);
@@ -5305,10 +5385,23 @@ async function imageV4Status(env,user,job,ref){
        headers:{authorization:"Bearer "+env.AGNES_FREE_API_KEY,"content-type":"application/json"},
        body:JSON.stringify(body),signal:AbortSignal.timeout(Math.min(60000,Math.max(1000,imageStageRemaining(ref))))});
      }catch{return imageV4Pending(env,job,{...ref,phase:"unknown"})}
-     if(res.status>=500||res.status===202)return imageV4Pending(env,job,{...ref,phase:"unknown"});
+     if(res.status===202)return imageV4Pending(env,job,{...ref,phase:"unknown"});
      if(!res.ok)throw Object.assign(Error("图片线路未受理"),{status:res.status,headers:res.headers});
      const out=await res.json().catch(()=>null),url=out?.data?.[0]?.url;
-     if(!url)return imageV4Pending(env,job,{...ref,phase:"unknown"});
+     const encoded=out?.data?.[0]?.b64_json;
+     if(typeof encoded==="string"&&encoded){
+      const raw=encoded.replace(/^data:image\/(?:png|jpeg|webp);base64,/i,"");
+      if(raw.length>Math.ceil(IMAGE_MAX_BYTES/3)*4)throw Error("图片超出传输上限");
+      const bytes=fromB64(raw),mime=detectImage(bytes);
+      if(!mime||bytes.length<1024||!imageDimensions(bytes,mime))throw Error("未收到有效图片");
+      const result={image:transientImageUrl(bytes,mime),quality:imageQualityResult(bytes,mime,ref)};
+      await recordImageAttempt(env,job,ref,true);
+      return imageTransientComplete(env,job,result);
+     }
+     if(!url){
+      if(out?.error)throw Error("图片编辑未成功");
+      return imageV4Pending(env,job,{...ref,phase:"unknown"});
+     }
      return imageV4Deliver(env,user,job,ref,agnesResultUrl(url,env));
     }
     ref={...ref,usageAttemptAt:Date.now(),...(health?{autoSpaceHealth:health}:{})};
@@ -7207,6 +7300,7 @@ async function main(req,env,ctx){
  if(path==="/api/voice/transcribe"&&req.method==="POST")return trackedVoiceRequest(req,env,user,"voice-asr");
  if(path==="/api/chat/stream"&&req.method==="POST")return chatStream(req,env,user,ctx);
  const chatReceipt=path.match(/^\/api\/chat\/receipt\/([0-9a-f-]{36})$/i);
+ if(chatReceipt&&req.method==="POST")return cancelAutomatic(env,user,chatReceipt[1]);
  if(chatReceipt&&req.method==="GET")return chatReceiptStatus(env,user,chatReceipt[1]);
   if(path==="/api/chat"&&req.method==="POST")return response(await reservedSubmission(req,env,user,"chat",(mark,saved,b,reservation)=>chat(req,env,user,null,mark,saved,b,null,reservation,ctx)));
 
@@ -7393,7 +7487,13 @@ async function main(req,env,ctx){
    const compare=boundary?" AND (m.created_at,m.id)"+(focused?"<=":"<")+"(?,?)":"";
    const r=await env.DB.prepare(pageSql+compare+" ORDER BY m.created_at DESC,m.id DESC LIMIT 151").bind(chatId,user.id,...(boundary||[])).all();
    const rows=r.results||[],messages=rows.slice(0,150).reverse(),first=messages[0];
-   return response({ok:true,chat:c,messages,olderCursor:rows.length>150&&first?JSON.stringify([first.created_at,first.id]):null,focused});
+   let queued=null;
+   if(!boundary&&messages.at(-1)?.role==="user"){
+    await ensureStabilitySchema(env);
+    const pending=await dbGet(env.DB,"SELECT request_id,state,result_json,created_at FROM imai_request_receipts WHERE state IN ('auto_wait','auto_run') AND user_id=? AND json_extract(result_json,'$.saved.userMessageId')=? LIMIT 1",user.id,messages.at(-1).id);
+    if(pending)queued=publicAutoWait(pending);
+   }
+   return response({ok:true,chat:c,messages,queued,olderCursor:rows.length>150&&first?JSON.stringify([first.created_at,first.id]):null,focused});
   }
   if(req.method==="POST"&&cmd==="delete"){
    await env.DB.batch([
@@ -7431,7 +7531,10 @@ async function main(req,env,ctx){
  return fail("接口不存在",404);
 }
 export default {
- async scheduled(_event,env,ctx){if(env.AIGZT_ADMIN_ANALYTICS_RETENTION==="1")ctx.waitUntil(adminPurgeVisitMetrics(env));},
+ async scheduled(_event,env,ctx){
+  if(_event.cron==="* * * * *")ctx.waitUntil(drainAutomatic(env));
+  else if(env.AIGZT_ADMIN_ANALYTICS_RETENTION==="1")ctx.waitUntil(adminPurgeVisitMetrics(env));
+ },
  async fetch(req,env,ctx){
   try{
    const pending=main(req,env,ctx);

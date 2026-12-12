@@ -36,6 +36,6 @@ test('ordinary assistant text has an actionable draw entry while existing prompt
  assert.equal(fn(row(),description),description);
  assert.equal(fn(row('','0',true),description),'');
  assert.equal(fn(row('image'),description),'');assert.equal(fn(row('','1'),description),'');assert.equal(fn(row('','0',false,'user'),description),'');
- assert.match(js,/messageTool\("image","使用此回复作图",\(\)=>messageDraft\(drawPrompt,true,"image"\)\)/);
- assert.match(js,/messageDraft\(text,true,"image"\)/);
+ assert.match(js,/messageTool\("image","使用此回复作图",\(\)=>drawFromReply\(row,drawPrompt\)\)/);
+ assert.match(js,/drawFromReply\(event.currentTarget.closest\("\.message"\),text\)/);
 });

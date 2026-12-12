@@ -1,0 +1,51 @@
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const {DatabaseSync}=require("node:sqlite");
+const w=fs.readFileSync("standalone/worker.js","utf8"),c=fs.readFileSync("standalone/client.js","utf8");
+function cut(s,a,b){let pos=s.indexOf(a),end=s.indexOf(b,pos+1);assert.ok(pos>=0&&end>pos);return s.slice(pos,end)}
+function fixture(){
+ const db=new DatabaseSync(":memory:");
+ db.exec(`CREATE TABLE imai_request_receipts(user_id TEXT,request_id TEXT,fingerprint TEXT,state TEXT,result_json TEXT,created_at INTEGER,PRIMARY KEY(user_id,request_id));
+ CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,role TEXT,body TEXT,model TEXT,created_at INTEGER,usage_json TEXT);
+ CREATE TABLE users(id TEXT,email TEXT);CREATE TABLE sessions(user_id TEXT,expires_at INTEGER);
+ CREATE TABLE chats(id TEXT,user_id TEXT,provider TEXT,model TEXT,updated_at INTEGER);
+ INSERT INTO users VALUES('u','example');INSERT INTO sessions VALUES('u',9999999999999);
+ INSERT INTO chats VALUES('c','u','free','free:auto',1);
+ INSERT INTO messages VALUES('m','c','u','user','original',NULL,1,NULL);
+ INSERT INTO imai_request_receipts VALUES('u','r','f','pending',NULL,1);`);
+ const run=(_db,sql,...args)=>({meta:db.prepare(sql).run(...args)}),get=(_db,sql,...args)=>db.prepare(sql).get(...args);
+ const env={DB:{prepare:sql=>({bind:(...args)=>({run:()=>run(null,sql,...args),all:()=>({results:db.prepare(sql).all(...args)})})}),batch:list=>list.map(i=>i.run())}};
+ let calls=0;
+ const api=new Function("dbGet","dbRun","ensureStabilitySchema","requireUser","chatReceiptStatus","chat",
+ cut(w,"function chatResponseReceipt(","function deepContinuationFence(")+cut(w,"function autoQueueable(","async function reservedSubmission(")+"return {enqueueAutomatic,resumeAutomatic,cancelAutomatic,commitCompletedWorkReply,autoQueueable,drainAutomatic}")(get,run,async()=>{},()=>{},()=>{},async(_r,e,u,delta,mark,saved,b,fn,res)=>{
+  calls++;assert.equal(b.message,"original");
+  await api.commitCompletedWorkReply(env,u.id,res,{...saved,provider:"free",model:"free:auto",usedModel:"mock",assistantMessageId:"a",createdAt:1000},"reply","{}");
+ });
+ const b={provider:"free",model:"free:auto",chatMode:"auto",message:"original"},err={safeRetry:true,transient:true,code:"FREE_FALLBACK_FAILED",savedTurn:{userMessageId:"m",chatId:"c"}};
+ return {db,env,api,b,err,calls:()=>calls,async queue(){await api.enqueueAutomatic(env,{id:"u"},b,err,{id:"r",fingerprint:"f",claimedAt:1});db.exec("UPDATE imai_request_receipts SET created_at=10");return db.prepare("SELECT * FROM imai_request_receipts").get()}};
+}
+test("queued automatic replies publish exactly once under competing workers",async()=>{
+ const f=fixture();await f.queue();await Promise.all([f.api.drainAutomatic(f.env),f.api.drainAutomatic(f.env)]);
+ assert.equal(f.calls(),1);assert.equal(f.db.prepare("SELECT state FROM imai_request_receipts").get().state,"complete");
+ assert.equal(f.db.prepare("SELECT count(*) n FROM messages").get().n,2);
+});
+test("wait cancellation, new turn and account isolation",async()=>{
+ for(const op of ["cancel","new","logout"]){
+ const f=fixture(),row=await f.queue();
+ assert.ok(f.api.autoQueueable(f.b,f.err));
+ for(const change of [{chatMode:"personal"},{chatMode:"free"},{continueFrom:"a"},{agent:true},{outputImages:true}])assert.ok(!f.api.autoQueueable({...f.b,...change},f.err));
+ if(op==="cancel")await f.api.cancelAutomatic(f.env,{id:"u"},"r");
+ if(op==="new")f.db.exec("INSERT INTO messages VALUES('m2','c','u','user','changed',NULL,2,NULL)");
+ if(op==="logout")f.db.exec("DELETE FROM sessions");
+ await f.api.resumeAutomatic(f.env,row);assert.equal(f.calls(),0);
+ }
+});
+test("both drawing buttons preserve ordered image references, and new jobs prefer independent edit",()=>{
+ const id="11111111-1111-4111-8111-111111111111",second=id.replace("1111","2222");
+ const original="识图\n[文件：照片.jpg](/api/files/"+id+")\n[文件：图.png](/api/files/"+second+")";
+ const S={attachments:[]};let sent=false;
+ const draw=new Function("messageQuestion","S","messageDraft","sendMessage","renderAttachments","chatOpenLoading",cut(c,"function replyReferenceFiles(","function messageDraft(")+"return drawFromReply")(()=>original,S,()=>true,()=>{sent=true},()=>{},false);
+ draw({isConnected:true},"蓝色背景");assert.ok(sent);assert.deepEqual(S.attachments.map(x=>x.id),[id,second]);
+ const stages=new Function(cut(w,"const AUTO_EDIT_STAGES=","function imageSpaceNextAfterQuota(")+"return imageStages")();
+ assert.deepEqual(stages({v:14,agnesBackup:true,agnesFirst:true,editFallback:true,refs:[id,second]}),["agnes-image","qwen-edit"]);
+ assert.match(c,/drawFromReply\(event.currentTarget/);assert.match(c,/drawFromReply\(row,drawPrompt\)/);
+});
