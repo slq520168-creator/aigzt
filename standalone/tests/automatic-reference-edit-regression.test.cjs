@@ -9,8 +9,12 @@ test('both client and worker detect explicit appearance modifications, not recog
  assert.match(w,/resourceMode==="auto"&&body.chatMode==="auto"&&body.mode!=="code"/);
  assert.match(w,/imageIds.size===attachments.length&&automaticReferenceEdit\(typed\)/);
 });
-test('new single-reference edits use Qwen then compatible Qwen lightning; multi-reference stays original',()=>{
+test('new single-reference edits prefer Lightning and preserve old receipts and multi-reference routing',()=>{
  const fn=new Function(slice(w,'const IM_IMAGE_STAGES=Object.freeze','function imageStageRemaining(')+'return {imageStages,imageSpaceNextAfterQuota}')();
+ const single={v:14,editFallback:true,editOrder:'lightning-first',refs:['x']};
+ assert.deepEqual(fn.imageStages(single),['qwen-edit-lightning','qwen-edit']);
+ assert.equal(fn.imageSpaceNextAfterQuota(single,'qwen-edit-lightning'),2);
+ assert.deepEqual(fn.imageStages({...single,refs:['x','y']}),['qwen-edit']);
  assert.deepEqual(fn.imageStages({v:14,editFallback:true,refs:['x']}),['qwen-edit','qwen-edit-lightning']);
  assert.deepEqual(fn.imageStages({v:14,editFallback:true,refs:['x','y']}),['qwen-edit']);
  assert.deepEqual(fn.imageStages({v:14}),['qwen-edit']);
@@ -56,4 +60,16 @@ test('edit account validation never follows a redirect or accepts a redirected r
  });
  await assert.rejects(()=>authorize({HF_IMAGE_EDIT_TOKEN:'hf_examplefixture123456789'},true),/改图账号验证失败/);
  assert.deepEqual(calls,[{url:'https://huggingface.co/api/whoami-v2',redirect:'manual'}]);
+});
+
+test('terminal edit failures retain the last provider reason in the task record',async()=>{
+ const calls=[];
+ const move=new Function('recordImageAttempt','imageStages','failKreaJob','response',slice(w,'async function imageV4Move(','async function imageV4Pending(')+'return imageV4Move')(
+  async()=>{},()=>['qwen-edit-lightning','qwen-edit'],async(...args)=>calls.push(args),x=>x
+ );
+ const ref={v:14,stage:1,failures:['qwen-edit-lightning:上游作图失败']};
+ const result=await move({}, {}, ref, 2, '免费来源当前受限');
+ assert.equal(result.failed,true);
+ assert.deepEqual(calls[0][3].failures,['qwen-edit-lightning:上游作图失败','qwen-edit:免费来源当前受限']);
+ assert.doesNotMatch(result.error,/qwen-edit/);
 });
