@@ -6,6 +6,14 @@ test('repairs label-only blocks and keeps the actual prompt copyable',()=>{
  assert.ok(out.includes(mark+'image-prompt\n真实高清摄影'));assert.ok(out.includes(mark+'image-prompt\nultra-realistic photo'));
  assert.match(js,/b\.closest\("pre"\)\?\.querySelector\("code"\)/);
 });
+test('Chinese positive and negative vision prompts remain one card with an actionable drawing prompt',()=>{
+ const fence='\x60\x60\x60';
+ const content=['中文正向提示词：一座森林小屋，暖色光线，电影感构图','负面提示词：模糊、透视错误'];
+ const reply=[fence+'image-prompt',...content,fence];
+ assert.deepEqual(h.normalizePromptSections(reply,true),reply);
+ assert.equal(h.imagePromptPayload(content.join('\n')),'一座森林小屋，暖色光线，电影感构图');
+ assert.match(js,/pre\.prepend\(generate\);renderIcons\(generate\)/);
+});
 test('explicit image requests route to media and prompt writing stays text',()=>{
  assert.equal(h.isDirectImageRequest('帮我画一张海边照片'),true);
  assert.equal(h.isDirectImageRequest('生成20套人物作图提示词'),false);

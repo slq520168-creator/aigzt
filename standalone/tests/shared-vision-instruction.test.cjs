@@ -28,7 +28,8 @@ test("the same default image prompt reaches automatic, free and personal chat; m
  for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron"],["openai","gpt-5"],["groq","qwen"],["deepseek","deepseek-v4-flash"],["site-gemini","gemini-3.5-flash-lite"]]){
   const {originalMessages,thisTurn}=simulate(provider,model,"",[image,image],["按附件顺序"]);
   const prompt=originalMessages.find(m=>m.role==="system")?.body;
-  assert.match(prompt??"",/中文正向提示词.*English Prompt/,provider);
+  assert.match(prompt??"",/每张图只输出一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
+  assert.doesNotMatch(prompt??"",/English Prompt|Negative Prompt|推荐比例/,provider);
   assert.match(originalMessages.at(-1).body,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/,provider);
   if(provider==="site-gemini"){assert.ok(thisTurn.includes(prompt));assert.match(thisTurn,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/);assert.doesNotMatch(thisTurn,/ORIGINAL TURN/);}
  }
@@ -45,6 +46,7 @@ test("explicit image prompt requests retain the existing Markdown contract",()=>
  const result=simulate("site-gemini","gemini-3.5-flash-lite","请写图中背景的提示词",[image]);
  assert.match(result.originalMessages[0].body,/image-prompt/);
  assert.ok(result.thisTurn.includes(result.originalMessages[0].body));
- assert.doesNotMatch(result.thisTurn,/中文正向提示词|Negative Prompt|推荐比例/);
+ assert.match(result.thisTurn,/默认中文.*一个 image-prompt 围栏.*正向正文和负面词默认一起输出.*只有用户明确要求英文时才提供英文/);
+ assert.doesNotMatch(result.thisTurn,/English Prompt|Negative Prompt|推荐比例/);
  assert.equal(result.thisTurn.split("image-prompt").length,2);
 });
