@@ -1,13 +1,31 @@
 const test=require("node:test"),assert=require("node:assert/strict"),vm=require("node:vm");
 const c=require("node:fs").readFileSync("standalone/client.js","utf8");
 const block=(a,b)=>{const start=c.indexOf(a),end=c.indexOf(b,start+1);assert.ok(start>=0&&end>start);return c.slice(start,end)};
-function transport(fetch){
+function transport(fetch,recoverChatReceipt=()=>{throw Error("unexpected receipt recovery")}){
  const icon={dataset:{}},btn={dataset:{},disabled:true,setAttribute(k,v){this[k]=v},querySelector:()=>icon};
  const S={user:{id:"owner"},busy:false};
- const code=block("function relayRequestStop(","async function api(")+block("let activeComposerRun=","/* Recover the original paid request")+block("async function apiChatStream(","// Reveal the activity");
- const global={S,fetch,AbortController,TextDecoder,TextEncoder,setTimeout,clearTimeout,renderIcons(){},$:()=>btn,explicitCodeDeliverable:()=>false,recoverChatReceipt:()=>{throw Error("must not recover a user-stopped stream")},invalidateUsageOverview(){},chatResponseError:(d,m)=>Error(d?.error||m)};
+ const code=block("function relayRequestStop(","async function api(")+block("let activeComposerRun=","async function recoverChatReceipt(")+block("async function apiChatStream(","// Reveal the activity");
+ const global={S,fetch,AbortController,TextDecoder,TextEncoder,setTimeout,clearTimeout,renderIcons(){},$:()=>btn,explicitCodeDeliverable:()=>false,recoverChatReceipt,invalidateUsageOverview(){},chatResponseError:(d,m)=>Object.assign(Error(d?.error||m),{code:d?.code})};
  return {...vm.runInNewContext(code+";({beginComposerRun,stopComposerRun,finishComposerRun,apiChatStream,stopAwareDelay,waitForComposer})",global),S,btn,icon};
 }
+test("automatic attachment stream reconnects through the original receipt after disconnect without another POST",async()=>{
+ const original={requestId:"original-request",provider:"free",chatMode:"auto",attachments:["original-image"],message:"分析原图"};
+ const receipt={chatId:"original-chat",reply:"备用识图线路的完整回复"};
+ const stages=[];
+ let sends=0,lookups=0;
+ const t=transport(async(url,options)=>{
+  sends++;assert.equal(url,"/api/chat/stream");assert.deepEqual(JSON.parse(options.body),original);
+  return new Response('data: {"type":"activity","stage":"context"}\n\n');
+ },async(payload,owner)=>{
+  lookups++;assert.equal(owner,"owner");assert.equal(payload,original);return receipt;
+ });
+ assert.equal(await t.apiChatStream(original,()=>assert.fail("no tentative output"),e=>stages.push(e.stage)),receipt);
+ assert.deepEqual(stages,["context","recover"]);assert.equal(sends,1);assert.equal(lookups,1);
+});
+test("terminal automatic vision failure does not submit the original image again",async()=>{
+ const t=transport(async()=>new Response('data: {"type":"error","code":"SAVED_RETRYABLE"}\n\n'));
+ await assert.rejects(t.apiChatStream({requestId:"original-request",provider:"free",chatMode:"auto",attachments:["original-image"]},()=>{}),{code:"SAVED_RETRYABLE"});
+});
 test("the original send button becomes Stop and aborts a stalled request before first token",async()=>{
  let pendingSignal,requests=0;
  const t=transport((_,o)=>{requests++;pendingSignal=o.signal;return new Promise((resolve,reject)=>o.signal.addEventListener("abort",()=>reject(o.signal.reason),{once:true}))});

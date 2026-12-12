@@ -25,6 +25,26 @@ test('automatic visual failover reaches a fourth capable zero-price route with t
  const out=await h({}, {parts,visionOnly:true,candidates:routes.map(x=>x.model)},messages,'standard',null,()=>45000);
  assert.equal(out.content,'answer');assert.deepEqual(attempted,routes.map(x=>x.model));
 });
+test('vision failover leaves time for another route after an ambiguous quota error and consecutive timeouts',async()=>{
+ const routes=Array.from({length:4},(_,i)=>({provider:'openrouter',model:'vendor/'+i+':free',key:'vision:'+i}));
+ const parts=[{type:'image_url',image_url:{url:'data:image/webp;base64,AA=='}}];
+ const messages=[{role:'user',body:'前一条消息'},{role:'assistant',body:'前一条回复'},{role:'user',body:'请分析原图'}];
+ const attempts=[],output=[];
+ let timeLeft=22500;
+ const run=new Function('visionRoutePerformance','freeRouteStates','visionAttemptRoutes','chatOutputBudget','callExternal','freeRouteFailure','freeRouteRecover',
+  part(w,'async function autoFreeAttachmentReply(','function legacyQueryPrompt')+';return autoFreeAttachmentReply')(
+  new Map(),async()=>new Map(),()=>routes,()=>512,async(_p,model,_k,history,_allow,_timeout,_tokens,_delta,_images,_only,attachments,deadline)=>{
+   assert.strictEqual(history,messages);assert.strictEqual(attachments,parts);
+   attempts.push(model);
+   if(attempts.length===1)throw Object.assign(Error('quota scope unknown'),{code:'QUOTA',upstreamStatus:429});
+   if(attempts.length<4){timeLeft-=deadline;throw Object.assign(Error('timeout'),{code:'UPSTREAM_NETWORK'});}
+   assert.ok(deadline>=4500);
+   return {content:'识图完成'};
+  },async()=>{},async()=>{});
+ const result=await run({}, {parts,visionOnly:true},messages,'standard',text=>output.push(text),()=>timeLeft);
+ assert.equal(result.content,'识图完成');assert.deepEqual(output,['识图完成']);
+ assert.deepEqual(attempts,routes.map(x=>x.model));
+});
 function textRoute(routes,fetch,buildGroq){
  const source=part(w,'const SITE_AUTO_TEXT=','/* Reuse the site');
  return new Function('chatProviderHistory','freeRouteStates','freeSources','automaticFreeSources','chatOutputBudget','groqRequestPlan','groqTotalBudget','groqReasoning','fetch','freeRouteFailure','freeRouteRecover','verifiedTokenUsage','measuredUsageBilling','confirmedWebSearch','truncate','CHAT_REPLY_CHARS','replyWasLimited','readChatCompletionStream',source+

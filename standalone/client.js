@@ -4973,7 +4973,7 @@ function stopAwareDelay(ms,signal){
   signal?.addEventListener("abort",abort,{once:true});
  });
 }
-/* Recover the original paid request without issuing another model invocation. */
+/* Recover the original paid request or automatic attachment request without issuing another model invocation. */
 async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000,stopSignal=null){
  if(!payload.requestId||!owner||S.user?.id!==owner)throw Object.assign(Error("原请求状态未确认"),{code:"REQUEST_UNCERTAIN"});
  let last="missing",recovery=null;
@@ -5073,7 +5073,7 @@ async function apiChatStream(payload,onDelta,onActivity=null,stopSignal=null){
   throw Object.assign(Error("回复流提前结束"),{code:"STREAM_DISCONNECTED"});
  }catch(e){
   if(stopSignal?.aborted)throw userStoppedError();
-  if((payload.deepWork||largePersonal||payload.continueFrom)&&(controller.signal.aborted||e?.name==="TypeError"||e?.code==="STREAM_DISCONNECTED"||e?.code==="REQUEST_PENDING"||/Load failed|Failed to fetch|network connection was lost/i.test(String(e?.message||"")))){
+  if((payload.deepWork||largePersonal||payload.continueFrom||autoAttachment)&&(controller.signal.aborted||e?.name==="TypeError"||e?.code==="STREAM_DISCONNECTED"||e?.code==="REQUEST_PENDING"||/Load failed|Failed to fetch|network connection was lost/i.test(String(e?.message||"")))){
    clearTimeout(deadline);if(reader){void reader.cancel().catch(()=>{});reader=null}
    onActivity?.({stage:"recover"});return await recoverChatReceipt(payload,owner,undefined,stopSignal);
   }
@@ -5668,7 +5668,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
   const cloudflareQuota=e?.code==="QUOTA"&&requestModel?.startsWith("@cf/")&&fixedPersonalCatalogKind(S.savedProviders[requestProvider])==="cloudflare";
    const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?(requestProvider==="site-gemini"&&e?.code==="GEMINI_PRECONDITION"?humanError(e):"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
- const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?chatRetainedError(humanError(e),retained):"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
+ const autoVisionUnavailable=automaticTurn&&nativeAnalysis&&["SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN"].includes(e?.code);
+ const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":autoVisionUnavailable?"暂未收到识图回复，原图和消息已保留。":automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?chatRetainedError(humanError(e),retained):"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
   bubble.append(status);if(cloudflareQuota)status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);else if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
