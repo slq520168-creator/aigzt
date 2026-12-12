@@ -5520,12 +5520,14 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
  let geminiFreeConsent;
+ if(submittedMode==="text"&&requestChatMode==="free"&&requestProvider==="site-zai"&&!S.chatId&&S.siteModel&&geminiRouteAccepted()){
+  try{if(sessionStorage.getItem(geminiConsentKey(S.user.id)+":auto")==="1")geminiFreeConsent="18plus-media-v2"}catch{}
+ }
  if(submittedMode==="text"&&requestChatMode==="auto"&&S.siteModel&&S.siteGeminiAuto&&geminiRouteAccepted()){
   try{if(sessionStorage.getItem(geminiConsentKey(S.user.id)+":auto")==="1")geminiFreeConsent="18plus-media-v2"}catch{}
  }
  if(submittedMode==="text"&&requestProvider==="site-gemini"){
-  const blocked=unavailableChatModel(requestProvider,requestModel);
-  if(blocked?.code==="GEMINI_BILLING_BLOCK"){flashError(blocked.message);return}
+
   if(!connected(requestProvider)){flashError("站点 Gemini 暂不可用，草稿已保留");return}
   if(continueFrom){flashError("Gemini 免费线路仅处理本轮内容，草稿已保留");return}
   if(!geminiRouteAccepted()){openModels(false,"free");return}
@@ -5634,7 +5636,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if(submittedMode==="text"&&!submittedPayload?.agent){
     if(!result.incomplete&&(result.primarySucceeded===true||(!result.freeFallback&&result.primarySucceeded===undefined))){recordModelOutcome(requestProvider,requestProvider==="free"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf")?"free:auto":requestModel,true,"",Date.now(),false,{vision:requestChatMode!=="auto"&&!submittedPayload?.outputImages&&!submittedPayload?.imageOnly&&attached.some(x=>x.type?.startsWith("image/"))});unavailableChatModels.delete(chatModelKey(requestProvider,requestModel));if(!visionSwitch&&S.user?.id&&["free","personal"].includes(requestChatMode))writeModelPref(chatModelStorageKey(S.user.id)+":success:"+requestChatMode,{provider:requestProvider,model:requestModel})}
     else if(result.primaryFailure)recordModelOutcome(requestProvider,requestModel,false,result.primaryFailure);
-    if(result.freeFallback===true&&!result.incomplete)recordModelOutcome("free","free:auto",true);
+    if(requestChatMode==="auto"&&result.freeFallback===true&&!result.incomplete)recordModelOutcome("free","free:auto",true);
    }
    // Keep the selected preference; the actual reply model is recorded below.
    if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;if(result.userMessageBody){delete sentRow._longInputText;appendMessage("user",result.userMessageBody,null,sentRow,false,result.userMessageId)}appendMessageCopy(sentRow,result.userMessageBody||displayBody)}
@@ -5691,6 +5693,15 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    });
    edit.append(node("span","","补充仓库名"));
    status.append(node("span","",humanError(e)),edit);bubble.append(status);return;
+  }
+  const exhausted=submittedMode==="text"&&!workTurn&&!isImageMessage&&(automaticTurn||requestChatMode==="free")&&
+   ["SAVED_RETRYABLE","UPSTREAM_ROUTE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN","UPSTREAM_COOLDOWN","AUTH","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY","ACCESS","CAPACITY","MODEL_RETIRED","MODEL_UNAVAILABLE","MODEL_PAID_PLAN","GEMINI_PRECONDITION","GEMINI_INVALID_REQUEST"].includes(e?.code);
+  if(exhausted){
+   if(!e.savedTurn?.userMessageId&&!$("prompt").value.trim()&&!S.attachments.length){
+    $("prompt").value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft();
+   }
+   status.textContent=e.savedTurn?.userMessageId?"原消息已保留。":"暂未收到回复。";
+   bubble.append(status);flashError("");return;
   }
   if(submittedMode==="text"&&requestProvider==="site-gemini")scopeTextRouteFailure(status,requestChatMode,selectedChatMode);
   const routerBilling=requestProvider==="openrouter"&&e?.upstreamStatus===402&&["BILLING","BILLING_LIMIT","QUOTA"].includes(e.code);

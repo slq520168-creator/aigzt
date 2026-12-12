@@ -40,14 +40,15 @@ test("wait cancellation, new turn and account isolation",async()=>{
  await f.api.resumeAutomatic(f.env,row);assert.equal(f.calls(),0);
  }
 });
-test("both drawing buttons preserve ordered image references, and new jobs prefer independent edit",()=>{
- const id="11111111-1111-4111-8111-111111111111",second=id.replace("1111","2222");
- const original="识图\n[文件：照片.jpg](/api/files/"+id+")\n[文件：图.png](/api/files/"+second+")";
- const S={attachments:[]};let sent=false;
- const draw=new Function("messageQuestion","S","messageDraft","sendMessage","renderAttachments","chatOpenLoading",cut(c,"function replyReferenceFiles(","function messageDraft(")+"return drawFromReply")(()=>original,S,()=>true,()=>{sent=true},()=>{},false);
- draw({isConnected:true},"蓝色背景");assert.ok(sent);assert.deepEqual(S.attachments.map(x=>x.id),[id,second]);
+test("both reply drawing buttons send text only, explicit image editing remains separate",()=>{
+ const S={attachments:[]},calls=[];
+ const draw=new Function("S","messageDraft","chatOpenLoading",cut(c,"function drawFromReply(","function messageDraft(")+"return drawFromReply")(S,(...args)=>calls.push(args),false);
+ draw({isConnected:true},"蓝色背景");
+ assert.deepEqual(calls,[["蓝色背景",true,"image"]]);
+ assert.deepEqual(S.attachments,[]);
+ assert.doesNotMatch(cut(c,"function drawFromReply(","function messageDraft("),/messageQuestion|replyReferenceFiles|sendMessage/);
  const stages=new Function(cut(w,"const AUTO_EDIT_STAGES=","function imageSpaceNextAfterQuota(")+"return imageStages")();
- assert.deepEqual(stages({v:14,agnesBackup:true,agnesFirst:true,editFallback:true,refs:[id,second]}),["agnes-image","qwen-edit"]);
+ assert.deepEqual(stages({v:14,agnesBackup:true,agnesFirst:true,editFallback:true,refs:["one","two"]}),["agnes-image","qwen-edit"]);
  assert.match(c,/drawFromReply\(event.currentTarget/);assert.match(c,/drawFromReply\(row,drawPrompt\)/);
 });
 
