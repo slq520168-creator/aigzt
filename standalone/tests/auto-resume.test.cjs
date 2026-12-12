@@ -61,3 +61,19 @@ test("edit delivery survives a lost first response without sharing between owner
  assert.equal((await api.recoverEdit(env,job)).image,"bytes");
  assert.equal(cache.size,1);
 });
+
+test("Qwen queue consumes only the matching task and keeps successful gallery output",async()=>{
+ const get=cut(w,"async function queryGradioImageEvent(","function imageRefV4(");
+ async function read(frame){
+  const fetch=async url=>{
+   assert.equal(url,"https://example.test/gradio_api/queue/data?session_hash=owner1");
+   const stream=[{msg:"heartbeat"},{msg:"process_completed",event_id:"other",success:false},{msg:"process_completed",event_id:"mine",...frame}];
+   return new Response(stream.map(r=>"data: "+JSON.stringify(r)+"\n\n").join(""));
+  };
+  const run=new Function("fetch","AUTO_IMAGE_SPACES","imageEditAuthHeaders","findImageUrl",get+";return queryGradioImageEvent")(fetch,{q:{origin:"https://example.test"}},async()=>({}),data=>data[0]?.image?.url);
+  return run({},"q","mine",5000,true,"owner1");
+ }
+ assert.deepEqual(await read({success:true,output:{data:[{image:{url:"https://example.test/result"}}]}}),{status:"complete",url:"https://example.test/result"});
+ assert.equal((await read({success:false,output:{error:"GPU quota exceeded"}})).httpStatus,429);
+ assert.equal((await read({success:false,output:{error:"Invalid input"}})).httpStatus,422);
+});
