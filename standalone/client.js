@@ -4397,7 +4397,9 @@ async function uploadSelected(files){
  if(!S.user){show("authDialog");return}
  if(S.uploading)return;
  if(!files.length)return;
- if(S.attachments.length+files.length>4){flashError("一次最多上传4个附件");return}
+ const directVision=selectedChatMode==="free"&&S.composerMode==="text"&&
+  (S.provider==="site-gemini"&&S.model==="gemini-3.5-flash-lite"||S.provider==="site-zai"&&S.model==="glm-4.6v-flash");
+ if(!directVision&&S.attachments.length+files.length>4){flashError("一次最多上传4个附件");return}
  const owner=S.user.id,view=chatOpenEpoch;const current=()=>S.user?.id===owner&&chatOpenEpoch===view;
  S.uploading=true;$("attachButton").disabled=true;flashError("");
  try{
@@ -5518,7 +5520,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
  let geminiFreeConsent;
- if(submittedMode==="text"&&requestChatMode==="auto"&&S.siteModel&&geminiRouteAccepted()){
+ if(submittedMode==="text"&&requestChatMode==="auto"&&S.siteModel&&S.siteGeminiAuto&&geminiRouteAccepted()){
   try{if(sessionStorage.getItem(geminiConsentKey(S.user.id)+":auto")==="1")geminiFreeConsent="18plus-media-v2"}catch{}
  }
  if(submittedMode==="text"&&requestProvider==="site-gemini"){
@@ -5870,7 +5872,7 @@ const PUBLIC_MODEL_CACHE="aigzt:public-model-catalog:v2";
 let catalogError="",catalogCacheLoaded=false;
 function validCatalogRows(rows){return Array.isArray(rows)?rows.filter(m=>m&&typeof m.id==="string"&&m.id.length>0&&typeof m.provider==="string"&&typeof m.type==="string"):[]}
 function applyPublicCatalog(d){
- const site=d.siteModel;S.siteModel=site?.provider==="site-gemini"&&site.id==="gemini-3.5-flash-lite"&&site.siteProvided===true?site:null;
+ const site=d.siteModel;S.siteGeminiAuto=d.siteGeminiAuto===true;S.siteModel=site?.provider==="site-gemini"&&site.id==="gemini-3.5-flash-lite"&&site.siteProvided===true?site:null;
  S.siteZaiModels=validCatalogRows(d.siteZaiModels).filter(m=>m.provider==="site-zai"&&dedicatedFreeChoice(m.provider,m.id)&&m.siteProvided===true&&m.free===true);
  const routes=validCatalogRows(d.freeModels).filter(m=>m.type!=="image"&&!m.id.startsWith("free:image/"));if(routes.length){S.freeModels=routes.map(m=>({...m,provider:"free"}));if(routes.some(m=>m.autoRoute))S.sharedFreeModels=validCatalogRows(d.sharedFreeModels).filter(m=>m.shared&&m.free&&m.provider==="free");}
  const tier=validCatalogRows(d.freeTierModels).filter(m=>m.freeTier===true&&m.requiresPersonalKey===true&&["groq","gemini"].includes(m.provider)&&m.type==="text");if(tier.length)S.freeTierModels=tier;
