@@ -5481,6 +5481,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
  let geminiFreeConsent;
+ if(submittedMode==="text"&&requestChatMode==="auto"&&S.siteModel&&geminiRouteAccepted()){
+  try{if(sessionStorage.getItem(geminiConsentKey(S.user.id)+":auto")==="1")geminiFreeConsent="18plus-media-v2"}catch{}
+ }
  if(submittedMode==="text"&&requestProvider==="site-gemini"){
   const blocked=unavailableChatModel(requestProvider,requestModel);
   if(blocked?.code==="GEMINI_BILLING_BLOCK"){flashError(blocked.message);return}
@@ -5694,7 +5697,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   const cloudflareQuota=e?.code==="QUOTA"&&requestModel?.startsWith("@cf/")&&fixedPersonalCatalogKind(S.savedProviders[requestProvider])==="cloudflare";
    const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?(requestProvider==="site-gemini"&&e?.code==="GEMINI_PRECONDITION"?humanError(e):"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
  const autoVisionUnavailable=automaticTurn&&nativeAnalysis&&["SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN"].includes(e?.code);
- const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":autoVisionUnavailable?"暂未收到识图回复，原图和消息已保留。":automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?chatRetainedError(humanError(e),retained):"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
+ const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":autoVisionUnavailable?(/^(识图|附件分析)未完成/.test(e.message)?e.message:"暂未收到识图回复，原图和消息已保留。"):automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?chatRetainedError(humanError(e),retained):"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
   bubble.append(status);if(cloudflareQuota)status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);else if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
@@ -6319,6 +6322,15 @@ function renderModels(){
    const detail=node("button","model-detail-link","详情");detail.type="button";detail.addEventListener("click",()=>modelDetail(item,via,priceLabel,rank,verified,saved,blocked));line.append(detail);
   }
   info.append(title,line);
+  if(scope==="free"&&via==="site-gemini"&&!geminiConsentPending){
+   const label=node("label","small-note",""),box=document.createElement("input");
+   const key=geminiConsentKey(S.user.id)+":auto";
+   box.type="checkbox";
+   try{box.checked=sessionStorage.getItem(key)==="1"}catch{box.disabled=true}
+   box.onchange=()=>{try{sessionStorage.setItem(key,box.checked?"1":"0")}catch{box.checked=false}};
+   label.append(box," 本次登录允许自动模式用 Gemini 接力新对话首条消息和附件");
+   info.append(label);
+  }
   if(geminiConsentPending){
    const note=node("div","small-note","请勿发送隐私或保密内容 · "),terms=node("a","model-detail-link","Google 条款");
    terms.href="https://ai.google.dev/gemini-api/docs/terms#data-use-unpaid";terms.target="_blank";terms.rel="noopener noreferrer";note.append(terms);info.append(note);

@@ -20,11 +20,11 @@ test("provider rejection matches actual upstream status, never guesses visitor c
  assert.doesNotMatch(f(400,{error:{status:"FAILED_PRECONDITION",message:"other problem"}},"site-gemini").message,/location/);
  assert.match(c,/geminiUnavailable\?humanError\(e\)/);
 });
-test("site Z.ai is isolated from personal and auto; actual admin validation is gated before route publication",()=>{
+test("site Z.ai requires verification before automatic use and stays isolated from personal credentials",()=>{
  assert.match(w,/result=await callExternal\("site-zai",model,zaiCredential/);
  assert.match(w,/await verifiedSiteZaiModels\(env\)/);
  assert.match(w,/entry.inputImages\?\/红\|\\bred\\b/);
  assert.match(w,/b\?\.action==="verify-site-zai"/);
  assert.match(c,/S.siteZaiModels=validCatalogRows\(d.siteZaiModels\)/);
- assert.match(c,/pinDedicatedFreeModel\(dedicatedFreeChoice\(S.provider,S.model\)\?pref:null\)/);
+ assert.match(c,/if\(dedicatedFreeChoice\(S.provider,S.model\)\)\{pinDedicatedFreeModel\(pref\)/);assert.match(w,/for\(const item of await verifiedSiteZaiModels\(env\)\)/);
 });
