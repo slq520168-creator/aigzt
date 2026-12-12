@@ -7,7 +7,7 @@ function def(name){
 function line(name){const match=src.match(new RegExp("^const "+name+"=[^\\n]+","m"));assert.ok(match,name);return match[0]}
 function setup(){
  const ctx={};const style=/const KREA_STYLES=Object\.freeze\(\{[\s\S]*?\n\}\);/.exec(src)?.[0];assert.ok(style);
- vm.runInNewContext([line("KREA_SHAPES"),line("IMAGE_HD_SHAPES"),line("IMAGE_HD_COMPAT"),style,...["imageShape","imageQualityShape","imageStyledPrompt","imageQualityPrompt","rioImageParameters"].map(def)].join("\n"),ctx);
+ vm.runInNewContext([line("KREA_SHAPES"),line("IMAGE_HD_SHAPES"),line("IMAGE_HD_COMPAT"),style,...["imageShape","imageQualityShape","imageStyledPrompt","imageQualityPrompt","imagePromptWithExclusions","rioImageParameters"].map(def)].join("\n"),ctx);
  return ctx;
 }
 const ref={s:"portrait",t:"portrait-master",v:11,p:"年轻女性站在住宅街边，穿白色西装，整体画面清楚。",seed:17532};
@@ -17,6 +17,12 @@ test("Rio sends 15 steps, CFG 1.5 and native HD for new ordinary portrait jobs",
  assert.equal(p.seed,17532);assert.equal(p.sampler,"euler");assert.equal(p.scheduler,"simple");
  assert.equal(p.zero_gpu_duration,80);assert.equal(p.async_execution,true);
  assert.match(p.prompt,/head to toe/);assert.ok(p.prompt.includes(ref.p));
+});
+test("a recognition card keeps its photo composition and carries exclusions through Rio",()=>{
+ const p="人物站在灰墙前，保持照片里的全身构图";
+ const params=setup().rioImageParameters({...ref,p,t:"none",card:true,n:"状态栏、字幕"});
+ assert.equal(params.prompt,p+"\n避免出现：状态栏、字幕");
+ assert.equal(params.cfg,1.5);
 });
 test("Rio preserves explicit closeups, non-human subjects, and original descriptions",()=>{
  const ctx=setup();

@@ -2157,6 +2157,22 @@ function imagePromptPayload(value){
  }
  return (started?positive.join("\n"):text).trim();
 }
+function imageDrawingPayload(value){
+ const positive=imagePromptPayload(value);
+ if(!positive)return "";
+ const lines=String(value||"").split(/\r?\n/);
+ const start=lines.findIndex(line=>imagePromptLabel(line)?.negative);
+ const negative=[];
+ if(start>=0){
+  negative.push(imagePromptLabel(lines[start]).body);
+  for(const line of lines.slice(start+1)){
+   if(promptSectionBoundary(line)||/^\s*(?:\x60{3,}|~{3,})/.test(line))break;
+   negative.push(line);
+  }
+ }
+ const exclusions=negative.join("\n").trim();
+ return "正向提示词："+positive+(exclusions?"\n负面提示词："+exclusions:"");
+}
 function isDirectVideoRequest(value){
  const p=String(value||"").trim();
  if(!p)return false;
@@ -2297,7 +2313,7 @@ function renderAssistantText(bubble,answer,imageContext=false){
     if(promptBlock){
      pre.classList.add("chat-image-prompt");
      const generate=node("button","chat-prompt-generate");generate.type="button";generate.title="使用此提示词作图";generate.append(iconSlot("image"),node("span","","作图"));
-     generate.addEventListener("click",event=>{const text=imagePromptPayload(event.currentTarget.closest("pre")?.querySelector("code")?.textContent);if(text)messageDraft(text,true,"image")});
+     generate.addEventListener("click",event=>{const text=imageDrawingPayload(event.currentTarget.closest("pre")?.querySelector("code")?.textContent);if(text)messageDraft(text,true,"image")});
      pre.prepend(generate);renderIcons(generate);
     }
     bubble.append(pre);renderIcons(button);

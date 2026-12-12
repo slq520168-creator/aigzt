@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const js=fs.readFileSync('standalone/client.js','utf8');
-const h=new Function(js.slice(js.indexOf('function imagePromptLabel('),js.indexOf('function renderAssistantText('))+'return {normalizePromptSections,imagePromptPayload,isDirectImageRequest,automaticImagePrompt}')();
+const h=new Function(js.slice(js.indexOf('function imagePromptLabel('),js.indexOf('function renderAssistantText('))+'return {normalizePromptSections,imagePromptPayload,imageDrawingPayload,isDirectImageRequest,automaticImagePrompt}')();
 test('repairs label-only blocks and keeps the actual prompt copyable',()=>{
  const mark='\x60\x60\x60';const out=h.normalizePromptSections([mark,'人物：美月','中文正向提示词:',mark,'','真实高清摄影','',mark,'English prompt:',mark,'','ultra-realistic photo']).join('\n');
  assert.ok(out.includes(mark+'image-prompt\n真实高清摄影'));assert.ok(out.includes(mark+'image-prompt\nultra-realistic photo'));
@@ -8,10 +8,13 @@ test('repairs label-only blocks and keeps the actual prompt copyable',()=>{
 });
 test('Chinese positive and negative vision prompts remain one card with an actionable drawing prompt',()=>{
  const fence='\x60\x60\x60';
- const content=['中文正向提示词：一座森林小屋，暖色光线，电影感构图','负面提示词：模糊、透视错误'];
+ const content=['中文正向提示词：一座森林小屋，暖色光线，电影感构图','负面提示词：模糊、透视错误','视频按钮、字幕、水印'];
  const reply=[fence+'image-prompt',...content,fence];
  assert.deepEqual(h.normalizePromptSections(reply,true),reply);
  assert.equal(h.imagePromptPayload(content.join('\n')),'一座森林小屋，暖色光线，电影感构图');
+ assert.equal(h.imageDrawingPayload(content.join('\n')),'正向提示词：一座森林小屋，暖色光线，电影感构图\n负面提示词：模糊、透视错误\n视频按钮、字幕、水印');
+ assert.equal(h.imageDrawingPayload('负面提示词：水印'),'');
+ assert.match(js,/const text=imageDrawingPayload\(event\.currentTarget/);
  assert.match(js,/pre\.prepend\(generate\);renderIcons\(generate\)/);
 });
 test('explicit image requests route to media and prompt writing stays text',()=>{

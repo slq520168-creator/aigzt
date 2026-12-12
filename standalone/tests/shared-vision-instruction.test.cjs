@@ -7,7 +7,7 @@ function block(a,b,from=0){
  assert.ok(first>=0&&last>first);
  return source.slice(first,last);
 }
-const visionBlock=block("const imageRecognitionInstruction=",'// Native attachment bytes');
+const visionBlock=block("const screenshotGuidance=",'// Native attachment bytes');
 const geminiBlock=block("const explicitText=","result=await callExternal",source.indexOf("}else if(siteGemini){"));
 const run=new Function("provider","model","typed","nativeFiles","attachments","nativePlan","context","deepCtx","body",`
  const messages=[{role:"user",body:"ORIGINAL TURN"}], modelMessage="ORIGINAL TURN";
@@ -28,11 +28,17 @@ test("the same default image prompt reaches automatic, free and personal chat; m
  for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron"],["openai","gpt-5"],["groq","qwen"],["deepseek","deepseek-v4-flash"],["site-gemini","gemini-3.5-flash-lite"]]){
   const {originalMessages,thisTurn}=simulate(provider,model,"",[image,image],["按附件顺序"]);
   const prompt=originalMessages.find(m=>m.role==="system")?.body;
-  assert.match(prompt??"",/每张图只输出一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
+  assert.match(prompt??"",/先用「图片内容」.*一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
+  assert.match(prompt,/正向词只写主画面；负面词排除状态栏、平台界面、按钮、字幕、水印和乱码/);
   assert.doesNotMatch(prompt??"",/English Prompt|Negative Prompt|推荐比例/,provider);
   assert.match(originalMessages.at(-1).body,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/,provider);
   if(provider==="site-gemini"){assert.ok(thisTurn.includes(prompt));assert.match(thisTurn,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/);assert.doesNotMatch(thisTurn,/ORIGINAL TURN/);}
  }
+});
+test("a bare recognition command keeps the description and screenshot rules",()=>{
+ const result=simulate("site-gemini","gemini-3.5-flash-lite","识图",[image]);
+ assert.match(result.thisTurn,/图片内容[\s\S]*用户明确要求复刻界面或保留指定元素时按要求/);
+ assert.ok(result.thisTurn.endsWith("识图"));
 });
 test("explicit photo questions, PDF and mixed attachments are not forced into prompt-writing",()=>{
  for(const [typed,files] of [["衣服是什么颜色？",[image]],["",[pdf]],["",[image,pdf]],["",[image,{type:"text/plain"}]],["你好",[]],["什么是图片提示词？",[image]]]){
