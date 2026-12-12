@@ -23,3 +23,17 @@ test('Gemini only keeps the provider inline byte ceiling; output config is omitt
  assert.equal('generationConfig' in body,false);
  assert.deepEqual(siteGeminiWireBody([{role:'user',body:'测试'}],[],800).generationConfig,{maxOutputTokens:800});
 });
+test('both free vision requests reach attachment reads before later model normalization',async()=>{
+ // Execute the actual chat entry through the first storage read. Keep the later
+ // lexical binding to catch any accidental read before initialization.
+ const body=cut(w,'async function chat(req,env,user,','  if(!obj)throw Error("附件不存在或无权访问")')+' return {freeDirectVision, key, obj};\n }\n const model = null;\n}\nreturn chat;';
+ const names=['requireUser','checkChatResourceMode','requireSiteGemini','requireSiteZai','readSiteGeminiState','assertSiteGeminiReady','personalLongChat','ATTACHMENT_TEXT_MAX','customModelId','effectiveReplyLevel','directFreeVisionLane'];
+ const defaults=[()=>{},b=>b.chatMode,async()=>{},async()=>{},async()=>null,()=>{},()=>false,2000000,()=>false,()=> 'standard',(p,m,mode)=>mode==='free'&&(p==='site-gemini'&&m==='gemini-3.5-flash-lite'||p==='site-zai'&&m==='glm-4.6v-flash')];
+ const chat=new Function(...names,body)(...defaults);
+ const id='aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa',files=Array(5).fill(id),img={size:24};
+ const env={MEDIA:{head:async()=>img}};
+ for(const [provider,model] of [['site-gemini','gemini-3.5-flash-lite'],['site-zai','glm-4.6v-flash']]){
+  assert.deepEqual(await chat(null,env,{id:'owner'},null,undefined,null,{provider,model,chatMode:'free',attachments:files}),{freeDirectVision:true,key:'owner/'+id,obj:img});
+ }
+ await assert.rejects(chat(null,env,{id:'owner'},null,undefined,null,{provider:'free',model:'free:auto',chatMode:'auto',attachments:files}),/一次最多四个附件/);
+});
