@@ -28,7 +28,10 @@ test('official Qwen receives a Gallery item per reference and uses only the veri
  const calls=[];
  const fetch=async(url,opt)=>{
   calls.push({url,opt});
-  if(url.endsWith('/whoami-v2'))return Response.json({type:'user',isPro:false});
+  if(url.endsWith('/whoami-v2')){
+   assert.equal(opt.redirect,'manual');
+   return Response.json({type:'user',isPro:false});
+  }
   if(url.endsWith('/upload'))return Response.json(['/tmp/gradio/123/reference.png']);
   return Response.json({event_id:'testFixture01'});
  };
@@ -43,4 +46,14 @@ test('official Qwen receives a Gallery item per reference and uses only the veri
  assert.ok(calls.slice(1).every(({url,opt})=>new URL(url).hostname==='qwen-qwen-image-edit-2511.hf.space'&&opt.headers['X-HF-Authorization']==='Bearer '+token));
  const rejectPaid=new Function('fetch',slice(w,'let imageEditIdentity;','async function submitAutomaticSpaceImage(')+'return imageEditAuthHeaders')(async()=>Response.json({type:'user',isPro:true}));
  await assert.rejects(()=>rejectPaid(env,true),{status:403});
+});
+
+test('edit account validation never follows a redirect or accepts a redirected response',async()=>{
+ const calls=[];
+ const authorize=new Function('fetch',slice(w,'let imageEditIdentity;','async function submitAutomaticSpaceImage(')+'return imageEditAuthHeaders')(async(url,options)=>{
+  calls.push({url,redirect:options.redirect});
+  return Response.redirect('https://example.com/',302);
+ });
+ await assert.rejects(()=>authorize({HF_IMAGE_EDIT_TOKEN:'hf_examplefixture123456789'},true),/改图账号验证失败/);
+ assert.deepEqual(calls,[{url:'https://huggingface.co/api/whoami-v2',redirect:'manual'}]);
 });
