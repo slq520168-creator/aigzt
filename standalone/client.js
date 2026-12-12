@@ -3204,23 +3204,10 @@ function messageQuestion(row){
  while(previous&&!previous.classList.contains("user"))previous=previous.previousElementSibling;
  return String(previous?.dataset.sourceText||"");
 }
-function replyReferenceFiles(row){
- const source=messageQuestion(row),refs=[];
- for(const match of source.matchAll(/(?:^|\n)\[文件：([^\]\n]+)\]\(\/api\/files\/([0-9a-f-]{36})\)(?=\n|$)/gi)){
-  const [,name,id]=match;
-  if(name==="参考图"||/\.(png|jpe?g|webp|heic|heif|gif)$/i.test(name))
-   refs.push({id,name,type:"image/*",url:"/api/files/"+id});
- }
- return refs;
-}
 function drawFromReply(row,text){
  if(!row?.isConnected||S.busy||S.uploading||chatOpenLoading)return;
- const refs=replyReferenceFiles(row);
- if(!refs.length)return messageDraft(text,true,"image");
- if(S.attachments.length){flashError("请先处理输入框里未发送的附件");return}
- if(!messageDraft(text,false,"image"))return;
- S.attachments=refs;renderAttachments();
- return sendMessage(null,false,null,null,false,true);
+ // Reply drawing is text-to-image only. Never inherit historical reference files.
+ return messageDraft(text,true,"image");
 }
 function messageDraft(content,send=false,mode="text",continueFrom=null){
  if(S.busy||S.freeToolsMode)return false;
@@ -3248,7 +3235,7 @@ function retryImageMessage(row){
   if(S.attachments.length&&!confirm("用原参考图替换当前未发送的附件？"))return;
   if(!messageDraft(prompt,false,"image"))return;
   S.attachments=refs.map(m=>({id:m[1],url:"/api/files/"+m[1],type:"image/*",name:"参考图"}));renderAttachments();
-  return sendMessage(null,false,null,null,false,true);
+  return sendMessage();
  }
  if(/\[文件：/.test(original))return;
  messageDraft(original,true,"image");
@@ -5463,9 +5450,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
  const requestedVideo=isDirectVideoRequest(prompt);
  const originalMode=retryContext?.payload?.mode;
- const requestedEdit=(autoMediaMode||replyDraw)&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&(S.composerMode==="image"||automaticReferenceEdit(prompt));
+ const requestedEdit=autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&(S.composerMode==="image"||automaticReferenceEdit(prompt));
  const autoMedia=originalMode==="video"||originalMode==="edit"?originalMode:!originalMode&&requestedEdit&&(replyDraw||S.composerMode==="image")?"edit":!originalMode&&autoMediaMode?(requestedVideo?"video":requestedEdit?"edit":null):null;
- if(autoMedia&&selectedChatMode!=="auto"&&!(replyDraw&&autoMedia==="edit")){flashError("请切回自动模式后继续生成");return}
+ if(autoMedia&&selectedChatMode!=="auto"){flashError("请切回自动模式后继续生成");return}
  if(autoMedia==="video"&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>1)){
   flashError("视频最多使用一张参考图");return;
  }
@@ -5473,7 +5460,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  if(approvalCommand&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请使用已授权的 DeepSeek 个人模型确认原任务");return}
  const submittedMode=agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
- if(replyDraw&&submittedMode!=="edit"&&(submittedMode!=="image"||S.attachments.length)){flashError("请先处理未发送附件，再使用回复作图");return}
+ if(replyDraw&&(submittedMode!=="image"||S.attachments.length)){flashError("请先处理未发送附件，再使用回复作图");return}
  if(selectedChatMode==="free"&&submittedMode!=="text"&&!replyDraw){flashError("请点击作图工具后发送；原内容已保留");return}
  const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
  const deepImages=deepNative&&S.attachments.some(a=>a.type?.startsWith("image/"));
