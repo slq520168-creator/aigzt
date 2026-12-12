@@ -115,9 +115,9 @@ test("ordinary automatic chat adds no second router prompt and retains the exact
  assert.doesNotMatch(w,/levelHint|你正在普通聊天界面|你是中文 AI 助手/);
 });
 
-test("automatic attachment exhaustion exposes confirmed generic reasons instead of a vague error or provider internals",async()=>{
+test("automatic attachment exhaustion only returns one neutral saved-message notice",async()=>{
  const f=routes(p=>p==="groq"?sse("","stop",true):sse("partial PDF",null));
- await assert.rejects(f.vision([{type:"image_url",image_url:{url:"data:image/png;base64,AA=="}}]),e=>e.code==="FREE_FALLBACK_FAILED"&&/识图未完成/.test(e.message)&&/模型连接超时或中断|模型未返回有效内容/.test(e.message)&&!/(Groq|OpenRouter|fixture)/i.test(e.message));
+ await assert.rejects(f.vision([{type:"image_url",image_url:{url:"data:image/png;base64,AA=="}}]),e=>e.code==="FREE_FALLBACK_FAILED"&&e.message==="这次没收到回复，原消息和附件已保留。"&&!/(Groq|OpenRouter|fixture)/i.test(e.message));
  assert.equal(f.exposed.length,0);
 });
 
