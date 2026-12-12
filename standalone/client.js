@@ -4393,11 +4393,16 @@ const VERIFIED_FREE_MEDIA_TOOLS=[
  {provider:"Free.ai",name:"Free.ai · 图生视频",category:"视频",categories:["视频"],url:"https://free.ai/video/image-to-video/",features:["上传图片","短视频"],access:"community",login:"按官网要求",note:"免费模型及排队情况可能变化",verified:true},
  {provider:"Magic Hour",name:"Magic Hour · 图生视频",category:"视频",categories:["视频"],url:"https://magichour.ai/products/image-to-video",features:["图生视频","短视频"],access:"daily",login:"按官网要求",note:"官方免费体验受每日生成次数和模型限制",verified:true}
 ];
+const SITE_IMAGE_BACKEND_HOSTS=new Set([
+ "krea-krea-2.hf.space","multimodalart-glm-image.hf.space","rioshiina-imagegen.hf.space",
+ "vexa-ai.pages.dev","mrfakename-z-image-turbo.hf.space","qwen-qwen-image-edit-2511.hf.space",
+ "akhaliq-qwen-image-edit-2511-lightning.hf.space",
+]);
+function isSiteImageBackend(url){
+ try{return SITE_IMAGE_BACKEND_HOSTS.has(new URL(url).hostname)}
+ catch{return false}
+}
 const ORIGINAL_GENERATION_SITES=[
- {provider:"Krea 2",name:"Krea 2 · 原生作图",category:"作图",categories:["作图"],url:"https://krea-krea-2.hf.space/",features:["文生图","原始模型页面"],access:"community",note:"GZT 原始生成来源，是否在线以 Hugging Face Space 为准"},
- {provider:"GLM Image",name:"GLM Image · 图像生成",category:"作图",categories:["作图"],url:"https://multimodalart-glm-image.hf.space/",features:["GLM","原始模型页面"],access:"community",note:"GZT 图像生成来源，可能休眠或限流"},
- {provider:"RioShiina",name:"RioShiina · 图片生成",category:"作图",categories:["作图"],url:"https://rioshiina-imagegen.hf.space/",features:["AI 绘图","原始模型页面"],access:"community",note:"GZT 图像生成来源，上游状态可能变化"},
- {provider:"Vexa",name:"Vexa · 图片接口",category:"作图",categories:["作图"],url:"https://vexa-ai.pages.dev/",features:["免费生图","来源页面"],access:"community",note:"原始接口对应页面不一定提供交互式网页"},
  {provider:"AI Horde",name:"AI Horde · 免费图生图",category:"图生图",categories:["图生图","作图"],url:"https://aihorde.net/",features:["社区算力","生成服务"],access:"community",note:"这是社区服务主页；使用网页生成器可打开 ArtBot"},
  {provider:"ArtBot",name:"ArtBot · 图生图工具",category:"图生图",categories:["图生图","作图"],url:"https://artbot.site/create",features:["上传参考图","AI Horde 网页生成"],access:"community",note:"AI Horde 的网页客户端；志愿者算力可能排队"},
  {provider:"LTX Video",name:"LTX · 免费文生视频",category:"视频",categories:["视频"],url:"https://lightricks-ltx-video-distilled.hf.space/",features:["文生视频","原始模型页面"],access:"community",note:"实际生成能力受上游 ZeroGPU 额度限制"},
@@ -4719,7 +4724,7 @@ function managedExternalTools(){
  if(managedToolSnapshot)for(const [key,row] of managedToolSnapshot.updates){
   if(row.kind==="external"&&!known.has(key)&&typeof row.url==="string")out.push({...row.patch,url:row.url,adminRank:row.rank});
  }
- return out;
+ return out.filter(item=>!isSiteImageBackend(item.url));
 }
 function refreshManagedFreeTools(){
  if(managedToolFetch||Date.now()<managedToolStaleAt)return managedToolFetch;
@@ -4766,7 +4771,6 @@ function renderFreeTools(){
   if(seen.has(key))return false;
   seen.add(key);return true;
  });
- // Each category starts with the exact upstream sites used by this website.
  const originalRank=new Map(ORIGINAL_GENERATION_SITES.map((item,index)=>[item.url,index]));
  hits.sort((a,b)=>{
   const ap=a.adminRank??Infinity,bp=b.adminRank??Infinity;if(ap!==bp)return ap-bp;
@@ -4779,8 +4783,7 @@ function renderFreeTools(){
    const ar=priority(a),br=priority(b);
    if(ar!==br&&(ar>=0||br>=0))return (ar<0?Infinity:ar)-(br<0?Infinity:br);
   }
-  const ar=originalRank.has(a.url)?originalRank.get(a.url):Infinity;
-  const br=originalRank.has(b.url)?originalRank.get(b.url):Infinity;
+  const ar=originalRank.get(a.url)??Infinity,br=originalRank.get(b.url)??Infinity;
   if(ar!==br)return ar-br;
   const paidRank=t=>["trial","paid"].includes(t.access)?1:0;
   if(category!=="试用/付费"&&paidRank(a)!==paidRank(b))return paidRank(a)-paidRank(b);
@@ -5342,7 +5345,7 @@ function automaticReferenceEdit(value){
  return clauses.some(raw=>{
   const q=raw.replace(/^(?:(?:请|麻烦|帮我|给我|请你|直接|现在|再|继续|能不能|可以|能否|可不可以|为我|你)\s*){0,8}/," ").trim();
   if(/^(?:不要|不用|无需|别|禁止|先别|不需要|保持|保留|不改变|不修改|不换|don't\b|do not\b|no need to\b|keep\b|preserve\b)/i.test(q))return false;
-  if(/^(?:图生图|重绘|改图|修图|(?:编辑|修改|调整|更换|换|改)(?:一下|下)?(?:这|原|图片|照片|参考图)|根据.{0,30}(?:重绘|重新生成))/.test(q)||actionFirst.test(q))return true;
+  if(/^(?:图生图|重绘|改图|修图|(?:编辑|修改|调整|更换|换|改)(?:一下|下)?(?:这|原|图片|照片|参考图)|根据.{0,30}(?:重绘|重新生成))/.test(q)||actionFirst.test(q)||/^(?:把|将).{1,48}(?:改成|换成|变成|改为|换为).{1,48}$/.test(q))return true;
   return /^(?:please\s+|can you\s+|could you\s+)?(?:(?:edit|modify|redraw|restyle|transform|change|replace|remove|add|adjust)\b.{0,70}\b(?:image|photo|picture|background|portrait|hair|hairstyle|outfit|clothes|clothing|color|colour|dress|pose|lighting))\b/i.test(q);
  });
 }
@@ -5385,7 +5388,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
  const requestedVideo=isDirectVideoRequest(prompt);
  const originalMode=retryContext?.payload?.mode;
- const requestedEdit=autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&automaticReferenceEdit(prompt);
+ const requestedEdit=autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&(S.composerMode==="image"||automaticReferenceEdit(prompt));
  const autoMedia=originalMode==="video"||originalMode==="edit"?originalMode:!originalMode&&autoMediaMode?(requestedVideo?"video":requestedEdit?"edit":null):null;
  if(autoMedia&&selectedChatMode!=="auto"){flashError("请切回自动模式后继续生成");return}
  if(autoMedia==="video"&&!originalMode&&(S.attachments.length!==imageAttachments.length||imageAttachments.length>1)){
@@ -5796,7 +5799,7 @@ function validCatalogRows(rows){return Array.isArray(rows)?rows.filter(m=>m&&typ
 function applyPublicCatalog(d){
  const site=d.siteModel;S.siteModel=site?.provider==="site-gemini"&&site.id==="gemini-3.5-flash-lite"&&site.siteProvided===true?site:null;
  S.siteZaiModels=validCatalogRows(d.siteZaiModels).filter(m=>m.provider==="site-zai"&&dedicatedFreeChoice(m.provider,m.id)&&m.siteProvided===true&&m.free===true);
- const routes=validCatalogRows(d.freeModels);if(routes.length){S.freeModels=routes.map(m=>({...m,provider:"free"}));if(routes.some(m=>m.autoRoute))S.sharedFreeModels=validCatalogRows(d.sharedFreeModels).filter(m=>m.shared&&m.free&&m.provider==="free");}
+ const routes=validCatalogRows(d.freeModels).filter(m=>m.type!=="image"&&!m.id.startsWith("free:image/"));if(routes.length){S.freeModels=routes.map(m=>({...m,provider:"free"}));if(routes.some(m=>m.autoRoute))S.sharedFreeModels=validCatalogRows(d.sharedFreeModels).filter(m=>m.shared&&m.free&&m.provider==="free");}
  const tier=validCatalogRows(d.freeTierModels).filter(m=>m.freeTier===true&&m.requiresPersonalKey===true&&["groq","gemini"].includes(m.provider)&&m.type==="text");if(tier.length)S.freeTierModels=tier;
  const rows=validCatalogRows(d.models);
  if(!d.catalogError&&rows.length){
@@ -5940,6 +5943,7 @@ function hasFreeAccess(m){return m.free===true||m.freeTier===true}
 function modelCatalogScope(m){const route=modelRoute(m);return route==="free"?"auto":dedicatedFreeChoice(route,m.id)?"free":"personal"}
 function catalogModeRestriction(m){const mode=modelCatalogScope(m);return mode===(composerCatalogMode||selectedChatMode)?"":mode==="auto"?"自动模式":mode==="free"?"自由模式":"个人模式"}
 function modelMatches(m,favoriteRank=null){
+ if(modelRoute(m)==="free"&&(m.type==="image"||m.id.startsWith("free:image/")))return false;
  if(cloudflarePaidOnly(modelRoute(m),m.id)||groqModerationModel(modelRoute(m),m.id))return false;
  if(m.type==="video"||retiredVideoModel(m.provider,m.id)||catalogModeRestriction(m))return false;
  const route=modelRoute(m);

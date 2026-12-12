@@ -16,7 +16,7 @@ test("edit routing only invokes the existing media API for explicitly requested 
  const fn=new Function("imagePromptDiscussion",snippet(c,"function automaticReferenceEdit(","// Resolve each turn")+";return automaticReferenceEdit")(()=>false);
  for(const x of ["把参考图的背景换成绿色","编辑这张图","Please edit this image", "图生图，把背景变白"])assert.equal(fn(x),true,x);
  for(const x of ["这张图有什么？","帮我识别内容","不要编辑参考图","Explain how to edit this image"])assert.equal(fn(x),false,x);
- assert.match(c,/autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&automaticReferenceEdit\(prompt\)/);
+ assert.match(c,/autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&\(S.composerMode==="image"\|\|automaticReferenceEdit\(prompt\)\)/);
  assert.match(w,/if\(edit&&\(b.chatMode!=="auto"/);
 });
 test("retired FLUX fallback cannot start another generation, including from an old receipt",async()=>{
@@ -26,7 +26,7 @@ test("retired FLUX fallback cannot start another generation, including from an o
  const run=new Function("fetch",section+only+";return submitAutomaticSpaceImage")(async(...args)=>{calls.push(args);});
  await assert.rejects(run({}, {}, {p:"original",seed:5},"flux-schnell"),{code:"IMAGE_ROUTE_RETIRED"});
  assert.deepEqual(calls,[]);
- assert.match(w,/imageSpace\?\{\}:hfHeaders\(env\)/);
+ assert.match(w,/imageSpace\?await imageEditAuthHeaders/);
  assert.match(w,/origin!==imageSpace\.origin/);
 });
 test("Qwen sends only account-owned original attachments and the full edit request without a token",async()=>{
@@ -38,7 +38,7 @@ test("Qwen sends only account-owned original attachments and the full edit reque
   if(url.endsWith("/upload"))return Response.json(["/tmp/gradio/123/reference.png"]);
   return Response.json({event_id:"verifiedFixtureEvent"});
  };
- const run=new Function("fetch","nativeAttachmentImage",section+only+";return submitAutomaticSpaceImage")(fetch,m=>m==="image/png");
+ const run=new Function("fetch","nativeAttachmentImage","imageEditAuthHeaders",section+only+";return submitAutomaticSpaceImage")(fetch,m=>m==="image/png",async()=>({}));
  const ids=["11111111-1111-4111-8111-111111111111"],p="把图的背景改成绿色".repeat(260);
  const env={HF_TOKEN:"not-sent",HF_IMAGE_EDIT_TOKEN:"not-sent",MEDIA:{get:async k=>{reads.push(k);return {httpMetadata:{contentType:"image/png"},arrayBuffer:async()=>bytes.buffer}}}};
  await run(env,{id:"owner"},{refs:ids,p,seed:9},"qwen-edit");

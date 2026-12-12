@@ -1,14 +1,16 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const w=fs.readFileSync("standalone/worker.js","utf8"),c=fs.readFileSync("standalone/client.js","utf8");
 const part=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
-test("automatic inventory derives text and image routes, omits secrets and retired routes",async()=>{
+test("automatic inventory derives only text and recognition routes, omits secrets and retired routes",async()=>{
  const fn=new Function("FREE_MODELS","SHARED_FREE_PREFIX","listModels","automaticFreeSources","verifiedAutoVisionIds","freeVisionModelIds","imageStages","AUTO_IMAGE_SPACES",part(w,"async function freeRouteCatalog(","const SITE_AUTO_TEXT")+";return freeRouteCatalog")(
  [{id:"free:auto"}],"free:or/",()=>{},async()=>[{id:"groq",model:"qwen/qwen3.8-27b",key:"secret-groq"},{id:"openrouter",model:"openrouter/free",key:"secret-router"}],()=>["org/vision:free"],()=>[],ref=>ref.v===11?["zimage","krea","rio","glm","vexa"]:["qwen-edit","qwen-edit-lightning"],{"qwen-edit":{model:"Qwen Image Edit"},"qwen-edit-lightning":{model:"Qwen Image Edit"}});
  const rows=await fn({}, {models:[{id:"org/vision:free",name:"Vision"}]});
- assert.equal(rows.length,11);
+ assert.equal(rows.length,4);
  assert.equal(rows.find(m=>m.sharedModel==="qwen/qwen3.8-27b").inputImages,true);
  assert.equal(rows.find(m=>m.sharedModel==="org/vision:free").visionOnly,true);
- assert.equal(rows.find(m=>m.id==="free:image/qwen-edit-lightning").singleReference,true);
+ assert.ok(rows.every(m=>m.type!=="image"));
+ assert.match(c,/return out.filter\(item=>!isSiteImageBackend\(item.url\)\)/);
+ assert.match(c,/m.id.startsWith\("free:image\/"\)/);
  assert.ok(rows.every(m=>!m.autoRoute||m.provider==="free"&&m.autoService));
  assert.doesNotMatch(JSON.stringify(rows),/secret-|flux-schnell|klein-4b/);
  assert.match(w,/freeModels:await freeRouteCatalog\(env,catalog\)/);
