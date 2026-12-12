@@ -28,8 +28,9 @@ test("the same default image prompt reaches automatic, free and personal chat; m
  for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron"],["openai","gpt-5"],["groq","qwen"],["deepseek","deepseek-v4-flash"],["site-gemini","gemini-3.5-flash-lite"]]){
   const {originalMessages,thisTurn}=simulate(provider,model,"",[image,image],["按附件顺序"]);
   const prompt=originalMessages.find(m=>m.role==="system")?.body;
-  assert.match(prompt??"",/先用「图片内容」.*一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
-  assert.match(prompt,/正向词只写主画面；负面词排除状态栏、平台界面、按钮、字幕、水印和乱码/);
+  assert.match(prompt??"",/「图片内容」.*一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
+  assert.match(prompt,/服装颜色与具体版型、两侧手臂各自的姿态、拍摄距离、取景裁切、顶部留白/);
+  assert.match(prompt,/正文不出现平台名、截图、界面、图标、屏幕文字及其数字/);
   assert.doesNotMatch(prompt??"",/English Prompt|Negative Prompt|推荐比例/,provider);
   assert.match(originalMessages.at(-1).body,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/,provider);
   if(provider==="site-gemini"){assert.ok(thisTurn.includes(prompt));assert.match(thisTurn,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/);assert.doesNotMatch(thisTurn,/ORIGINAL TURN/);}

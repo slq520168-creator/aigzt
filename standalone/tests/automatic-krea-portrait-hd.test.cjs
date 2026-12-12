@@ -29,6 +29,15 @@ test("the prompt card is saved with both parts and its constraints reach the fre
  const ref=JSON.parse(writes[1][2]);
  assert.deepEqual([ref.p,ref.n,ref.t,ref.card],[positive,negative,"none",true]);
  const [framed,native,model,steps,guidance]=args("krea",ref.p,ref.s,ref.t,ref.seed,ref.v,true,ref.n);
- assert.deepEqual([framed,native,model,steps,guidance],[positive+"\n避免出现："+negative,"","Turbo",8,0]);
+ assert.deepEqual([framed,native,model,steps,guidance],["原生画面铺满整个画幅。顶部和四周的背景连续，边缘干净，画面内无文字。\n"+positive,"","Turbo",8,0]);
  assert.equal(args("glm",ref.p,ref.s,ref.t,ref.seed,ref.v,true,ref.n)[0],framed);
+});
+test("single-prompt rendering keeps subject details and avoids echoing screenshot words",()=>{
+ const positive="亮黄色大圆领褶皱短上衣，画面左侧手竖起拇指，右臂向外伸出，头顶留白，灰墙背景";
+ const request=args("krea",positive,"portrait","none",17,11,true,"顶部状态栏、快手水印、按钮、顶部文字、模糊")[0];
+ assert.ok(request.includes(positive));
+ assert.doesNotMatch(request,/状态栏|快手|水印|按钮|顶部文字/);
+ assert.match(request,/顶部和四周的背景连续/);
+ assert.match(request,/避免出现：模糊$/);
+ assert.match(args("krea","应用界面截图，正文有产品名","portrait","none",17,11,true,"乱码")[0],/^应用界面截图，正文有产品名/);
 });

@@ -21,7 +21,7 @@ test("Rio sends 15 steps, CFG 1.5 and native HD for new ordinary portrait jobs",
 test("a recognition card keeps its photo composition and carries exclusions through Rio",()=>{
  const p="人物站在灰墙前，保持照片里的全身构图";
  const params=setup().rioImageParameters({...ref,p,t:"none",card:true,n:"状态栏、字幕"});
- assert.equal(params.prompt,p+"\n避免出现：状态栏、字幕");
+ assert.equal(params.prompt,"原生画面铺满整个画幅。顶部和四周的背景连续，边缘干净，画面内无文字。\n"+p);
  assert.equal(params.cfg,1.5);
 });
 test("Rio preserves explicit closeups, non-human subjects, and original descriptions",()=>{
