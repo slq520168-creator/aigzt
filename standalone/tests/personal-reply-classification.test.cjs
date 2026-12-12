@@ -30,23 +30,21 @@ test('personal non-streaming reply preserves refusal while other routes keep ori
  await assert.rejects(call(...args,{personalChat:true}),e=>e.code==='UPSTREAM_ERROR'&&!e.message.includes('private upstream detail'));
 });
 test('ordinary personal chat no longer receives platform general-answer directives',()=>{
- assert.match(w,/const nativePersonal=resourceMode==="personal"&&mode==="general"&&!deepCtx&&!body\.outputImages&&!body\.imageOnly/);
- assert.match(w,/if\(mode==="general"&&!nativePersonal&&!nativeAuto\)messages\.unshift/);
- assert.match(w,/if\(\(!nativePersonal&&!nativeAuto\)\|\|replyLevel!=="standard"\)messages\.unshift/);
- assert.doesNotMatch(w,/缺少实时证据不等同于内容安全限制/);
- assert.match(w,/personalChat:resourceMode==="personal",nativePersonal/);
- assert.match(w,/chatProviderHistory\(messages,policy\?\.nativePersonal===true\)/);
- assert.match(w,/chatProviderHistory\(history,nativePersonal\)/);
+ assert.doesNotMatch(w,/你正在普通聊天界面|const nativePersonal=/);
+ assert.match(w,/standard:"",long:"详尽回答/);
+ assert.match(w,/if\(levelInstruction\)messages\.unshift/);
+ assert.match(w,/personalChat:resourceMode==="personal",visionFailure/);
+ assert.match(w,/chatProviderHistory\(messages\)/);
+ assert.match(w,/chatProviderHistory\(history\)/);
  assert.match(w,/const selectedMessages=customInstruction\?/);
 });
 test('personal provider receives factual clock and unmodified current turn, without platform knowledge-answer directives',()=>{
  const f=new Function('truncate','historicalMediaText',cut('function currentTimeContext(','function deepVisionModel(')+';return {currentTimeContext,chatProviderHistory}')((x,n)=>x.slice(0,n),x=>x);
  const now=new Date('2026-12-11T10:06:00Z');
- assert.equal(f.currentTimeContext(now,true),'本轮服务器当前日期时间（北京时间 UTC+8）：2026-12-11 18:06:00；UTC：2026-12-11T10:06:00.000Z。');
- const turns=[{role:'system',body:'用户主动设置的回复要求'},{role:'user',body:'余男简介'}],native=f.chatProviderHistory(turns,true),other=f.chatProviderHistory(turns);
+ assert.equal(f.currentTimeContext(now),'本轮服务器当前日期时间（北京时间 UTC+8）：2026-12-11 18:06:00；UTC：2026-12-11T10:06:00.000Z。');
+ const turns=[{role:'system',body:'用户主动设置的回复要求'},{role:'user',body:'余男简介'}],native=f.chatProviderHistory(turns);
  assert.deepEqual(native.slice(1),turns.map(t=>({role:t.role,content:t.body})));
  assert.doesNotMatch(native[0].content,/未核实|不得|训练截止/);
- assert.match(other[0].content,/没有实时来源就明确说明未核实/);
 });
 test('personal custom HTTP 200 error envelope is not an empty successful reply',async()=>{
  const fn=new Function('customModelEndpoint','personalModelFetch','customModelError',cut('async function customUpstream(','// Workers AI chat templates')+';return customUpstream')(

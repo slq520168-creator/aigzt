@@ -25,7 +25,8 @@ test("a mode-level saved instruction is account-isolated and clearing does not r
 test("chat reads the validated mode, not the model id; work keeps its old settings",()=>{
  assert.match(worker,/readModeDirective\(env\.DB,user\.id,resourceMode\)/);
  assert.match(worker,/resourceMode==="work"\?\(await dbGet/);
- assert.match(worker,/visionInstruction,customInstruction,explicitText/);
+ assert.match(worker,/new Set\(\[levelInstruction,visionInstruction,customInstruction\]/);
+ assert.match(worker,/\[\.\.\.instructions,explicitText,\.\.\.context\]/);
  assert.match(client,/api\("\/api\/mode-directive",\{mode:state\.mode,instruction\}\)/);
 });
 

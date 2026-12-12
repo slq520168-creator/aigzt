@@ -10,8 +10,9 @@ function block(a,b,from=0){
 const visionBlock=block("const imageRecognitionInstruction=",'// Native attachment bytes');
 const geminiBlock=block("const explicitText=","result=await callExternal",source.indexOf("}else if(siteGemini){"));
 const run=new Function("provider","model","typed","nativeFiles","attachments","nativePlan","context","deepCtx","body",`
- const messages=[{role:"user",body:"ORIGINAL TURN"}], message="ORIGINAL TURN";
- const promptBatch=false,levelInstruction="Standard";const FREE_CREATIVE_PROMPTS={};
+ const messages=[{role:"user",body:"ORIGINAL TURN"}], modelMessage="ORIGINAL TURN";
+ const promptBatch=false,levelInstruction="",customInstruction="";const FREE_CREATIVE_PROMPTS={};
+ const imagePromptTaskIntent=text=>/图片.*提示词/.test(text);
  const deepVisionModel=model=>model==="deepseek-v4-flash";
  ${visionBlock}
  const originalMessages=[...messages];
@@ -33,7 +34,7 @@ test("the same default image prompt reaches automatic, free and personal chat; m
  }
 });
 test("explicit photo questions, PDF and mixed attachments are not forced into prompt-writing",()=>{
- for(const [typed,files] of [["衣服是什么颜色？",[image]],["",[pdf]],["",[image,pdf]],["",[image,{type:"text/plain"}]],["你好",[]]]){
+ for(const [typed,files] of [["衣服是什么颜色？",[image]],["",[pdf]],["",[image,pdf]],["",[image,{type:"text/plain"}]],["你好",[]],["什么是图片提示词？",[image]]]){
   const result=simulate("site-gemini","gemini-3.5-flash-lite",typed,files);
   assert.equal(result.originalMessages.length,1);
   assert.doesNotMatch(result.thisTurn,/中文正向提示词/);
@@ -44,4 +45,6 @@ test("explicit image prompt requests retain the existing Markdown contract",()=>
  const result=simulate("site-gemini","gemini-3.5-flash-lite","请写图中背景的提示词",[image]);
  assert.match(result.originalMessages[0].body,/image-prompt/);
  assert.ok(result.thisTurn.includes(result.originalMessages[0].body));
+ assert.doesNotMatch(result.thisTurn,/中文正向提示词|Negative Prompt|推荐比例/);
+ assert.equal(result.thisTurn.split("image-prompt").length,2);
 });

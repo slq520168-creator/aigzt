@@ -43,7 +43,7 @@ test("site Gemini wire uses exactly one user content even though common history 
  assert.deepEqual(body.contents[0],{role:"user",parts:[{text:input[0].body},{inlineData:{mimeType:"image/png",data:"YQ=="}},{inlineData:{mimeType:"application/pdf",data:"Yg=="}}]});
  assert.throws(()=>build([{role:"system",body:"private"},...input],[pic],256),{code:"MODEL_UNAVAILABLE"});
  const call=block("async function callExternal","const FREE_ROUTER_SOURCE_IDS");
- assert.match(call,/siteGeminiTurn\?\[\]:chatProviderHistory\(messages,policy\?\.nativePersonal===true\)/);
+ assert.match(call,/siteGeminiTurn\?\[\]:chatProviderHistory\(messages\)/);
  assert.match(call,/body=siteGeminiTurn\?siteGeminiWireBody\(messages,inputParts,maxTokens\)/);
  assert.doesNotMatch(call,/Gemini 站点附件只接受本轮请求/);
 });

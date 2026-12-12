@@ -93,11 +93,9 @@ test("ordinary automatic chat adds no second router prompt and retains the exact
  await f.text();
  assert.equal(f.calls.length,1);
  assert.deepEqual(f.calls[0].body.messages,f.messages);
- assert.match(w,/const nativeAuto=isAuto&&mode==="general"&&!taskPolicy/);
- assert.match(w,/chatProviderHistory\(messages,nativeAuto\)/);
- assert.match(w,/const nativeAuto=resourceMode==="auto"&&mode==="general"&&!nativePlan/);
- assert.match(w,/if\(mode==="general"&&!nativePersonal&&!nativeAuto\)messages\.unshift/);
- assert.match(w,/if\(\(!nativePersonal&&!nativeAuto\)\|\|replyLevel!=="standard"\)messages\.unshift/);
+ assert.match(w,/const history=chatProviderHistory\(messages\)/);
+ assert.match(w,/model:source\.model,messages:history,max_tokens:/);
+ assert.doesNotMatch(w,/levelHint|你正在普通聊天界面|你是中文 AI 助手/);
 });
 
 test("automatic attachment exhaustion exposes confirmed generic reasons instead of a vague error or provider internals",async()=>{
