@@ -3615,9 +3615,9 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
 }
 let chatOpenEpoch=0,chatOpenLoading=false,cancelOpenedChatAnchor=null;
 function showQueuedReply(result,row,owner){
- const bubble=row.querySelector(".bubble"),label=node("span","","等待免费线路恢复，恢复后自动回复。");
- const stop=node("button","chat-image-stop","取消等待");
- stop.type="button";bubble.replaceChildren(label,stop);setPortraitState(row,"idle");
+ const bubble=row.querySelector(".bubble");
+ const stop=node("button","chat-image-stop","停止");
+ stop.type="button";bubble.replaceChildren(stop);setPortraitState(row,"thinking");
  const url="/api/chat/receipt/"+encodeURIComponent(result.requestId);
  let timer,closed=false;
  const current=()=>!closed&&row.isConnected&&S.user?.id===owner&&S.chatId===result.chatId;
@@ -3636,7 +3636,7 @@ function showQueuedReply(result,row,owner){
     setPortraitState(row,"finished");void fetchChats();return;
    }
    if(data.state!=="queued"&&data.state!=="pending"){
-    closed=true;clearTimeout(timer);bubble.textContent=cancel?"已取消等待":"自动等待已结束，原消息已保留。";return;
+    closed=true;clearTimeout(timer);setPortraitState(row,"idle");bubble.textContent=cancel?"已停止回复。":"这次没收到回复，原消息已保留。";return;
    }
    schedule(data.result?.nextAt);
   }catch{if(current())schedule()}finally{stop.disabled=false}
@@ -5740,8 +5740,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
   const cloudflareQuota=e?.code==="QUOTA"&&requestModel?.startsWith("@cf/")&&fixedPersonalCatalogKind(S.savedProviders[requestProvider])==="cloudflare";
    const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?(requestProvider==="site-gemini"&&e?.code==="GEMINI_PRECONDITION"?humanError(e):"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
- const autoVisionUnavailable=automaticTurn&&nativeAnalysis&&["SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN"].includes(e?.code);
- const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":autoVisionUnavailable?(/^(识图|附件分析)未完成/.test(e.message)?e.message:"暂未收到识图回复，原图和消息已保留。"):automaticTurn&&e?.code==="FREE_FALLBACK_FAILED"?nativeAnalysis||attached.length?chatRetainedError(humanError(e),retained):"免费线路暂不可用，原消息已保留。":cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
+ const autoReplyUnavailable=automaticTurn&&!isImageMessage&&!workTurn&&["SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN","AUTH","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY","ACCESS","CAPACITY","MODEL_RETIRED","MODEL_UNAVAILABLE"].includes(e?.code);
+ const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":autoReplyUnavailable?(nativeAnalysis||attached.length?"这次没收到回复，原消息和附件已保留。":"这次没收到回复，原消息已保留。"):cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
   bubble.append(status);if(cloudflareQuota)status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);else if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
