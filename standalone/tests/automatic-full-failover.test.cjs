@@ -45,6 +45,27 @@ test('vision failover leaves time for another route after an ambiguous quota err
  assert.equal(result.content,'识图完成');assert.deepEqual(output,['识图完成']);
  assert.deepEqual(attempts,routes.map(x=>x.model));
 });
+test('a repeatedly failing sole named vision route runs after the generic free router',()=>{
+ const order=new Function(part(w,'function visionAttemptRoutes(','async function autoFreeAttachmentReply(')+';return visionAttemptRoutes')();
+ const now=Date.now(),model='vendor/unhealthy:free';
+ const plan={visionOnly:true,candidates:[model,'openrouter/free'],parts:[{type:'image_url'}]};
+ const state=new Map([['vision:'+model,{cool_until:now-1,failures:3}]]);
+ assert.deepEqual(order(plan,state,now,()=>0).map(route=>route.model),['openrouter/free',model]);
+});
+test('an empty vision stream loses priority for the next request without placing a shared hold',async()=>{
+ const calls=[],pool=new Map(),routes=['vendor/first:free','vendor/second:free'];
+ const run=new Function('freeRouteStates','callExternal','chatOutputBudget','freeRouteRecover','freeRouteFailure',
+  part(w,'const visionRoutePerformance=','function legacyQueryPrompt')+';return autoFreeAttachmentReply')(
+  async()=>pool,async(_provider,model)=>{
+   calls.push(model);
+   if(model===routes[0])throw Object.assign(Error('empty successful HTTP stream'),{code:'UPSTREAM_EMPTY'});
+   return {content:'complete'};
+  },()=>512,async()=>{},async()=>assert.fail('an empty response is not a shared hold'));
+ const plan={visionOnly:true,candidates:routes,parts:[{type:'image_url'}]},messages=[{role:'user',body:'识图'}];
+ assert.equal((await run({},plan,messages,'standard',null,()=>45000)).content,'complete');
+ assert.equal((await run({},plan,messages,'standard',null,()=>45000)).content,'complete');
+ assert.deepEqual(calls,[routes[0],routes[1],routes[1]]);
+});
 function textRoute(routes,fetch,buildGroq){
  const source=part(w,'const SITE_AUTO_TEXT=','/* Reuse the site');
  return new Function('chatProviderHistory','freeRouteStates','freeSources','automaticFreeSources','chatOutputBudget','groqRequestPlan','groqTotalBudget','groqReasoning','fetch','freeRouteFailure','freeRouteRecover','verifiedTokenUsage','measuredUsageBilling','confirmedWebSearch','truncate','CHAT_REPLY_CHARS','replyWasLimited','readChatCompletionStream',source+
