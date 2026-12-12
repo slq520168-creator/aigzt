@@ -4,7 +4,8 @@ const w=fs.readFileSync("standalone/worker.js","utf8"),c=fs.readFileSync("standa
 function cut(s,a,b){let pos=s.indexOf(a),end=s.indexOf(b,pos+1);assert.ok(pos>=0&&end>pos);return s.slice(pos,end)}
 function fixture(){
  const db=new DatabaseSync(":memory:");
- db.exec(`CREATE TABLE imai_request_receipts(user_id TEXT,request_id TEXT,fingerprint TEXT,state TEXT,result_json TEXT,created_at INTEGER,PRIMARY KEY(user_id,request_id));
+ db.exec(`CREATE TABLE free_provider_state(provider TEXT PRIMARY KEY,last_status INTEGER,updated_at INTEGER);
+ CREATE TABLE imai_request_receipts(user_id TEXT,request_id TEXT,fingerprint TEXT,state TEXT,result_json TEXT,created_at INTEGER,PRIMARY KEY(user_id,request_id));
  CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,role TEXT,body TEXT,model TEXT,created_at INTEGER,usage_json TEXT);
  CREATE TABLE users(id TEXT,email TEXT);CREATE TABLE sessions(user_id TEXT,expires_at INTEGER);
  CREATE TABLE chats(id TEXT,user_id TEXT,provider TEXT,model TEXT,updated_at INTEGER);
@@ -48,4 +49,15 @@ test("both drawing buttons preserve ordered image references, and new jobs prefe
  const stages=new Function(cut(w,"const AUTO_EDIT_STAGES=","function imageSpaceNextAfterQuota(")+"return imageStages")();
  assert.deepEqual(stages({v:14,agnesBackup:true,agnesFirst:true,editFallback:true,refs:[id,second]}),["agnes-image","qwen-edit"]);
  assert.match(c,/drawFromReply\(event.currentTarget/);assert.match(c,/drawFromReply\(row,drawPrompt\)/);
+});
+
+test("edit delivery survives a lost first response without sharing between owners",async()=>{
+ const cache=new Map(),api=new Function("caches","sha","downloadImage","transientImageUrl","response","AGNES_IMAGE_MODEL",cut(w,"async function editCacheKey(","// Only a database operator")+"return {rememberEdit,recoverEdit}")(
+  {default:{put:(k,v)=>cache.set(k,v),match:k=>cache.get(k)}},async s=>s,
+  async r=>({a:await r.text(),mime:r.headers.get("content-type")}),a=>a,x=>x,"agnes-image-2.5-flash");
+ const env={KEY_ENCRYPTION_SECRET:"test"},job={user_id:"one",id:"same"};
+ await api.rememberEdit(env,job,"bytes","image/png");
+ assert.equal((await api.recoverEdit(env,{...job,user_id:"two"})),null);
+ assert.equal((await api.recoverEdit(env,job)).image,"bytes");
+ assert.equal(cache.size,1);
 });
