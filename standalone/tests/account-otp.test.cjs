@@ -149,3 +149,23 @@ test("verification errors distinguish invalid proofs, throttling, mail failure a
   assert.equal(result.headers.get("retry-after"),status===429?"32":null);
  }
 });
+
+test("failed logins back off only for the same account and network, without sending mail",async()=>{
+ const {call,register,db,calls,env}=fixture();
+ db.exec(read("migrations/20261213-login-failure-backoff.sql"));
+ assert.equal((await register()).status,201);
+ const alt=(address,pass,ip)=>worker.fetch(new Request("https://aigzt.example.invalid/api/login",{
+  method:"POST",headers:{origin:"https://aigzt.example.invalid","content-type":"application/json","cf-connecting-ip":ip},
+  body:JSON.stringify({email:address,password:pass})
+ }),env);
+ const mark=calls.length;
+ for(let i=0;i<6;i++)assert.equal((await call("login",{email:example,password:"incorrect-password"})).status,401);
+ let r=await call("login",{email:example,password});
+ assert.equal(r.status,429);assert.ok(Number(r.headers.get("retry-after"))>0);
+ assert.equal((await alt(example,password,"192.0.2.5")).status,200);
+ assert.equal((await call("login",{email:"different@example.invalid",password})).status,401);
+ assert.equal(calls.length,mark);
+ assert.equal(db.prepare("SELECT COUNT(*) n FROM login_failure_backoff WHERE fingerprint LIKE '%@%'").get().n,0);
+ db.exec("UPDATE login_failure_backoff SET expires_at=1");
+ assert.equal((await call("login",{email:example,password})).status,200);
+});
