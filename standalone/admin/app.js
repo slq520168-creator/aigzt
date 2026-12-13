@@ -40,17 +40,26 @@ async function load(path,result,active){
  try{const data=await api(path);if(n!==turn||view!==active)return null;note();return data;}
  catch(e){if(n===turn&&view===active)note(e.message,true);return null;}
 }
+function statsDates(form,days){
+ const now=Date.now()+8*60*60*1000,iso=t=>new Date(t).toISOString().slice(0,10);
+ const last=iso(now),first=iso(now-(days-1)*86400000);
+ field(form,"input","first","开始日期",{type:"date",value:first,max:last,required:true});
+ field(form,"input","last","结束日期",{type:"date",value:last,max:last,required:true});
+ return new URLSearchParams({range:"custom",first,last});
+}
 function overview(){
- const panel=make("div"),h=["范围","调用","成功","失败","Token","Token 未知次数","已知费用","费用未知次数"];
- filters(surface,f=>{field(f,"select","range","统计期",[["today","今日"],["yesterday","昨日"],["7","近 7 天"],["30","近 30 天"],["week","本周"],["month","本月"],["all","累计"],["custom","自定义"]]);dateFields(f);},query);
- surface.append(panel);void query(new URLSearchParams());
+ const panel=make("div"),h=["日期","调用","成功","失败","Token","Token 未知次数","已知费用","费用未知次数"];
+ let initial;
+ filters(surface,f=>{initial=statsDates(f,7);},query);
+ surface.append(panel);void query(initial);
  async function query(q){
+  q.set("range","custom");q.set("daily","1");
   const j=await load("overview?"+q,panel,"overview");if(!j)return;
   if(j.cachedAt)panel.append(make("p","统计缓存时间："+time(j.cachedAt)));
-  table(panel,"用户与访问",["项目","数值"],[["累计注册",j.users.total],["今日新增",j.users.registeredToday],["所选期有可计量模型调用的用户",j.users.modelActive],["近5分钟访问设备（观测值）",j.users.online],["所选期页面访问",j.visits.total],["所选期独立浏览器",j.visits.unique]]);
+  table(panel,"用户与访问",["项目","数值"],[["累计注册",j.users.total],["所选期有可计量模型调用的用户",j.users.modelActive],["近5分钟访问设备（观测值）",j.users.online],["所选期页面访问",j.visits.total],["所选期独立浏览器",j.visits.unique]]);
   for(const [key,label] of [["sources","访问来源"],["countries","国家"],["regions","地区"],["devices","设备"],["traffic","流量分类"]])if(Array.isArray(j.visits[key]))table(panel,label,["分类","页面访问"],j.visits[key].map(x=>[x.value,x.count]));
   if(j.visits.coveragePartial)panel.append(make("p","历史访问仅含实际开始采集及保留期内的数据。"));
-  table(panel,"模型用量",h,[["today","今日"],["week","本周"],["month","本月"],["all","累计"],["selected","所选期"]].map(([key,label])=>{const v=j.usage[key];return [label,v.calls,v.succeeded,v.failed,v.tokens,v.tokenUnknown,v.costUsd==null?null:usd.format(v.costUsd),v.costUnknown];}));
+  table(panel,"模型用量（北京时间）",h,j.daily.map(v=>[v.date,v.calls,v.succeeded,v.failed,v.tokens,v.tokenUnknown,v.costUsd==null?null:usd.format(v.costUsd),v.costUnknown]));
   table(panel,"已记录的工作任务",["总数","执行中","已完成","失败","暂停"],[[j.tasks.total,j.tasks.running,j.tasks.completed,j.tasks.failed,j.tasks.paused]]);
   const desc=make("p","时间：北京时间。用量和费用只展示现有记录；未计量不当成零。");desc.className="muted";panel.append(desc);
  }
@@ -114,13 +123,14 @@ function audit(){
 }
 function usage(){
  const panel=make("div"),modes=[["","全部"],["auto","自动"],["free","自由"],["personal","个人"],["work","工作"],["shared","共享"],["voice-asr","语音识别"],["voice-tts","语音合成"]];
+ let initial;
  filters(surface,f=>{
-  field(f,"select","range","统计期",[["today","今日"],["yesterday","昨日"],["7","近 7 天"],["30","近 30 天"],["month","本月"],["all","累计"],["custom","自定义"]]);
-  field(f,"select","mode","模式",modes);dateFields(f);
- },query);surface.append(panel);void query(new URLSearchParams());
+  initial=statsDates(f,7);field(f,"select","mode","模式",modes);
+ },query);surface.append(panel);void query(initial);
  async function query(q,page=1){
-  q=new URLSearchParams(q);q.set("page",String(page));
+  q=new URLSearchParams(q);q.set("range","custom");q.set("page",String(page));
   const j=await load("usage?"+q,panel,"usage");if(!j)return;
+  panel.append(make("p","统计日期（北京时间）："+q.get("first")+" 至 "+q.get("last")));
   const exports=make("div");exports.className="pager";
   for(const [format,label] of [["csv","导出 CSV"],["xlsx","导出 Excel"]]){
    const download=make("a",label),params=new URLSearchParams(q);params.set("format",format);

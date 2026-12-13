@@ -10,7 +10,7 @@ async function fixture(opts={}){
  for(const f of ["20261128-daily-model-usage.sql","20261202-model-usage-receipts.sql","20261203-admin-roles.sql","20261203-admin-routing-controls.sql","20261203-admin-tool-overrides.sql","20261203-admin-visit-metrics.sql"])db.exec(fs.readFileSync(path.join(migrations,f),"utf8"));
  const assets=worker.replace("__ADMIN_HTML__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/index.html"),"utf8"))).replace("__ADMIN_CSS__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/style.css"),"utf8"))).replace("__ADMIN_JS__",JSON.stringify(fs.readFileSync(path.join(dirname,"admin/app.js"),"utf8")));
  const route=opts.built?(await import(require("node:url").pathToFileURL(opts.built).href)).default:
-  new Function(assets.replace("const HTML=__HTML__;","const HTML='chat';").replace("const CSS=__CSS__;","const CSS='';").replace("const CLIENT=__CLIENT__;","const CLIENT='';").replace("export default {","return {"))();
+  new Function(assets.replace("__LOCAL_MODEL_ASSETS__","{}").replace("const HTML=__HTML__;","const HTML='chat';").replace("const CSS=__CSS__;","const CSS='';").replace("const CLIENT=__CLIENT__;","const CLIENT='';").replace("export default {","return {"))();
  const DB={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:db.prepare(sql).run(...args)})}}}},batch:async stmts=>{db.exec("BEGIN");try{const out=[];for(const stmt of stmts)out.push(await stmt.run());db.exec("COMMIT");return out;}catch(e){db.exec("ROLLBACK");throw e}}};
  const env={DB,AIGZT_ADMIN_OWNER_ID:owner};
  for(const [id,mail] of [[owner,email],[staff,"staff@example.test"],[outsider,"ordinary@example.test"]])
@@ -227,4 +227,22 @@ test("owner sees the recent successful login even without a retained session; ex
   assert.doesNotMatch(JSON.stringify(j),/192\.0\.2\.5|fixture/);
   const disabled=await (await call(endpoint,1)).json();assert.equal(disabled.items[0].lastLoginAt,null);
  }finally{fs.rmSync(dir,{force:true,recursive:true});}
+});
+
+test("date table is bounded, grouped by Beijing day and preserves measured zero and unknown costs",async()=>{
+ const {call,db}=await fixture();
+ const args="range=custom&first=2026-12-02&last=2026-12-04&daily=1";
+ const put=db.prepare("INSERT INTO model_usage_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+ put.run("midnight",owner,"bj:2026-12-04","auto","free","auto","groq","model","short",'["chat"]',Date.parse("2026-12-03T16:00:00Z"),1,2,3,5,0);
+ assert.equal((await call("/api/admin/overview?"+args,3)).status,403);
+ assert.equal((await call("/api/admin/overview?range=all&daily=1",1)).status,400);
+ const res=await call("/api/admin/overview?"+args,2);
+ assert.equal(res.status,200);const j=await res.json();
+ assert.deepEqual(j.daily.map(x=>[x.date,x.calls,x.tokens,x.costUsd,x.costUnknown]),[
+  ["2026-12-04",1,5,0,0],["2026-12-03",2,19,.00005,1],["2026-12-02",0,null,null,0]
+ ]);
+ assert.equal(j.users.registeredToday,undefined);
+ const script=await (await call("/admin/app.js",1)).text();
+ assert.doesNotMatch(script,/今日|昨天|昨日|本周|本月/);
+ assert.match(script,/\["日期","调用"/);
 });
