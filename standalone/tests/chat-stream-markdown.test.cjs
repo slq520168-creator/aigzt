@@ -17,7 +17,9 @@ test("table waits for separator and incomplete rows are held",()=>{
 test("all text paths share the Markdown renderer and preserve existing nodes",()=>{
  assert.match(c,/updateAssistantText\(bubble,streamedContent\);/);
  assert.match(c,/updateAssistantText\(bubble,content,true\);/);
- assert.match(c,/updateAssistantText\(loadingBubble,result.reply,true\)/);
+ assert.match(c,/appendMessage\("assistant",result.reply/);
+ assert.match(c,/renderAssistantIncrement\(bubble,pending\)/);
+ assert.match(c,/state.rest=state.rest.slice\(split\+2\)/);
  assert.match(c,/syncAssistantChildren\(bubble,staged\)/);
  assert.doesNotMatch(c,/bubble\.textContent\+=pending/);
  assert.doesNotThrow(()=>new Function(c));

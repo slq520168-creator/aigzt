@@ -17,7 +17,7 @@ test('no implicit Google, paid route, PDF or history replay',async()=>{
  for(const body of [b,{...b,chatId:'old',geminiFreeConsent:'18plus-media-v2'},{...b,chatMode:'personal'}])await assert.rejects(run(null,{},body,msgs,imgs,'standard',()=>30000,null,err));
  await assert.rejects(run(null,{},b,msgs,[{type:'file'}],'standard',()=>30000,null,err));
  assert.equal(calls.length,0);
- await run(null,{},{...b,geminiFreeConsent:'18plus-media-v2'},msgs,imgs,'standard',()=>30000,null,err,'本轮');
+ await run(null,{},{...b,geminiFreeConsent:'18plus-media-v2',geminiFreeBackupConsent:true},msgs,imgs,'standard',()=>30000,null,err,'本轮');
  assert.deepEqual(calls[0].messages,[{role:'user',body:'本轮'}]);
 });
 test('terminal status contains no upstream diagnostic or retry prompt',()=>{

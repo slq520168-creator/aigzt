@@ -2489,6 +2489,33 @@ function wireAssistantDoubleCopy(bubble){
   if(!block)return;event.preventDefault();copy(block);
  });
 }
+const incrementalAssistantState=new WeakMap();
+function renderAssistantIncrement(bubble,incoming){
+ const row=bubble.closest(".message");
+ let state=incrementalAssistantState.get(bubble);
+ if(!state){
+  updateAssistantText(bubble,"");
+  const tail=node("div","chat-stream-tail");bubble.append(tail);
+  state={prefix:"",rest:"",tail,complex:!!row&&isImagePromptContext(messageQuestion(row))};
+  incrementalAssistantState.set(bubble,state);
+ }
+ state.rest+=incoming;
+ if(state.complex||/(?:~~~|```|提示词|\bprompts?\b)/i.test(state.rest)){
+  state.complex=true;updateAssistantText(bubble,state.prefix+state.rest);return;
+ }
+ const split=state.rest.lastIndexOf("\n\n");
+ if(split>=0){
+  const chunk=state.rest.slice(0,split+2);
+  const block=node("div");renderAssistantText(block,chunk);
+  state.tail.before(...block.childNodes);
+  state.prefix+=chunk;state.rest=state.rest.slice(split+2);
+ }
+ const rendered=streamingMarkdownPrefix(state.rest);
+ if(rendered!==state.rendered){
+  const staged=node("div");renderAssistantText(staged,rendered);syncAssistantChildren(state.tail,staged);
+  state.rendered=rendered;
+ }
+}
 function updateAssistantText(bubble,answer,complete=false){
  wireAssistantDoubleCopy(bubble);
  const text=complete?String(answer||""):streamingMarkdownPrefix(answer);
@@ -4449,6 +4476,22 @@ async function repairSavedImageAttachments(items,owner){
  return result;
 }
 
+async function uploadInSelectionOrder(files,concurrency,current,upload,accept,reject){
+ let next=0,visible=0;const settled=[];
+ async function consume(){
+  while(current()&&next<files.length){
+   const index=next++;
+   let outcome;try{outcome={file:await upload(files[index])}}catch(error){outcome={error}}
+   if(!current())return;
+   settled[index]=outcome;
+   while(current()&&settled[visible]){
+    const item=settled[visible++];
+    if(item.file)accept(item.file);else reject(item.error);
+   }
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(concurrency,files.length)},consume));
+}
 async function uploadSelected(files){
  if(!S.user){show("authDialog");return}
  if(S.uploading)return;
@@ -4457,14 +4500,10 @@ async function uploadSelected(files){
  const owner=S.user.id,view=chatOpenEpoch;const current=()=>S.user?.id===owner&&chatOpenEpoch===view;
  S.uploading=true;$("attachButton").disabled=true;flashError("");
  try{
- for(const file of files){
-  try{
-   if(!current())break;
-   const d=await uploadChatAttachment(file,current);
-   if(!current())break;
-   S.attachments.push(d);renderAttachments();
-  }catch(e){if(current())flashError("上传失败："+humanError(e))}
- }
+ const concurrency=S.composerMode==="image"?1:2;
+ await uploadInSelectionOrder(files,concurrency,current,file=>uploadChatAttachment(file,current),d=>{
+  S.attachments.push(d);renderAttachments();
+ },e=>flashError("上传失败："+humanError(e)));
  }finally{S.uploading=false;$("attachButton").disabled=false}
 }
 
@@ -5088,22 +5127,6 @@ async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000,stopSi
  throw Object.assign(Error(last==="pending"?"原任务仍在处理，已保留请求编号":"连接中断，原任务结果未确认"),{code:last==="pending"?"REQUEST_PENDING":"REQUEST_UNCERTAIN"});
 }
 
-async function animateCompletedReply(loading,bubble,reply,owner,stopSignal=null){
- const text=String(reply||"");if(!text||text.startsWith("[[aigzt:")||document.hidden||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){updateAssistantText(bubble,text,true);return}
- const chars=Array.from(text),start=performance.now(),duration=Math.min(2200,Math.max(250,chars.length*9)),viewport=$("conversation");
- for(;;){
-  if(!loading.isConnected||S.user?.id!==owner)return;
-  if(stopSignal?.aborted)break; // The whole reply is already saved; skip only the typing animation.
-  const fraction=Math.min(1,(performance.now()-start)/duration);
-  const nearBottom=viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<140;
-  updateAssistantText(bubble,chars.slice(0,Math.max(1,Math.floor(chars.length*fraction))).join(""),fraction===1);
-  if(nearBottom&&loading.dataset.readFromStart!=="1")viewport.scrollTop=viewport.scrollHeight;
-  if(fraction===1||document.hidden)break;
-  await new Promise(resolve=>setTimeout(resolve,40));
- }
- if(loading.isConnected&&S.user?.id===owner)updateAssistantText(bubble,text,true);
-}
-
 function explicitCodeDeliverable(text){
  const value=String(text||"").trim();
  if(!value)return false;
@@ -5631,20 +5654,21 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
       receivedStreamingText=true;
       streamedContent+=token;
      if(voiceTurn!==null)voiceStreamFeed(voiceTurn,streamedContent);
-     if(first){updateAssistantText(bubble,streamedContent);return}
+     if(first){if(workTurn)updateAssistantText(bubble,streamedContent);else renderAssistantIncrement(bubble,token);return}
      pending+=token;if(scheduled)return;scheduled=true;
      window.setTimeout(()=>{
       scheduled=false;if(!active||!loading.isConnected)return;
       if(!pending)return;
       
       const nearBottom=loading.dataset.readFromStart!=="1"&&viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<140;
-      updateAssistantText(bubble,streamedContent);pending="";
+      if(S.user?.id!==mediaOwner)return;
+      if(workTurn)updateAssistantText(bubble,streamedContent);else renderAssistantIncrement(bubble,pending);pending="";
       if(nearBottom)viewport.scrollTop=viewport.scrollHeight;
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
       mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent:true}:{}),freeFallback:false,outputImages:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
-    finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";}
+    finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
     submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
@@ -5666,7 +5690,6 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   if(submittedPayload?.deepWork&&loading.isConnected)clearWorkReceipt(mediaOwner,requestId);
   // A completed response never changes the user's selected model.
-  if(!nativeAnalysis&&!workTurn&&loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner,stopSignal)}
   if(loading.isConnected&&S.user?.id===mediaOwner){
    S.chatId=result.chatId;
    if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}

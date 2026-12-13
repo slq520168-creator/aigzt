@@ -16,21 +16,18 @@ function load(replies,eligible=[vision],start=100000){
  const relay=new Function(...Object.keys(deps),cut('function recoverableFreeRoute(','async function requireSiteZai(')+';return dedicatedBackup')(...Object.values(deps));
  return {calls,waits,run:(failure=tryLater,body=glMode,limit=10000)=>relay({}, {},body,history,parts,'standard',()=>start+limit-now,()=>{},failure,'本轮',2)};
 }
-test('after explicit 1305 an isolated free GLM vision request can recover with one background attempt, without changing the original request',async()=>{
- const t=load([{content:'已恢复'}]);assert.equal((await t.run({...tryLater,providerRetryAt:103000})).content,'已恢复');
- assert.deepEqual(t.waits,[3000]);assert.equal(t.calls.length,1);
- assert.deepEqual(t.calls[0].slice(0,4),['site-zai',model,'site-zai-key',history]);
- assert.equal(t.calls[0][10],parts);assert.equal(t.calls[0][11],7000);
- assert.equal(t.calls[0][13].recognitionImages,2);
+test('an explicit 1305 does not resubmit the same model',async()=>{
+ const t=load([]);await assert.rejects(t.run({...tryLater,providerRetryAt:103000}),{code:'FREE_FALLBACK_FAILED'});
+ assert.equal(t.calls.length,0);assert.deepEqual(t.waits,[]);
 });
 test('an already available isolated fallback wins without a second attempt',async()=>{
  const t=load([{content:'Gemini 接力'}]);
  assert.equal((await t.run(tryLater,{...glMode,chatId:undefined,geminiFreeConsent:'18plus-media-v2',geminiFreeBackupConsent:true})).content,'Gemini 接力');
  assert.equal(t.calls.length,1);assert.equal(t.calls[0][0],'gemini');assert.deepEqual(t.calls[0][3],[{role:'user',body:'本轮'}]);assert.deepEqual(t.waits,[]);
 });
-test('the Z.ai recovery works after Gemini fails, but never loops',async()=>{
- const t=load([tryLater,tryLater]);await assert.rejects(t.run({code:'GEMINI_PRECONDITION',upstreamStatus:400},{provider:'site-gemini',chatMode:'free'}),{code:'FREE_FALLBACK_FAILED'});
- assert.equal(t.calls.length,2);assert.ok(t.calls.every(c=>c[0]==='site-zai'&&c[10]===parts));assert.equal(t.waits.length,1);
+test('the Z.ai relay runs only once after Gemini fails',async()=>{
+ const t=load([tryLater]);await assert.rejects(t.run({code:'GEMINI_PRECONDITION',upstreamStatus:400},{provider:'site-gemini',chatMode:'free'}),{code:'FREE_FALLBACK_FAILED'});
+ assert.equal(t.calls.length,1);assert.equal(t.calls[0][0],'site-zai');assert.equal(t.calls[0][10],parts);assert.deepEqual(t.waits,[]);
 });
 test('unknown 429, quota, exhausted request window, unverified model or other mode do not trigger a retry',async()=>{
  for(const [failure,body,limit,verified] of [
