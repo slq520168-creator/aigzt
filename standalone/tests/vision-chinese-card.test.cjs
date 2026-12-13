@@ -151,7 +151,14 @@ test('original scene stays outside the draw payload, custom changes stay in thei
  const out=normalize(card(1,a,x)+'\n'+card(2,b,y),2,true);
  assert.ok(out.indexOf(a)<out.indexOf(x)&&out.indexOf(x)<out.indexOf(b)&&out.indexOf(b)<out.indexOf(y));
  assert.deepEqual([...out.matchAll(/image-prompt\n(.+)/g)].map(m=>draw(m[1])),[x,y].map(v=>'正向提示词：'+v));
- assert.equal(normalize(card(1,a,'黄伞'),1,true),null);
- assert.equal(normalize(card(1,a,x)+'\n'+card(2,'',y),2,true),null);
+ assert.match(normalize(card(1,a,'黄伞'),1,true),/红伞。[^]*image-prompt\n黄伞/);
+ assert.ok(normalize(card(1,a,x)+'\n'+card(2,'',y),2,true).includes(y));
  assert.equal(normalize(JSON.stringify({图片内容:a,prompt:x}),1,true),normalize(card(1,a,x),1,true));
+});
+test('completed live recognition without a separate label does not trigger provider retries',()=>{
+ const normalize=helper(),scene='白色外套的人站在木门前，右手举着红伞，侧面光照亮伞柄。';
+ for(const raw of [scene,'图片内容：'+scene,'~~~image-prompt\n'+scene+'\n~~~','图片内容：'+scene+'\n正向提示词：红伞']){
+  assert.equal(normalize(raw,1,true),'```image-prompt\n'+scene+'\n```');
+ }
+ assert.equal(normalize(scene,2,true),null);
 });

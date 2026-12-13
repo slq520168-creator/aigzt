@@ -78,3 +78,33 @@ test("Qwen queue consumes only the matching task and keeps successful gallery ou
  assert.equal((await read({success:false,output:{error:"GPU quota exceeded"}})).httpStatus,429);
  assert.equal((await read({success:false,output:{error:"Invalid input"}})).httpStatus,422);
 });
+test('an overdue vision receipt competes safely with cron and never replays a completed image',async()=>{
+ const f=fixture(); f.err.visionTurn=true;f.b.attachments=['image'];
+ const row=await f.queue(),tasks=[];
+ const status=new Function('requireUser','ensureStabilitySchema','dbGet','response','publicAutoWait','resumeAutomatic',
+ cut(w,'async function chatReceiptStatus(','function githubRateDetails(')+'return chatReceiptStatus')(
+ ()=>{},async()=>{},(_db,sql,...args)=>f.db.prepare(sql).get(...args),v=>v,
+ new Function(cut(w,'function publicAutoWait(','async function enqueueAutomatic(')+'return publicAutoWait')(),f.api.resumeAutomatic);
+ const read=()=>status(f.env,{id:'u'},'r',{waitUntil:t=>tasks.push(t)});
+ assert.equal((await read()).state,'queued');
+ assert.equal(tasks.length,1);
+ await Promise.all([...tasks,f.api.resumeAutomatic(f.env,row)]);
+ assert.equal((await read()).state,'complete');assert.equal(f.calls(),1);
+});
+test('exhausted background image routes keep the turn retryable instead of requeueing forever',async()=>{
+ const f=fixture(); f.err.visionTurn=true;f.b.attachments=['image'];
+ const row=await f.queue();
+ const resume=new Function('dbRun','dbGet','chat','autoQueueable',cut(w,'async function resumeAutomatic(','async function streetVisionFixture(')+'return resumeAutomatic')(
+ (_db,sql,...args)=>({meta:f.db.prepare(sql).run(...args)}),(_db,sql,...args)=>f.db.prepare(sql).get(...args),async()=>{throw f.err},f.api.autoQueueable);
+ await resume(f.env,row);
+ const after=f.db.prepare('SELECT state,result_json FROM imai_request_receipts').get();
+ assert.equal(after.state,'retryable');assert.equal(JSON.parse(after.result_json).userMessageId,'m');
+});
+test('expired queue access stops the waiting indicator without attempting a second request',async()=>{
+ let timer,portrait;
+ const bubble={replaceChildren(){}},row={isConnected:true,querySelector:()=>bubble};
+ const show=new Function('node','setPortraitState','S','document','api','setTimeout','clearTimeout',cut(c,'function showQueuedReply(','function appendStoredChatMessage(')+'return showQueuedReply')(
+ ()=>({}),(_,v)=>portrait=v,{user:{id:'u'},chatId:'c'},{hidden:false},async()=>{throw {httpStatus:401}},fn=>{timer=fn},()=>{timer=null});
+ show({requestId:'r',chatId:'c'},row,'u');timer();await Promise.resolve();
+ assert.equal(portrait,'idle');assert.equal(timer,null);assert.match(bubble.textContent,/登录/);
+});

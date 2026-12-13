@@ -3649,7 +3649,13 @@ function showQueuedReply(result,row,owner){
     closed=true;clearTimeout(timer);setPortraitState(row,"idle");bubble.textContent=cancel?"已停止回复。":"这次没收到回复，原消息已保留。";return;
    }
    schedule(data.result?.nextAt);
-  }catch{if(current())schedule()}finally{stop.disabled=false}
+  }catch(error){
+   if(!current())return;
+   if([400,401,403,404,410].includes(error.httpStatus)){
+    closed=true;clearTimeout(timer);setPortraitState(row,"idle");
+    bubble.textContent=error.httpStatus===401?"登录已过期，请重新登录后查看回复。":"暂时无法读取回复，原消息已保留。";
+   }else schedule();
+  }finally{stop.disabled=false}
  }
  stop.onclick=()=>void check(true);
  schedule(result.nextAt);
