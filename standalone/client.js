@@ -1078,6 +1078,17 @@ function renderHistory(){
  if(scroller.scrollTop!==top)scroller.scrollTop=top;
  if(historyActionAnchor)positionHistoryActions();
 }
+// A normal follow-up already carries the server chat id, model and timestamp.
+function applyChatReceipt(result){
+ if(!result?.assistantMessageId||result.replayed||!Number.isFinite(result.createdAt)||!result.provider||!result.model||
+    historyLoading||historyScope!==chatHistoryScope()||S.archivedView||S.activeProjectId||S.chatId!==result.chatId)return false;
+ const row=S.chats.find(r=>r.id===result.chatId);
+ if(!row||row.archived_at||row.updated_at>result.createdAt)return false;
+ Object.assign(row,{updated_at:result.createdAt,provider:result.provider,model:result.model});
+ S.chats.sort((a,b)=>b.pinned_at-a.pinned_at||b.updated_at-a.updated_at||String(b.id).localeCompare(String(a.id)));
+ renderHistory();
+ return true;
+}
 async function fetchChats(){
  const seq=++chatFetchSerial,scope=chatHistoryScope(),sameScope=historyScope===scope;
  const recent=!S.archivedView&&!S.activeProjectId;
@@ -5671,7 +5682,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if(voiceStream?.turn===voiceTurn){if(voiceStream.failed){voiceReady();sayStatus("回答已保存，点击播放回答或继续说话")}else voiceStreamFeed(voiceTurn,result.reply,true)}
    else if(!voiceSpeak(result.reply,$("voiceReplay"),true)){voiceReady();sayStatus("本设备无法自动播报，可点击播放回答重试")}
   }
-  void fetchChats();
+  if(!applyChatReceipt(result))void fetchChats();
  }catch(e){
    if(S.user?.id!==mediaOwner||!loading.isConnected)return;
    if(isImageMessage&&imageStopRequested){showImageStopped(loadingBubble,"已停止等待，服务器状态未确认");return}
