@@ -2644,7 +2644,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   const alternateBudget=reserveCount?remaining-reserve:remaining;
   const totalMs=Math.min(taskPolicy?.workModel?(isAuto?18000:45000):streaming?Math.max(source.ms,replyLevel==="long"?65000:35000):isAuto?(taskPolicy?Math.max(source.ms,taskPolicy.routeMs||9000):source.ms):source.ms,alternateBudget);
   const totalTimer=setTimeout(()=>controller.abort(),totalMs);
-  const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?25000:isAuto&&remainingRoutes?8000:15000);
+  const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?30000:20000);
   const firstTimer=isAuto&&streaming?setTimeout(()=>controller.abort(),firstMs):null;
   const clearFirst=()=>{if(firstTimer!==null)clearTimeout(firstTimer)};
   try{
@@ -2669,16 +2669,17 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
     errors.push(source.id+" HTTP "+status);void res.body?.cancel().catch(()=>{});continue;
    }
    if(streaming){
-    const result=await readChatCompletionStream(res,source.model,token=>{if(!visible&&token.trim()){visible=true;clearFirst()}if(visible&&!isAuto)onDelta?.(token)},source.id,isAuto);
+    const result=await readChatCompletionStream(res,source.model,token=>{if(!visible&&token.trim()){visible=true;clearFirst()}if(visible)onDelta?.(token)},source.id,isAuto&&typeof onDelta!=="function");
     attemptResult={...result,actualModel:source.id+"/"+String(result.actualModel||source.model).slice(0,90),source:source.id};
-    if(isAuto&&(result.interrupted||!String(result.content||"").trim()||taskPolicy?.validate&&!taskPolicy.validate(result.content,result.incomplete))){
+    if(visible&&typeof onDelta==="function"&&result.interrupted)return {...attemptResult,incomplete:true};
+     if(isAuto&&(result.interrupted||!String(result.content||"").trim()||taskPolicy?.validate&&!taskPolicy.validate(result.content,result.incomplete))){
      attemptResult.failed=true;
      if(result.interrupted||!String(result.content||"").trim())transient=true;
      await freeRouteFailure(env,routeKey,502,sourceState,res.headers);
      continue;
     }
     if(!result.incomplete)await freeRouteRecover(env,routeKey,sourceState);
-    if(isAuto)onDelta?.(result.content);
+    if(!visible)onDelta?.(result.content);
     return attemptResult;
    }
   let out;
@@ -2714,7 +2715,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
    const failureHeaders=error?.retrySeconds?{get:name=>name==="retry-after"?String(error.retrySeconds):res?.headers?.get(name)}:res?.headers;
    if(!accountLimited&&![400,413,415,422].includes(upstreamStatus))await freeRouteFailure(env,routeKey,upstreamStatus|| (controller.signal.aborted?503:502),sourceState,failureHeaders);
    // Tentative automatic output was never delivered, so another bounded attempt may take over.
-   if(chatFailover&&(isAuto||!visible)){if(!upstreamStatus||upstreamStatus===429||upstreamStatus>=500)transient=true;errors.push(source.id+" 上游未完整回复");continue}
+   if(chatFailover&&(!visible||isAuto&&typeof onDelta!=="function")){if(!upstreamStatus||upstreamStatus===429||upstreamStatus>=500)transient=true;errors.push(source.id+" 上游未完整回复");continue}
    throw error;
   }finally{clearFirst();clearTimeout(totalTimer);if(!visible&&controller.signal.aborted)try{void res?.body?.cancel().catch(()=>{})}catch{}if(recordAttempt)await recordAttempt(source.id,source.model,attemptStarted,attemptResult||((attemptUsage||attemptCost!==null||attemptSearch)?{actualModel:source.model,usage:attemptUsage,costUsd:attemptCost,webSearch:attemptSearch,failed:true}:null));}
  }
@@ -4515,9 +4516,9 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    const reserve=backup?Math.min(18000,Math.floor(remaining()/3)):0;
    const poolTime=()=>remaining()-reserve;
    try{
-   result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,null,poolTime,recordQuota,recordAttempt,!backup):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,poolTime(),false,replyLevel,false,true,true,null,recordQuota,null,null,recordAttempt,SITE_AUTO_TEXT);
+   result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,null,poolTime,recordQuota,recordAttempt,!backup):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,poolTime(),false,replyLevel,false,true,true,forward,recordQuota,null,null,recordAttempt,SITE_AUTO_TEXT);
    }catch(failure){
-    if(!backup||remaining()<2500||!["MODEL_COOLDOWN","FREE_FALLBACK_FAILED"].includes(failure.code))throw failure;
+    if(emitted||!backup||remaining()<2500||!["MODEL_COOLDOWN","FREE_FALLBACK_FAILED"].includes(failure.code))throw failure;
     const state=await readSiteGeminiState(env);
     if(state?.cool_until>Date.now()||!await adminRoutingAllowed(env,"model","site-gemini:"+SITE_GEMINI_MODEL))throw failure;
     try{
