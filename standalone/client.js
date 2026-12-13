@@ -2129,12 +2129,18 @@ function normalizePromptSections(lines,imageContext=false){
     }
    }
    const payload=body.join("\n").trim();
+   if(label.negative&&imageContext){i=j-1;continue}
    out.push("**"+label.label+"**");
    wrap(payload,label.negative,!label.generic||imageContext||looksLikeImagePrompt(payload));
    i=j-1;continue;
   }
   if(f){
    const end=closeAt(i+1,f),body=lines.slice(i+1,end).join("\n");
+   if(/^image-prompt$/i.test(f[2])){
+    const subject=imageDrawingPayload(body).replace(/^正向提示词：/,"");
+    if(subject)wrap(subject,false,true);
+    i=end;continue;
+   }
    const prev=lines.slice(0,i).reverse().find(x=>x.trim())||"";
    const neg=negativeLine(prev)||negativeLine(body);
    if(isText(f[2])&&!neg&&!body.split("\n").some(line=>imagePromptLabel(line))&&(pastedImagePrompt(body)||imageContext&&/^(?:prompt|imageprompt|positive-prompt)$/i.test(f[2]))){
@@ -2163,20 +2169,10 @@ function imagePromptPayload(value){
  return (started?positive.join("\n"):text).trim();
 }
 function imageDrawingPayload(value){
- const positive=imagePromptPayload(value);
- if(!positive)return "";
- const lines=String(value||"").split(/\r?\n/);
- const start=lines.findIndex(line=>imagePromptLabel(line)?.negative);
- const negative=[];
- if(start>=0){
-  negative.push(imagePromptLabel(lines[start]).body);
-  for(const line of lines.slice(start+1)){
-   if(promptSectionBoundary(line)||/^\s*(?:\x60{3,}|~{3,})/.test(line))break;
-   negative.push(line);
-  }
- }
- const exclusions=negative.join("\n").trim();
- return "正向提示词："+positive+(exclusions?"\n负面提示词："+exclusions:"");
+ // Strip exclusions from older cards too. Keep the marker for the existing text-to-image route.
+ const subject=String(value||"").split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i,1)[0].replace(/[\s*#>-]+$/,"");
+ const positive=imagePromptPayload(subject).replace(/^(?:图片主题|画面主题|主题)\s*[:：]\s*/,"").trim();
+ return positive?"正向提示词："+positive:"";
 }
 function isDirectVideoRequest(value){
  const p=String(value||"").trim();
@@ -4174,7 +4170,7 @@ function setModel(row){
  if(row.provider==="replicate"){chooseReplicateImage();return}
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
  if(!quickModelRouteSelectable(route))return;
- if(unavailableChatModel(route,row.id)){flashError("此模型当前不可调用，请选择其他模型");return}
+ if(unavailableChatModel(route,row.id)?.code==="MODEL_RETIRED"){flashError("该模型已下线");return}
  if(row.type!=="text"&&!(row.type==="image"&&(row.availableWith==="openrouter-key"||row.custom)&&row.outputImages)){
   if(row.type==="audio")return;
   freeModeChoosing=false;hide("modelDialog");
@@ -5627,7 +5623,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   if(submittedPayload?.deepWork&&loading.isConnected)clearWorkReceipt(mediaOwner,requestId);
   // A completed response never changes the user's selected model.
-  if(!workTurn&&loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner,stopSignal)}
+  if(!nativeAnalysis&&!workTurn&&loading.isConnected&&submittedMode==="text"&&!result.mediaMode&&!/^\[\[aigzt:video-job:/.test(result.reply||"")&&!receivedStreamingText&&!result.images?.length){setPortraitState(loading,"speaking");await animateCompletedReply(loading,loadingBubble,result.reply,mediaOwner,stopSignal)}
   if(loading.isConnected&&S.user?.id===mediaOwner){
    S.chatId=result.chatId;
    if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}
@@ -5847,10 +5843,8 @@ function unavailableChatModel(provider,model){
   if(entry.until>Date.now())return entry;
   unavailableChatModels.delete(chatModelKey(provider,model));return null;
  }
- // Cloudflare can reject a model/task without retiring it. Keep manual selection available.
- if(entry.code==="MODEL_UNAVAILABLE"&&fixedPersonalCatalogKind(S.savedProviders?.[provider])==="cloudflare")return null;
- if(entry.code!=="MODEL_RETIRED"&&Date.now()-entry.at>=15*60000){unavailableChatModels.delete(chatModelKey(provider,model));return null}
- return entry;
+ // A past per-request error must not lock the picker for fifteen minutes.
+ return entry.code==="MODEL_RETIRED"?entry:null;
 }
 let catalogRefreshAt=0,catalogRefreshPromise=null;
 const providerCatalogRefresh=new Map();

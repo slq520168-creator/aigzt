@@ -11,18 +11,22 @@ test('Chinese label variants become one canonical card per original image, witho
  const normalize=helper(),answer=normalize(first+'\n\n'+second,2);
  assert.ok(answer);
  assert.equal(answer.match(/image-prompt/g).length,2);
- assert.match(answer,/图片内容：\*\* 短发人物站在浅灰墙前。/);
- assert.match(answer,/中文正向提示词：短发人物，浅灰背景，柔和正面光。\n负面提示词：不增加首饰，不加水印。/);
- assert.match(answer,/图片内容：\*\* 桌上放着红色方块。/);
+ assert.match(answer,/短发人物，浅灰背景，柔和正面光/);
+ assert.match(answer,/木桌上的红色方块，柔光/);
+ assert.doesNotMatch(answer,/负面|水印|正向|图片内容|不增加/);
  assert.equal(normalize(first,2),null);
  const a=c.indexOf('function imagePromptLabel('),b=c.indexOf('function isDirectVideoRequest(',a);
  const draw=new Function(c.slice(a,b)+'return imageDrawingPayload;')();
  const block=answer.split('image-prompt\n')[1].split('\x60\x60\x60')[0];
- assert.equal(draw(block),'正向提示词：短发人物，浅灰背景，柔和正面光。\n负面提示词：不增加首饰，不加水印。');
+ assert.equal(draw(block),'正向提示词：短发人物，浅灰背景，柔和正面光。');
 });
-test('English prose, English-only prompts and missing fields are not accepted as a usable card',()=>{
+test('accept native Chinese descriptions without mandatory labels or exclusions',()=>{
  const normalize=helper();
- for(const content of ['The image is a screenshot from Kuaishou.','图片内容：白衣人物。\n正向提示词：portrait in soft light\n负面提示词：watermark', '图片内容：白衣人物。\n正向提示词：白衣人物。','图片内容：白衣人物。\n正向提示词：简洁构图。\n负面提示词：'])assert.equal(normalize(content,1),null);
+ for(const s of ['白衣人物。','图片内容：白衣人物。\n正向提示词：portrait in soft light\n负面提示词：watermark','图片主题：白衣人物。','正向提示词：白衣人物。\n负面提示词：'])assert.match(normalize(s,1),/image-prompt\n白衣人物。/);
+ assert.equal(normalize('Only English text',1),null);
+ assert.equal(normalize('负面提示词：水印',1),null);
+ const fence='\x60\x60\x60';
+ assert.equal(normalize([fence+'image-prompt','白衣人物',fence,fence+'image-prompt','小树',fence].join('\n'),2).match(/image-prompt/g).length,2);
 });
 test('free failover treats nonconforming recognition as request-specific and does not cool or ban the model',()=>{
  const src=w.slice(w.indexOf('async function autoFreeAttachmentReply('),w.indexOf('function legacyQueryPrompt('));

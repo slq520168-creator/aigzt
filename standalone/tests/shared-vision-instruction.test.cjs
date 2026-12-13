@@ -31,9 +31,9 @@ test("the same default image prompt reaches automatic, free and personal chat; m
   assert.equal(recognitionImages,2);
   assert.equal(originalMessages.length,1);
   assert.ok(originalMessages[0].body.endsWith(prompt));
-  assert.match(prompt??"",/「图片内容」.*一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
-  assert.match(prompt,/服装颜色与具体版型、两侧手臂各自的姿态、拍摄距离、取景裁切、顶部留白/);
-  assert.match(prompt,/正文不出现平台名、截图、界面、图标、屏幕文字及其数字/);
+  assert.match(prompt,/按附件顺序.*一个 image-prompt.*画面主题/,provider);
+  assert.match(prompt,/主体.*相对位置.*服装颜色与具体版型、两侧手臂各自的姿态.*取景范围/);
+  assert.match(prompt,/忽略外围平台界面/);assert.doesNotMatch(prompt,/负面|反向提示词/);
   assert.doesNotMatch(prompt??"",/English Prompt|Negative Prompt|推荐比例/,provider);
   assert.match(originalMessages.at(-1).body,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/,provider);
   if(provider==="site-gemini"){assert.ok(thisTurn.includes(prompt));assert.match(thisTurn,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/);assert.doesNotMatch(thisTurn,/ORIGINAL TURN/);}
@@ -41,7 +41,7 @@ test("the same default image prompt reaches automatic, free and personal chat; m
 });
 test("a bare recognition command keeps the description and screenshot rules",()=>{
  const result=simulate("site-gemini","gemini-3.5-flash-lite","识图",[image]);
- assert.match(result.thisTurn,/图片内容[\s\S]*用户明确要求复刻界面或保留指定元素时按要求/);
+ assert.match(result.thisTurn,/画面主题.*若界面本身是识别对象/);
  assert.ok(result.thisTurn.startsWith("识图"));
 });
 test("explicit photo questions, PDF and mixed attachments are not forced into prompt-writing",()=>{
@@ -56,7 +56,7 @@ test("explicit image prompt requests retain the existing Markdown contract",()=>
  const result=simulate("site-gemini","gemini-3.5-flash-lite","请写图中背景的提示词",[image]);
  assert.match(result.originalMessages[0].body,/image-prompt/);
  assert.ok(result.thisTurn.includes(result.originalMessages[0].body));
- assert.match(result.thisTurn,/默认中文.*一个 image-prompt 围栏.*正向正文和负面词默认一起输出.*只有用户明确要求英文时才提供英文/);
+ assert.match(result.thisTurn,/默认中文.*一个 image-prompt.*主体/);assert.doesNotMatch(result.thisTurn,/负面|反向提示词/);
  assert.doesNotMatch(result.thisTurn,/English Prompt|Negative Prompt|推荐比例/);
  assert.equal(result.thisTurn.split("image-prompt").length,2);
 });

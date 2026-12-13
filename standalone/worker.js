@@ -14,8 +14,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.332-chinese-vision-card";
-const ASSET_VERSION="820-chat-provider-limits";
+const VERSION="aigzt-cf-5.333-vision-subject";
+const ASSET_VERSION="821-vision-subject";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -410,25 +410,38 @@ function attachNativeChatParts(history,parts){
 }
 // Render only model-provided fields, never manufacture prompts from a failed or English-only reply.
 function normalizeVisionRecognition(content,expected){
- const labels=/^(?:#{1,6}\s+|[-*]\s+|\d+[.、]\s+)*\s*\**\s*(图片内容|图像内容|图片描述|图像描述|画面描述|(?:中文\s*)?(?:正向|正文)\s*(?:作图)?提示词|(?:中文\s*)?(?:负面|反向|否定)\s*提示词)\s*\**\s*(?:[:：]\s*)?\**\s*(.*)$/;
- const blocks=[];let current=null,field=null;
- for(const original of String(content||"").split(/\r?\n/)){
-  const line=original.trim();
-  if(/^(?:\x60{3,}|~{3,})(?:\s*[\w+-]+)?\s*$/.test(line))continue;
-  if(/^(?:#{1,6}\s+)?(?:第\s*)?(?:图片|图)\s*[0-9一二三四五六七八九十]+\s*[：:]?$/.test(line))continue;
-  const match=line.match(labels);
-  if(match){
-   const [,label,value]=match;
-   if(/内容|描述/.test(label)){current={description:[],positive:[],negative:[]};blocks.push(current);field="description";}
-   else if(current)field=/负面|反向|否定/.test(label)?"negative":"positive";
-   if(current&&field&&value)current[field].push(value);
-  }else if(current&&field&&line)current[field].push(line);
+ // Accept raw descriptions, fenced subjects and older labelled cards.
+ const blocks=[];let block,field;
+ function begin(){block={subject:[],description:[]};blocks.push(block);field="description"}
+ for(const raw of String(content||"").split(/\r?\n/)){
+  const line=raw.trim().replace(/^(?:#{1,6}\s+|[-*]\s+|\d+[.、]\s+)+/,"").replace(/\*\*/g,"").trim();
+  if(!line)continue;
+  if(/^(?:\x60{3,}|~{3,})/.test(line)){
+   if(/image-prompt|prompt-set/i.test(line)){
+    if(!block||block.subject.length&&blocks.length<expected)begin();
+    field="subject";
+   }
+   continue;
+  }
+  const heading=line.match(/^(?:第\s*)?(?:图(?:片)?\s*[\d一二三四五六七八九十]+|[\d一二三四五六七八九十]+\s*张(?:图片|图)?)(?:\s*[:：]\s*(.*)|$)/);
+  if(heading){if(!block||block.subject.length||block.description.length)begin();if(!heading[1])continue}
+  const body=(heading?.[1]||line).split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i);
+  let value=body[0].trim();
+  if(!block)begin();
+  const label=value.match(/^(?:中文\s*)?(图片内容|图像内容|图片描述|图像描述|画面描述|图片主题|画面主题|主体描述|主题|(?:正向|正文)?\s*(?:作图)?提示词|positive prompt)\s*(?:[:：]\s*(.*)|$)/i);
+  if(label){
+   field=/内容|图片描述|图像描述|画面描述/.test(label[1])?"description":"subject";
+   if(block[field].length&&blocks.length<expected){const next=field;begin();field=next}
+   value=label[2]?.trim()||"";
+  }
+  if(value&&field)block[field].push(value);
+  if(body.length>1)field=null;
  }
- const chinese=value=>/[\p{Script=Han}].*[\p{Script=Han}]/su.test(value);
- const type=String.fromCharCode(96).repeat(3);
- const normalized=blocks.map(({description,positive,negative})=>[description,positive,negative].map(part=>part.join("\n").trim()));
- if(normalized.length!==expected||normalized.some(parts=>parts.some(part=>!chinese(part)||/^\[?（?(?:填写|待补充|占位|请填写)/.test(part))))return null;
- return normalized.map(([description,positive,negative],index)=>(expected>1?"### 图片 "+(index+1)+"\n\n":"")+"**图片内容：** "+description+"\n\n"+type+"image-prompt\n中文正向提示词："+positive+"\n负面提示词："+negative+"\n"+type).join("\n\n");
+ const chinese=s=>/\p{Script=Han}/u.test(s)&&!/^(?:填写|待补充|占位|请填写)/.test(s);
+ const subjects=blocks.map(b=>[b.subject,b.description].map(lines=>lines.join("\n").trim()).find(chinese));
+ if(subjects.length!==expected||subjects.some(s=>!s))return null;
+ const fence=String.fromCharCode(96).repeat(3);
+ return subjects.map((s,i)=>(expected>1?"### 图片 "+(i+1)+"\n\n":"")+fence+"image-prompt\n"+s+"\n"+fence).join("\n\n");
 }
 function attachmentImageEncoding(a){
  if(!a||a.length<12)return "";
@@ -457,10 +470,12 @@ function attachmentImageName(name,type){
 }
 
 let visionCatalogFlight=null;
-async function autoVisionCatalog(env){
+async function autoVisionCatalog(env,ctx){
  const cached=await listModels(env,true);
  if(!cached.catalogError)return cached;
  if(!visionCatalogFlight)visionCatalogFlight=listModels(env,false).finally(()=>{visionCatalogFlight=null});
+ // The free router already negotiates image input. Don't block the first image on a cold catalogue.
+ if(ctx?.waitUntil){ctx.waitUntil(visionCatalogFlight.catch(()=>{}));return cached}
  return visionCatalogFlight;
 }
 function freeVisionModelIds(catalog,images,pdfs){
@@ -502,14 +517,17 @@ function freeVisionTransportBytes(provider,files){
   throw Object.assign(Error("原生附件超过网站单次传输保护上限 24 MB，原附件已保留"),{status:413,code:"ATTACHMENT_UNSUPPORTED"});
  }
 }
-async function planNativeChatAttachments(env,provider,model,files){
+async function planNativeChatAttachments(env,provider,model,files,ctx=null){
  if(!files.length)return null;
  const images=files.filter(x=>x.type.startsWith("image/")),pdfs=files.filter(x=>x.type==="application/pdf");
  freeVisionTransportBytes(provider,files);
  let route=provider,selected=model,candidates=[],groqCandidate=false,zaiCandidate=null;
  const visionOnly=images.length>0&&!pdfs.length;
  if(provider==="free"||provider==="openrouter"){
-  const catalog=provider==="free"?await autoVisionCatalog(env).catch(()=>({models:[]})):await listModels(env,false);
+  const [catalog,zaiModels]=await Promise.all([
+   provider==="free"?autoVisionCatalog(env,visionOnly?ctx:null).catch(()=>({models:[]})):listModels(env,false),
+   provider==="free"&&visionOnly&&env.AIGZT_ZAI_FREE_API_KEY?verifiedSiteZaiModels(env).catch(()=>[]):[]
+  ]);
   if(provider==="free"){
    const hasRouter=typeof env.OPENROUTER_FREE_KEY==="string"&&env.OPENROUTER_FREE_KEY.length>=12;
    groqCandidate=visionOnly&&images.length<=3&&typeof env.GROQ_FREE_KEY==="string"&&env.GROQ_FREE_KEY.length>=12;
@@ -518,7 +536,7 @@ async function planNativeChatAttachments(env,provider,model,files){
    // by requested modality. The call still enforces zero price; it never uses a personal key.
    candidates=hasRouter&&visionOnly?[...matches,"openrouter/free"]:matches;
    if(visionOnly&&env.AIGZT_ZAI_FREE_API_KEY){
-    const item=(await verifiedSiteZaiModels(env)).find(m=>m.inputImages);
+    const item=zaiModels.find(m=>m.inputImages);
     if(item)zaiCandidate={provider:"site-zai",model:item.id,key:"auto:zai:"+item.id+":"+await sha(siteZaiKey(env))};
    }
    if(!candidates.length&&!groqCandidate&&!zaiCandidate)throw Object.assign(Error("当前免费附件分析线路尚未配置，原附件未删除"),{status:503,code:"FREE_FALLBACK_FAILED"});
@@ -540,9 +558,9 @@ async function planNativeChatAttachments(env,provider,model,files){
   route="gemini";
  }else throw Object.assign(Error("当前所选模型的附件分析接口不支持该文件"),{code:"ATTACHMENT_UNSUPPORTED"});
  const parts=[];
- // Automatic attachments use bounded pairs of reads; preserve original order and bytes.
- for(let offset=0;offset<files.length;offset+=(provider==="free"?2:1)){
- const batch=files.slice(offset,offset+(provider==="free"?2:1));
+ // Overlap storage reads while preserving attachment order and exact bytes.
+ for(let offset=0;offset<files.length;offset+=2){
+ const batch=files.slice(offset,offset+2);
  const prepared=await Promise.all(batch.map(async file=>{
   const obj=await env.MEDIA.get(file.key);
   if(!obj||obj.size!==file.size)throw Error("附件不存在或已变化，请重新选择");
@@ -616,7 +634,9 @@ function visionAttemptRoutes(plan,state,now,rank){
  const first=healthy.slice(0,1),rest=healthy.slice(1);
  const primary=first.length?first:r,fallback=first.length?r:[];
  const zai=plan.zaiCandidate&&ready(plan.zaiCandidate)?[plan.zaiCandidate]:[];
- return imageCount>1?[...primary,...g,...zai,...rest,...fallback,...degraded]:[...g,...primary,...zai,...rest,...fallback,...degraded];
+ // Compare the fastest eligible route from each pool. Keep the original tie order on cold starts.
+ const leaders=imageCount>1?[...primary,...g,...zai]:[...g,...primary,...zai];
+ return [...leaders.sort((a,b)=>rank(a)-rank(b)),...rest,...fallback,...degraded];
 }
 async function autoFreeAttachmentReply(env,plan,messages,level,forward,remaining,recordQuota=null,recordAttempt=null){
  let last=null;
@@ -656,7 +676,7 @@ async function autoFreeAttachmentReply(env,plan,messages,level,forward,remaining
    const limit=backups?(level==="long"?28000:21000):(level==="long"?45000:32000);
    const deadline=Math.min(limit,budget-reserve);
   try{
-   const result=await callExternal(provider,model,apiKey,messages,provider!=="openrouter",15000,chatOutputBudget(provider,model,level),stream,false,false,plan.parts,deadline,provider==="openrouter",{level,autoAttempt:true,recognitionImages:plan.recognitionImages,useProviderOutputDefault:provider==="site-zai"&&plan.visionOnly,visionFailure:plan.visionOnly,scope:provider==="groq"?await sha(apiKey):null,recordQuota:(usedModel,headers)=>recordQuota?.(provider,usedModel,apiKey,headers),recordAttempt});
+   const result=await callExternal(provider,model,apiKey,messages,provider!=="openrouter",15000,chatOutputBudget(provider,model,level),stream,false,false,plan.parts,deadline,provider==="openrouter",{level,firstResponseMs:backups&&plan.visionOnly&&level!=="long"?8000:0,autoAttempt:true,recognitionImages:plan.recognitionImages,useProviderOutputDefault:provider==="site-zai"&&plan.visionOnly,visionFailure:plan.visionOnly,scope:provider==="groq"?await sha(apiKey):null,recordQuota:(usedModel,headers)=>recordQuota?.(provider,usedModel,apiKey,headers),recordAttempt});
    if(result.interrupted)throw Object.assign(Error("视觉回复未完成"),{code:"UPSTREAM_NETWORK"});
    if(!String(result.content||"").trim())throw Object.assign(Error("视觉模型没有返回有效文字"),{code:"UPSTREAM_EMPTY"});
    if(!result.incomplete){const old=visionRoutePerformance.get(key);visionRoutePerformance.set(key,{at:Date.now(),ms:old&&!old.incomplete?Math.round(old.ms*.4+(Date.now()-started)*.6):Date.now()-started});await freeRouteRecover(env,key,state.get(key))}
@@ -1976,7 +1996,7 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
  const siteGeminiTurn=provider==="gemini"&&model===SITE_GEMINI_MODEL&&policy?.siteGeminiMedia===true;
  const history=siteGeminiTurn?[]:chatProviderHistory(messages);
  const groqScope=provider==="groq"&&policy?.scope?policy.scope+"\u0000"+model:null;
- const groqBudget=provider==="groq"?Math.max(0,groqTotalBudget(model,groqScope?groqQuotaProfiles.get(groqScope):null)-2048*inputParts.filter(p=>p.type==="image_url").length):null;
+
  if(provider==="gemini"){
   target="https://"+host.host+"/v1beta/models/"+model+":generateContent";
   body=siteGeminiTurn?siteGeminiWireBody(messages,inputParts,maxTokens):{contents:history.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]})),generationConfig:{maxOutputTokens:maxTokens}};
@@ -1987,9 +2007,7 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
   const turns=history.filter(m=>m.role==="user"||m.role==="assistant");
   body={model,max_tokens:maxTokens,messages:turns.length?turns:[{role:"user",content:"你好"}],...(system?{system}:{})};
  }else if(provider==="groq"){
-  // Groq uses max_completion_tokens, not the deprecated max_tokens alias.
-  const plan=groqRequestPlan(history,maxTokens,groqBudget,policy?.continuation===true);
-   body={model,messages:plan.messages,max_completion_tokens:plan.maxTokens,stream:false,...groqReasoning(model,policy?.level||"standard",policy?.continuation===true)};
+  body={model,messages:history,stream:false,...groqReasoning(model,policy?.level||"standard",policy?.continuation===true)};
  }else{
   body={model,messages:history,...(provider==="site-zai"&&policy?.useProviderOutputDefault?{}:{max_tokens:maxTokens}),stream:false};
  }
@@ -2014,9 +2032,15 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
   body.provider={max_price:{prompt:0,completion:0,request:0,image:0},allow_fallbacks:true};
  }
  if(provider==="openrouter"&&outputImages)body.modalities=imageOnly?["image"]:["image","text"];
+ // Use native output defaults for ordinary chat wherever the parameter is optional.
+ if((policy?.autoAttempt||policy?.personalChat)&&!outputImages&&!imageOnly){
+  if(provider!=="claude")delete body.max_tokens;
+  if(provider==="openai")delete body.max_output_tokens;
+  if(provider==="gemini")delete body.generationConfig;
+ }
  const streaming=!outputImages&&typeof onDelta==="function"&&["openrouter","groq"].includes(provider);
  if(streaming){body.stream=true;headers.accept="text/event-stream";if(provider==="groq")body.stream_options={include_usage:true}}
- let res,attemptStarted=null,attemptResult=null,attemptUsage=null,attemptCost=null,attemptSearch=false,classified413=null;
+ let res,attemptStarted=null,attemptResult=null,attemptUsage=null,attemptCost=null,attemptSearch=false;
  const deadline=Date.now()+(Number.isFinite(chatDeadline)?Math.max(1,Math.min(180000,chatDeadline)):Math.min(60000,Math.max(streaming?45000:30000,timeoutMs)));
  const request=async()=>{
   const json=JSON.stringify(body);
@@ -2024,29 +2048,25 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
    throw Object.assign(Error("超过 Google Gemini 内联请求上限 20 MB，原附件已保留"),{status:413,code:"ATTACHMENT_UNSUPPORTED"});
   if(provider==="groq"&&inputParts.length&&utf(json).byteLength>20000000)
    throw Object.assign(Error("超过 Groq 图片请求上限 20 MB，原附件已保留"),{status:413,code:"CAPACITY"});
-  attemptStarted=Date.now();return fetch(target,{method:"POST",headers,body:json,redirect:"manual",signal:AbortSignal.timeout(Math.max(1,deadline-Date.now()))});
+  attemptStarted=Date.now();
+  const timeout=AbortSignal.timeout(Math.max(1,deadline-attemptStarted));
+  if(!streaming||!policy?.firstResponseMs)return fetch(target,{method:"POST",headers,body:json,redirect:"manual",signal:timeout});
+  // A healthy stream may take longer to finish. Only bound the wait for its headers.
+  const early=new AbortController(),abort=()=>early.abort();
+  timeout.addEventListener("abort",abort,{once:true});
+  const timer=setTimeout(abort,policy.firstResponseMs);
+  try{return await fetch(target,{method:"POST",headers,body:json,redirect:"manual",signal:early.signal})}
+  finally{clearTimeout(timer)}
  };
  try{
  try{
   res=await request();
   if(groqScope)captureGroqQuota(groqQuotaProfiles,groqScope,res.headers);
   policy?.recordQuota?.(model,res.headers,res.ok);
-  // A 413 can be a rate-window rejection, not the model's context limit.
-  if(provider==="groq"&&res.status===413){
-   classified413=await externalModelFailure(res,provider,policy?.visionFailure===true);
-   if(classified413.code==="CAPACITY"&&!inputParts.length&&Date.now()+1000<deadline){
-    const retryBudget=Math.min(groqBudget,Math.max(4800,Math.floor(groqBudget*0.65)));
-    let smaller=null;try{smaller=groqRequestPlan(history,Math.min(body.max_completion_tokens,Math.max(600,Math.floor(retryBudget*0.7))),retryBudget,policy?.continuation===true)}catch{}
-    if(smaller&&(smaller.maxTokens<body.max_completion_tokens||JSON.stringify(smaller.messages).length<JSON.stringify(body.messages).length)){
-     body.messages=smaller.messages;body.max_completion_tokens=smaller.maxTokens;
-     if(policy?.recordAttempt)await policy.recordAttempt(provider,model,attemptStarted,null);
-     attemptStarted=null;classified413=null;res=await request();if(groqScope)captureGroqQuota(groqQuotaProfiles,groqScope,res.headers);policy?.recordQuota?.(model,res.headers,res.ok);
-    }
-   }
-  }
+  // Keep the full request intact. A real capacity rejection can pass to a compatible route.
  }catch(e){if(e?.code==="ATTACHMENT_UNSUPPORTED"||e?.code==="CAPACITY")throw e;if(provider==="novai"){novaHealthyHost=target.includes("://"+host.backup+"/")?host.host:host.backup;novaHealthyUntil=Date.now()+60000}throw Object.assign(new Error(e?.name==="TimeoutError"||e?.name==="AbortError"?"服务商连接超时":"服务商网络无法连接"),{status:503,code:"UPSTREAM_NETWORK"})}
  if(res.status>=300&&res.status<400)throw Object.assign(Error("上游跳转已拦截"),{code:"UPSTREAM_ROUTE"});
- if(classified413)throw classified413;
+ 
  if(!res.ok)throw await externalModelFailure(res,siteGeminiTurn?"site-gemini":provider,policy?.visionFailure===true);
  if(streaming){try{attemptResult=await readChatCompletionStream(res,model,policy?.recognitionImages?()=>{}:onDelta,provider,policy?.autoAttempt===true,policy?.recognitionImages)}catch(error){attemptResult=error.observedUsage||null;throw error}
   if(policy?.autoAttempt&&attemptResult.interrupted)attemptResult.failed=true;
@@ -2145,8 +2165,9 @@ async function rememberAutoOpenRouterPool(env,provider,error,now=Date.now()){
  try{
   const key=await autoOpenRouterPoolKey(env);if(!key)return false;
   const reset=error.providerRetryAt;
-  // Without a provider timestamp, use a short internal hold, not a claimed reset time.
-  const until=Number.isSafeInteger(reset)&&reset>now&&reset-now<=7*86400000?reset:now+(error.limitKind==="openrouter_free_tier_daily"?45000:15000);
+  // Without a provider reset time suppress this pool only for the current dispatch.
+  if(!Number.isSafeInteger(reset)||reset<=now)return true;
+  const until=reset;
   await dbRun(env.DB,"INSERT INTO free_provider_state(provider,cool_until,failures,last_status,updated_at) VALUES(?,?,1,429,?) ON CONFLICT(provider) DO UPDATE SET cool_until=excluded.cool_until,last_status=429,updated_at=excluded.updated_at WHERE excluded.cool_until>free_provider_state.cool_until+1000 OR free_provider_state.cool_until<=excluded.updated_at",key,until,now);
   return true;
  }catch{return false}
@@ -2171,12 +2192,10 @@ function providerPoolRejected(error){
 async function freeRouteFailure(env,source,status,old,headers){
  const strikes=Math.min(5,Math.max(0,Number(old?.failures)||0)+1);
  const retry=freeRetrySeconds(headers?.get?.("retry-after"));
- // Site Gemini follows Google's actual retry window. When no Retry-After is supplied,
- // a 429 is reported truthfully, without inventing a local 15-minute lock.
- let cooldown=source==="site-gemini"&&status===429?(retry||0):["auto:image:huggingface-zero-gpu","auto:image:huggingface-edit-free"].includes(source)&&status===429&&retry?retry:source==="site-gemini"&&status===402?900:status===429?(retry?Math.min(900,retry):Math.min(45,10*strikes)):
-  [401,402,403].includes(status)?300:
-  status===404?120:
-  status>=500?Math.min(90,15*strikes):15;
+ // Only an explicit provider window pauses a chat route. Image jobs retain their existing policy.
+ const cooldown=!source.startsWith("auto:image:")?(retry||0):
+  ["auto:image:huggingface-zero-gpu","auto:image:huggingface-edit-free"].includes(source)&&status===429&&retry?retry:status===429?(retry?Math.min(900,retry):Math.min(45,10*strikes)):
+  [401,402,403].includes(status)?300:status===404?120:status>=500?Math.min(90,15*strikes):15;
  const now=Date.now(),until=now+cooldown*1000;
  // One cooldown row per actual route; no write on healthy requests.
  try{await dbRun(env.DB,
@@ -2368,16 +2387,14 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   if(source.zeroOnly)payload.provider={max_price:{prompt:0,completion:0,request:0,image:0},allow_fallbacks:true};
   if(taskPolicy?.workModel)payload.max_tokens=Math.min(payload.max_tokens||2048,2048);
   if(source.id==="groq"){
-   if(isAuto&&!taskPolicy){
-    // Send the original history; Groq can reject its actual provider limit and then the next route takes over.
-    payload.max_completion_tokens=payload.max_tokens;
-   }else{
+   if(!isAuto||taskPolicy){
     let plan;try{plan=groqRequestPlan(payload.messages,taskPolicy?.workModel?2048:chatOutputBudget("groq",source.model,replyLevel),groqTotalBudget(source.model))}catch(e){if(sharedAuto){errors.push(source.id+" 当前上下文超过免费额度");continue}throw e}
     payload.messages=plan.messages;payload.max_completion_tokens=plan.maxTokens;
    }
    delete payload.max_tokens;
    Object.assign(payload,groqReasoning(source.model,taskPolicy?.workModel?"short":replyLevel));
   }
+  if(isAuto&&!taskPolicy&&!source.query)delete payload.max_tokens;
   attemptedRoutes.add(routeKey);
   const streaming=(isAuto||typeof onDelta==="function")&&!source.query&&["groq","openrouter"].includes(source.id);
   if(streaming){payload.stream=true;if(source.id==="groq")payload.stream_options={include_usage:true}}
@@ -2388,7 +2405,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   const alternateBudget=reserveCount?remaining-reserve:remaining;
   const totalMs=Math.min(taskPolicy?.workModel?(isAuto?18000:45000):streaming?Math.max(source.ms,replyLevel==="long"?65000:35000):isAuto?(taskPolicy?Math.max(source.ms,taskPolicy.routeMs||9000):source.ms):source.ms,alternateBudget);
   const totalTimer=setTimeout(()=>controller.abort(),totalMs);
-  const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?25000:15000);
+  const firstMs=Math.min(totalMs,replyLevel==="long"||mode==="code"?25000:isAuto&&remainingRoutes?8000:15000);
   const firstTimer=isAuto&&streaming?setTimeout(()=>controller.abort(),firstMs):null;
   const clearFirst=()=>{if(firstTimer!==null)clearTimeout(firstTimer)};
   try{
@@ -2706,15 +2723,15 @@ async function verifyChatRelay(env){
   const image={type:"image_url",image_url:{url:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAX0lEQVR4nO3PQQ0AIBDAMMC/50MEj4ZkVbDtWX87OuBVA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA9oFUoUBf3Xr7AgAAAAASUVORK5CYII="}};
   const item=(await verifiedSiteZaiModels(env)).find(m=>m.inputImages);
   const zaiCandidate=item?{provider:"site-zai",model:item.id,key:"auto:zai:"+item.id+":"+await sha(siteZaiKey(env))}:null;
-  const plan={parts:[image,image],visionOnly:true,groqCandidate:!!env.GROQ_FREE_KEY,candidates:env.OPENROUTER_FREE_KEY?["openrouter/free"]:[],zaiCandidate};
+  const plan={parts:[image,image],recognitionImages:2,visionOnly:true,groqCandidate:!!env.GROQ_FREE_KEY,candidates:env.OPENROUTER_FREE_KEY?["openrouter/free"]:[],zaiCandidate};
   const state=await freeRouteStates(env);
   for(const key of ["auto:openrouter:pool","vision:groq:qwen/qwen3.8-27b"]){
    const r=state.get(key);
    if(r?.cool_until>started)attempts.push({key,skipped:true,status:r.last_status});
   }
   try{
-  const answer=await autoFreeAttachmentReply(env,plan,[{role:"user",body:"两张图片的主要颜色是什么？只回复颜色名称。"}],"standard",()=>outputs++,()=>44000-(Date.now()-started),null,(provider,model,at,r)=>attempts.push({provider,model,ok:!!r?.content&&!r.failed,ms:Date.now()-at}));
-  valid=outputs===1&&/红|red/i.test(answer.content);
+  const answer=await autoFreeAttachmentReply(env,plan,[{role:"user",body:"按附件顺序逐图识别，每张图只输出一个 image-prompt 代码块，块内仅写简体中文画面主题。每张图分别说明主体和颜色。"}],"standard",()=>outputs++,()=>44000-(Date.now()-started),null,(provider,model,at,r)=>attempts.push({provider,model,ok:!!r?.content&&!r.failed,ms:Date.now()-at}));
+  valid=outputs===1&&answer.content.split("image-prompt\n").length===3&&answer.content.split("image-prompt\n").slice(1).every(s=>s.includes("红")&&!/负面|反向提示词/.test(s));
   }catch(e){attempts.push({vision:e.cause?.code||e.code||"unknown",status:e.cause?.upstreamStatus||null})}
   const reply=await freeText(env,[{role:"user",body:"只回复 AIGZT_OK"}],"general","free:auto",24000,false,"short",false,true,true,null,null,null,null,(provider,model,at,r)=>attempts.push({text:true,provider,model,ok:!!r?.content&&!r.failed,ms:Date.now()-at}),SITE_AUTO_TEXT);
   textValid=/AIGZT_OK/i.test(reply.content);
@@ -4030,7 +4047,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(deepApproval&&(!deepCtx||!body.chatId||attachments.length||body.continueFrom))throw workError("请在原聊天选择原授权资源后确认执行",403);
  if(deepCtx&&nativeFiles.some(f=>f.type==="application/pdf"))throw Object.assign(Error("DeepSeek 工作任务不支持原生 PDF，请选择其他支持 PDF 的模型"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
  let nativePlan,autoAttachmentUnavailable=null;
- try{nativePlan=await planNativeChatAttachments(env,provider,model,nativeFiles)}
+ try{nativePlan=await planNativeChatAttachments(env,provider,model,nativeFiles,ctx)}
  catch(e){if(resourceMode!=="auto"||e?.code!=="FREE_FALLBACK_FAILED")throw e;autoAttachmentUnavailable=e}
  if(nativePlan?.parts.filter(part=>part.type==="image_url").length>1)context.unshift("本轮按照附件顺序提供多张完整图片。按用户要求综合比较所需图片，不只分析第一张；如果某张图片内容看不清或无法判断，请按序号说明，不要猜测。");
  onActivity?.({stage:"save-input"});
@@ -4139,11 +4156,11 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   for(const m of reversed)contextParts.push("其他对话「"+truncate(m.title,50)+"」用户："+truncate(m.body,380));
   if(contextParts.length)messages.unshift({role:"system",body:"以下是同一用户的相关上下文，仅作为参考；用户当前明确要求优先。\n"+contextParts.join("\n").slice(0,4300)});
  }
- const screenshotGuidance="遇到截图，默认只把主画面写入作图正文，开头写「干净完整的原生画面，顶部和四周延续原背景」。正文不出现平台名、截图、界面、图标、屏幕文字及其数字；负面词列出状态栏、平台界面、按钮、字幕、水印和乱码等外层元素。用户明确要求复刻界面或保留指定元素时按要求。";
- const imageRecognitionInstruction="逐图输出两部分。「图片内容」用中文简述实际可见的画面；然后用一个 image-prompt 围栏写「中文正向提示词：」和「负面提示词：」。正向词应可独立作图，逐项保留发型、服装颜色与具体版型、两侧手臂各自的姿态、拍摄距离、取景裁切、顶部留白、背景与光线；只写图中实际可见的细节和相对位置，不补画出框部分。"+screenshotGuidance+"只用简体中文，不附英文翻译、独立参数或平台界面分析。每张必须依次写三个非空字段：图片内容：……、中文正向提示词：……、负面提示词：……。多图按附件顺序分别写，不合并。";
+ const screenshotGuidance="截图聚焦主画面，忽略外围平台界面、状态栏、按钮、字幕和水印。若界面本身是识别对象，则按用户要求描述。";
+ const imageRecognitionInstruction="按附件顺序逐图识别，每张图只输出一个 image-prompt 代码块，块内仅写可直接作图的简体中文画面主题。完整描述所有可见主体的数量、外观、颜色、材质、动作、方向、相对位置与互动；人物写清发型、表情、服装颜色与具体版型、两侧手臂各自的姿态。保留场景、构图、视角、取景范围、光影和画面风格。按实际可见内容描述，遮挡或画外部分不猜测。多图在块外标图片序号。"+screenshotGuidance;
  // Decide after native attachment validation; the model's transport is not the default prompt policy.
  const nativeParts=nativePlan?.parts||[];
- const bareRecognition=/^(?:请\s*)?(?:识图|图片识别|识别(?:这[张些])?图片)[。！？!?]*$/.test(typed);
+ const bareRecognition=/^(?:(?:请|帮我|麻烦|快速|完整|详细)\s*)*(?:识图|图片识别|(?:识别|描述|分析)(?:一下)?(?:这[张些幅])?(?:图片|图像|照片|图)(?:的?(?:内容|主体|主题))?)[。！？!?]*$/.test(typed);
  const defaultImageRecognition=(!typed||bareRecognition)&&!body.outputImages&&!body.imageOnly&&(!deepCtx||provider==="deepseek"&&deepVisionModel(model))&&nativeParts.length>0&&nativeParts.length===attachments.length&&nativeParts.every(p=>p.type==="image_url");
  const defaultImageRequest=defaultImageRecognition&&!typed?"请描述并识别本轮上传的图片。":"";
  const recognitionImages=defaultImageRecognition&&!deepCtx?nativeParts.length:0;
@@ -4153,7 +4170,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const promptQuestion=/^(?:(?:请问|请|帮我)[，, ]*)?(?:什么是|什么叫|解释|说明什么是|为什么|what (?:is|are)|why\b|explain\b)|(?:是什么意思|是什么|怎么理解)[?？。]*$/i.test(typed);
  const picturePrompt=creativeId==="imagePrompt"||!promptQuestion&&(visualPromptRequest||promptBatch||imagePromptTaskIntent(typed));
  const visionInstruction=defaultImageRecognition?imageRecognitionInstruction:picturePrompt?
-  visualPromptRequest?"按用户指定的内容和数量写作图提示词，默认中文。每份用一个 image-prompt 围栏，正向正文和负面词默认一起输出，以「中文正向提示词：」和「负面提示词：」标注。用户明确指定部分或语言时按其要求。只有用户明确要求英文时才提供英文。"+screenshotGuidance:
+  visualPromptRequest?"按用户指定的内容、数量和语言写作图主题，默认中文。每份只用一个 image-prompt 代码块，块内只写主体及其可见细节、构图、场景和光影。"+screenshotGuidance:
   "按用户指定的内容、语言和数量写完整且可独立使用的作图提示词。单份正向词用 image-prompt 围栏，多套用独立 prompt-set 围栏，套号置于围栏外，勿嵌套。":"";
  if(visionInstruction&&!defaultImageRecognition)messages.unshift({role:"system",body:visionInstruction});
  const creativeInstruction=Object.hasOwn(FREE_CREATIVE_PROMPTS,creativeId)?FREE_CREATIVE_PROMPTS[creativeId]:"";
@@ -4168,7 +4185,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const directive=resourceMode==="work"?(await dbGet(env.DB,"SELECT instruction FROM model_directives WHERE user_id=? AND provider=? AND model_id=?",user.id,provider,model))?.instruction:await readModeDirective(env.DB,user.id,resourceMode);
  const imagePreferenceTask=defaultImageRecognition||picturePrompt||(visualFollowup||!!continuation)&&imagePromptTaskIntent(earlierVisual?.body);
  const scopedDirective=resourceMode==="work"?directive:modeDirectiveForTurn(directive,imagePreferenceTask);
- const customInstruction=scopedDirective&&!handoff?"用户保存的自定义回复要求：\n"+truncate(scopedDirective,1600):"";
+ const customInstruction=scopedDirective&&!handoff?"用户保存的自定义回复要求：\n"+scopedDirective:"";
  const selectedMessages=customInstruction?[{role:"system",body:customInstruction},...messages]:messages;
  let result,freeFallback=false,primaryFailure=null,primarySucceeded=false;
  const requestStarted=Date.now(),generationBudget=customCloudImage&&model!==CF_PERSONAL_FLUX?78000:provider==="free"&&nativePlan?(replyLevel==="long"?100000:72000):longPersonal&&(inputBytes>LONG_PROMPT_INLINE_BYTES||largePrompt||messages.some(m=>m.fullContext&&utf(m.body).byteLength>LONG_PROMPT_INLINE_BYTES))?165000:replyLevel==="long"?(provider==="free"?90000:165000):50000,remaining=()=>generationBudget-(Date.now()-requestStarted);
@@ -4229,7 +4246,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
     try{
      const current=[typed||defaultImageRequest||"请分析附件",...context,levelInstruction,visionInstruction].filter(Boolean).join("\n\n");
      result=await callExternal("gemini",SITE_GEMINI_MODEL,backup,[{role:"user",body:current}],true,15000,
-      chatOutputBudget("gemini",SITE_GEMINI_MODEL,replyLevel),null,false,false,nativePlan?.parts||[],remaining(),false,{recordAttempt,siteGeminiMedia:true,recognitionImages});
+      null,null,false,false,nativePlan?.parts||[],remaining(),false,{recordAttempt,siteGeminiMedia:true,recognitionImages});
      await freeRouteRecover(env,"site-gemini",state);
     }catch(error){
      if([401,402,403,429].includes(error.upstreamStatus))await freeRouteFailure(env,"site-gemini",error.upstreamStatus,state,{get:()=>error.retrySeconds?String(error.retrySeconds):null});
@@ -5313,13 +5330,13 @@ async function submitKrea(req,env,user,markMutation=()=>{},autoImage=false){
  if(input.imageProvider&&input.imageProvider!=="free")throw Error("不支持的作图服务商");
  if(!prompt)throw Error("请输入图片描述");
  const card=autoImage?prompt.match(/^正向提示词：[ \t]*([\s\S]+?)(?:\r?\n负面提示词：[ \t]*([\s\S]*))?$/):null;
- const positive=card?card[1].trim():prompt,negative=card?.[2]?.trim();
+ const positive=card?card[1].trim():prompt;
  if(!positive)throw Error("请输入图片描述");
  const shape=Object.hasOwn(KREA_SHAPES,input.shape)?input.shape:"portrait",style=Object.hasOwn(KREA_STYLES,input.style)?input.style:card?"none":"portrait-master";
  // Persist first, then schedule exactly one upstream submission on status read.
  // Existing v6 jobs and their stage positions remain compatible with deployment restarts.
  markMutation();const now=Date.now(),id=crypto.randomUUID();
- const ref={v:11,stage:0,phase:"new",id:"",taskId:"",p:positive,...(card?{card:true}:{}),...(negative?{n:negative}:{}),s:shape,t:style,seed:Math.floor(Math.random()*2147483647),stageAt:now,...(autoImage?{drawOrder:"krea-second",agnesBackup:agnesVideoEnabled(env)}:{}),kreaPortraitHd:autoImage||undefined};
+ const ref={v:11,stage:0,phase:"new",id:"",taskId:"",p:positive,...(card?{card:true}:{}),s:shape,t:style,seed:Math.floor(Math.random()*2147483647),stageAt:now,...(autoImage?{drawOrder:"krea-second",agnesBackup:agnesVideoEnabled(env)}:{}),kreaPortraitHd:autoImage||undefined};
  await dbRun(env.DB,"DELETE FROM image_jobs WHERE id IN (SELECT id FROM image_jobs WHERE user_id=? AND created_at<? AND charged_day='image-unmetered' AND status='failed' AND message_id IS NULL ORDER BY created_at ASC LIMIT 24)",user.id,now-7*86400000).catch(()=>{});
  await dbRun(env.DB,"INSERT INTO image_jobs(id,user_id,external_id,status,created_at,checked_at,charged_day) VALUES(?,?,?,'pending',?,0,'image-unmetered')",id,user.id,JSON.stringify(ref),now);
  return {ok:true,pending:true,jobId:id,model:"免费作图"};

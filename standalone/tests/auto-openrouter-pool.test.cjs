@@ -24,7 +24,7 @@ test("shared account cooldown from authenticated platform credentials skips all 
  const other=await f.freeRouteStates({...f.env,OPENROUTER_FREE_KEY:"replacement"});
  assert.deepEqual(f.visionAttemptRoutes(plan,other,now,()=>0).map(x=>x.provider),["groq","openrouter","openrouter"]);
 });
-test("only confirmed OpenRouter account limits write shared state; honor known reset and use bounded local cooldown otherwise",async()=>{
+test("only confirmed OpenRouter account limits write shared state; honor known reset and do not invent a reset otherwise",async()=>{
  const f=fixture(),until=now+3600000;
  assert.equal(await f.mark(f.env,"openrouter",{...daily,providerRetryAt:until},now),true);
  assert.ok(f.writes[0].includes("auto:openrouter:pool:fingerprint-site-key"));
@@ -32,7 +32,7 @@ test("only confirmed OpenRouter account limits write shared state; honor known r
  for(const [p,e] of [["groq",daily],["openrouter",{upstreamStatus:429,limitKind:"upstream_provider_shared_pool"}],["openrouter",{...daily,upstreamStatus:402}],["openrouter",{upstreamStatus:429}]])assert.equal(await f.mark(f.env,p,e,now),false);
  assert.equal(f.writes.length,1);
  await f.mark(f.env,"openrouter",daily,now);
- assert.ok(f.writes[1].some(x=>Number.isSafeInteger(x)&&x>now&&x<=now+60000));
+ assert.equal(f.writes.length,1);
 });
 test("OpenRouter limit errors never claim unverified mode isolation; confirmed reset comes from provider headers only",()=>{
  const f=fixture(),payload={error:{metadata:{limit_source:daily.limitKind}}};

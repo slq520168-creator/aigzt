@@ -81,7 +81,7 @@ test('automatic text does not end after six definite model refusals while a seve
 test('automatic Groq sends the original history untouched and leaves provider rejection to the fallback chain',async()=>{
  const messages=[{role:'user',content:'prior'},{role:'assistant',content:'prior reply'.repeat(2000)},{role:'user',content:'original question'}];
  const h=textRoute([{id:'groq',key:'authorized',model:'openai/gpt-oss-20b',ms:1000,endpoint:'fixture'}],
-  async(_,init)=>{const p=JSON.parse(init.body);assert.deepEqual(p.messages,messages);assert.equal(p.max_completion_tokens,1200);return new Response('mock stream')},
+  async(_,init)=>{const p=JSON.parse(init.body);assert.deepEqual(p.messages,messages);assert.ok(!("max_completion_tokens" in p)&&!("max_tokens" in p));return new Response('mock stream')},
   ()=>{throw Error('model history must not go through the local truncating planner');});
  assert.equal((await h({},messages)).content,'ok');
 });

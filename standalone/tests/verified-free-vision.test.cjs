@@ -24,13 +24,13 @@ test('named existing visual endpoints alone receive ordered whole originals',asy
  assert.deepEqual(f.writes,[],'an empty stream must not be stored as a provider outage');
 });
 test('all visual routes on site cooldown are not called or reported as upstream',async()=>{
- const state=new Map([routeKey,...names.map(x=>'vision:'+x)].map(k=>[k,{cool_until:Date.now()+30000}]));
+ const state=new Map([routeKey,'vision:openrouter/free',...names.map(x=>'vision:'+x)].map(k=>[k,{cool_until:Date.now()+30000}]));
  const f=fixture(()=>assert.fail('no calls during local cooldown'),state);
  await assert.rejects(f.go(1),e=>e.code==='MODEL_COOLDOWN'&&e.retrySource==='internal'&&!e.providerRetryAt);
 });
 test('non-retryable image error never consumes another route',async()=>{
  let count=0;
- const f=fixture(()=>{count++;throw Object.assign(Error('bad image'),{code:'ATTACHMENT_UNSUPPORTED',status:415,upstreamStatus:400});});
+ const f=fixture(()=>{count++;throw Object.assign(Error('bad image'),{code:'ATTACHMENT_UNSUPPORTED',status:415});});
  await assert.rejects(f.go(1),{code:'ATTACHMENT_UNSUPPORTED'});
  assert.equal(count,1);assert.deepEqual(f.writes,[]);
 });
@@ -38,7 +38,7 @@ test('provider 429 remains internal evidence and exhaustion has a neutral result
  let calls=0;
  const f=fixture(()=>{calls++;throw Object.assign(Error('shared upstream queue'),{code:'SHARED_QUOTA',status:429,upstreamStatus:429,retrySource:'provider',limitKind:'upstream_provider_shared_pool'});});
  await assert.rejects(f.go(1),e=>e.code==='FREE_FALLBACK_FAILED'&&e.upstreamStatus===undefined&&!e.providerRetryAt&&e.cause.code==='SHARED_QUOTA'&&e.cause.upstreamStatus===429&&e.cause.retrySource==='provider');
- assert.equal(calls,3);
+ assert.equal(calls,plan(1).candidates.length+1);
 });
 
 test('image format errors stay distinct from vendor rate limits only on free vision path',()=>{
@@ -49,4 +49,21 @@ test('image format errors stay distinct from vendor rate limits only on free vis
  assert.equal(classify(400,{error:{code:'invalid_image'}},'groq',new Headers()).code,'UPSTREAM_ERROR');
  const quota=classify(429,{error:{metadata:{limit_source:'openrouter_free_tier_daily'}}},'openrouter',new Headers());
  assert.equal(quota.code,'SHARED_QUOTA');assert.equal(quota.retrySource,'provider');assert.equal(quota.providerRetryAt,undefined);
+});
+
+test('recent fast models lead while all healthy alternatives remain available',()=>{
+ const choose=new Function(source+';return visionAttemptRoutes')();
+ const p={...plan(2),zaiCandidate:{provider:'site-zai',model:'vision',key:'zai'}};
+ const ranked=choose(p,new Map(),Date.now(),r=>r.provider==='site-zai'?250:r.provider==='groq'?600:3500);
+ assert.deepEqual(ranked.map(r=>r.provider),['site-zai','groq','openrouter','openrouter','openrouter']);
+});
+test('a provider-specific decoding rejection relays the same originals',async()=>{
+ const calls=[];
+ const f=fixture(async(provider,m,k,msg,c,t,o,s,i,n,parts)=>{
+  calls.push(parts);
+  if(calls.length===1)throw Object.assign(Error('provider format'),{code:'ATTACHMENT_UNSUPPORTED',upstreamStatus:415});
+  return {content:'ok'};
+ });
+ assert.equal((await f.go(1)).content,'ok');
+ assert.equal(calls.length,2);assert.equal(calls[0],calls[1]);
 });
