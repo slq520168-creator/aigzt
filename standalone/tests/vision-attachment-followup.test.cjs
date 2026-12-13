@@ -1,7 +1,8 @@
 const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const source=fs.readFileSync("standalone/worker.js","utf8");
 const lane=source.slice(source.indexOf("function deepVisionModel("),source.indexOf("const visionRoutePerformance="));
-const {history:plan,strip}=new Function("ATTACHMENT_UPLOAD_MAX","toB64",lane+";return {history:typeof planChatImageFollowup==='function'?planChatImageFollowup:async()=>null,strip:typeof imageAttachmentModelText==='function'?imageAttachmentModelText:(text)=>text}")(24000000,x=>Buffer.from(x).toString("base64"));
+const storage=source.slice(source.indexOf("const TEMP_ATTACHMENT_PREFIX"),source.indexOf("async function listUploadedFiles"));
+const {history:plan,strip}=new Function("ATTACHMENT_UPLOAD_MAX","toB64",storage+lane+";return {history:typeof planChatImageFollowup==='function'?planChatImageFollowup:async()=>null,strip:typeof imageAttachmentModelText==='function'?imageAttachmentModelText:(text)=>text}")(24000000,x=>Buffer.from(x).toString("base64"));
 const first="11111111-1234-4567-8123-aaaaaaaaaaaa",second="22222222-1234-4567-8123-bbbbbbbbbbbb";
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ipioAAAAASUVORK5CYII=","base64");
 const jpg=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==","base64");
@@ -86,4 +87,15 @@ test("explicit retry of an interrupted auto vision request reuses the original r
  assert.equal(result.userMessageId,savedTurn.userMessageId);
  const replay=await reserve(request(),env,user,"chat",async()=>{throw Error("must not submit a completed request")});
  assert.equal(replay.replayed,true);assert.equal(attempts,2);assert.equal(insertions,1);
+});
+
+test("a temporary upload remains reusable by recognition before R2 removes it",async()=>{
+ const {env,reads,objs}=fixture(),id="22222222-1234-8567-8123-bbbbbbbbbbbb",key="temporary-attachments/v1/owner/"+id;
+ const history=[{...prior,body:"请看图\n"+link(id)},reply,current];
+ objs.set(key,png);
+ const result=await plan(env,{id:"owner"},"openai",model,"personal",history,"now","这张图是什么？");
+ assert.equal(result.parts[0].image_url.url,"data:image/png;base64,"+png.toString("base64"));
+ assert.deepEqual(reads,[["head",key],["get",key]]);
+ objs.delete(key);
+ await assert.rejects(plan(env,{id:"owner"},"openai",model,"personal",history,"now","这张图是什么？"),/从设备重新上传/);
 });

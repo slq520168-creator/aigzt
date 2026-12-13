@@ -6,6 +6,7 @@ const {webcrypto}=require("node:crypto");
 
 const worker=readFileSync("standalone/worker.js","utf8");
 const client=readFileSync("standalone/client.js","utf8");
+const storage=worker.slice(worker.indexOf("const TEMP_ATTACHMENT_PREFIX"),worker.indexOf("async function listUploadedFiles"));
 const provider=worker.slice(worker.indexOf("const AGNES_ORIGIN"),worker.indexOf("async function mediaChat"));
 const owner="11111111-1111-4111-8111-111111111111";
 const id="22222222-2222-4222-8222-222222222222";
@@ -15,7 +16,7 @@ function run(overrides={}){
  const context=vm.createContext({URL,URLSearchParams,AbortSignal,Response,TextEncoder,FormData,Blob,crypto:webcrypto,detectImage:()=>"image/png",toB64:bytes=>Buffer.from(bytes).toString("base64"),
   response:body=>new Response(JSON.stringify(body)),fail:(message,status)=>new Response(message,{status}),
   nativeAttachmentImage:type=>type==="image/png",recordModelUsage:async()=>{},...overrides});
- return vm.runInContext(provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError,autoMediaResult})",context);
+ return vm.runInContext(storage+provider+"\n({prepareAutoMedia,autoMediaRequestBody,autoMediaStatus,autoMediaResultUrl,autoMediaInputImages,agnesVideoReference,agnesVideoError,autoMediaResult})",context);
 }
 
 test("Free video requires automatic mode, a configured provider and owned reference images",async()=>{
