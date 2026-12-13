@@ -65,3 +65,14 @@ test('numbered descriptions and surrounding prose preserve subject order',()=>{
  assert.equal(normalize('图片1：红色雨伞\n图片2：同上。',2),null);
  assert.equal(normalize('图片1：红色雨伞\n图片2：红色雨伞',2)?.match(/红色雨伞/g).length,2);
 });
+
+test('Z.ai ordinal hints preserve original bytes and apply only to the current recognition turn',()=>{
+ const attach=new Function(w.slice(w.indexOf('function attachNativeChatParts('),w.indexOf('const screenshotGuidance='))+';return attachNativeChatParts')();
+ const messages=[{role:"user",content:"前文"},{role:"user",content:"识图"}],parts=["A","B"].map(url=>({type:"image_url",image_url:{url}}));
+ const out=attach(messages,parts,true);
+ assert.equal(out[0],messages[0]);
+ assert.deepEqual(out[1].content.map(p=>p.text||p.image_url.url),['识图','图片 1：','A','图片 2：','B']);
+ assert.equal(out[1].content[2],parts[0]);assert.equal(out[1].content[4],parts[1]);
+ assert.equal(attach(messages,parts)[1].content.length,3);
+ assert.equal(attach(messages,parts.slice(0,1),true)[1].content.length,2);
+});
