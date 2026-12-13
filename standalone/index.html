@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=822-provider-authorization"><script src="/app.js?v=822-provider-authorization" defer></script>
+ <link rel="stylesheet" href="/style.css?v=823-bound-provider-actions"><script src="/app.js?v=823-bound-provider-actions" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -367,7 +367,7 @@
    <div class="compact-key-row"><input id="personalKey" type="password" autocomplete="off" spellcheck="false" placeholder="API Key" aria-label="API Key"><button hidden type="submit" class="primary" id="keySaveLabel">保存</button><a hidden id="providerKeyLink" class="compact-get" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">获取</a></div>
    <div id="manualModelWrap" class="key-field" hidden><div class="key-field-heading"><label id="manualModelLabel" for="manualModel">模型 ID（选填）</label><a id="manualModelLink" href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">查看模型 ↗</a></div><input id="manualModel" type="text" autocomplete="off" spellcheck="false" placeholder="官方模型 ID"></div>
   </div>
-  <details class="compact-model-manage"><summary>管理</summary><p class="small-note">密钥由服务端加密保存，调用时由服务端解密。</p><button type="button" class="outline" id="recheckProvider" hidden>重新验证</button><button type="button" class="outline" id="disconnectProvider" hidden>解除授权</button></details>
+  <details class="compact-model-manage"><summary>管理</summary><p class="small-note">密钥由服务端加密保存，调用时由服务端解密。</p><button type="button" class="outline" id="providerReplaceKey" hidden>更换密钥</button><button type="button" class="outline" id="recheckProvider" hidden>重新验证</button><button type="button" class="outline" id="disconnectProvider" hidden>解除授权</button></details>
   <p id="keyStatus" class="form-message" role="status"></p>
 
  </form>

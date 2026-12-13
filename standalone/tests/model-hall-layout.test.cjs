@@ -37,3 +37,11 @@ test("provider management reuses one fullscreen hall and opens below its toolbar
  assert.doesNotMatch(hall,/<dialog id="keyDialog"|id="modelHallTaskPlatforms"|id="providerPicker"/);
  assert.doesNotMatch(c,/show\("keyDialog"\)|hide\("keyDialog"\)/);
 });
+test("saved provider rows do not offer binding again or expose key input by default",()=>{
+ const directory=c.slice(c.indexOf("function renderProviderDirectory(){"),c.indexOf("function connected("));
+ assert.match(directory,/if\(!hasSaved\)\{const bind=button\("绑定"/);
+ assert.match(directory,/\$\("keyAdvanced"\)\.hidden=existingManagement/);
+ assert.match(directory,/\$\("providerReplaceKey"\)\.hidden=!existingManagement/);
+ const editor=c.slice(c.indexOf("function openCustomModelEditor("),c.indexOf("const MODEL_PROVIDER_DASHBOARDS="));
+ assert.match(editor,/if\(item&&inProviderPanel\)\{[\s\S]+key\.parentElement\.hidden=true/);
+});

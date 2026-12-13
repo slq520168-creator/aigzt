@@ -673,7 +673,7 @@ function renderProviderDirectory(){
  if(directory.dataset.owner===(S.user?.id||"")&&expandedProvider&&directory.querySelector('input[type="password"]:not(:placeholder-shown)'))return;
  directory.dataset.owner=S.user?.id||"";
  collapseProviderEditor();directory.replaceChildren();directory.dataset.signature=signature;
- function add(id,name,logo,status,url,edit){
+ function add(id,name,logo,status,url,edit,hasSaved=false){
   const row=node("section","provider-directory-row"),header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions");
   row.dataset.provider=id;
   const state=node("small","provider-connection-state",status);
@@ -686,13 +686,18 @@ function renderProviderDirectory(){
    collapseProviderEditor();expandedProvider=id;
    if(edit){const panel=$("keyFixedProviderEditor");row.append(panel);panel.hidden=false;edit(panel);return}
    select.value=id;const form=$("keyForm");row.append(form);form.hidden=false;refreshKeyPanel();
+   const existingManagement=hasSaved&&manage;
    form.querySelector(".compact-model-manage").open=manage;
+   $("keyAdvanced").hidden=existingManagement;
+   $("keySaveLabel").hidden=true;
+   $("allowPaid").closest("label").hidden=existingManagement;
+   $("providerReplaceKey").hidden=!existingManagement;
    if(!manage)$("personalKey").focus({preventScroll:true});
   }
-  const bind=button("绑定",()=>expand(false));bind.dataset.action="bind";
+  if(!hasSaved){const bind=button("绑定",()=>expand(false));bind.dataset.action="bind"}
   if(url)actions.append(taskPlatformLink(url,"获取"));
-  button("保存",()=>{if(expandedProvider!==id){expand(false);return}const form=row.querySelector("form");if(form=== $("keyForm"))form.requestSubmit($("keySaveLabel"));else form?.querySelector('[type="submit"]')?.click()});
-  button("管理",()=>expand(true));
+  if(!hasSaved)button("保存",()=>{if(expandedProvider!==id){expand(false);return}const form=row.querySelector("form");if(form=== $("keyForm"))form.requestSubmit($("keySaveLabel"));else form?.querySelector('[type="submit"]')?.click()});
+  const manage=button("管理",()=>expand(true));manage.dataset.action="manage";
   row.append(header,actions);directory.append(row);
  }
  const manus=node("section","provider-directory-row");directory.append(manus);appendManusAccount(manus);
@@ -703,13 +708,15 @@ function renderProviderDirectory(){
   const cf=account.baseUrl?.startsWith("https://api.cloudflare.com/client/v4/accounts/");
   const duplicates=accounts.filter(a=>a.name===account.name);
   const label=duplicates.length>1?account.name+" · "+account.provider.slice(-8):account.name;
-  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel));
+  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true);
  }
  for(const [id,name,domain,url] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com","https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai"],["you","You.com · 研究与搜索","you.com",PERSONAL_TASK_PLATFORMS[1].url]]){
-  add(id,name,compactBrand(domain,name),S.user&&!S.connectionsLoaded?"待读取":fixedPersonalProviderStatus(id)||"未连接",url,panel=>openCustomModelEditor(null,false,id,panel));
+  const status=fixedPersonalProviderStatus(id),existing=accounts.some(a=>fixedPersonalCatalogKind(a)===id);
+  if(existing&&id==="you")continue;
+  add(id,existing?name+" · 添加账号":name,compactBrand(domain,name),S.user&&!S.connectionsLoaded?"待读取":existing?"新账号":status||"未连接",url,panel=>openCustomModelEditor(null,false,id,panel));
  }
  for(const option of options){const id=option.value,rec=S.savedProviders[id];
-  add(id,option.textContent,providerLogo(id),providerConnectionState(rec),KEY_SITES[id]?.url);
+  add(id,option.textContent,providerLogo(id),providerConnectionState(rec),KEY_SITES[id]?.url,undefined,Boolean(rec));
  }
 }
 function connected(p){return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
@@ -6157,6 +6164,12 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
  const invalidate=()=>{select.replaceChildren();if(isFixed){model.value="";select.append(option("先点下方「获取模型」",""));select.value=""}else select.hidden=true};
  purpose?.addEventListener("change",invalidate);(account||url)?.addEventListener("input",invalidate);key.addEventListener("input",invalidate);protocol?.addEventListener("change",invalidate);
  const button=(title,type="button",cls="outline")=>{const x=node("button",cls,title);x.type=type;actions.append(x);return x};
+ if(item&&inProviderPanel){
+  key.parentElement.hidden=true;
+  const replaceKey=button("更换密钥");
+  replaceKey.setAttribute("aria-expanded","false");
+  replaceKey.onclick=()=>{key.parentElement.hidden=false;replaceKey.setAttribute("aria-expanded","true");key.focus()};
+ }
  const draftSave=isFixed&&!item?button("保存密钥"):null;
  const discover=button("获取模型"),save=button("测试并保存","submit","primary"),cancel=button("取消"),remove=item?button("删除"):null;
  const draftRemove=draftSave?button("清除已存密钥"):null;if(draftRemove)draftRemove.hidden=true;
@@ -6491,7 +6504,7 @@ function openKeyPanel(provider){
  renderProviderDirectory();
  if(S.user&&!chatTools.loaded.connector)void refreshChatToolList("connector",true).then(()=>{if(providerAuthorizationOpen())renderProviderDirectory()});
  if(provider&&$("keyProvider").querySelector('option[value="'+provider+'"]')){
-  const openRow=()=>{if(!providerAuthorizationOpen())return;renderProviderDirectory();const row=$("providerDirectory").querySelector('[data-provider="'+provider+'"]');row?.querySelector('[data-action="bind"]')?.click();row?.scrollIntoView({block:"nearest"})};
+  const openRow=()=>{if(!providerAuthorizationOpen())return;renderProviderDirectory();const row=$("providerDirectory").querySelector('[data-provider="'+provider+'"]');(row?.querySelector('[data-action="bind"]')||row?.querySelector('[data-action="manage"]'))?.click();row?.scrollIntoView({block:"nearest"})};
   if(S.user&&!S.connectionsLoaded)void fetchConnections().then(ready=>{if(ready)openRow()});
   else if(S.user)openRow();
  }
@@ -7196,6 +7209,14 @@ function wire(){
  $("keyProvider").addEventListener("change",refreshKeyPanel);
  $("bindProviderQuick").addEventListener("click",()=>{if(providerAuthorizationOpen())closeProviderAuthorization();else openKeyPanel()});
  $("disconnectProvider").addEventListener("click",()=>void removeSavedKey());
+ $("providerReplaceKey").addEventListener("click",()=>{
+  $("keyAdvanced").hidden=false;
+  $("allowPaid").closest("label").hidden=false;
+  $("keySaveLabel").hidden=false;
+  $("keySaveLabel").textContent="验证并保存";
+  $("providerReplaceKey").hidden=true;
+  $("personalKey").focus();
+ });
  $("recheckProvider").addEventListener("click",async()=>{
   const owner=S.user?.id,p=$("keyProvider").value,button=$("recheckProvider");
   if(!owner||!S.savedProviders[p]||button.disabled)return;
@@ -7656,16 +7677,21 @@ function appendManusAccount(root){
  const account=node("div","provider-inline-edit");account.hidden=true;
  const actionButton=(label,onClick)=>{const b=node("button","outline",label);b.type="button";if(onClick)b.onclick=onClick;return b};
  const bind=actionButton("绑定",()=>{if(!S.user){show("authDialog");return}collapseProviderEditor();account.hidden=false;key.focus()});
- const manage=actionButton("管理",()=>{if(!S.user){show("authDialog");return}const wasOpen=!account.hidden;collapseProviderEditor();account.hidden=wasOpen});
+ const manage=actionButton("管理",()=>{if(!S.user){show("authDialog");return}const wasOpen=!account.hidden;collapseProviderEditor();account.hidden=wasOpen;form.hidden=Boolean(chatTools.manusConnected);changeKey.hidden=!chatTools.manusConnected});
  const action=actionButton(chatTools.agent==="manus"?"已选择":"使用");
- actions.append(bind,taskPlatformLink(source.url,"获取"),actionButton("保存",()=>{if(!S.user){show("authDialog");return}account.hidden=false;if(key.value.trim())form.requestSubmit();else key.focus()}),manage,action);
+ const saveAction=actionButton("保存",()=>{if(!S.user){show("authDialog");return}account.hidden=false;if(key.value.trim())form.requestSubmit();else key.focus()});
+ bind.hidden=saveAction.hidden=Boolean(connected);
+ actions.append(bind,taskPlatformLink(source.url,"获取"),saveAction,manage,action);
  root.append(header,actions,account);
  const form=node("form","chat-tool-form"),key=toolInput("password","Manus API Key"),save=node("button","outline full","验证并连接"),status=node("p","small-note","");
  save.type="submit";const link=node("a","","获取官方授权");link.href=MANUS_INTEGRATIONS_URL+"&app_name=api";link.target="_blank";link.rel="noopener noreferrer";
  form.append(toolLabel("API Key",key),save,status);
- const change=async(path,body)=>{const owner=S.user?.id;if(!owner||save.disabled)return;save.disabled=true;status.textContent="正在验证…";try{await api(path,body,30000);if(S.user?.id!==owner)return;syncChatToolsOwner();chatTools.loaded.connector=false;await refreshChatToolList("connector",true);if(S.user?.id!==owner)return;if(path.endsWith("/disconnect")){chatTools.agent="";chatTools.ids=[];updateModelTitle()}state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取";account.hidden=chatTools.loaded.connector;status.textContent=chatTools.loaded.connector?"已更新":"已保存，状态待刷新";}catch(e){if(S.user?.id===owner)status.textContent=humanError(e)}finally{save.disabled=false;key.value=""}};
+ form.hidden=Boolean(connected);
+ const changeKey=actionButton("更换密钥",()=>{form.hidden=false;changeKey.hidden=true;key.focus()});
+ changeKey.hidden=!connected;
+ const change=async(path,body)=>{const owner=S.user?.id;if(!owner||save.disabled)return;save.disabled=true;status.textContent="正在验证…";try{await api(path,body,30000);if(S.user?.id!==owner)return;syncChatToolsOwner();chatTools.loaded.connector=false;await refreshChatToolList("connector",true);if(S.user?.id!==owner)return;if(path.endsWith("/disconnect")){chatTools.agent="";chatTools.ids=[];updateModelTitle()}state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取";bind.hidden=saveAction.hidden=Boolean(chatTools.manusConnected);account.hidden=chatTools.loaded.connector;status.textContent=chatTools.loaded.connector?"已更新":"已保存，状态待刷新";}catch(e){if(S.user?.id===owner)status.textContent=humanError(e)}finally{save.disabled=false;key.value=""}};
  form.addEventListener("submit",e=>{e.preventDefault();if(key.value.trim())void change("/api/work/connect",{provider:"manus",credential:key.value.trim()})});
- account.append(form,taskPlatformLink(source.docs,"API 文档"),toolButton("刷新状态",async()=>{await refreshChatToolList("connector",true);state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取"}),toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));
+ account.append(changeKey,form,taskPlatformLink(source.docs,"API 文档"),toolButton("刷新状态",async()=>{await refreshChatToolList("connector",true);state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取"}),toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));
  action.addEventListener("click",async()=>{if(!S.user){show("authDialog");return}syncChatToolsOwner();if(!chatTools.loaded.connector)await refreshChatToolList("connector",true);if(!chatTools.manusConnected){account.hidden=false;return}if(selectedChatMode!=="personal"){switchChatMode("personal")}chatTools.agent=chatTools.agent==="manus"?"":"manus";chatTools.linkIds=[];chatTools.ids=[];chatTools.repositoryConsent=false;updateModelTitle();syncChatToolsBadge();leaveProviderAuthorization()});
  return account;
 }
