@@ -67,3 +67,10 @@ test('a provider-specific decoding rejection relays the same originals',async()=
  assert.equal((await f.go(1)).content,'ok');
  assert.equal(calls.length,2);assert.equal(calls[0],calls[1]);
 });
+
+test('expired 429 with an explicit provider reset does not demote the fast image route for another half hour',async()=>{
+ const now=Date.now(),state=new Map([[routeKey,{cool_until:now-100,updated_at:now-6000,last_status:429,failures:5}]]);
+ const calls=[],f=fixture(async provider=>{calls.push(provider);return {content:'ok'}},state);
+ await f.go(1);
+ assert.deepEqual(calls,['groq']);
+});

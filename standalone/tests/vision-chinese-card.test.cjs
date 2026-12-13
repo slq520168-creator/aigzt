@@ -126,3 +126,10 @@ test('remove phone chrome from the default subject while retaining action, backg
  assert.match(normalize('手机应用界面设计，底部导航栏有五个入口。',1),/底部导航栏/);
  assert.match(normalize('画面右侧人物举起手臂，胸前有红色爱心图案。',1),/爱心图案/);
 });
+
+test('quoted status metadata and upstream image labels never enter the draw text',()=>{
+ const normalize=helper();
+ const topic='image-1: 左侧女子撑红伞，右侧男子抬手，顶部显示时间“14:41”和信号“4G 98%”，整体为扁平化插画风格。';
+ assert.equal(normalize(topic,1),'\x60\x60\x60image-prompt\n左侧女子撑红伞，右侧男子抬手，整体为扁平化插画风格。\n\x60\x60\x60');
+ assert.match(normalize('左侧女子衣服上印有“4G”图案，背景墙上有时钟。',1),/“4G”图案/);
+});
