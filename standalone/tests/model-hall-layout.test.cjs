@@ -27,5 +27,13 @@ test("links use the known API route and never derive a billing URL from custom m
  assert.ok(out.every(a=>a.target==="_blank"&&a.rel==="noopener noreferrer"));
  assert.equal(x.modelProviderDashboard("cerebras").children.length,1);
  for(const p of ["https://example.invalid","constructor","__proto__","custom_fake"])assert.equal(x.modelProviderDashboard(p),null);
- assert.match(c,/if\(scope==="personal"\)\{const links=modelProviderDashboard\(via\)/);
+ const detail=c.slice(c.indexOf("function modelDetail("),c.indexOf("function customProviderId("));
+ assert.ok(detail.includes("modelProviderDashboard(via)"));
+ assert.ok(!c.slice(c.indexOf("function renderModels(){"),c.indexOf("const domesticCatalogRequested")).includes("modelProviderDashboard(via)"));
+});
+test("provider management reuses one fullscreen hall and opens below its toolbar",()=>{
+ const hall=HTML.slice(HTML.indexOf('id="modelDialog"'),HTML.indexOf('id="voiceDialog"'));
+ assert.match(hall,/id="modelScroll"[\s\S]+id="providerAuthorization"[\s\S]+id="providerDirectory"[\s\S]+id="keyForm"[\s\S]+id="modelList"/);
+ assert.doesNotMatch(hall,/<dialog id="keyDialog"|id="modelHallTaskPlatforms"|id="providerPicker"/);
+ assert.doesNotMatch(c,/show\("keyDialog"\)|hide\("keyDialog"\)/);
 });
