@@ -7,7 +7,7 @@ function block(a,b,from=0){
  assert.ok(first>=0&&last>first);
  return source.slice(first,last);
 }
-const visionBlock=block("const screenshotGuidance=",'// Native attachment bytes');
+const visionBlock=block("const screenshotGuidance=","// Render only model-provided fields")+block("const imageRecognitionInstruction=",'// Native attachment bytes');
 const geminiBlock=block("const explicitText=","try{",source.indexOf("}else if(siteGemini){"));
 const run=new Function("provider","model","typed","nativeFiles","attachments","nativePlan","context","deepCtx","body",`
  const messages=[{role:"user",body:"ORIGINAL TURN"}], modelMessage="ORIGINAL TURN";

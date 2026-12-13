@@ -56,3 +56,12 @@ test('actual SSE parser validates completed Chinese cards and rejects English',a
  const result=await f(stream(first),'fixture',()=>{},'openrouter',true,1);
  assert.equal(result.incomplete,false);assert.match(result.content,/image-prompt/);
 });
+
+test('numbered descriptions and surrounding prose preserve subject order',()=>{
+ const normalize=helper(),f='\x60\x60\x60',card=s=>f+'image-prompt\n'+s+'\n'+f;
+ const result='### 图片 1\n\n'+card('红色雨伞')+'\n\n### 图片 2\n\n'+card('蓝色水杯');
+ assert.equal(normalize('1、红色雨伞\n2、蓝色水杯',2),result);
+ assert.equal(normalize('以下是描述：\n'+card('红色雨伞')+'\n第二张图片：\n'+card('蓝色水杯')+'\n说明完毕',2),result);
+ assert.equal(normalize('图片1：红色雨伞\n图片2：同上。',2),null);
+ assert.equal(normalize('图片1：红色雨伞\n图片2：红色雨伞',2)?.match(/红色雨伞/g).length,2);
+});
