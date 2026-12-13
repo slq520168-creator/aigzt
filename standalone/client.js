@@ -4418,12 +4418,16 @@ async function normalizeImageAttachment(file){
  }finally{bitmap?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 async function uploadChatAttachment(file,stillCurrent=()=>true){
- const selected=await normalizeImageAttachment(file);
+ const owner=S.user?.id,selected=await normalizeImageAttachment(file);
  if(!stillCurrent())throw new DOMException("聊天或账户已切换","AbortError");
  if(!selected.size||selected.size>24000000)throw Error((!selected.size?"空文件：":"单文件最大24MB：")+file.name);
  const body=new FormData();body.append("file",selected);
  const r=await fetch("/api/files/upload",{method:"POST",credentials:"same-origin",body});
  const d=await r.json().catch(()=>null);if(!r.ok||!d?.ok)throw Error(d?.error||"HTTP "+r.status);
+ // Keep the exact source on this device only if the model required conversion.
+ if(owner&&stillCurrent()&&selected!==file&&!nativeAttachmentImage(attachmentImageEncoding(new Uint8Array(await file.slice(0,64).arrayBuffer())))){
+  await deviceMediaPut(owner+":"+d.id+":upload-original",file);
+ }
  return d;
 }
 async function repairSavedImageAttachments(items,owner){
@@ -6542,7 +6546,7 @@ function openKeyPanel(provider){
 
 
 
-const iv={items:[],i:0,scale:1,x:0,y:0,touch:null,lastTap:null,lastTouchEnd:0,origin:null,objectUrl:null,request:null,epoch:0};
+const iv={items:[],i:0,scale:1,x:0,y:0,touch:null,lastTap:null,lastTouchEnd:0,origin:null,objectUrl:null,originalUrl:null,request:null,epoch:0};
 function ivTransform(){const im=$("ivImage"),stage=$("ivStage"),fit=Math.min(stage.clientWidth/Math.max(1,im.naturalWidth),stage.clientHeight/Math.max(1,im.naturalHeight));const maxX=Math.max(0,(im.naturalWidth*fit*iv.scale-stage.clientWidth)/2),maxY=Math.max(0,(im.naturalHeight*fit*iv.scale-stage.clientHeight)/2);iv.x=Math.max(-maxX,Math.min(maxX,iv.x));iv.y=Math.max(-maxY,Math.min(maxY,iv.y));im.style.transform="translate("+iv.x+"px,"+iv.y+"px) scale("+iv.scale+")"}
 function ivReset(){iv.scale=1;iv.x=0;iv.y=0;ivTransform()}
 function ivOpenLayer(){
@@ -6559,6 +6563,7 @@ function ivShow(i){
  if(!iv.items.length)return;
  iv.i=(i+iv.items.length)%iv.items.length;
  const it=iv.items[iv.i];ivReleaseDocument();$("ivName").textContent=it.alt||"图片";$("ivDownload").href=it.privateFile?it.src+"?download=1":it.src;$("ivDownload").download=it.alt||"图片";$("ivImage").hidden=it.kind!=="image"&&!!it.kind;$("ivStage").dataset.kind=$("ivImage").hidden?"document":"image";$("ivDocument").hidden=!$("ivImage").hidden;if($("ivImage").hidden){$("ivImage").removeAttribute("src");void ivLoadDocument(it)}else{$("ivImage").src=it.src;$("ivImage").alt=it.alt||"图片预览"}
+ void ivPreferOriginalAttachment(it);
  $("ivCounter").textContent=(iv.i+1)+" / "+iv.items.length;ivReset();$("ivThumbs").replaceChildren();
  for(const [k,item] of iv.items.entries()){
   const b=node("button","iv-thumb"+(k===iv.i?" active":""));b.type="button";b.setAttribute("aria-label","第 "+(k+1)+" 张图片");
@@ -6567,7 +6572,17 @@ function ivShow(i){
   if(k===iv.i)requestAnimationFrame(()=>{if(b.isConnected){const strip=$("ivThumbs");strip.scrollLeft=Math.max(0,b.offsetLeft-strip.offsetLeft-(strip.clientWidth-b.clientWidth)/2)}});
  }
 }
-function ivReleaseDocument(){iv.epoch++;iv.request?.abort();iv.request=null;const doc=$("ivDocument");doc.querySelectorAll("video").forEach(v=>{v.pause();v.removeAttribute("src");v.load()});doc.replaceChildren();if(iv.objectUrl){URL.revokeObjectURL(iv.objectUrl);iv.objectUrl=null}}
+function ivReleaseDocument(){iv.epoch++;iv.request?.abort();iv.request=null;const doc=$("ivDocument");doc.querySelectorAll("video").forEach(v=>{v.pause();v.removeAttribute("src");v.load()});doc.replaceChildren();if(iv.objectUrl){URL.revokeObjectURL(iv.objectUrl);iv.objectUrl=null}if(iv.originalUrl){URL.revokeObjectURL(iv.originalUrl);iv.originalUrl=null}}
+async function ivPreferOriginalAttachment(it){
+ const owner=S.user?.id,epoch=iv.epoch;
+ let path;try{const url=new URL(it.src,location.href);if(url.origin!==location.origin)return;path=url.pathname}catch{return}
+ const id=/^\/api\/files\/([a-f0-9-]{36})$/i.exec(path)?.[1];
+ if(!owner||!id)return;
+ const file=await deviceMediaGet(owner+":"+id+":upload-original");
+ if(!(file instanceof Blob)||!file.size||epoch!==iv.epoch||S.user?.id!==owner||!$("imageViewer").open)return;
+ iv.originalUrl=URL.createObjectURL(file);
+ const link=$("ivDownload");link.href=iv.originalUrl;link.download=file.name||it.alt||"原附件";
+}
 async function ivLoadDocument(it){
  const doc=$("ivDocument"),epoch=iv.epoch,ctrl=new AbortController();iv.request=ctrl;doc.replaceChildren(node("p","","正在读取文件…"));
  try{

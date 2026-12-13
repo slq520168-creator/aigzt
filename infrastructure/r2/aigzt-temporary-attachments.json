@@ -1,6 +1,0 @@
-{
-  "id": "expire-aigzt-temporary-attachments-v1",
-  "enabled": true,
-  "conditions": { "prefix": "temporary-attachments/v1/" },
-  "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 86400 } }
-}
