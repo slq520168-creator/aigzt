@@ -1,7 +1,7 @@
 const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const source=fs.readFileSync("standalone/worker.js","utf8");
 const lane=source.slice(source.indexOf("function deepVisionModel("),source.indexOf("const visionRoutePerformance="));
-const {history:plan,strip}=new Function("toB64",lane+";return {history:typeof planChatImageFollowup==='function'?planChatImageFollowup:async()=>null,strip:typeof imageAttachmentModelText==='function'?imageAttachmentModelText:(text)=>text}")(x=>Buffer.from(x).toString("base64"));
+const {history:plan,strip}=new Function("ATTACHMENT_UPLOAD_MAX","toB64",lane+";return {history:typeof planChatImageFollowup==='function'?planChatImageFollowup:async()=>null,strip:typeof imageAttachmentModelText==='function'?imageAttachmentModelText:(text)=>text}")(24000000,x=>Buffer.from(x).toString("base64"));
 const first="11111111-1234-4567-8123-aaaaaaaaaaaa",second="22222222-1234-4567-8123-bbbbbbbbbbbb";
 const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ipioAAAAASUVORK5CYII=","base64");
 const jpg=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==","base64");

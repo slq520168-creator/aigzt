@@ -4397,9 +4397,7 @@ async function uploadSelected(files){
  if(!S.user){show("authDialog");return}
  if(S.uploading)return;
  if(!files.length)return;
- const directVision=selectedChatMode==="free"&&S.composerMode==="text"&&
-  (S.provider==="site-gemini"&&S.model==="gemini-3.5-flash-lite"||S.provider==="site-zai"&&S.model==="glm-4.6v-flash");
- if(!directVision&&S.attachments.length+files.length>4){flashError("一次最多上传4个附件");return}
+ if(S.composerMode==="image"&&S.attachments.length+files.length>4){flashError("一次最多上传4个附件");return}
  const owner=S.user.id,view=chatOpenEpoch;const current=()=>S.user?.id===owner&&chatOpenEpoch===view;
  S.uploading=true;$("attachButton").disabled=true;flashError("");
  try{

@@ -71,8 +71,8 @@ test("Gemini provider safety response remains a terminal policy result and prese
  const code=block("async function callExternal(","// Storage uploads retain bounded protection");
  const wire=new Function(block("function geminiInlineParts(","async function planNativeChatAttachments(")+";return siteGeminiWireBody")();
  let request;
- const call=new Function("requireModelId","HOSTS","SITE_GEMINI_MODEL","providerModelIsFree","siteGeminiWireBody","fetch","replyMedia","verifiedTokenUsage","measuredUsageBilling","confirmedWebSearch","truncate","CHAT_REPLY_CHARS",code+";return callExternal")(
-  ()=>{},{gemini:{host:"example.invalid"}},body.model,()=>true,wire,async(_url,init)=>{request=JSON.parse(init.body);return Response.json({promptFeedback:{blockReason:"SAFETY"}})},()=>({content:"",images:[]}),()=>null,()=>null,()=>false,x=>x,240000);
+ const call=new Function("utf","GEMINI_INLINE_REQUEST_BYTES","requireModelId","HOSTS","SITE_GEMINI_MODEL","providerModelIsFree","siteGeminiWireBody","fetch","replyMedia","verifiedTokenUsage","measuredUsageBilling","confirmedWebSearch","truncate","CHAT_REPLY_CHARS",code+";return callExternal")(
+  s=>new TextEncoder().encode(s),20000000,  ()=>{},{gemini:{host:"example.invalid"}},body.model,()=>true,wire,async(_url,init)=>{request=JSON.parse(init.body);return Response.json({promptFeedback:{blockReason:"SAFETY"}})},()=>({content:"",images:[]}),()=>null,()=>null,()=>false,x=>x,240000);
  const result=await call("gemini",body.model,key,[{role:"user",body:"fixture"}],true,15000,150,null,false,false,[],1000,false,{siteGeminiMedia:true});
  assert.match(result.content,/内容安全规则/);
  assert.equal(result.incomplete,false);

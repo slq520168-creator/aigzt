@@ -27,8 +27,8 @@ test("the existing native transport retains all ordered complete originals for a
  const images=[png(32,40,98),png(20,12,61),png(42,17,65)];
  const source=worker.slice(worker.indexOf("function deepVisionModel("),worker.indexOf("const visionRoutePerformance="));
  const models=[{id:"nvidia/nemotron-3.5-super-vl:free",free:true,zeroText:true,zeroImage:true,outputText:true,inputImages:true}];
- const {planNativeChatAttachments:plan,attachNativeChatParts:attach}=new Function("listModels","toB64",source+"\nreturn {planNativeChatAttachments,attachNativeChatParts}")(
-  async()=>({models}),x=>Buffer.from(x).toString("base64"));
+ const {planNativeChatAttachments:plan,attachNativeChatParts:attach}=new Function("ATTACHMENT_UPLOAD_MAX","listModels","toB64",source+"\nreturn {planNativeChatAttachments,attachNativeChatParts}")(
+  24000000,async()=>({models}),x=>Buffer.from(x).toString("base64"));
  const files=images.map((img,i)=>({key:String(i),type:"image/png",size:img.length}));
  const env={OPENROUTER_FREE_KEY:"test-only-key",MEDIA:{get:async key=>{const img=images[Number(key)];return {size:img.length,arrayBuffer:async()=>Uint8Array.from(img).buffer}}}};
  for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron-3.5-super-vl:free"],["openai","gpt-4.1-mini"],["deepseek","deepseek-flash"]]){
@@ -45,7 +45,7 @@ test("automatic Groq vision accepts an original larger than the retired site cap
  const original=png(1024,1100,97);
  assert.ok(original.length>2800000&&original.length<12000000);
  const source=worker.slice(worker.indexOf("function deepVisionModel("),worker.indexOf("const visionRoutePerformance="));
- const plan=new Function("listModels","toB64",source+";return planNativeChatAttachments")(async()=>({models:[]}),x=>Buffer.from(x).toString("base64"));
+ const plan=new Function("ATTACHMENT_UPLOAD_MAX","listModels","toB64",source+";return planNativeChatAttachments")(24000000,async()=>({models:[]}),x=>Buffer.from(x).toString("base64"));
  const env={GROQ_FREE_KEY:"fixture-groq-key",MEDIA:{get:async()=>({size:original.length,arrayBuffer:async()=>Uint8Array.from(original).buffer})}};
  const result=await plan(env,"free","free:auto",[{key:"original",type:"image/png",size:original.length}]);
  assert.equal(result.groqCandidate,true);
