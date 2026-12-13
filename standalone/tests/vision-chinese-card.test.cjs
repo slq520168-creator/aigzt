@@ -76,3 +76,11 @@ test('Z.ai ordinal hints preserve original bytes and apply only to the current r
  assert.equal(attach(messages,parts)[1].content.length,3);
  assert.equal(attach(messages,parts.slice(0,1),true)[1].content.length,2);
 });
+
+test('multi-person prompts keep positions and props together without revealing fixture colors',async()=>{
+ const prompt=new Function(w.slice(w.indexOf('const screenshotGuidance='),w.indexOf('function normalizeVisionRecognition('))+'return visionSubjectInstruction()')();
+ assert.match(prompt,/从左到右.*手持物及动作/);
+ assert.doesNotMatch(prompt,/红伞|绿袋|负面提示词/);
+ const fixture=new Function('sha',w.slice(w.indexOf('async function streetVisionFixture('),w.indexOf('async function verifyChatRelay('))+'return streetVisionFixture')(async()=>'wrong');
+ await assert.rejects(fixture({MEDIA:{get:async()=>({size:17396,text:async()=>'invalid'})}}),/Unexpected synthetic scene/);
+});
