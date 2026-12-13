@@ -766,7 +766,8 @@ function visionAttemptRoutes(plan,state,now,rank){
 async function autoFreeAttachmentReply(env,plan,messages,level,forward,remaining,recordQuota=null,recordAttempt=null,allowWindowRetry=true){
  let last=null;
  // Keep tentative output private until the existing parser confirms completion.
- const stream=()=>{};
+ let delivered=false;
+ const stream=piece=>{if(forward&&piece){delivered=true;forward(piece)}};
  const now=Date.now(),state=await freeRouteStates(env);
  const rank=r=>{
   const recent=visionRoutePerformance.get(r.key),health=state.get(r.key);
@@ -825,13 +826,15 @@ async function autoFreeAttachmentReply(env,plan,messages,level,forward,remaining
    const deadline=Math.min(limit,budget-reserve);
   try{
    const result=await callExternal(provider,model,apiKey,messages,provider!=="openrouter",15000,chatOutputBudget(provider,model,level),stream,false,false,plan.parts,deadline,provider==="openrouter",{level,firstResponseMs:0,autoAttempt:true,recognitionImages:plan.recognitionImages,useProviderOutputDefault:provider==="site-zai"&&plan.visionOnly,visionFailure:plan.visionOnly,scope:provider==="groq"?quotaKeyScope(null,await sha(apiKey)):null,recordQuota:(usedModel,headers)=>recordQuota?.(provider,usedModel,apiKey,headers),recordAttempt});
-   if(result.interrupted)throw Object.assign(Error("视觉回复未完成"),{code:"UPSTREAM_NETWORK"});
+   if(result.interrupted&&delivered)return {...result,source:provider,incomplete:true};
+    if(result.interrupted)throw Object.assign(Error("视觉回复未完成"),{code:"UPSTREAM_NETWORK"});
    if(!String(result.content||"").trim())throw Object.assign(Error("视觉模型没有返回有效文字"),{code:"UPSTREAM_EMPTY"});
    if(!result.incomplete){const old=visionRoutePerformance.get(key);visionRoutePerformance.set(key,{at:Date.now(),ms:old&&!old.incomplete?Math.round(old.ms*.4+(Date.now()-started)*.6):Date.now()-started});await freeRouteRecover(env,key,state.get(key))}
-   forward?.(result.content);
+   if(!delivered)forward?.(result.content);
    return {...result,source:provider};
   }catch(e){
    last=e;
+    if(delivered)throw e;
    if(e.code==="VISION_FORMAT")continue; // Output format is not a provider outage or quota failure.
    // Original bytes and MIME are validated once before routing. A provider-specific
    // image decoding rejection must not prevent another compatible provider from trying.
@@ -1719,7 +1722,7 @@ async function customUpstream(row,key,body=null,timeout=12000,onDelta=null){
   if(anthropic||body.model!==row.model_id||!seaLionChatId(row.model_id)||row.model_id!=="aisingapore/Qwen-SEA-LION-v4.5-27B-IT"&&!(await seaLionPersonalCatalog(row,key))?.some(m=>m.id===row.model_id))
    throw customModelError("该 SEA-LION 模型尚未在此账号目录确认，未发送请求",400,"MODEL_UNAVAILABLE");
  }
- const streamXkiro=base==="https://api.xkiro.com/v1"&&!anthropic&&body?.stream===true&&typeof onDelta==="function";
+ const streamXkiro=body?.stream===true&&typeof onDelta==="function";
  const headers={accept:streamXkiro?"text/event-stream":"application/json",...(anthropic?{"x-api-key":key,"anthropic-version":"2023-06-01"}:{authorization:"Bearer "+key})};
  if(body)headers["content-type"]="application/json";
  let res;
@@ -1727,7 +1730,7 @@ async function customUpstream(row,key,body=null,timeout=12000,onDelta=null){
  catch(e){if(e?.upstreamStatus||["UPSTREAM_REDIRECT","UPSTREAM_COOLDOWN"].includes(e?.code))throw e;throw customModelError(e?.name==="TimeoutError"?"服务商响应超时":"无法连接服务商，请核对官方 API 地址",503,"UPSTREAM_NETWORK")}
  if(!res.ok)throw await externalModelFailure(res,row.base_url==="https://openrouter.ai/api/v1"?"openrouter":fixedProviderDraftKind(base)==="cloudflare"?"cloudflare-workers-ai":null);
  if(streamXkiro&&/^text\/event-stream(?:;|$)/i.test(res.headers.get("content-type")||"")){
-  const reply=await readChatCompletionStream(res,row.model_id,onDelta,"xkiro");
+  const reply=await readChatCompletionStream(res,row.model_id,onDelta,anthropic?"claude":base==="https://api.xkiro.com/v1"?"xkiro":"custom");
   return {streamedReply:reply};
  }
  const reader=res.body?.getReader(),decoder=new TextDecoder();let text="",bytes=0;
@@ -1769,8 +1772,8 @@ async function callCustomModel(row,key,history,limit,timeout,personalChat=false,
  const body=row.base_url==="https://api.sea-lion.ai/v1"&&!anthropic?{model:row.model_id,messages}:anthropic?{model:row.model_id,max_tokens:limit,system:messages.filter(m=>m.role==="system").map(m=>m.content).join("\n\n"),messages:messages.filter(m=>m.role!=="system")}:
   {model:row.model_id,messages,[modernOpenAI?"max_completion_tokens":"max_tokens"]:limit,stream:false};
  if(inputParts.length){body.messages=attachNativeChatParts(messages,inputParts,recognitionImages>1);delete body.max_tokens}
- const streaming=personalChat&&!anthropic&&row.base_url==="https://api.xkiro.com/v1"&&typeof onDelta==="function";
- if(streaming){body.stream=true;body.stream_options={include_usage:true};}
+ const streaming=personalChat&&row.base_url!=="https://api.sea-lion.ai/v1"&&typeof onDelta==="function";
+ if(streaming){body.stream=true;if(row.base_url==="https://api.xkiro.com/v1")body.stream_options={include_usage:true};}
  const p=await customUpstream(row,key,body,timeout,streaming?onDelta:null);
  if(streaming&&p.streamedReply){
   const {content,actualModel,usage,incomplete,failed}=p.streamedReply;
@@ -2188,9 +2191,9 @@ async function readChatCompletionStream(res,model,onDelta,provider,automaticAtte
   const xkiro=provider==="xkiro";
   const acceptToken=token=>{if(typeof token==="string"&&token&&content.length<CHAT_REPLY_CHARS){const piece=token.slice(0,CHAT_REPLY_CHARS-content.length);content+=piece;if(content.trim())onDelta(piece)}};
   const acceptEvent=event=>{
-   if(event.error){
+   if(event.error||event.type==="error"){
     streamError=true;
-    const status=Number(event.error.code);
+    const status=Number(event.error?.code);
     if((automaticAttempt||!content.trim())&&[402,429].includes(status))throw modelFailureFromPayload(status,event,provider,res.headers);
     throw Object.assign(Error("模型流式回复中断"),{code:"UPSTREAM_ERROR"});
    }
@@ -2198,6 +2201,9 @@ async function readChatCompletionStream(res,model,onDelta,provider,automaticAtte
    const measured=verifiedTokenUsage(event);if(measured)usage=measured;
    costUsd=measuredUsageBilling(provider,event)??costUsd;webSearch=webSearch||confirmedWebSearch(event);
    if(typeof event.choices?.[0]?.finish_reason==="string")finishReason=event.choices[0].finish_reason;
+   if(provider==="gemini"){const c=event.candidates?.[0];for(const p of c?.content?.parts||[])if(!p.thought)acceptToken(p.text);if(c?.finishReason){finishReason=c.finishReason==="STOP"?"stop":c.finishReason==="MAX_TOKENS"?"length":["SAFETY","PROHIBITED_CONTENT","BLOCKLIST"].includes(c.finishReason)?"content_filter":c.finishReason;complete=true}return}
+   if(provider==="openai"&&event.type){if(event.type==="response.output_text.delta"||event.type==="response.refusal.delta")acceptToken(event.delta);if(event.type==="response.completed"||event.type==="response.incomplete"){complete=true;finishReason=event.type==="response.completed"?"stop":"length";usage=verifiedTokenUsage(event.response)||usage;upstreamModel=event.response?.model||upstreamModel}if(event.type==="response.failed")throw Object.assign(Error("模型流式回复中断"),{code:"UPSTREAM_ERROR"});return}
+   if(provider==="claude"&&event.type){if(event.type==="content_block_delta"&&event.delta?.type==="text_delta")acceptToken(event.delta.text);if(event.type==="content_block_start"&&event.content_block?.type==="text")acceptToken(event.content_block.text);if(event.type==="message_start"){upstreamModel=event.message?.model||upstreamModel;usage=verifiedTokenUsage(event.message)||usage}if(event.type==="message_delta"){finishReason=event.delta?.stop_reason==="max_tokens"?"length":"stop";const measured=verifiedTokenUsage(event);if(measured)usage=measured}if(event.type==="message_stop")complete=true;return}
    const delta=event.choices?.[0]?.delta||event.choices?.[0]?.message||{};
    const token=typeof delta.content==="string"?delta.content:Array.isArray(delta.content)?delta.content.map(x=>x?.text||"").join(""):"";
    acceptToken(token|| (typeof delta.refusal==="string"?delta.refusal:""));
@@ -2299,13 +2305,13 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
   if(provider==="openai")delete body.max_output_tokens;
   if(provider==="gemini")delete body.generationConfig;
  }
- const streaming=!outputImages&&typeof onDelta==="function"&&["openrouter","groq"].includes(provider);
- if(streaming){body.stream=true;headers.accept="text/event-stream";if(provider==="groq")body.stream_options={include_usage:true}}
+ const streaming=!outputImages&&typeof onDelta==="function"&&["openrouter","groq","deepseek","site-zai","openai","claude","gemini"].includes(provider);
+ if(streaming){headers.accept="text/event-stream";if(provider==="gemini")target=target.replace(":generateContent",":streamGenerateContent?alt=sse");else body.stream=true;if(provider==="groq")body.stream_options={include_usage:true}}
  let res,attemptStarted=null,attemptResult=null,attemptUsage=null,attemptCost=null,attemptSearch=false;
  const deadline=Date.now()+(Number.isFinite(chatDeadline)?Math.max(1,Math.min(180000,chatDeadline)):Math.min(60000,Math.max(streaming?45000:30000,timeoutMs)));
  let firstTimer=null;
  const clearFirst=()=>{if(firstTimer!==null){clearTimeout(firstTimer);firstTimer=null}};
- const deliver=piece=>{clearFirst();if(!policy?.recognitionImages)onDelta?.(piece)};
+ const deliver=piece=>{clearFirst();onDelta?.(piece)};
  const request=async()=>{
   const json=JSON.stringify(body);
   if((siteGeminiTurn||personalGoogleVision)&&utf(json).byteLength>GEMINI_INLINE_REQUEST_BYTES)
@@ -2331,7 +2337,7 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
  if(res.status>=300&&res.status<400)throw Object.assign(Error("上游跳转已拦截"),{code:"UPSTREAM_ROUTE"});
  
  if(!res.ok)throw await externalModelFailure(res,siteGeminiTurn?"site-gemini":provider,policy?.visionFailure===true);
- if(streaming){try{attemptResult=await readChatCompletionStream(res,model,deliver,provider,policy?.autoAttempt===true,policy?.recognitionImages)}catch(error){attemptResult=error.observedUsage||null;throw error}
+ if(streaming){try{attemptResult=await readChatCompletionStream(res,model,deliver,provider,policy?.autoAttempt===true&&!onDelta,policy?.recognitionImages)}catch(error){attemptResult=error.observedUsage||null;throw error}
   if(policy?.autoAttempt&&attemptResult.interrupted)attemptResult.failed=true;
   return attemptResult;
  }
@@ -2635,7 +2641,7 @@ async function freeText(env,messages,mode,preferred="free:auto",timeBudget=40000
   }
   if(isAuto&&!taskPolicy&&!source.query)delete payload.max_tokens;
   attemptedRoutes.add(routeKey);
-  const streaming=(isAuto||typeof onDelta==="function")&&!source.query&&["groq","openrouter"].includes(source.id);
+  const streaming=(isAuto||typeof onDelta==="function")&&!source.query&&["groq","openrouter","site-zai"].includes(source.id);
   if(streaming){payload.stream=true;if(source.id==="groq")payload.stream_options={include_usage:true}}
   let res,visible=false,attemptResult=null,attemptUsage=null,attemptCost=null,attemptSearch=false;const attemptStarted=Date.now();
   const controller=new AbortController();
@@ -4516,7 +4522,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    const reserve=backup?Math.min(18000,Math.floor(remaining()/3)):0;
    const poolTime=()=>remaining()-reserve;
    try{
-   result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,null,poolTime,recordQuota,recordAttempt,!backup):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,poolTime(),false,replyLevel,false,true,true,forward,recordQuota,null,null,recordAttempt,SITE_AUTO_TEXT);
+   result=nativePlan?await autoFreeAttachmentReply(env,nativePlan,selectedMessages,replyLevel,forward,poolTime,recordQuota,recordAttempt,!backup):sharedModel?await callExternal("openrouter",sharedModel,env.OPENROUTER_FREE_KEY,selectedMessages,false,15000,chatOutputBudget("openrouter",sharedModel,replyLevel,await cachedChatCapacity(env,"openrouter",sharedModel)),forward,false,false,[],remaining(),true,{recordAttempt,recordQuota:(m,headers)=>recordQuota("openrouter",m,env.OPENROUTER_FREE_KEY,headers)}):await freeText(env,selectedMessages,mode,model,poolTime(),false,replyLevel,false,true,true,forward,recordQuota,null,null,recordAttempt,SITE_AUTO_TEXT);
    }catch(failure){
     if(emitted||!backup||remaining()<2500||!["MODEL_COOLDOWN","FREE_FALLBACK_FAILED"].includes(failure.code))throw failure;
     const state=await readSiteGeminiState(env);
@@ -4539,13 +4545,14 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    try{
     if(primaryUnavailable)throw primaryUnavailable;
     assertSiteGeminiReady(old);
-    result=await callExternal("gemini",SITE_GEMINI_MODEL,siteGeminiCredential,[{role:"user",body:thisTurn}],true,15000,null,null,false,false,nativePlan?.parts||[],Math.min(Math.ceil(remaining()*.65),nativePlan?45000:25000),false,{recordAttempt,siteGeminiMedia:true,recognitionImages});
+    result=await callExternal("gemini",SITE_GEMINI_MODEL,siteGeminiCredential,[{role:"user",body:thisTurn}],true,15000,null,forward,false,false,nativePlan?.parts||[],Math.min(Math.ceil(remaining()*.65),nativePlan?45000:25000),false,{recordAttempt,siteGeminiMedia:true,recognitionImages});
     primarySucceeded=true;
    }catch(error){
     if(error.code!=="MODEL_COOLDOWN"&&[429,401,402,403].includes(error.upstreamStatus)){
      const state=await freeRouteFailure(env,"site-gemini",error.upstreamStatus,old,{get:n=>n==="retry-after"&&error.retrySeconds?String(error.retrySeconds):null});
      if(error.upstreamStatus===402)error.cooldownUntil=state.cool_until;
     }
+    if(emitted)throw error;
     result=await dedicatedBackup(req,env,body,[{role:"user",body:thisTurn}],nativePlan?.parts||[],replyLevel,remaining,recordAttempt,error,null,recognitionImages);
     freeFallback=true;
    }
@@ -4553,9 +4560,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   }else if(siteZai){
    try{
     if(primaryUnavailable)throw primaryUnavailable;
-    result=await callExternal("site-zai",model,zaiCredential,selectedMessages,true,15000,null,null,false,false,nativePlan?.parts||[],nativePlan&&(!body.geminiFreeConsent||body.chatId||body.projectId)?remaining():Math.ceil(remaining()*.65),false,{recordAttempt,visionFailure:!!nativePlan,useProviderOutputDefault:true,recognitionImages});
+    result=await callExternal("site-zai",model,zaiCredential,selectedMessages,true,15000,null,forward,false,false,nativePlan?.parts||[],nativePlan&&(!body.geminiFreeConsent||body.chatId||body.projectId)?remaining():Math.ceil(remaining()*.65),false,{recordAttempt,visionFailure:!!nativePlan,useProviderOutputDefault:true,recognitionImages});
     primarySucceeded=true;
    }catch(error){
+    if(emitted)throw error;
     result=await dedicatedBackup(req,env,body,selectedMessages,nativePlan?.parts||[],replyLevel,remaining,recordAttempt,error,[typed||defaultImageRequest||"请分析附件",...context,levelInstruction,customInstruction,visionInstruction].filter(Boolean).join("\n\n"),recognitionImages);
     freeFallback=true;
    }
