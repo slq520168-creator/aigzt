@@ -13,7 +13,8 @@ test('Chinese label variants become one canonical card per original image, witho
  assert.equal(answer.match(/image-prompt/g).length,2);
  assert.match(answer,/短发人物，浅灰背景，柔和正面光/);
  assert.match(answer,/木桌上的红色方块，柔光/);
- assert.doesNotMatch(answer,/负面|水印|正向|图片内容|不增加/);
+ assert.match(answer,/图片内容：短发人物站在浅灰墙前。/);
+ assert.doesNotMatch(answer,/负面|水印|正向|不增加/);
  assert.equal(normalize(first,2),null);
  const a=c.indexOf('function imagePromptLabel('),b=c.indexOf('function isDirectVideoRequest(',a);
  const draw=new Function(c.slice(a,b)+'return imageDrawingPayload;')();
@@ -101,7 +102,7 @@ test('vision deadline spans headers and empty events, then lets the next model a
    ctrl.enqueue(new TextEncoder().encode(': waiting\n\n'));
    if(calls.length===1)signal.addEventListener('abort',()=>ctrl.error(new DOMException('abort','AbortError')));
    else{
-    ctrl.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"雨伞"},"finish_reason":"stop"}]}\n\n'));
+    ctrl.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"图片内容：灰墙前放着一把红伞。\\n正向提示词：灰墙前一把展开的红色雨伞，侧面柔光，近景构图。"},"finish_reason":"stop"}]}\n\n'));
     ctrl.close();
    }
   }}));
@@ -141,4 +142,16 @@ test('JSON vision subjects stay independent and only their text reaches drawing'
  assert.equal(draw(a),'正向提示词：两人并肩站立。');
  assert.deepEqual([...normalize(card(a)+'\n'+card(b),2).matchAll(/image-prompt\n(.+)/g)].map(m=>draw(m[1])),['正向提示词：两人并肩站立。','正向提示词：一只猫。']);
  for(const raw of ['{"negative_prompt":"文字"}','{"主题":"断开']){assert.equal(normalize(raw,1),null);assert.equal(draw(raw),'')}
+});
+test('original scene stays outside the draw payload, custom changes stay in their own card',()=>{
+ const normalize=helper(),draw=new Function(c.slice(c.indexOf('function imagePromptLabel('),c.indexOf('function isDirectVideoRequest('))+'return imageDrawingPayload;')();
+ const card=(i,desc,prompt)=>'### 图片 '+i+'\n**图片内容：**'+desc+'\n\n~~~image-prompt\n'+prompt+'\n~~~';
+ const a='左侧人物穿白色外套，右手撑红伞。', b='蓝色水杯摆在桌上。';
+ const x='水彩插画，左侧人物身穿白色外套，右手撑黄色雨伞，远处灰墙，柔和侧光。', y='水彩插画，木桌中央放着蓝色陶瓷杯，窗外晨光照亮杯沿。';
+ const out=normalize(card(1,a,x)+'\n'+card(2,b,y),2,true);
+ assert.ok(out.indexOf(a)<out.indexOf(x)&&out.indexOf(x)<out.indexOf(b)&&out.indexOf(b)<out.indexOf(y));
+ assert.deepEqual([...out.matchAll(/image-prompt\n(.+)/g)].map(m=>draw(m[1])),[x,y].map(v=>'正向提示词：'+v));
+ assert.equal(normalize(card(1,a,'黄伞'),1,true),null);
+ assert.equal(normalize(card(1,a,x)+'\n'+card(2,'',y),2,true),null);
+ assert.equal(normalize(JSON.stringify({图片内容:a,prompt:x}),1,true),normalize(card(1,a,x),1,true));
 });

@@ -26,7 +26,10 @@ test("chat reads the validated mode, not the model id; work keeps its old settin
  assert.match(worker,/readModeDirective\(env\.DB,user\.id,resourceMode\)/);
  assert.match(worker,/resourceMode==="work"\?\(await dbGet/);
  assert.match(worker,/new Set\(\[levelInstruction,visionInstruction,customInstruction\]/);
- assert.match(worker,/\[\.\.\.instructions,explicitText,\.\.\.context\]/);
+ assert.match(worker,/\[explicitText,\.\.\.context,\.\.\.instructions\]/);
+ const backup=cut(worker,'const current=[typed||defaultImageRequest','result=await callExternal("gemini"');
+ assert.equal(backup.split("customInstruction").length,2);
+ assert.match(backup,/visionInstruction/);
  assert.match(client,/api\("\/api\/mode-directive",\{mode:state\.mode,instruction\}\)/);
 });
 
