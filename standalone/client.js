@@ -448,6 +448,7 @@ function setAuthUI(){
  const logged=!!S.user,uid=S.user?.id||null;
  syncWorkReceiptOwner(uid);
  $("accountName").textContent=logged?S.user.email:"登录 / 注册";
+ const adminEntry=$("settingsAdmin");if(adminEntry)adminEntry.hidden=S.user?.adminEntry!==true;
  $("avatarQuickInput").disabled=!logged;
  if(uid!==avatarOwner){avatarOwner=uid;$("avatarStatus").textContent="";refreshAvatar();applyChatTextSize(savedChatTextSize())}
  const q=S.quota;

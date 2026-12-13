@@ -243,17 +243,20 @@ function toolCatalog(){
   });
  }
 }
-function go(key,label,paint){
- ++turn;view=key;title.textContent=label;surface.replaceChildren();
- for(const b of nav.querySelectorAll("button"))b.setAttribute("aria-current",b.dataset.key===key?"page":"false");
- paint();
-}
 async function start(){
  try{
   principal=await api("session");document.getElementById("version").textContent=roles[principal.role]+" · "+principal.version;
   const sections=[["overview","数据概览",overview],...(principal.role==="owner"?[["users","用户管理",users],["tasks","工作任务",tasks],["connectors","连接器",connectors],...(principal.capabilities?.routing?[["routing","模型与连接器管理",routing]]:[]),...(principal.capabilities?.toolControls?[["tools","免费工具管理",toolCatalog]]:[])]:[]),["usage","统计与分析",usage],...(principal.role==="owner"?[["audit","权限审计",audit]]:[])];
-  for(const [key,label,paint] of sections){const b=button(label,()=>go(key,label,paint));b.dataset.key=key;nav.append(b);}
-  go(...sections[0]);
+  const slug=location.pathname.split("/").filter(Boolean)[1]||"overview";
+  const current=sections.find(([key])=>key===slug);
+  if(!current){note("该页面不可访问",true);return;}
+  const toggle=document.getElementById("navToggle");
+  toggle.addEventListener("click",()=>{const open=toggle.getAttribute("aria-expanded")!=="true";toggle.setAttribute("aria-expanded",String(open));nav.dataset.expanded=String(open);});
+  for(const [key,label] of sections){
+   const link=make("a",label);link.href="/admin/"+key;
+   if(key===slug)link.setAttribute("aria-current","page");nav.append(link);
+  }
+  ++turn;view=current[0];title.textContent=current[1];document.title=current[1]+" · AIGZT 管理中心";current[2]();
  }catch(e){note(e.message,true);}
 }
 void start();

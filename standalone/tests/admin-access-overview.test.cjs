@@ -67,7 +67,7 @@ test("only the configured owner can grant or revoke analyst access, with one aud
  assert.deepEqual(db.prepare("SELECT actor_user_id,target_user_id,action FROM aigzt_admin_audit ORDER BY rowid").all().map(x=>[x.actor_user_id,x.target_user_id,x.action]),[[owner,outsider,"grant_analyst"],[owner,outsider,"revoke_analyst"]]);
 });
 
-test("admin HTML and its assets are session-gated, non-cacheable and not linked from public chat",async()=>{
+test("admin HTML and its assets are session-gated, non-cacheable and hidden from public chat",async()=>{
  const {call}=await fixture();
  assert.equal((await call("/admin",null)).status,401);
  assert.equal((await call("/admin/app.js",3)).status,403);
@@ -75,7 +75,7 @@ test("admin HTML and its assets are session-gated, non-cacheable and not linked 
  assert.match(shell.headers.get("content-security-policy"),/frame-ancestors 'none'/);assert.equal(shell.headers.get("cache-control"),"no-store");
  assert.match(await shell.text(),/<script src="\/admin\/app.js" defer>/);
  assert.equal((await call("/admin/style.css",2)).status,200);
- assert.doesNotMatch(fs.readFileSync(path.join(dirname,"index.html"),"utf8"),/href=["']\/admin/);
+ assert.match(fs.readFileSync(path.join(dirname,"index.html"),"utf8"),/id="settingsAdmin" hidden>[\s\S]*?<a href="\/admin"/);
 });
 
 test("task management metadata omits private content and the analyst cannot access list or execute any operation",async()=>{
@@ -245,4 +245,31 @@ test("date table is bounded, grouped by Beijing day and preserves measured zero 
  const script=await (await call("/admin/app.js",1)).text();
  assert.doesNotMatch(script,/今日|昨天|昨日|本周|本月/);
  assert.match(script,/\["日期","调用"/);
+});
+
+test("only the configured owner with the requested email gets the PWA entry without a new session",async()=>{
+ const {call,db}=await fixture();
+ assert.equal((await (await call("/api/me",1)).json()).user.adminEntry,false);
+ db.prepare("UPDATE users SET email=? WHERE id=?").run("slq520168@gmail.com",owner);
+ const me=await call("/api/me",1);
+ assert.equal(me.headers.get("set-cookie"),null);
+ assert.equal((await me.json()).user.adminEntry,true);
+ assert.equal((await (await call("/api/me",2)).json()).user.adminEntry,false);
+ assert.equal((await (await call("/api/me",1,{AIGZT_ADMIN_OWNER_ID:staff})).json()).user.adminEntry,false);
+ assert.equal((await (await call("/api/me",null)).json()).user,null);
+});
+
+test("admin modules are real full page routes and retain per-module authorization",async()=>{
+ const {call}=await fixture();
+ for(const page of ["overview","users","tasks","connectors","usage","audit"]){
+  const res=await call("/admin/"+page,1);
+  assert.equal(res.status,200);
+  assert.match(await res.text(),/<main>/);
+ }
+ assert.equal((await call("/admin/users",2)).status,403);
+ assert.equal((await call("/admin/usage",2)).status,200);
+ assert.equal((await call("/admin/usage",null)).status,401);
+ assert.equal((await call("/admin/nonexistent",1)).status,404);
+ assert.equal((await call("/admin/routing",1)).status,404);
+ assert.equal((await call("/admin/routing",1,{AIGZT_ADMIN_ROUTE_CONTROLS:"1"})).status,200);
 });
