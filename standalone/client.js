@@ -2168,9 +2168,23 @@ function imagePromptPayload(value){
  }
  return (started?positive.join("\n"):text).trim();
 }
+function unwrapVisionSubject(text){
+ const raw=text.trim();
+ if(!/^(?:\{|\[\s*[{"])/.test(raw))return text;
+ try{
+  const parsed=JSON.parse(raw);
+  const item=Array.isArray(parsed)&&parsed.length===1?parsed[0]:parsed;
+  if(typeof item==="string")return item.trim();
+  for(const key of ["图片主题","画面主题","主题","正向提示词","提示词","image_prompt","image-prompt","positive_prompt","prompt","subject","图片描述","画面描述","description"]){
+   const value=item?.[key];
+   if(typeof value==="string"&&value.trim())return value.trim();
+  }
+ }catch{}
+ return "";
+}
 function imageDrawingPayload(value){
  // Strip exclusions from older cards too. Keep the marker for the existing text-to-image route.
- const subject=String(value||"").split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i,1)[0].replace(/[\s*#>-]+$/,"");
+ const subject=unwrapVisionSubject(String(value||"")).split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i,1)[0].replace(/[\s*#>-]+$/,"");
  const positive=imagePromptPayload(subject).replace(/^(?:图片主题|画面主题|主题)\s*[:：]\s*/,"").trim();
  return positive?"正向提示词："+positive:"";
 }

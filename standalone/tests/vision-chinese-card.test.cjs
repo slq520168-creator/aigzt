@@ -133,3 +133,12 @@ test('quoted status metadata and upstream image labels never enter the draw text
  assert.equal(normalize(topic,1),'\x60\x60\x60image-prompt\n左侧女子撑红伞，右侧男子抬手，整体为扁平化插画风格。\n\x60\x60\x60');
  assert.match(normalize('左侧女子衣服上印有“4G”图案，背景墙上有时钟。',1),/“4G”图案/);
 });
+test('JSON vision subjects stay independent and only their text reaches drawing',()=>{
+ const normalize=helper(),draw=new Function(c.slice(c.indexOf('function imagePromptLabel('),c.indexOf('function isDirectVideoRequest('))+'return imageDrawingPayload;')();
+ const card=s=>'~~~image-prompt\n'+s+'\n~~~';
+ const a=JSON.stringify({图片主题:'两人并肩站立。',负面提示词:'水印'},null,2),b='{"prompt":"一只猫。","ui":"导航栏"}';
+ for(const raw of [a,card(a),'~~~json\n'+a+'\n~~~'])assert.equal(normalize(raw,1),'```image-prompt\n两人并肩站立。\n```');
+ assert.equal(draw(a),'正向提示词：两人并肩站立。');
+ assert.deepEqual([...normalize(card(a)+'\n'+card(b),2).matchAll(/image-prompt\n(.+)/g)].map(m=>draw(m[1])),['正向提示词：两人并肩站立。','正向提示词：一只猫。']);
+ for(const raw of ['{"negative_prompt":"文字"}','{"主题":"断开']){assert.equal(normalize(raw,1),null);assert.equal(draw(raw),'')}
+});
