@@ -1,0 +1,41 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),{test}=require('node:test');
+const w=fs.readFileSync(require.resolve('../worker.js'),'utf8'),c=fs.readFileSync(require.resolve('../client.js'),'utf8');
+const chunk=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+a.length));
+const id='qwen/qwen3.5-flash:free',base='https://api.xkiro.com/v1',provider='custom-'+'a'.repeat(28);
+const pic={type:'image_url',image_url:{url:'data:image/png;base64,YQ=='}};
+test('old owner preview does not add evaluation credentials to the platform fallback pool',()=>{
+ const router=chunk(w,'async function freeText(','/* Reuse the site');
+ assert.doesNotMatch(router,/ownerEvaluation|evaluationSources/i);
+ assert.doesNotMatch(w,/await ownerEvaluationSources\(/);
+ assert.match(w,/config\.personalOnly\)continue/);
+ assert.match(w,/id:"xkiro"[^\n]+personalOnly:true/);
+ assert.match(w,/id:"sealion"[^\n]+personalOnly:true/);
+});
+test('site pool only draws from platform bindings, and Groq routes do not borrow a missing private or platform binding',()=>{
+ const source=chunk(w,'function freeSources(','// Automatic chat').replace(/async function automaticFreeSources[\s\S]*$/,'');
+ const freeSources=new Function(source+';return freeSources')();
+ const privateOnly={user:{apiKey:'private-groq'},OPENROUTER_FREE_KEY:'site-openrouter-1234'};
+ assert.ok(!freeSources(privateOnly).some(s=>s.id==='groq'));
+ assert.equal(freeSources({...privateOnly,GROQ_FREE_KEY:'site-groq-abcdefghijkl'}).find(s=>s.id==='groq').key,'site-groq-abcdefghijkl');
+ assert.match(w,/scope=provider==="groq"\?quotaKeyScope\(user\.id,keyHash\):null/);
+ assert.match(w,/scope:provider==="groq"\?quotaKeyScope\(null,await sha\(apiKey\)\):null/);
+});
+test('only the matching personal xKiro row can attach original images; API receives the chosen key and exact free model',async()=>{
+ const select=new Function('S',chunk(c,'function modelAcceptsNativeImage','function arrangeModelsByCapability')+';return modelAcceptsNativeImage')({savedProviders:{[provider]:{baseUrl:base,protocol:'openai',verified:true,custom:true,model:id}}});
+ assert.equal(select(provider,id),true); assert.equal(select(provider,'paid'),false);
+ const seen=[];
+ const deps={chatProviderHistory:x=>x,customUpstream:async(row,key,body)=>{seen.push({row,key,body});return {model:id,choices:[{message:{content:'图片内容：测试'}}]}},truncate:x=>x,CHAT_REPLY_CHARS:20000,verifiedTokenUsage:()=>null,validModelIdentifier:()=>true,measuredUsageBilling:()=>null,customModelError:(msg,status,code)=>Object.assign(Error(msg),{status,code})};
+ const source=chunk(w,'function attachNativeChatParts','const screenshotGuidance=')+chunk(w,'function cloudflareTextHistory','function fixedProviderDraftId');
+ const invoke=new Function(...Object.keys(deps),source+';return callCustomModel')(...Object.values(deps));
+ const row={base_url:base,model_id:id,protocol:'openai'};
+ const history=[{role:'user',content:'之前的问题'},{role:'assistant',content:'先前回复'},{role:'user',content:'比较图片'}];
+ await invoke(row,'private-xkiro',history,800,4000,true,[pic]);
+ assert.equal(seen[0].key,'private-xkiro');
+ assert.equal(seen[0].body.model,id);
+ assert.deepEqual(seen[0].body.messages.slice(0,2),history.slice(0,2));
+ assert.deepEqual(seen[0].body.messages.at(-1).content,[{type:'text',text:'比较图片'},pic]);
+ assert.equal('max_tokens' in seen[0].body,false);
+ await assert.rejects(invoke({...row,model_id:'different'},'private-xkiro',history,800,4000,true,[pic]),{code:'ATTACHMENT_UNSUPPORTED'});
+ await assert.rejects(invoke(row,'private-xkiro',history,800,4000,false,[pic]),{code:'ATTACHMENT_UNSUPPORTED'});
+ assert.equal(seen.length,1);
+});
