@@ -84,3 +84,45 @@ test('multi-person prompts keep positions and props together without revealing f
  const fixture=new Function('sha',w.slice(w.indexOf('async function streetVisionFixture('),w.indexOf('async function verifyChatRelay('))+'return streetVisionFixture')(async()=>'wrong');
  await assert.rejects(fixture({MEDIA:{get:async()=>({size:17396,text:async()=>'invalid'})}}),/Unexpected synthetic scene/);
 });
+
+test('a stream that aborts after HTTP success converts DOM code 20 to a retryable route error',async()=>{
+ const chunk=w.slice(w.indexOf('async function readChatCompletionStream('),w.indexOf('async function callExternal('));
+ const read=new Function(chunk+';return readChatCompletionStream;')();
+ const stream=new ReadableStream({start(ctrl){ctrl.error(new DOMException('aborted','AbortError'))}});
+ await assert.rejects(read(new Response(stream),'test',()=>{},'openrouter',true,1),{code:'UPSTREAM_NETWORK'});
+});
+
+test('vision deadline spans headers and empty events, then lets the next model answer',async()=>{
+ const code=w.slice(w.indexOf('async function readChatCompletionStream('),w.indexOf('// Storage uploads retain bounded protection'));
+ const calls=[],seen=[];
+ const mock=async(url,{signal})=>{
+  calls.push(signal);
+  return new Response(new ReadableStream({start(ctrl){
+   ctrl.enqueue(new TextEncoder().encode(': waiting\n\n'));
+   if(calls.length===1)signal.addEventListener('abort',()=>ctrl.error(new DOMException('abort','AbortError')));
+   else{
+    ctrl.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"雨伞"},"finish_reason":"stop"}]}\n\n'));
+    ctrl.close();
+   }
+  }}));
+ };
+ const call=new Function('HOSTS','requireModelId','providerModelIsFree','chatProviderHistory','fetch','verifiedTokenUsage','measuredUsageBilling','confirmedWebSearch','CHAT_REPLY_CHARS','replyWasLimited','normalizeVisionRecognition',code+';return callExternal')(
+  {openrouter:{host:'example.invalid'}},()=>{},()=>true,x=>x,mock,()=>null,()=>null,()=>false,240000,()=>false,helper());
+ const run=()=>call('openrouter','one:free','test-key-000000',[],false,15000,150,x=>seen.push(x),false,false,[],500,true,{autoAttempt:true,firstResponseMs:15,recognitionImages:1});
+ await assert.rejects(run(),{code:'UPSTREAM_NETWORK'});
+ const answer=await run();
+ await new Promise(r=>setTimeout(r,25));
+ assert.equal(calls[0].aborted,true);
+ assert.equal(calls[1].aborted,false);
+ assert.match(answer.content,/雨伞/);
+ assert.deepEqual(seen,[]);
+});
+
+test('remove phone chrome from the default subject while retaining action, background, style and UI subjects',()=>{
+ const normalize=helper();
+ const answer=normalize('左侧女子手持红伞，右侧男子提着绿色手提袋，背景有灰色建筑，顶部显示时间14:41、4G信号、98%电池，右下角心形图标，底部文字“HOME + FEED”，整体为卡通风格，平视视角。',1);
+ assert.match(answer,/红伞.*绿色手提袋.*灰色建筑.*卡通风格.*平视视角/);
+ assert.doesNotMatch(answer,/时间|4G|电池|心形图标|HOME/);
+ assert.match(normalize('手机应用界面设计，底部导航栏有五个入口。',1),/底部导航栏/);
+ assert.match(normalize('画面右侧人物举起手臂，胸前有红色爱心图案。',1),/爱心图案/);
+});

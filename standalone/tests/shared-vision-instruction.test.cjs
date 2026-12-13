@@ -33,7 +33,7 @@ test("the same default image prompt reaches automatic, free and personal chat; m
   assert.ok(originalMessages[0].body.endsWith(prompt));
   assert.match(prompt,/按附件顺序.*一个 image-prompt.*画面主题/,provider);
   assert.match(prompt,/主体.*相对位置.*服装颜色与具体版型、两侧手臂各自的姿态.*取景范围/);
-  assert.match(prompt,/忽略外围平台界面/);assert.doesNotMatch(prompt,/负面|反向提示词/);
+  assert.match(prompt,/截图只描述主画面.*外围图标/);assert.doesNotMatch(prompt,/负面|反向提示词/);
   assert.doesNotMatch(prompt??"",/English Prompt|Negative Prompt|推荐比例/,provider);
   assert.match(originalMessages.at(-1).body,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/,provider);
   if(provider==="site-gemini"){assert.ok(thisTurn.includes(prompt));assert.match(thisTurn,/请描述并识别本轮上传的图片[\s\S]*按附件顺序/);assert.doesNotMatch(thisTurn,/ORIGINAL TURN/);}
