@@ -44,3 +44,11 @@ test('nonconforming first free model passes original images and prompt to the ne
  assert.deepEqual(attempts,['first:free','second']);
  assert.deepEqual(emitted,[result.content]);assert.match(result.content,/image-prompt/);
 });
+test('actual SSE parser validates completed Chinese cards and rejects English',async()=>{
+ const chunk=w.slice(w.indexOf('async function readChatCompletionStream('),w.indexOf('async function callExternal('));
+ const f=new Function('CHAT_REPLY_CHARS','replyWasLimited','verifiedTokenUsage','measuredUsageBilling','confirmedWebSearch','normalizeVisionRecognition',chunk+';return readChatCompletionStream;')(240000,r=>r==='length',()=>null,()=>null,()=>false,helper());
+ const stream=content=>new Response('data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+ await assert.rejects(f(stream('The image shows a person.'),'fixture',()=>{},'openrouter',true,1),{code:'VISION_FORMAT'});
+ const result=await f(stream(first),'fixture',()=>{},'openrouter',true,1);
+ assert.equal(result.incomplete,false);assert.match(result.content,/image-prompt/);
+});

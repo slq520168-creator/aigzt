@@ -1902,7 +1902,7 @@ function modelFailureFromPayload(status,payload,provider,headers,now=Date.now(),
  const at=seconds?now+seconds*1000:reset>now&&reset-now<=7*86400000?reset:null;
  return Object.assign(new Error(failure.message),{code:failure.code,status:failure.code==="ATTACHMENT_UNSUPPORTED"?415:status===429||status===413&&failure.code==="RATE_LIMIT"?429:status===401||status===403?400:503,upstreamStatus:status,limitKind:failure.limitKind,retrySource:policy?"provider":undefined,retrySeconds:at?Math.ceil((at-now)/1000):null,...(at?{providerRetryAt:at}:{})});
 }
-async function readChatCompletionStream(res,model,onDelta,provider,automaticAttempt=false){
+async function readChatCompletionStream(res,model,onDelta,provider,automaticAttempt=false,recognitionImages=0){
   if(!res.body)throw Object.assign(Error("上游没有返回流式数据"),{code:"UPSTREAM_EMPTY"});
   const reader=res.body.getReader(),decoder=new TextDecoder();
   let buffer="",content="",upstreamModel=model,complete=false,finishReason=null,usage=null,transportInterrupted=false,streamError=false,costUsd=null,webSearch=false;
@@ -1946,6 +1946,11 @@ async function readChatCompletionStream(res,model,onDelta,provider,automaticAtte
   if(!content.trim()&&finishReason==="content_filter")return {content:"无法提供该内容。",actualModel:upstreamModel,usage,costUsd,webSearch,incomplete:false};
   if(!content.trim())throw Object.assign(Error(finishReason==="length"||finishReason==="max_tokens"?"模型输出额度耗尽，未生成可见内容":"服务商没有返回有效文字"),{code:"UPSTREAM_EMPTY",observedUsage:{actualModel:upstreamModel,usage,costUsd,webSearch,failed:true}});
   const terminal=complete||["stop","end_turn","content_filter"].includes(finishReason),limited=replyWasLimited(finishReason);
+  if(recognitionImages&&finishReason!=="content_filter"&&!( /^(?:抱歉[，。,: ]*)?(?:我|本模型)?(?:无法|不能)/.test(content.trim())&&!content.includes("图片内容"))){
+   const normalized=normalizeVisionRecognition(content,recognitionImages);
+   if(!normalized||limited||!terminal)throw Object.assign(Error("本次没返回完整的中文作图提示词，原图已保留。"),{status:422,code:"VISION_FORMAT",observedUsage:{actualModel:upstreamModel,usage,costUsd,webSearch,failed:true}});
+   content=normalized;
+  }
   const interrupted=finishReason!=="content_filter"&&(streamError||!/^(?:stop|end_turn)$/.test(finishReason||"")&&!limited&&(!complete||transportInterrupted)||(automaticAttempt&&transportInterrupted&&!/^(?:stop|end_turn)$/.test(finishReason||"")));
   return {content:content.trim(),actualModel:upstreamModel,usage,costUsd,webSearch,failed:transportInterrupted&&!terminal,...(interrupted?{interrupted:true}:{}),incomplete:finishReason==="content_filter"?false:!terminal||limited||content.length>=CHAT_REPLY_CHARS||(transportInterrupted&&!terminal)};
 }
@@ -2009,7 +2014,7 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
   body.provider={max_price:{prompt:0,completion:0,request:0,image:0},allow_fallbacks:true};
  }
  if(provider==="openrouter"&&outputImages)body.modalities=imageOnly?["image"]:["image","text"];
- const streaming=!outputImages&&!policy?.recognitionImages&&typeof onDelta==="function"&&["openrouter","groq"].includes(provider);
+ const streaming=!outputImages&&typeof onDelta==="function"&&["openrouter","groq"].includes(provider);
  if(streaming){body.stream=true;headers.accept="text/event-stream";if(provider==="groq")body.stream_options={include_usage:true}}
  let res,attemptStarted=null,attemptResult=null,attemptUsage=null,attemptCost=null,attemptSearch=false,classified413=null;
  const deadline=Date.now()+(Number.isFinite(chatDeadline)?Math.max(1,Math.min(180000,chatDeadline)):Math.min(60000,Math.max(streaming?45000:30000,timeoutMs)));
@@ -2043,7 +2048,7 @@ async function callExternal(provider,model,key,messages,consent,timeoutMs=15000,
  if(res.status>=300&&res.status<400)throw Object.assign(Error("上游跳转已拦截"),{code:"UPSTREAM_ROUTE"});
  if(classified413)throw classified413;
  if(!res.ok)throw await externalModelFailure(res,siteGeminiTurn?"site-gemini":provider,policy?.visionFailure===true);
- if(streaming){try{attemptResult=await readChatCompletionStream(res,model,onDelta,provider,policy?.autoAttempt===true)}catch(error){attemptResult=error.observedUsage||null;throw error}
+ if(streaming){try{attemptResult=await readChatCompletionStream(res,model,policy?.recognitionImages?()=>{}:onDelta,provider,policy?.autoAttempt===true,policy?.recognitionImages)}catch(error){attemptResult=error.observedUsage||null;throw error}
   if(policy?.autoAttempt&&attemptResult.interrupted)attemptResult.failed=true;
   return attemptResult;
  }
