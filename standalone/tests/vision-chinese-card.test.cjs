@@ -1,0 +1,46 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const w=fs.readFileSync('standalone/worker.js','utf8'),c=fs.readFileSync('standalone/client.js','utf8');
+function helper(){
+ const a=w.indexOf('function normalizeVisionRecognition('),b=w.indexOf('function attachmentImageEncoding(',a);
+ assert.ok(a>=0&&b>a,'shared recognition validator must exist');
+ return new Function(w.slice(a,b)+'return normalizeVisionRecognition;')();
+}
+const first='## 图片描述：短发人物站在浅灰墙前。\n**正向提示词：** 短发人物，浅灰背景，柔和正面光。\n**反向提示词：** 不增加首饰，不加水印。';
+const second='画面描述：桌上放着红色方块。\n中文正向提示词：木桌上的红色方块，柔光。\n负面提示词：不增加字样。';
+test('Chinese label variants become one canonical card per original image, without inventing details',()=>{
+ const normalize=helper(),answer=normalize(first+'\n\n'+second,2);
+ assert.ok(answer);
+ assert.equal(answer.match(/image-prompt/g).length,2);
+ assert.match(answer,/图片内容：\*\* 短发人物站在浅灰墙前。/);
+ assert.match(answer,/中文正向提示词：短发人物，浅灰背景，柔和正面光。\n负面提示词：不增加首饰，不加水印。/);
+ assert.match(answer,/图片内容：\*\* 桌上放着红色方块。/);
+ assert.equal(normalize(first,2),null);
+ const a=c.indexOf('function imagePromptLabel('),b=c.indexOf('function isDirectVideoRequest(',a);
+ const draw=new Function(c.slice(a,b)+'return imageDrawingPayload;')();
+ const block=answer.split('image-prompt\n')[1].split('\x60\x60\x60')[0];
+ assert.equal(draw(block),'正向提示词：短发人物，浅灰背景，柔和正面光。\n负面提示词：不增加首饰，不加水印。');
+});
+test('English prose, English-only prompts and missing fields are not accepted as a usable card',()=>{
+ const normalize=helper();
+ for(const content of ['The image is a screenshot from Kuaishou.','图片内容：白衣人物。\n正向提示词：portrait in soft light\n负面提示词：watermark', '图片内容：白衣人物。\n正向提示词：白衣人物。','图片内容：白衣人物。\n正向提示词：简洁构图。\n负面提示词：'])assert.equal(normalize(content,1),null);
+});
+test('free failover treats nonconforming recognition as request-specific and does not cool or ban the model',()=>{
+ const src=w.slice(w.indexOf('async function autoFreeAttachmentReply('),w.indexOf('function legacyQueryPrompt('));
+ assert.ok(src.includes('recognitionImages:plan.recognitionImages'));
+ assert.match(src,/if\(e\.code==="VISION_FORMAT"\)continue/);
+ assert.match(w,/policy\?\.recognitionImages[\s\S]{0,450}normalizeVisionRecognition/);
+});
+test('nonconforming first free model passes original images and prompt to the next without a partial reply',async()=>{
+ const src=w.slice(w.indexOf('async function autoFreeAttachmentReply('),w.indexOf('function legacyQueryPrompt('));
+ const routes=[{provider:'openrouter',model:'first:free',key:'first'},{provider:'site-zai',model:'second',key:'second'}], attempts=[], emitted=[];
+ const parts=[{type:'image_url',image_url:{url:'data:image/png;base64,fixture'}}],messages=[{role:'user',body:'原问题与识图要求'}];
+ const f=new Function('freeRouteStates','visionAttemptRoutes','visionRoutePerformance','siteZaiKey','chatOutputBudget','callExternal','freeRouteRecover','freeRouteFailure',src+'return autoFreeAttachmentReply;')(
+  async()=>new Map(),()=>routes,new Map(),()=> 'second-key',()=>4096,async (...args)=>{
+   attempts.push(args[1]);assert.equal(args[3],messages);assert.equal(args[10],parts);assert.equal(args[13].recognitionImages,1);
+   if(args[1]==='first:free')throw Object.assign(Error('bad format'),{code:'VISION_FORMAT',status:422});
+   return {content:helper()(first,1)};
+  },async()=>{},async()=>assert.fail('format miss must not cool down a provider'));
+ const result=await f({OPENROUTER_FREE_KEY:'router-key'},{parts,visionOnly:true,recognitionImages:1},messages,'standard',value=>emitted.push(value),()=>30000);
+ assert.deepEqual(attempts,['first:free','second']);
+ assert.deepEqual(emitted,[result.content]);assert.match(result.content,/image-prompt/);
+});

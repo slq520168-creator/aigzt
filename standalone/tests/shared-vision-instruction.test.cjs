@@ -8,7 +8,7 @@ function block(a,b,from=0){
  return source.slice(first,last);
 }
 const visionBlock=block("const screenshotGuidance=",'// Native attachment bytes');
-const geminiBlock=block("const explicitText=","result=await callExternal",source.indexOf("}else if(siteGemini){"));
+const geminiBlock=block("const explicitText=","try{",source.indexOf("}else if(siteGemini){"));
 const run=new Function("provider","model","typed","nativeFiles","attachments","nativePlan","context","deepCtx","body",`
  const messages=[{role:"user",body:"ORIGINAL TURN"}], modelMessage="ORIGINAL TURN";
  const promptBatch=false,levelInstruction="",customInstruction="";const FREE_CREATIVE_PROMPTS={};
@@ -17,7 +17,7 @@ const run=new Function("provider","model","typed","nativeFiles","attachments","n
  ${visionBlock}
  const originalMessages=[...messages];
  ${geminiBlock}
- return {originalMessages,thisTurn};
+ return {originalMessages,thisTurn,visionInstruction,recognitionImages};
 `);
 const image={type:"image/png"},pdf={type:"application/pdf"};
 function simulate(provider,model,text,files,context=[],deepCtx=null,body={}){
@@ -26,8 +26,11 @@ function simulate(provider,model,text,files,context=[],deepCtx=null,body={}){
 }
 test("the same default image prompt reaches automatic, free and personal chat; multiple images retain context",()=>{
  for(const [provider,model] of [["free","free:auto"],["openrouter","nvidia/nemotron"],["openai","gpt-5"],["groq","qwen"],["deepseek","deepseek-v4-flash"],["site-gemini","gemini-3.5-flash-lite"]]){
-  const {originalMessages,thisTurn}=simulate(provider,model,"",[image,image],["按附件顺序"]);
-  const prompt=originalMessages.find(m=>m.role==="system")?.body;
+  const {originalMessages,thisTurn,visionInstruction,recognitionImages}=simulate(provider,model,"",[image,image],["按附件顺序"]);
+  const prompt=visionInstruction;
+  assert.equal(recognitionImages,2);
+  assert.equal(originalMessages.length,1);
+  assert.ok(originalMessages[0].body.endsWith(prompt));
   assert.match(prompt??"",/「图片内容」.*一个 image-prompt.*中文正向提示词.*负面提示词/,provider);
   assert.match(prompt,/服装颜色与具体版型、两侧手臂各自的姿态、拍摄距离、取景裁切、顶部留白/);
   assert.match(prompt,/正文不出现平台名、截图、界面、图标、屏幕文字及其数字/);
@@ -39,7 +42,7 @@ test("the same default image prompt reaches automatic, free and personal chat; m
 test("a bare recognition command keeps the description and screenshot rules",()=>{
  const result=simulate("site-gemini","gemini-3.5-flash-lite","识图",[image]);
  assert.match(result.thisTurn,/图片内容[\s\S]*用户明确要求复刻界面或保留指定元素时按要求/);
- assert.ok(result.thisTurn.endsWith("识图"));
+ assert.ok(result.thisTurn.startsWith("识图"));
 });
 test("explicit photo questions, PDF and mixed attachments are not forced into prompt-writing",()=>{
  for(const [typed,files] of [["衣服是什么颜色？",[image]],["",[pdf]],["",[image,pdf]],["",[image,{type:"text/plain"}]],["你好",[]],["什么是图片提示词？",[image]]]){
