@@ -803,6 +803,7 @@ function isFreeModel(provider,model){
  if(provider==="free")return true;
  if(typeof model!=="string")return false;
  if(provider==="openrouter")return model==="openrouter/free"||model.endsWith(":free");
+ if(typeof provider==="string"&&provider.startsWith("custom-"))return S.savedProviders?.[provider]?.catalog?.some(m=>m.id===model&&m.free===true)===true;
  if(provider==="novai")return /^\[free\]/i.test(model);
  if(provider==="novai_pro")return ["glm-4.7-flash","glm-4.1v-thinking-flash","glm-4.6v-flash"].includes(model);
  return false;
@@ -3955,7 +3956,7 @@ function modelAcceptsNativeImage(provider,model,entry=null){
  if(provider==="gemini")return model==="gemma-4-26b-a4b-it";
  if(typeof provider==="string"&&provider.startsWith("custom-")){
   const row=S.savedProviders?.[provider];
-  return Boolean(row?.verified&&row.custom&&row.baseUrl==="https://api.xkiro.com/v1"&&row.protocol==="openai"&&row.model===model&&model==="qwen/qwen3.5-flash:free");
+  return Boolean(row?.verified&&row.custom&&row.baseUrl==="https://api.xkiro.com/v1"&&row.protocol==="openai"&&(Array.isArray(row.catalog)?row.catalog.some(m=>m.id===model&&m.inputImages===true):row.model===model&&model==="qwen/qwen3.5-flash:free"));
  }
  if(provider==="openai")return /^(?:gpt-4o(?:-mini)?|gpt-4\.1(?:-mini|-nano)?|gpt-5(?:-mini|-nano|-pro|\.(?:1|2|3|4|5|6)(?:-pro|-mini|-nano)?)?|gpt-6(?:-(?:astra|sol|luna)|\.[12]-(?:astra|sol|terra))|o3(?:-pro)?|o4-mini)(?:-20\d{2}-\d{2}-\d{2})?$/i.test(model);
  return false;
@@ -3974,7 +3975,7 @@ function autoServiceLabel(m){return ({groq:"Groq",openrouter:"OpenRouter",huggin
 function modelListStatus(m){
  const route=modelRoute(m),saved=S.savedProviders[route],site=route==="free"||route==="site-gemini"||m.siteProvided===true;
  const linked=!site&&saved?.verified===true,usedAt=modelHealth(route,m.id).last;
- return {linked,usedAt,label:m.autoRoute?(m.unlisted?"不在当前目录":""):site?"站点线路":linked?"已连接":saved?"待验证":"未连接"};
+ return {linked,usedAt,label:m.autoRoute?(m.unlisted?"不在当前目录":""):site?"站点线路":linked?(m.free===true&&m.catalogOnly&&!usedAt?"目录可选":"已连接"):saved?"待验证":"未连接"};
 }
 function modelStatusMatches(status,source){
  return source==="connected"?status.linked:source==="recent"?status.usedAt>0:true;
@@ -6098,7 +6099,11 @@ function customProviderId(provider){return /^custom-[a-f0-9]{28}$/.test(provider
 function rememberCustomConnection(target,item){
  const old=S.savedProviders?.[item.provider];
  target[item.provider]={...item,model:item.model||"",consent:true,verified:true};
- if(old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&S.connected[item.provider]?.length)return;
+ if(Array.isArray(item.catalog)){
+  S.connected[item.provider]=item.catalog.map(m=>({id:m.id,name:m.name||m.id,type:"text",free:m.free===true,inputImages:m.inputImages===true,reasoning:m.reasoning===true,author:item.name,custom:true,catalogOnly:m.id!==item.model}));
+  return;
+ }
+ if(!Array.isArray(old?.catalog)&&old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&S.connected[item.provider]?.length)return;
  S.connected[item.provider]=[{id:item.model,name:item.outputImages?CF_IMAGE_TIERS[item.model]?.label||item.model:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,author:item.name,custom:true}];
 }
 function closeCustomModelEditor(){const root=$("customModelEditor");if(!root)return;
