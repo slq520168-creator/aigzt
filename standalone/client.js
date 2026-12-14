@@ -667,6 +667,15 @@ function collapseProviderEditor(){
  for(const panel of directory.querySelectorAll(".provider-inline-edit")){panel.hidden=true;for(const field of panel.querySelectorAll('input[type="password"]'))field.value=""}
  expandedProvider=null;
 }
+function useBoundPersonalHfImage(provider){
+ const saved=S.savedProviders[provider];
+ if(!S.user||!saved?.verified||!saved.personalHfImage||saved.model!==PERSONAL_HF_IMAGE_MODEL)return;
+ const model=S.connected[provider]?.find(item=>item.id===PERSONAL_HF_IMAGE_MODEL&&item.custom&&item.outputImages===true);
+ if(!model)return;
+ composerCatalogMode="personal";
+ setModel({...model,provider});
+ if(selectedChatMode==="personal"&&personalHfImageSelected())$("prompt").focus({preventScroll:true});
+}
 function renderProviderDirectory(){
  const directory=$("providerDirectory"),select=$("keyProvider");
  $("keyProviderNative").hidden=true;
@@ -678,7 +687,7 @@ function renderProviderDirectory(){
  if(directory.dataset.owner===(S.user?.id||"")&&expandedProvider&&directory.querySelector('input[type="password"]:not(:placeholder-shown)'))return;
  directory.dataset.owner=S.user?.id||"";
  collapseProviderEditor();directory.replaceChildren();directory.dataset.signature=signature;
- function add(id,name,logo,status,url,edit,hasSaved=false){
+ function add(id,name,logo,status,url,edit,hasSaved=false,use=null){
   const row=node("section","provider-directory-row"),header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions");
   row.dataset.provider=id;
   const state=node("small","provider-connection-state",status);
@@ -702,6 +711,7 @@ function renderProviderDirectory(){
   if(!hasSaved){const bind=button("绑定",()=>expand(false));bind.dataset.action="bind"}
   if(url)actions.append(taskPlatformLink(url,"获取"));
   if(!hasSaved)button("保存",()=>{if(expandedProvider!==id){expand(false);return}const form=row.querySelector("form");if(form=== $("keyForm"))form.requestSubmit($("keySaveLabel"));else form?.querySelector('[type="submit"]')?.click()});
+  if(use){const launch=button("立即作图",use);launch.dataset.action="use-personal-image";launch.className="primary"}
   const manage=button("管理",()=>expand(true));manage.dataset.action="manage";
   row.append(header,actions);directory.append(row);
  }
@@ -713,7 +723,7 @@ function renderProviderDirectory(){
   const cf=account.baseUrl?.startsWith("https://api.cloudflare.com/client/v4/accounts/");
   const duplicates=accounts.filter(a=>a.name===account.name);
   const label=duplicates.length>1?account.name+" · "+account.provider.slice(-8):account.name;
-  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true);
+  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true,account.personalHfImage&&account.verified?()=>useBoundPersonalHfImage(account.provider):null);
  }
  for(const [id,name,domain,url] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com","https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai"],["you","You.com · 研究与搜索","you.com",PERSONAL_TASK_PLATFORMS[1].url]]){
   const status=fixedPersonalProviderStatus(id),existing=accounts.some(a=>fixedPersonalCatalogKind(a)===id);
@@ -6254,7 +6264,7 @@ function openPersonalHfImageEditor(item,root){
    else if(item){delete S.savedProviders[item.provider];delete S.connected[item.provider];if(S.provider===item.provider)restoreSuccessfulMode("personal")}
    if(current()){
     close();
-    const feedback=node("p","hint",action==="save"?"密钥已验证并保存。到个人模式选择「Z-Image Turbo · 个人作图」；作图时单独检查免费额度。":"个人作图绑定已解除，历史图片不受影响。");
+    const feedback=node("p","hint",action==="save"?"密钥已保存，点已连接一行的「立即作图」。":"个人作图绑定已解除，历史图片不受影响。");
     feedback.setAttribute("role","status");
     if(root.id==="keyFixedProviderEditor")$("keyStatus").textContent=feedback.textContent;else root.append(feedback);
    }
