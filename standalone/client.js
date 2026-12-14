@@ -2123,7 +2123,7 @@ function imagePromptLabel(line){
 }
 function promptSectionBoundary(line){
  const s=String(line||"").trim().replace(/^(?:>\s*|#{1,6}\s+|\*\*)+/,"");
- return !!imagePromptLabel(line)||/^(?:主题|人物(?:档案|姓名|设定|一致性)|固定(?:身份|档案)|推荐(?:画面|图片)?比例|比例|参数|摄影(?:风格|参数)|镜头参数|光圈|继续完成|变体\s*[A-Z0-9一二三四五六七八九十]|第\s*\d+\s*[套组]|[-]{3,}|(?:parameters?|settings|aspect ratio|negative prompt)\b)(?:\s*[:：、.（(]|\s|$)/i.test(s)||/^\s*#{1,6}\s+\S/.test(line)||/^\s*\d{1,2}[.)、]\s+\S/.test(line);
+ return /^(?:(?:图(?:片)?\s*[0-9一二三四五六七八九十]+)[ \t]*[:：]?[ \t]*)?(?:图片内容|图像内容|原图描述|图片描述|画面描述)\s*[:：]/.test(s)||!!imagePromptLabel(line)||/^(?:主题|人物(?:档案|姓名|设定|一致性)|固定(?:身份|档案)|推荐(?:画面|图片)?比例|比例|参数|摄影(?:风格|参数)|镜头参数|光圈|继续完成|变体\s*[A-Z0-9一二三四五六七八九十]|第\s*\d+\s*[套组]|[-]{3,}|(?:parameters?|settings|aspect ratio|negative prompt)\b)(?:\s*[:：、.（(]|\s|$)/i.test(s)||/^\s*#{1,6}\s+\S/.test(line)||/^\s*\d{1,2}[.)、]\s+\S/.test(line);
 }
 function isImagePromptContext(value){
  const s=String(value||"");
@@ -2176,7 +2176,9 @@ function normalizePromptSections(lines,imageContext=false){
      if(section.label)out.push("", "**"+section.label+"**");
      const description=mixed?.description||(section.observation&&!mixed?section.body:"");
      if(description)out.push("**图片内容**","",description,"");
-     const eligible=mixed?mixed.prompt:!section.observation&&index===0?section.body:"";
+     const descriptionOnly=!mixed&&!section.observation&&/^(?:图片内容|图像内容|原图描述|图片描述|画面描述)\s*[:：]/.test(section.body);
+    if(descriptionOnly)out.push(section.body,"");
+    const eligible=mixed?mixed.prompt:!descriptionOnly&&!section.observation&&index===0?section.body:"";
      const subject=imageDrawingPayload(eligible).replace(/^正向提示词：/,"");
      if(subject)wrap(subject,false,true);
     }

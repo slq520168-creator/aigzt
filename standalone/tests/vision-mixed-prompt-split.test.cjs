@@ -49,3 +49,22 @@ test("two explicitly labelled prompts confined to their own image sections stay 
  assert.equal(display.split(fence)[1],"image-prompt\n"+drawing+"\n");
  assert.equal(display.split(fence)[3],"image-prompt\n"+second+"\n");
 });
+test("the final recorded answer does not lose onsite observations streamed before the prompt",()=>{
+ const retain=new Function(cut(worker,"function normalizeVisionRecognition","function attachmentImageEncoding")+";return retainVisionObservation")();
+ const original="图片内容：窗边人物托着盘子。状态栏显示 20:08。\n\n"+packet(drawing);
+ assert.equal(retain(original,1),original,'visible source cannot be replaced with the shorter normalization');
+ const mixed=packet(observation+"\nimage-prompt："+drawing+"\n图二 图片内容：\n近景中的双手看不见。");
+ const stored=retain(mixed,1);
+ assert.match(stored,/近景中的双手看不见/);
+ const rendered=front.normalizePromptSections(stored.split("\n"),true).join("\n");
+ assert.match(rendered,/近景中的双手看不见/);
+ assert.equal(rendered.split(fence)[1],"image-prompt\n"+drawing+"\n");
+});
+test("a description following an un-fenced prompt survives and never enters the draw payload",()=>{
+ const raw="作图提示词："+drawing+"\n图片内容：右侧空白，手在取景框外。";
+ const rendered=front.normalizePromptSections(raw.split("\n"),true).join("\n");
+ assert.equal(rendered.split(fence)[1],"image-prompt\n"+drawing+"\n");
+ assert.match(rendered.slice(rendered.lastIndexOf(fence)+3),/右侧空白/);
+ const descriptionOnly=front.normalizePromptSections(packet("图片内容：镜面反光。").split("\n"),true).join("\n");
+ assert.match(descriptionOnly,/镜面反光/);assert.doesNotMatch(descriptionOnly,/image-prompt/);
+});
