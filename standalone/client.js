@@ -6227,7 +6227,7 @@ function openPersonalHfImageEditor(item,root){
  const form=node("form","custom-model-form"),actions=node("div","custom-model-actions"),info=node("p","hint","模型：Z-Image Turbo。只用你的 Hugging Face 免费账号，额度用完即停，不使用站内公共额度。");
  const heading=node("strong","","Hugging Face · 个人作图");
  const link=node("a","outline","去 Hugging Face 获取 Access Token");link.href="https://huggingface.co/settings/tokens";link.target="_blank";link.rel="noopener noreferrer";
- const label=node("label","","Hugging Face 密钥"),key=node("input");key.type="password";key.autocomplete="new-password";key.spellcheck=false;key.autocapitalize="none";key.placeholder=item?"留空保留原密钥":"粘贴以 hf_ 开头的完整密钥";key.setAttribute("autocorrect","off");label.append(key);
+ const label=node("label","","Hugging Face 密钥"),key=node("input");key.type="password";key.autocomplete="new-password";key.spellcheck=false;key.autocapitalize="none";key.placeholder=item?"留空保留原密钥":"粘贴你的 Hugging Face 密钥";key.setAttribute("autocorrect","off");label.append(key);
  const status=node("p","hint");status.setAttribute("role","status");
  const save=node("button","primary",item?"验证并保存":"验证并绑定");save.type="submit";
  const cancel=node("button","outline","取消");cancel.type="button";
@@ -6243,7 +6243,7 @@ function openPersonalHfImageEditor(item,root){
   const supplied=key.value.trim();
   if(action==="save"&&!supplied&&!item){status.textContent="输入框是空的，请粘贴完整密钥。";key.focus({preventScroll:true});return}
   busy=true;for(const el of form.elements)el.disabled=true;
-  status.textContent=action==="delete"?"正在解除绑定…":"正在核对免费账号…";
+  status.textContent=action==="delete"?"正在解除绑定…":"正在向 Hugging Face 验证密钥…";
   try{
    if(connectionsFlight?.owner===owner)await connectionsFlight.promise;
    if(!current())return;
@@ -6254,7 +6254,7 @@ function openPersonalHfImageEditor(item,root){
    else if(item){delete S.savedProviders[item.provider];delete S.connected[item.provider];if(S.provider===item.provider)restoreSuccessfulMode("personal")}
    if(current()){
     close();
-    const feedback=node("p","hint",action==="save"?"免费账号已验证。到个人模式选择「Z-Image Turbo · 个人作图」开始生成。":"个人作图绑定已解除，历史图片不受影响。");
+    const feedback=node("p","hint",action==="save"?"密钥已验证并保存。到个人模式选择「Z-Image Turbo · 个人作图」；作图时单独检查免费额度。":"个人作图绑定已解除，历史图片不受影响。");
     feedback.setAttribute("role","status");
     if(root.id==="keyFixedProviderEditor")$("keyStatus").textContent=feedback.textContent;else root.append(feedback);
    }
