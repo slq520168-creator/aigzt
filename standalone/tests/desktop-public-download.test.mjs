@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const base='https://aigzt.youxuansi.online';
+const load=()=>import('../desktop-download.mjs');
+const path='/download/IMAI-Setup-1.0.0-x64.exe';
+const size=121863332;
+const sha='61a59a7f0b74c92ae84f8063c9d8b4427d6df4c6dd47497a000cac098f9e09d0';
+const meta={size,customMetadata:{sha256:sha}};
+test('public page provides the verified Windows EXE without login; no fake Mac button',async()=>{
+ const {desktopDownloadRoute:route}=await load();
+ const r=await route(new Request(base+'/download'),{MEDIA:{head:async()=>meta}});
+ assert.equal(r.status,200);
+ const body=await r.text();
+ assert.ok(body.includes('href="'+path+'"'));
+ assert.match(body,/未签名/);
+ assert.match(body,/macOS.*尚未发布/);
+ const missing=await route(new Request(base+'/download'),{MEDIA:{head:async()=>null}});
+ assert.ok(!(await missing.text()).includes('href="'+path+'"'));
+});
+test('HEAD, streaming download, ranges and absent store use the fixed published object only',async()=>{
+ const {desktopDownloadRoute:route}=await load();
+ const calls=[];
+ const env={MEDIA:{head:async key=>{calls.push(['head',key]);return meta},get:async(key,opts)=>{calls.push(['get',key,opts]);return {...meta,body:new Uint8Array([77,90])}}}};
+ const head=await route(new Request(base+path,{method:'HEAD'}),env);
+ assert.equal(head.headers.get('content-length'),String(size));
+ assert.match(head.headers.get('content-disposition'),/^attachment;/);
+ const res=await route(new Request(base+path,{headers:{range:'bytes=0-1'}}),env);
+ assert.equal(res.status,206);
+ assert.equal(res.headers.get('content-range'),'bytes 0-1/'+size);
+ assert.deepEqual([...new Uint8Array(await res.arrayBuffer())],[77,90]);
+ assert.deepEqual(calls[1],['get','desktop-releases/imai/1.0.0/IMAI-Setup-1.0.0-x64.exe',{range:{offset:0,length:2}}]);
+ assert.equal((await route(new Request(base+path,{headers:{range:'bytes=0-1,2-3'}}),env)).status,416);
+ assert.equal(await route(new Request(base+'/download/not-an-installer'),env),null);
+ assert.equal(await route(new Request('https://admin.youxuansi.online'+path),env),null);
+ const replaced=await route(new Request(base+path),{MEDIA:{get:async()=>({...meta,customMetadata:{sha256:'wrong'},body:new Uint8Array(0)})}});
+ assert.equal(replaced.status,503);
+});

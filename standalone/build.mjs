@@ -17,6 +17,12 @@ const clientMarker="/* BUILD_SPEECH_NORMALIZER */";
 if(values["client.js"].split(clientMarker).length!==2)throw Error("Missing speech normalizer marker");
 values["client.js"]=values["client.js"].replace(clientMarker,()=> "const normalizeMandarinSpeech=(()=>{"+speechNormalizer.replace(speechExport,"function normalizeMandarinSpeech(")+"\nreturn normalizeMandarinSpeech;})();");
 
+const desktopMarker="/* BUILD DESKTOP DOWNLOAD */";
+if(source.split(desktopMarker).length!==2)throw Error("Missing desktop download component");
+const desktopModule=await readFile(resolve(here,"desktop-download.mjs"),"utf8");
+const desktopExport="export async function desktopDownloadRoute(";
+if(desktopModule.split(desktopExport).length!==2)throw Error("Missing desktop download route");
+source=source.replace(desktopMarker,()=> "const desktopDownloadRoute=(()=>{"+desktopModule.replace(desktopExport,"async function desktopDownloadRoute(")+"\nreturn desktopDownloadRoute;})();");
 const version=source.match(/const VERSION="aigzt-cf-(\d+(?:\.\d+)+)(?:-|")/)?.[1];
 const releaseLabel="__AIGZT_RELEASE_LABEL__";
 if(!version||values["index.html"].split(releaseLabel).length!==2)throw Error("Missing standalone release label");
