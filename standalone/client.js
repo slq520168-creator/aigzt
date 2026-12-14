@@ -2052,7 +2052,8 @@ async function pollImageJob(bubble,id,manual){
   const messageId=bubble.closest(".message")?.dataset.messageId||id;
   const key=deviceMediaKey(messageId),owner=S.user?.id;
   requestDeviceMediaPersistence();
-  const r=await api("/api/image/task/"+id,undefined,100000);
+  const edit=["Qwen Image Edit 2511","Qwen-Image-Edit-2511"].includes(bubble.closest(".message")?.dataset.usedModel);
+  const r=await api("/api/image/task/"+id,undefined,edit?270000:100000);
   let cached=false,blob=null;
   const source=r.video||r.image,kind=r.video?"video":"image";
   const autoMedia=autoMediaJobModel(bubble.closest(".message")?.dataset.usedModel);
