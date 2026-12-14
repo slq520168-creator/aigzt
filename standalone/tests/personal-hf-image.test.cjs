@@ -115,3 +115,46 @@ test('Workers without fetch_redirect_error send official auth and never follow c
  await assert.rejects(api.checkPersonalHfImageIdentity('fixture-only'),{code:'HF_IMAGE_AUTH_UNAVAILABLE'});
  assert.deepEqual(calls,[{url:'https://huggingface.co/api/whoami-v2',redirect:'manual'}]);
 });
+test('bound Hugging Face is used only by an explicit personal reply action',()=>{
+ const a=c.indexOf('function personalReplyDrawProvider('),b=c.indexOf('const PERSONAL_PROVIDER_ENTRY=',a);
+ assert.ok(a>=0&&b>a);
+ const model='Tongyi-MAI/Z-Image-Turbo';
+ const fixture={selectedChatMode:'personal',savedProviders:{unverified:{personalHfImage:true,model},chat:{verified:true,model},privateImage:{verified:true,personalHfImage:true,model}}};
+ const resolve=Function('S','PERSONAL_HF_IMAGE_MODEL',c.slice(a,b)+';return personalReplyDrawProvider')(fixture,model);
+ assert.equal(resolve('personal',false),'');
+ assert.equal(resolve('auto',true),'');
+ assert.equal(resolve('free',true),'');
+ assert.equal(resolve('personal',true),'privateImage');
+ assert.equal(resolve('personal',true,'chat'),'');
+ assert.equal(resolve('personal',true,'privateImage'),'privateImage');
+ assert.match(c,/function drawFromReply[\s\S]{0,550}messageDraft\(text,true,"image",null,true\)/);
+ assert.match(w,/customHfImage&&\(body\.hfReplyDraw!==true\|\|resourceMode!=="personal"/);
+ assert.doesNotMatch(c,/立即作图/);
+ assert.ok(c.includes("hfRatio.dataset.owner=owner;line.prepend(hfRatio)"));
+ assert.ok(c.includes("hfRatio.after(hfStyle)"));
+});
+test('reply button routes one turn, ordinary chat never opts in, and camera presets are optional',()=>{
+ const cut=(source,start,end)=>{
+  const a=source.indexOf(start),b=source.indexOf(end,a+start.length);
+  assert.ok(a>=0&&b>a);
+  return source.slice(a,b);
+ };
+ let mode='personal',draftCalls=[],missing=false;
+ const code=cut(c,'function drawFromReply(','function messageDraft(');
+ const run=Function('S','state','messageDraft','personalReplyDrawProvider','flashError','openKeyPanel','const chatOpenLoading=false;'+code.replace('selectedChatMode===','state.mode===')+';return drawFromReply')(
+  {},{get mode(){return mode}},(...args)=>draftCalls.push(args),()=>!missing&&'private',()=>{},()=>{}
+ );
+ run({isConnected:true},'a picture');
+ assert.deepEqual(draftCalls.pop(),['a picture',true,'image',null,true]);
+ mode='auto';run({isConnected:true},'a picture');
+ assert.deepEqual(draftCalls.pop(),['a picture',true,'image']);
+ mode='personal';missing=true;run({isConnected:true},'a picture');assert.equal(draftCalls.length,0);
+ assert.ok(c.includes('if(personalHfTurn){requestProvider=hfProvider;requestModel=PERSONAL_HF_IMAGE_MODEL}'));
+ assert.ok(c.includes('!personalHfTurn&&!submittedPayload?.agent'));
+ assert.ok(w.includes('if(!customHfImage&&!handoff'));
+ const map=w.match(/const KREA_STYLES=Object.freeze\(\{[\s\S]*?\n\}\);/)[0];
+ const style=Function(map+cut(w,'function personalReplyImagePrompt(','async function callPersonalHfImage(')+';return personalReplyImagePrompt')();
+ assert.equal(style('原始提示词','none'),'原始提示词');
+ assert.equal(style('原始提示词','toString'),'原始提示词');
+ assert.match(style('原始提示词','studio-portrait'),/^原始提示词\n\n画面风格：studio portrait photography/);
+});

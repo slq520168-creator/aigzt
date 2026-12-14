@@ -649,6 +649,12 @@ function providerConnectionState(saved){
 const PERSONAL_HF_IMAGE_BASE="https://slq520-aigzt-image.hf.space",PERSONAL_HF_IMAGE_MODEL="Tongyi-MAI/Z-Image-Turbo";
 const PERSONAL_HF_IMAGE_RATIOS=["1:1","3:4","4:3","9:16","16:9"];
 function personalHfImageSelected(provider=S.provider,model=S.model){return model===PERSONAL_HF_IMAGE_MODEL&&S.savedProviders?.[provider]?.personalHfImage===true}
+function personalReplyDrawProvider(mode,requested,previousProvider=""){
+ if(mode!=="personal"||!requested)return "";
+ const eligible=([,saved])=>saved?.verified===true&&saved.personalHfImage===true&&saved.model===PERSONAL_HF_IMAGE_MODEL;
+ const accounts=Object.entries(S.savedProviders||{});
+ return accounts.find(entry=>(!previousProvider||entry[0]===previousProvider)&&eligible(entry))?.[0]||"";
+}
 const PERSONAL_PROVIDER_ENTRY=Object.freeze({
  [PERSONAL_HF_IMAGE_BASE]:["https://huggingface.co/settings/tokens","huggingface.co"],
  "https://api.you.com/v1":["https://you.com/platform/api-keys","you.com"],
@@ -667,15 +673,6 @@ function collapseProviderEditor(){
  for(const panel of directory.querySelectorAll(".provider-inline-edit")){panel.hidden=true;for(const field of panel.querySelectorAll('input[type="password"]'))field.value=""}
  expandedProvider=null;
 }
-function useBoundPersonalHfImage(provider){
- const saved=S.savedProviders[provider];
- if(!S.user||!saved?.verified||!saved.personalHfImage||saved.model!==PERSONAL_HF_IMAGE_MODEL)return;
- const model=S.connected[provider]?.find(item=>item.id===PERSONAL_HF_IMAGE_MODEL&&item.custom&&item.outputImages===true);
- if(!model)return;
- composerCatalogMode="personal";
- setModel({...model,provider});
- if(selectedChatMode==="personal"&&personalHfImageSelected())$("prompt").focus({preventScroll:true});
-}
 function renderProviderDirectory(){
  const directory=$("providerDirectory"),select=$("keyProvider");
  $("keyProviderNative").hidden=true;
@@ -687,7 +684,7 @@ function renderProviderDirectory(){
  if(directory.dataset.owner===(S.user?.id||"")&&expandedProvider&&directory.querySelector('input[type="password"]:not(:placeholder-shown)'))return;
  directory.dataset.owner=S.user?.id||"";
  collapseProviderEditor();directory.replaceChildren();directory.dataset.signature=signature;
- function add(id,name,logo,status,url,edit,hasSaved=false,use=null){
+ function add(id,name,logo,status,url,edit,hasSaved=false){
   const row=node("section","provider-directory-row"),header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions");
   row.dataset.provider=id;
   const state=node("small","provider-connection-state",status);
@@ -711,7 +708,6 @@ function renderProviderDirectory(){
   if(!hasSaved){const bind=button("绑定",()=>expand(false));bind.dataset.action="bind"}
   if(url)actions.append(taskPlatformLink(url,"获取"));
   if(!hasSaved)button("保存",()=>{if(expandedProvider!==id){expand(false);return}const form=row.querySelector("form");if(form=== $("keyForm"))form.requestSubmit($("keySaveLabel"));else form?.querySelector('[type="submit"]')?.click()});
-  if(use){const launch=button("立即作图",use);launch.dataset.action="use-personal-image";launch.className="primary"}
   const manage=button("管理",()=>expand(true));manage.dataset.action="manage";
   row.append(header,actions);directory.append(row);
  }
@@ -723,7 +719,7 @@ function renderProviderDirectory(){
   const cf=account.baseUrl?.startsWith("https://api.cloudflare.com/client/v4/accounts/");
   const duplicates=accounts.filter(a=>a.name===account.name);
   const label=duplicates.length>1?account.name+" · "+account.provider.slice(-8):account.name;
-  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true,account.personalHfImage&&account.verified?()=>useBoundPersonalHfImage(account.provider):null);
+  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true);
  }
  for(const [id,name,domain,url] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com","https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai"],["you","You.com · 研究与搜索","you.com",PERSONAL_TASK_PLATFORMS[1].url]]){
   const status=fixedPersonalProviderStatus(id),existing=accounts.some(a=>fixedPersonalCatalogKind(a)===id);
@@ -791,6 +787,7 @@ async function fetchConnections(){
   if(result.customUnavailable)for(const item of Object.values(S.savedProviders))if(item.custom)rememberCustomConnection(saved,item);
   for(const id of Object.keys(S.connected))if(customProviderId(id)&&!saved[id])delete S.connected[id];
   S.savedProviders=saved;if(result.fixedProviderDrafts)S.fixedProviderDrafts={...result.fixedProviderDrafts,owner};S.connectionsLoaded=true;refreshSourceChips();
+  if(selectedChatMode==="personal"&&personalHfImageSelected()){restoreLegacyHfChat()}
   if(customProviderId(S.provider)&&!result.customUnavailable){
    const active=saved[S.provider];
    if(!active)restoreSuccessfulMode("personal");
@@ -936,6 +933,7 @@ function restoreChatModelSelection(){
    typeof saved.title==="string"&&saved.title.length<=240){
   S.provider=saved.provider;
   S.model=saved.provider==="free"?"free:auto":saved.model;
+  if(S.connectionsLoaded&&personalHfImageSelected()){restoreLegacyHfChat();return}
   selectedChatMode=S.provider==="free"?"auto":dedicatedFreeChoice(S.provider,S.model)?"free":"personal";
   S.modelTitle=saved.provider==="free"&&S.model==="free:auto"?"免费自动":saved.title;
   // Respect saved consent only after connections have loaded; login requests may finish in either order.
@@ -3322,16 +3320,20 @@ function messageQuestion(row){
 function drawFromReply(row,text){
  if(!row?.isConnected||S.busy||S.uploading||chatOpenLoading)return;
  // Reply drawing is text-to-image only. Never inherit historical reference files.
+ if(selectedChatMode==="personal"){
+  if(!personalReplyDrawProvider("personal",true)){openKeyPanel();flashError("先绑定 Hugging Face 个人作图。不会改用公共额度。");return}
+  return messageDraft(text,true,"image",null,true);
+ }
  return messageDraft(text,true,"image");
 }
-function messageDraft(content,send=false,mode="text",continueFrom=null){
+function messageDraft(content,send=false,mode="text",continueFrom=null,personalReplyDraw=false){
  if(S.busy||S.freeToolsMode)return false;
  const text=String(content||"").trim(),input=$("prompt");if(!text)return false;
  if(input.value.trim()&&input.value.trim()!==text&&!confirm("替换当前未发送的草稿？"))return false;
  if(send&&mode==="image"&&S.attachments.length){flashError("当前有未发送附件，请先发送或移除后再使用回复作图");return false}
  if(send&&/\[文件：/.test(text)){flashError("原消息包含附件，请重新选择文件后发送");return false}
  input.value=text;setComposerMode(mode);
- if(send)void sendMessage(continueFrom,false,null,null,false,mode==="image");else input.focus();
+ if(send)void sendMessage(continueFrom,false,null,null,false,mode==="image",personalReplyDraw);else input.focus();
  return true;
 }
 function retiredImageMessage(row){
@@ -3353,6 +3355,10 @@ function retryImageMessage(row){
   return sendMessage();
  }
  if(/\[文件：/.test(original))return;
+ if(row.dataset.usedModel===PERSONAL_HF_IMAGE_MODEL){
+  if(selectedChatMode!=="personal"){flashError("请回到个人模式再重做；不会改用公共额度。");return}
+  return drawFromReply(row,original);
+ }
  messageDraft(original,true,"image");
 }
 function retryMessage(row){
@@ -3922,18 +3928,19 @@ function modeModelAllowed(provider,model){
  const known=allModels().find(m=>modelRoute(m)===provider&&m.id===model);
  return !known||known.type==="text"||known.custom===true&&known.type==="image"&&known.outputImages===true&&S.savedProviders[provider]?.verified===true;
 }
-function modeCandidate(mode){
+function modeCandidate(mode,successfulOnly=false){
  if(mode==="free"){
   const prior=readModelPref(modeStorageKey(S.user?.id||"")+":free");
   return dedicatedFreeCandidate(prior);
  }
  ensureModelHistory();
- const allowed=(provider,model)=>modeModelAllowed(provider,model)&&!dedicatedFreeChoice(provider,model);
+ const allowed=(provider,model)=>!personalHfImageSelected(provider,model)&&modeModelAllowed(provider,model)&&!dedicatedFreeChoice(provider,model)
+  &&(!successfulOnly||allModels().some(m=>modelRoute(m)===provider&&m.id===model&&m.type==="text"));
  const chosen=readModelPref(modeStorageKey(S.user?.id||"")+":"+mode);if(chosen&&allowed(chosen.provider,chosen.model))return chosen;
  const last=readModelPref(chatModelStorageKey(S.user?.id||"")+":success:"+mode);
  if(last&&allowed(last.provider,last.model)&&modelHealth(last.provider,last.model).success)return last;
  const history=pickModeModel(mode,modelHistoryRecords,allowed,personalFreeChoice);
- if(history)return history;
+ if(history||successfulOnly)return history;
  // With no successful history, use a previously verified, already bound account.
  const saved=Object.entries(S.savedProviders).filter(([,v])=>v.verified).sort((a,b)=>(b[1].updatedAt||0)-(a[1].updatedAt||0));
  for(const [provider,entry] of saved){
@@ -3943,11 +3950,11 @@ function modeCandidate(mode){
  }
  return null;
 }
-function restoreSuccessfulMode(mode){
+function restoreSuccessfulMode(mode,successfulOnly=false){
  if(mode==="auto"){modelPrefSync.versions.chat++;setFreeDefault(false);rememberChatModelSelection();updateModelTitle();return true}
  if(!["free","personal"].includes(mode))return false;
  selectedChatMode=mode;
- const selected=modeCandidate(mode);
+ const selected=modeCandidate(mode,successfulOnly);
  if(!selected){S.provider="";S.model="";S.modelTitle="";S.allowPaid=false;S.selectedFree=false;freeModeChoosing=false;saveModeIdentity();updateModelTitle();return false}
  const {provider,model}=selected;
  const known=allModels().find(m=>modelRoute(m)===provider&&m.id===model);
@@ -3955,6 +3962,14 @@ function restoreSuccessfulMode(mode){
  S.allowPaid=Boolean(S.savedProviders[provider]?.consent);S.selectedFree=isFreeModel(provider,model);
  freeModeChoosing=false;chatModelPreferenceReady=true;modelPrefSync.versions.chat++;
  rememberChatModelSelection();updateModelTitle();return true;
+}
+function restoreLegacyHfChat(){
+ const owner=S.user?.id;
+ if(restoreSuccessfulMode("personal",true)||!owner)return;
+ const serial=modeSwitchSerial;
+ void loadModelHistory().then(()=>{
+  if(S.user?.id===owner&&modeSwitchSerial===serial&&selectedChatMode==="personal"&&!S.model&&!S.busy)restoreSuccessfulMode("personal",true);
+ });
 }
 function scopeTextRouteFailure(status,mode,current){
  status.dataset.textRouteFailureMode=mode;
@@ -4270,14 +4285,34 @@ function updateComposerModel(){
    imageSize.replaceChildren(standard,largest);
   }
  }else imageSize?.remove();
- let hfRatio=$("composerPersonalHfRatio");
- if(selectedChatMode==="personal"&&!line.hidden&&!chatTools.agent&&personalHfImageSelected()){
+ let hfRatio=$("composerPersonalHfRatio"),hfStyle=$("composerPersonalHfStyle");
+ if(hfStyle&&hfStyle.dataset.owner!==S.user?.id){hfStyle.remove();hfStyle=null}
+ if(hfRatio&&hfRatio.dataset.owner!==S.user?.id){hfRatio.remove();hfRatio=null}
+ if(!line.hidden&&personalReplyDrawProvider(selectedChatMode,true)){
   if(!hfRatio){
-   hfRatio=node("select","composer-model-switch");hfRatio.id="composerPersonalHfRatio";hfRatio.setAttribute("aria-label","个人作图比例");
+   hfRatio=node("select","composer-model-switch");hfRatio.id="composerPersonalHfRatio";hfRatio.title="Z-Image Turbo · 回复作图比例";hfRatio.setAttribute("aria-label","回复作图比例");
    for(const ratio of PERSONAL_HF_IMAGE_RATIOS){const opt=node("option","",ratio);opt.value=ratio;hfRatio.append(opt)}
-   hfRatio.value="3:4";name.after(hfRatio);
+   const owner=String(S.user?.id||"");
+   const stored=readModelPref("aigzt:hf-reply-draw-ratio:"+owner);
+   hfRatio.value=PERSONAL_HF_IMAGE_RATIOS.includes(stored)?stored:"3:4";
+   hfRatio.addEventListener("change",()=>{if(S.user?.id===owner&&PERSONAL_HF_IMAGE_RATIOS.includes(hfRatio.value))writeModelPref("aigzt:hf-reply-draw-ratio:"+owner,hfRatio.value)});
+   hfRatio.dataset.owner=owner;line.prepend(hfRatio);
   }
- }else hfRatio?.remove();
+  if(!hfStyle){
+   hfStyle=node("select","composer-model-switch");hfStyle.id="composerPersonalHfStyle";hfStyle.title="回复作图摄影风格";hfStyle.setAttribute("aria-label","回复作图摄影风格");
+   const original=node("option","","原风格");original.value="none";hfStyle.append(original);
+   for(const style of $("drawStyle")?.querySelectorAll("button[data-value]")||[]){
+    if(style.dataset.value==="none")continue;
+    const opt=node("option","",style.textContent);opt.value=style.dataset.value;hfStyle.append(opt);
+   }
+   const owner=String(S.user?.id||""),pref="aigzt:hf-reply-draw-style:"+owner;
+   const saved=readModelPref(pref);
+   hfStyle.value=Array.from(hfStyle.options).some(x=>x.value===saved)?saved:"none";
+   hfStyle.dataset.owner=owner;
+   hfStyle.addEventListener("change",()=>{if(S.user?.id===owner)writeModelPref(pref,hfStyle.value)});
+   hfRatio.after(hfStyle);
+  }
+ }else{hfRatio?.remove();hfStyle?.remove()}
  $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
  if(line.hidden||name.hidden)closeQuickModels();else renderQuickModels();
@@ -4304,7 +4339,7 @@ function acceptGeminiRoute(){
  return true;
 }
 function setModel(row){
- if(cloudflarePaidOnly(modelRoute(row),row.id)||groqModerationModel(modelRoute(row),row.id))return;
+ if(personalHfImageSelected(modelRoute(row),row.id)||cloudflarePaidOnly(modelRoute(row),row.id)||groqModerationModel(modelRoute(row),row.id))return;
  if(row.autoRoute||row.type==="video"||retiredVideoModel(row.provider,row.id)||catalogModeRestriction(row))return;
  if(row.provider==="replicate"){chooseReplicateImage();return}
  const route=row.availableWith==="openrouter-key"?"openrouter":row.provider;
@@ -5539,9 +5574,15 @@ function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
  if(isDirectImageRequest(prompt)||(provider==="free"&&automaticImagePrompt(prompt)))return {mode:"image"};
  return {mode:"text"};
 }
-async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false){
- // Explicit reply drawing uses the existing site image service, never a selected chat key.
- const personalHfTurn=!forceFreeOnce&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&personalHfImageSelected(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
+async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false,personalReplyDraw=false){
+ const hfRequested=personalReplyDraw===true||retryContext?.payload?.hfReplyDraw===true;
+ const hfProvider=personalReplyDrawProvider(selectedChatMode,hfRequested&&!forceFreeOnce,retryContext?.payload?.provider||"");
+ const personalHfTurn=Boolean(hfProvider);
+ if(hfRequested&&!personalHfTurn){flashError("个人作图授权不可用。不会改用公共额度。");return}
+ if(!personalHfTurn&&selectedChatMode==="personal"&&personalHfImageSelected()){
+  restoreLegacyHfChat();
+  if(!S.model){openModels(false,"personal");return}
+ }
  replyDraw=!personalHfTurn&&(replyDraw===true||retryContext?.replyDraw===true||(!retryContext&&!forceText&&voiceTurn===null&&!continueFrom&&selectedChatMode==="free"&&S.composerMode==="image"));
  const originatingMode=retryContext?.originatingMode||selectedChatMode;
  if(replyDraw&&originatingMode!==selectedChatMode){flashError("请切回原模式继续作图");return}
@@ -5553,13 +5594,14 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const agentTurn=!personalHfTurn&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
  const repoTurn=!personalHfTurn&&selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
  if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode!=="personal"){flashError("请切回个人模式，再继续原授权任务");return}
- if(!S.model&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){
+ if(!S.model&&!personalHfTurn&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){
   if(selectedChatMode==="free")flashError("自由模式暂无可用线路，草稿已保留");
+  else if(selectedChatMode==="personal")openModels(false,"personal");
   return;
  }
  if(freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
- if(personalHfTurn&&(S.attachments.length||continueFrom||voiceTurn!==null||!prompt)){flashError("个人文生图只发送文字提示，原内容已保留");return}
+ if(personalHfTurn&&(S.attachments.length||continueFrom||voiceTurn!==null||!prompt||!(retryContext?.originalChatId||S.chatId))){flashError("个人文生图只发送文字提示，原内容已保留");return}
  const approvalCommand=/^确认执行\s+[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(prompt);
  const deepSelected=repoTurn&&deepWorkSelected();
  if(chatTools.repositoryUnlocked&&repositoryRequestLocked(retryContext?.payload)){flashError("仓库已解除锁定，重新选择原仓库后再重试；原任务已保留");return}
@@ -5570,7 +5612,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(useRepo&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
  if(agentTurn&&useRepo&&!chatTools.ids.includes("bbb0df76-66bd-4a24-ae4f-2aac4750d90b")){flashError("请先勾选已授权的 GitHub 连接器，或取消本轮仓库选择");return}
  closeChatToolsPanel();
- const submittedCode=retryContext?.payload?retryContext.payload.mode==="code":S.code;
+ const submittedCode=!personalHfTurn&&(retryContext?.payload?retryContext.payload.mode==="code":S.code);
  const autoMediaMode=selectedChatMode==="auto"&&!replyDraw&&!forceFreeOnce&&!forceText&&voiceTurn===null&&!submittedCode&&!continueFrom;
  const imageAttachments=S.attachments.filter(a=>a.type?.startsWith("image/"));
  const requestedVideo=isDirectVideoRequest(prompt);
@@ -5597,7 +5639,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   visionSwitch=true;
  }
  const imageProvider=replyDraw?"free":retryContext?.payload?.imageProvider||selectedImageProvider;
- const pendingCloudImage=submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&cloudflareCatalogImage(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
+ const pendingCloudImage=!personalHfTurn&&submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&cloudflareCatalogImage(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
  if(pendingCloudImage&&(S.attachments.length||useRepo||continueFrom)){flashError("Cloudflare 文生图只接受文字提示，不发送附件、仓库或续写");return}
  const cloudImageSize=pendingCloudImage?(retryContext?.payload?retryContext.payload.cloudImageSize:$("composerCloudImageSize")?.value==="max"?"max":undefined):undefined;
  let cloudImageFreeOnly=retryContext?.payload?.cloudImageFreeOnly===true;
@@ -5626,9 +5668,10 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=replyDraw?"auto":retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
  if(replyDraw){requestProvider="free";requestModel="free:auto"}
+ if(personalHfTurn){requestProvider=hfProvider;requestModel=PERSONAL_HF_IMAGE_MODEL}
  if(requestChatMode==="free"&&!dedicatedFreeChoice(requestProvider,requestModel)){flashError("请选择已验证的独立免费线路；原内容已保留");return}
  if(submittedMode==="text"&&requestChatMode!=="auto"&&groqModerationModel(requestProvider,requestModel)){flashError("此模型专用于内容审核，请选择对话模型");openModels(false,requestChatMode);return}
- if(submittedMode==="text"&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
+ if(submittedMode==="text"&&!personalHfTurn&&!agentTurn&&requestChatMode!=="auto"&&S.provider!=="free"&&!retryContext?.payload){
   if(S.provider!=="site-gemini"&&S.provider!=="site-zai"&&!S.connectionsLoaded&&!connected(S.provider)){
    const selectedProvider=S.provider,selectedModel=S.model,viewEpoch=chatOpenEpoch,owner=S.user?.id;
    const preflight=beginComposerRun(owner);
@@ -5730,7 +5773,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent:true}:{}),freeFallback:false,outputImages:personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalHfImage?{hfImageRatio:$("composerPersonalHfRatio")?.value||"3:4"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!personalHfImage&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent:true}:{}),freeFallback:false,outputImages:personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalHfImage?{hfReplyDraw:true,hfImageRatio:$("composerPersonalHfRatio")?.value||"3:4",hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!personalHfImage&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
@@ -5756,7 +5799,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(loading.isConnected&&S.user?.id===mediaOwner){
    S.chatId=result.chatId;
    if(submittedPayload?.agent){const task=String(result.reply||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(task){chatTools.taskId=task[1];chatTools.taskChatId=result.chatId;}}
-   if(submittedMode==="text"&&!submittedPayload?.agent){
+   if(submittedMode==="text"&&!personalHfTurn&&!submittedPayload?.agent){
     if(!result.incomplete&&(result.primarySucceeded===true||(!result.freeFallback&&result.primarySucceeded===undefined))){recordModelOutcome(requestProvider,requestProvider==="free"&&attached.some(x=>x.type?.startsWith("image/")||x.type==="application/pdf")?"free:auto":requestModel,true,"",Date.now(),false,{vision:requestChatMode!=="auto"&&!submittedPayload?.outputImages&&!submittedPayload?.imageOnly&&attached.some(x=>x.type?.startsWith("image/"))});unavailableChatModels.delete(chatModelKey(requestProvider,requestModel));if(!visionSwitch&&S.user?.id&&["free","personal"].includes(requestChatMode))writeModelPref(chatModelStorageKey(S.user.id)+":success:"+requestChatMode,{provider:requestProvider,model:requestModel})}
     else if(result.primaryFailure)recordModelOutcome(requestProvider,requestModel,false,result.primaryFailure);
     if(requestChatMode==="auto"&&result.freeFallback===true&&!result.incomplete)recordModelOutcome("free","free:auto",true);
@@ -5848,7 +5891,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
    if(chatRatePause(e)){flashError("这次请求仍在限流等待中，暂未重新发送");return}
    if(replyDraw?selectedChatMode!==originatingMode:submittedPayload?.chatMode&&submittedPayload.chatMode!==selectedChatMode){flashError("请切回原模式重试；不会跨模式占用额度");return}
-   if(submittedMode==="text"&&!["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)&&!retryModelMatches(submittedPayload,selectedChatMode,S.provider,S.model)){flashError("原请求模型是 "+requestModel+"；当前已切换为 "+S.model+"。请切回原模型重试，或使用当前模型重新发送");return}
+   if(submittedMode==="text"&&!personalHfTurn&&!["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)&&!retryModelMatches(submittedPayload,selectedChatMode,S.provider,S.model)){flashError("原请求模型是 "+requestModel+"；当前已切换为 "+S.model+"。请切回原模型重试，或使用当前模型重新发送");return}
    const input=$("prompt");
    if((input.value.trim()||S.attachments.length)&&!confirm("重新发送会替换当前未发送的草稿和附件，继续吗？"))return;
    if(isImageMessage)setComposerMode("image");
@@ -6121,10 +6164,11 @@ function allModels(){
  for(const m of [...S.freeModels,...(S.siteModel?[S.siteModel]:[]),...(S.siteZaiModels||[]),...shared,...remote,...S.freeTierModels,{provider:"replicate",id:"comfyui/any-comfyui-workflow",name:"ComfyUI · Replicate",type:"image",free:false,ownKey:true,requiresPersonalKey:true}])if(!index.has(key(m)))index.set(key(m),m);
  for(const [provider,stored] of Object.entries(S.savedProviders)){
   const id=stored.model,k=provider+"\0"+id;
-  if(!id||index.has(k)||S.connected[provider]?.some(m=>m.id===id))continue;
+  if(stored.personalHfImage||!id||index.has(k)||S.connected[provider]?.some(m=>m.id===id))continue;
   index.set(k,{id,name:id,provider,type:provider==="replicate"?"image":/(?:^|[\/_-])whisper(?:$|[\/_-])/i.test(id)?"audio":"text",ownKey:true,free:false});
  }
  for(const [provider,items] of Object.entries(S.connected)){
+  if(S.savedProviders[provider]?.personalHfImage)continue;
   for(const x of items){
    if(!x.id)continue;const k=provider+"\0"+x.id,old=index.get(k);
    if(old?.freeTier){index.set(k,{...old,...x,id:x.id,name:x.name||old.name,provider,type:x.type||old.type,free:false,freeTier:true,ownKey:true,requiresPersonalKey:true,availableWith:undefined});continue}
@@ -6157,6 +6201,7 @@ function hasFreeAccess(m){return m.free===true||m.freeTier===true}
 function modelCatalogScope(m){const route=modelRoute(m);return route==="free"?"auto":dedicatedFreeChoice(route,m.id)?"free":"personal"}
 function catalogModeRestriction(m){const mode=modelCatalogScope(m);return mode===(composerCatalogMode||selectedChatMode)?"":mode==="auto"?"自动模式":mode==="free"?"自由模式":"个人模式"}
 function modelMatches(m,favoriteRank=null){
+ if(personalHfImageSelected(modelRoute(m),m.id))return false;
  if(modelRoute(m)==="free"&&(m.type==="image"||m.id.startsWith("free:image/")))return false;
  if(cloudflarePaidOnly(modelRoute(m),m.id)||groqModerationModel(modelRoute(m),m.id))return false;
  if(m.type==="video"||retiredVideoModel(m.provider,m.id)||catalogModeRestriction(m))return false;
@@ -6264,11 +6309,11 @@ function openPersonalHfImageEditor(item,root){
    else if(item){delete S.savedProviders[item.provider];delete S.connected[item.provider];if(S.provider===item.provider)restoreSuccessfulMode("personal")}
    if(current()){
     close();
-    const feedback=node("p","hint",action==="save"?"密钥已保存，点已连接一行的「立即作图」。":"个人作图绑定已解除，历史图片不受影响。");
+    const feedback=node("p","hint",action==="save"?"密钥已保存。点个人模式回复上的「作图」就能使用。":"个人作图绑定已解除，历史图片不受影响。");
     feedback.setAttribute("role","status");
     if(root.id==="keyFixedProviderEditor")$("keyStatus").textContent=feedback.textContent;else root.append(feedback);
    }
-   refreshSourceChips();if($("modelDialog").open)renderModels();
+   refreshSourceChips();updateComposerModel();if($("modelDialog").open)renderModels();
   }catch(e){if(current())status.textContent=humanError(e)}
   finally{busy=false;if(current())for(const el of form.elements)el.disabled=false}
  };
