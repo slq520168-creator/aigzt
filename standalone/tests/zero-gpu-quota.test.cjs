@@ -68,3 +68,28 @@ test('usage keeps the real account balance forms and removes duplicate external 
  assert.match(usage,/class="provider-mark you-credit-brand"[\s\S]*id="youCreditForm"/);
  assert.doesNotMatch(usage,/官方任务能力|网页与客户端积分|workbuddy\.cn|you\.com\/docs/);
 });
+test('website uses only its configured edit credential and never invents a quota',async()=>{
+ const helper=worker.match(/async function websiteZeroGpuQuota\([\s\S]*?\n}/)?.[0];
+ assert.ok(helper,'website has a separate read-only quota handler');
+ const reads=[];
+ const read=new Function('sha','readZeroGpuAccount',helper+';return websiteZeroGpuQuota;')(
+  async k=>'hash-'+k,async(...args)=>{reads.push(args);return {status:'auth',quota:null}}
+ );
+ const empty=await read({},false);assert.equal(empty.status,'unconfigured');assert.ok(!reads.length);
+ const denied=await read({HF_IMAGE_EDIT_TOKEN:'site-only'},true);
+ assert.equal(denied.status,'auth');assert.equal(denied.quota,null);
+ assert.deepEqual(reads,[['site-zero-gpu:hash-site-only',['site-only'],true]]);
+ assert.ok(!JSON.stringify(denied).includes('site-only'));
+});
+test('both pools reuse the existing usage bar classes and unknown quota has no percentage',()=>{
+ const source=client.match(/function zeroGpuProgress\([\s\S]*?\n}/)?.[0];
+ assert.ok(source);
+ const make=(_tag,className)=>({className,style:{},attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v},append(el){this.children.push(el)}});
+ const draw=new Function('node',source+';return zeroGpuProgress;')(make);
+ for(const [value,width] of [[61,'61%'],[0,'0%']]){
+  const track=draw(value);assert.equal(track.className,'usage-progress');assert.equal(track.children[0].className,'usage-progress-fill');assert.equal(track.children[0].style.width,width);
+ }
+ const unknown=draw(null);assert.equal(unknown.className,'usage-progress unknown');assert.equal(unknown.children.length,0);
+ assert.match(client,/showZeroGpuQuota\(website,state\.site\)/);
+ assert.match(client,/showZeroGpuQuota\(group,account\)/);
+});
