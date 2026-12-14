@@ -5937,7 +5937,7 @@ async function refreshConnectedModelCatalog(provider,allowFixed=false){
  })();
  return entry.pending;
 }
-const PUBLIC_MODEL_CACHE="aigzt:public-model-catalog:v2";
+const PUBLIC_MODEL_CACHE="aigzt:public-model-catalog:v3";
 let catalogError="",catalogCacheLoaded=false;
 function validCatalogRows(rows){return Array.isArray(rows)?rows.filter(m=>m&&typeof m.id==="string"&&m.id.length>0&&typeof m.provider==="string"&&typeof m.type==="string"):[]}
 function applyPublicCatalog(d){
@@ -5958,7 +5958,9 @@ function restorePublicCatalog(){
  try{const cache=JSON.parse(localStorage.getItem(PUBLIC_MODEL_CACHE)||"null");if(cache?.at&&Date.now()-cache.at<7*86400000&&applyPublicCatalog(cache.data||{}))catalogError="正在更新上次目录"}catch{}
 }
 function storePublicCatalog(d){
- try{localStorage.setItem(PUBLIC_MODEL_CACHE,JSON.stringify({at:Date.now(),data:{freeModels:validCatalogRows(d.freeModels).filter(m=>!m.autoRoute),freeTierModels:d.freeTierModels,sharedFreeModels:d.sharedFreeModels,models:d.models}}))}catch{}
+ const allowed=["id","provider","type","name","free","freeTier","requiresPersonalKey","shared","sharedModel","context","maxCompletion","inputPrice","outputPrice","availableWith","zeroText","zeroImage","inputImages","inputFiles","outputImages","outputText","description","note","reasoning","vision","siteProvided"];
+ const clean=rows=>validCatalogRows(rows).filter(m=>!m.autoRoute).map(m=>Object.fromEntries(allowed.filter(k=>["string","number","boolean"].includes(typeof m[k])).map(k=>[k,m[k]])));
+ try{localStorage.removeItem("aigzt:public-model-catalog:v2");localStorage.setItem(PUBLIC_MODEL_CACHE,JSON.stringify({at:Date.now(),data:{freeModels:clean(d.freeModels),freeTierModels:clean(d.freeTierModels),sharedFreeModels:clean(d.sharedFreeModels),models:clean(d.models)}}))}catch{}
 }
 async function loadCatalog(force=false){
  restorePublicCatalog();
