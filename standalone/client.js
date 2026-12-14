@@ -2115,6 +2115,8 @@ function normalizeAssistantMarkdown(answer){
 // Recover model-generated prompt sections without treating real program code as prompts.
 function imagePromptLabel(line){
  const s=String(line||"").trim().replace(/^(?:(?:>\s*)|(?:#{1,6}\s+)|(?:[-*]\s+)|(?:\d+[.)、]\s+))+/,"").replace(/^\*\*/,"").replace(/\*\*\s*$/,"");
+ const alias=s.match(/^(image[-_ ]prompt)\s*(?:\*\*)?[:：]\s*(?:\*\*)?(.*)$/i);
+ if(alias)return {label:alias[1],body:alias[2].trim(),negative:false,generic:false};
  const m=s.match(/^((?:建议|推荐|完整|最终|优化后|可复制|通用)?\s*(?:(?:中文|英文|English|Chinese|中英双语)\s*)?(?:正向|负面|反向|否定|positive|negative)?\s*(?:AI\s*)?(?:作图|画图|绘图|生图|图像|图片|摄影|image|drawing|text.to.image|midjourney|flux|SDXL)?\s*(?:提示词|prompt(?:s)?)(?:\s*(?:正向|负面|反向|positive|negative))?(?:\s*[（(][^）)]{1,60}[）)]|\s*(?:中文版|英文版|中文|英文|Chinese|English))?)\s*(?:\*\*)?(?:[:：]\s*(?:\*\*)?\s*(.*)|$)/i);
  if(!m)return null;
  const label=m[1].trim();return {label,body:(m[2]||"").replace(/^\*\*|\*\*$/g,"").trim(),negative:/负面|反向|否定|negative/i.test(label),generic:/^(?:提示词|prompts?)$/i.test(label)};
@@ -2168,7 +2170,9 @@ function normalizePromptSections(lines,imageContext=false){
   if(f){
    const end=closeAt(i+1,f),body=lines.slice(i+1,end).join("\n");
    if(/^image-prompt$/i.test(f[2])){
-    const subject=imageDrawingPayload(body).replace(/^正向提示词：/,"");
+    const mixed=splitVisionPromptFence(body);
+    if(mixed?.description)out.push("**图片内容**","",mixed.description,"");
+    const subject=imageDrawingPayload(mixed?mixed.prompt:body).replace(/^正向提示词：/,"");
     if(subject)wrap(subject,false,true);
     i=end;continue;
    }
@@ -2213,9 +2217,17 @@ function unwrapVisionSubject(text){
  }catch{}
  return "";
 }
+function splitVisionPromptFence(value){
+ const text=String(value??"").replace(/\r\n?/g,"\n").trim();
+ const marker=/^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?(?:image[-_ ]prompt|作图提示词|正向(?:作图)?提示词)(?:\*\*)?[ \t]*[:：][ \t]*(?:\*\*)?/im.exec(text);
+ if(!marker)return null;
+ return {description:text.slice(0,marker.index).trim().replace(/^(?:图片内容|原图描述)\s*[:：]\s*/,""),prompt:text.slice(marker.index+marker[0].length).trim()};
+}
 function imageDrawingPayload(value){
  // Strip exclusions from older cards too. Keep the marker for the existing text-to-image route.
- const subject=unwrapVisionSubject(String(value||"")).split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i,1)[0].replace(/[\s*#>-]+$/,"");
+ const raw=unwrapVisionSubject(String(value||""));
+ const split=splitVisionPromptFence(raw);
+ const subject=(split?split.prompt:raw).split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i,1)[0].replace(/[\s*#>-]+$/,"");
  const positive=imagePromptPayload(subject).replace(/^(?:图片主题|画面主题|主题)\s*[:：]\s*/,"").trim();
  return positive?"正向提示词："+positive:"";
 }
