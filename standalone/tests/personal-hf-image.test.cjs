@@ -49,3 +49,19 @@ test('quota rejection stops on this provider without retry or fallback',async()=
  await assert.rejects(api.callPersonalHfImage({base_url:'https://slq520-aigzt-image.hf.space',protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'hf_testing_key_123456789','test',12000),{code:'HF_IMAGE_QUOTA'});
  assert.equal(calls.length,2);
 });
+test('binding accepts copied Bearer values and invisible clipboard edges, not interior corruption',async()=>{
+ const a=w.indexOf('function customCredentialInput('),b=w.indexOf('async function fixedProviderDraftAction',a);
+ const parse=Function('customModelError','HF_PERSONAL_IMAGE_BASE',w.slice(a,b)+';return customCredentialInput')((message,status,code)=>Object.assign(new Error(message),{status,code}),'https://slq520-aigzt-image.hf.space');
+ const base='https://slq520-aigzt-image.hf.space';
+ const token='hf_testing_key_123456789';
+ assert.equal(parse(base,'\u200bBearer '+token+'\u2060\n'),token);
+ assert.equal(parse(base,''),'');
+ let requests=0;
+ const api=load(async (url,options)=>{requests++;assert.equal(options.headers.Authorization,'Bearer '+token);return Response.json({type:'user',isPro:false,name:'fixture',orgs:[]})});
+ for(const wrong of ['hf_...abcd','hf_testing_ key_123456789','my-password-123456789']){
+  await assert.rejects(api.checkPersonalHfImageIdentity(wrong),{code:'HF_IMAGE_TOKEN_FORMAT'});
+ }
+ assert.equal(requests,0);
+ await api.checkPersonalHfImageIdentity(parse(base,'Bearer '+token));
+ assert.equal(requests,1);
+});
