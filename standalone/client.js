@@ -4663,6 +4663,9 @@ function isSiteImageBackend(url){
  catch{return false}
 }
 const ORIGINAL_GENERATION_SITES=[
+ {provider:"魔搭社区",name:"魔搭社区 · 官网作图与改图",category:"作图",categories:["作图","图生图"],url:"https://www.modelscope.cn/aigc/image-generation",features:["文生图","参考图编辑","中文海报"],access:"daily",login:"需魔搭账号",note:"官网免费魔粒按模型和任务消耗，不等同于出图张数。",verified:true},
+ {provider:"Cloudinary",name:"Cloudinary · 官网文生图",category:"作图",categories:["作图"],url:"https://cloudinary.com/tools/ai-image-generator",features:["文生图","网页工具"],access:"daily",login:"按官网要求",note:"官网免费体验有额度，不使用本站模型额度。",verified:true},
+ {provider:"Cloudinary",name:"Cloudinary · AI 局部改图",category:"图生图",categories:["图生图","作图"],url:"https://cloudinary.com/tools/ai-generative-fill",features:["生成式填充","局部修改","扩图"],access:"free",login:"无需注册",note:"官方网页工具，需在官网上传图片。",verified:true},
  {provider:"Dreamina",name:"Dreamina · 官网作图",category:"作图",categories:["作图"],url:"https://dreamina.capcut.com/tools/ai-image-generator",features:["文生图","参考图","人像"],access:"daily",login:"按官网要求",note:"每日免费积分可用于部分图像模型；地区、用量和档位看官网。",verified:true},
  {provider:"PicLumen",name:"PicLumen · 官网作图",category:"作图",categories:["作图"],url:"https://www.piclumen.com/ai-image-generator/",features:["文生图","写实人像","构图比例"],access:"daily",login:"按官网要求",note:"Basic 免费档每日 10 Lumens，张数取决于模型。",verified:true},
  {provider:"Google Flow",name:"Google Flow · 官网作图",category:"作图",categories:["作图"],url:"https://flow.google.com/",features:["文生图","图片编辑"],access:"daily",login:"需 Google 账号",note:"无需订阅即可体验图片生成，按模型设每日上限；视频额度另算。",verified:true},
