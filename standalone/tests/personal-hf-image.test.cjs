@@ -24,7 +24,7 @@ test('valid free personal key must be verified before the one generation, and cr
  assert.equal(calls[1][1].headers['X-HF-Authorization'],'Bearer hf_testing_key_123456789');
  assert.deepEqual(JSON.parse(calls[1][1].body),{data:['原始提示词','9:16',-1]});
  assert.ok(!calls[3][1].headers?.['X-HF-Authorization']);
- assert.ok(calls.every(x=>x[1].redirect==='error'||x[1].redirect==='manual'));
+ assert.ok(calls.every(x=>x[1].redirect==="manual"));
 });
 test('Pro and unknown identities stop before any generation',async()=>{
  for(const identity of [{type:'user',isPro:true},{type:'user'},{type:'org',isPro:false}]){
@@ -103,4 +103,15 @@ test('official auth alone controls binding, which encrypts and reloads without s
  assert.equal(refreshed.verified,true);
  assert.deepEqual(result.connection,refreshed);
  assert.ok(!('ciphertext' in refreshed)&&!('iv' in refreshed)&&!('apiKey' in refreshed));
+});
+test('Workers without fetch_redirect_error send official auth and never follow credential-bearing redirects',async()=>{
+ const calls=[];
+ const api=load(async(url,opts)=>{
+  if(opts.redirect==='error')throw new TypeError('unsupported redirect mode');
+  calls.push({url,redirect:opts.redirect});
+  assert.equal(opts.redirect,'manual');
+  return new Response(null,{status:302,headers:{location:'https://example.invalid/never-follow'}});
+ });
+ await assert.rejects(api.checkPersonalHfImageIdentity('fixture-only'),{code:'HF_IMAGE_AUTH_UNAVAILABLE'});
+ assert.deepEqual(calls,[{url:'https://huggingface.co/api/whoami-v2',redirect:'manual'}]);
 });
