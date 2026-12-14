@@ -1033,6 +1033,10 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 @media(prefers-reduced-motion:reduce){.work-agent-top>.avatar-ai,.work-agent-top::after,.work-agent-reply::after{animation:none!important}}
 .image-job-label{font-size:0.8125rem;color:var(--appearance-muted,#698189)}
 .chat-image-task{width:min(100%,440px);max-width:100%}
+.you-credit-brand{background:#eee8fc;color:#5e3ba5;font-weight:700}
+.zero-gpu-section{margin:12px 0}
+.zero-gpu-quota{display:grid;gap:3px;font-size:.8125rem;line-height:1.45;overflow-wrap:anywhere}
+.provider-directory-row>.zero-gpu-quota,.zero-gpu-section>.zero-gpu-quota{padding:8px 0;border-top:1px solid var(--appearance-line,#dde6ea)}
 .chat-image-task .image-job-label{display:block;margin:0;color:var(--appearance-ink,#3e535d);font-size:0.8125rem;font-weight:600}
 .chat-image-progress{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 .chat-image-stop{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:5px 12px;border:1px solid var(--appearance-lineStrong,#cbd5e1);border-radius:8px;color:var(--appearance-ink,#334155);background:transparent;font-size:0.8125rem;font-weight:550;white-space:nowrap}

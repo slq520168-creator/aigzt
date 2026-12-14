@@ -1,0 +1,70 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const worker=readFileSync(require.resolve('../worker.js'),'utf8');
+const client=readFileSync(require.resolve('../client.js'),'utf8');
+function harness(bindings,upstream){
+ const block=worker.match(/\/\* BEGIN PERSONAL ZERO GPU QUOTA \*\/([\s\S]*?)\/\* END PERSONAL ZERO GPU QUOTA \*\//)?.[1];
+ assert.ok(block,'personal ZeroGPU quota handler exists');
+ const owner={id:'owner'};
+ return new Function('fetch','requireUser','ensureCustomModelSchema','hfPersonalImage','revealKey','validatePersonalHfImageToken','checkPersonalHfImageIdentity','requireIndependentModelKey',
+  block+';return personalZeroGpuQuota;')(
+  upstream,u=>{if(u!==owner)throw Error('unauthorized')},async()=>{},
+  r=>r.protocol==='hf-space',async(_e,id,_p,_iv,key)=>{assert.equal(id,'owner');return key},
+  key=>new Headers({Authorization:'Bearer '+key}),async key=>({id:key.split(':')[0],name:key.split(':')[0]}),(_e,k)=>k
+ ).bind(null,{DB:{prepare(sql){
+  assert.match(sql,/WHERE user_id=\? AND protocol='hf-space'/);
+  return {bind(id){assert.equal(id,'owner');return {all:async()=>({results:bindings})}}};
+ }}},owner);
+}
+const row=(provider,ciphertext)=>({provider,ciphertext,updated_at:1,protocol:'hf-space'});
+test('reads the official quota once per verified HF identity and retains independent accounts',async()=>{
+ let n=0;
+ const load=harness([row('p1','Alice:a'),row('p2','Alice:b'),row('p3','Bob:c')],async(url,options)=>{
+  assert.equal(url,'https://huggingface.co/api/spaces/zero-gpu/quota');
+  assert.equal(options.redirect,'manual');
+  assert.equal(options.method,undefined);
+  n++;
+  const alice=options.headers.get('Authorization').includes('Alice');
+  return Response.json({base:alice?300:1200,current:alice?222:0,resetsAt:'2099-10-01T08:00:00Z',overquotaUsed:alice?0:4});
+ });
+ const first=await load('');
+ assert.equal(first.accounts.length,2);
+ assert.deepEqual(first.accounts[0].providers,['p1','p2']);
+ assert.equal(first.accounts[0].quota.remaining,222);
+ assert.equal(first.accounts[0].quota.used,78);
+ assert.equal(first.accounts[0].quota.percent,74);
+ assert.equal(first.accounts[1].quota.remaining,0);
+ assert.equal(first.accounts[1].quota.overquotaUsed,4);
+ assert.ok(!JSON.stringify(first).includes('Alice:a'));
+ await load('');assert.equal(n,2);
+});
+test('permission failure and invalid response never read as zero',async()=>{
+ const a=await harness([row('p','Alice:a')],async()=>new Response('',{status:403}))('');
+ assert.equal(a.accounts[0].status,'permission');
+ assert.equal(a.accounts[0].quota,null);
+ const b=await harness([row('p','Alice:a')],async()=>Response.json({base:300,current:null}))('');
+ assert.equal(b.accounts[0].status,'unavailable');
+ assert.equal(b.accounts[0].quota,null);
+});
+test('catalog, usage and successful personal creation share the quota view',()=>{
+ assert.match(worker,/path==="\/api\/usage\/zero-gpu"&&req.method==="GET"/);
+ assert.match(client,/const .*settingsZeroGpu/);
+ assert.match(client,/personalHfImage.*result\.images\?\.length.*loadZeroGpuQuota/);
+});
+test('official numeric values display without hard-coded allowance or clearing nullable fields',()=>{
+ const helper=client.match(/function gpuQuotaSeconds\([\s\S]*?\n}/)?.[0];
+ assert.ok(helper);
+ const format=new Function(helper+';return gpuQuotaSeconds;')();
+ assert.equal(format(222),'3分42秒');
+ assert.equal(format(300),'5分0秒');
+ assert.equal(format(null),'未提供');
+ assert.equal(format(0),'0秒');
+});
+test('usage keeps the real account balance forms and removes duplicate external tool descriptions',()=>{
+ const html=readFileSync(require.resolve('../index.html'),'utf8');
+ const usage=html.slice(html.indexOf('id="settingsUsage"'),html.indexOf('id="settingsOpenFiles"'));
+ assert.match(usage,/id="settingsZeroGpu"/);
+ assert.match(usage,/class="provider-mark you-credit-brand"[\s\S]*id="youCreditForm"/);
+ assert.doesNotMatch(usage,/官方任务能力|网页与客户端积分|workbuddy\.cn|you\.com\/docs/);
+});

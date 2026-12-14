@@ -724,6 +724,7 @@ function renderProviderDirectory(){
   if(!hasSaved&&url)actions.append(taskPlatformLink(url,"获取"));
   if(hasSaved){const manage=button("管理",()=>expand(true));manage.dataset.action="manage"}
   row.append(header,actions);
+  if(S.savedProviders[id]?.personalHfImage){const gpu=node("div","zero-gpu-quota","读取 ZeroGPU 额度…");gpu.dataset.zeroGpuProvider=id;row.append(gpu)}
   if(!groupNodes.has(vendor.key)){const group={vendor,rows:[]};groupNodes.set(vendor.key,group);allSections.push(group)}
   groupNodes.get(vendor.key).rows.push(row);
  }
@@ -736,7 +737,7 @@ function renderProviderDirectory(){
   const duplicates=accounts.filter(a=>a.name===account.name);
   const vendor=hallVendor(account.provider,account),multiple=accounts.filter(a=>hallVendor(a.provider,a).key===vendor.key).length>1;
   const label=account.personalHfImage?"Hugging Face · 个人作图":multiple?(duplicates.length>1?account.name+" · "+account.provider.slice(-8):account.name):vendor.label;
-  add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true);
+  add(account.provider,label,account.personalHfImage?compactBrand("huggingface.co","Hugging Face"):cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true);
  }
  for(const [id,name,domain,url] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com","https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai"],["you","You.com · 研究与搜索","you.com",PERSONAL_TASK_PLATFORMS[1].url]]){
   const status=fixedPersonalProviderStatus(id),existing=accounts.some(a=>fixedPersonalCatalogKind(a)===id);
@@ -764,6 +765,7 @@ function renderProviderDirectory(){
   }
   directory.append(group);
  }
+ if(accounts.some(a=>a.personalHfImage))void loadZeroGpuQuota();
 }
 function connected(p){return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
 function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"验证并保存";b.classList.toggle("connected-button",ok)}
@@ -1563,14 +1565,88 @@ function renderUsageOverview(d){
  if(d.legacyRows?.length){const old=node("section","usage-section");old.append(usageHeading("历史 UTC 用量（独立口径）","clock"),usageTable(["UTC 日期 / 模式 / 服务商","调用","Tokens"],d.legacyRows.map(r=>[r.day+" · "+({auto:"自动",shared:"共享",free:"自由",personal:"个人"}[r.mode]||r.mode)+" · "+usageProviderName(r.actual_provider||r.provider),usageNum(r.requests),usageToken(r.total_tokens,r.reported,r.requests)]),d.legacyRows.map(r=>r.actual_provider||r.provider?providerLogo(r.actual_provider||r.provider):usageIcon("layers"))));fragment.append(old)}
  root.replaceChildren(fragment);root.dataset.usageState="ready";usageRenderedRange=d.range;renderUsageDetails(d)
 }
+/* BEGIN PERSONAL ZERO GPU QUOTA */
+let zeroGpuView={owner:null,accounts:null,at:0,flight:null,error:false};
+function gpuQuotaSeconds(n){
+ if(n===null||!Number.isFinite(n))return "未提供";
+ if(n>0&&n<0.01)return "不到 0.01 秒";
+ const min=Math.floor(n/60),sec=+(n-min*60).toFixed(2);
+ return (min?min+"分":"")+sec+"秒";
+}
+function zeroGpuDate(ms){
+ return ms===null||!Number.isFinite(ms)?"未提供":new Date(ms).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
+}
+function showZeroGpuQuota(root,account){
+ root.replaceChildren();
+ const q=account?.quota;
+ if(q){
+  const heading=node("strong","","剩余 "+gpuQuotaSeconds(q.remaining)+(q.percent===null?"":" · "+q.percent+"%"));root.append(heading);
+  root.append(node("span","","总计 "+gpuQuotaSeconds(q.base)+" · 已用 "+gpuQuotaSeconds(q.used)),
+   node("span","","恢复："+zeroGpuDate(q.resetsAt)+(q.resetsAt===null?"":"（北京时间）")),
+   node("span","","超额付费使用量："+gpuQuotaSeconds(q.overquotaUsed)));
+ }
+ const problem={permission:"密钥缺少 Hugging Face 的账单用量读取权限",auth:"Hugging Face 授权失效","identity-unavailable":"暂未核实 Hugging Face 账号",unavailable:"暂未取得官方额度"}[account?.status];
+ if(problem||!q)root.append(node("small","usage-quota-unknown",(problem||"暂未取得官方额度")+(q?" · 显示上次记录":"")));
+ if(q)root.append(node("small","usage-quota-unknown","查询于 "+zeroGpuDate(q.checkedAt)+(account.stale&&!problem?" · 上次记录":"")));
+}
+function renderZeroGpuQuota(state){
+ if(state.owner!==S.user?.id)return;
+ for(const target of els("[data-zero-gpu-provider]")){
+  if(!S.savedProviders[target.dataset.zeroGpuProvider]?.personalHfImage){target.replaceChildren();continue}
+  const a=state.accounts?.find(a=>a.providers.includes(target.dataset.zeroGpuProvider));
+  if(!a){target.textContent=state.error?"ZeroGPU 额度暂不可查":"读取 ZeroGPU 额度…";continue}
+  if(a.providers[0]!==target.dataset.zeroGpuProvider){target.textContent=(a.name?"@"+a.name+" · ":"")+"同一账号共享额度";continue}
+  showZeroGpuQuota(target,a);
+ }
+ const box=$("settingsZeroGpu");
+ box.replaceChildren();box.hidden=!state.accounts?.length&&!state.error;
+ if(box.hidden)return;
+ const title=node("h4","usage-title");title.append(usageLabel("Hugging Face ZeroGPU",compactBrand("huggingface.co","Hugging Face")));box.append(title);
+ if(state.error&&!state.accounts?.length)box.append(node("small","usage-quota-unknown","暂未取得官方额度"));
+ for(const [i,account] of (state.accounts||[]).entries()){
+  const group=node("div","zero-gpu-quota");
+  group.append(node("strong","",account.name?"@"+account.name:"Hugging Face 绑定 "+(i+1)));
+  const body=node("div","zero-gpu-quota");showZeroGpuQuota(body,account);
+  group.append(body);box.append(group);
+ }
+}
+async function loadZeroGpuQuota(refreshProvider="",reload=false){
+ const owner=S.user?.id;if(!owner)return;
+ if(zeroGpuView.owner!==owner){zeroGpuView={owner,accounts:null,at:0,flight:null,error:false};renderZeroGpuQuota(zeroGpuView)}
+ const state=zeroGpuView;
+ if(state.flight){
+  if(!refreshProvider)return state.flight;
+  await state.flight;
+  if(S.user?.id!==owner||zeroGpuView!==state)return;
+  return loadZeroGpuQuota(refreshProvider);
+ }
+ if(!refreshProvider&&!reload&&state.at>Date.now()-30000&&!state.accounts?.some(a=>a.quota?.checkedAt<a.quota?.resetsAt&&a.quota.resetsAt<=Date.now())){renderZeroGpuQuota(state);return}
+ const suffix=refreshProvider?"?refresh="+encodeURIComponent(refreshProvider):"";
+ state.flight=(async()=>{
+  try{
+   const data=await api("/api/usage/zero-gpu"+suffix,undefined,18000);
+   if(S.user?.id!==owner||zeroGpuView!==state)return;
+   state.accounts=data.accounts;state.error=false;
+  }catch{
+   state.accounts=state.accounts?.map(a=>({...a,status:"unavailable",stale:!!a.quota}))||null;
+   state.error=true;
+  }finally{
+   state.at=Date.now();state.flight=null;
+   if(zeroGpuView===state)renderZeroGpuQuota(state);
+  }
+ })();
+ return state.flight;
+}
+/* END PERSONAL ZERO GPU QUOTA */
 function renderUsageDetails(d){
- const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","总计按服务商调用计数，同一次调用可包含多个功能。模式进度条是本期调用占比，不是额度。额度已用与剩余仅是服务商最近30分钟内的有效快照，不是实时余额；未报告或已过期时显示未提供，不随日期筛选变化。历史 UTC 用量单列；本机语音和外站工具由对应服务记录。"));
+ const root=$("settingsUsageDetails");root.replaceChildren(node("p","settings-hint","用量按服务商调用统计；共享额度不计为个人余额。服务商未报告时显示「未提供」。"));
  if(d.historical?.reported>0)root.append(node("p","settings-hint","未分类历史或未成功写入日表的回复 "+usageNum(d.historical.reported)+" 条 · Tokens "+usageNum(d.historical.total_tokens)));
  $("settingsQuotaSummary").textContent="更新 "+new Date(d.at).toLocaleTimeString("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit"})
 }
 function initYouCreditForm(){
  const form=$("youCreditForm"),field=$("youCreditKey"),state=$("youCreditState");
  if(!form||!field||!state)return;
+ $("workProviderEvidence")?.querySelector(".you-credit-brand")?.replaceWith(compactBrand("you.com","You.com"));
  const button=form.querySelector("button[type=submit]");
  let generation=0;
  const clear=()=>{++generation;field.value="";state.textContent="未查询。";button.disabled=false};
@@ -5853,6 +5929,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    }
    return;
   }
+  if(personalHfImage&&result.images?.length&&!result.replayed&&S.user?.id===mediaOwner)void loadZeroGpuQuota(requestProvider);
   if(submittedPayload?.deepWork&&loading.isConnected)clearWorkReceipt(mediaOwner,requestId);
   // A completed response never changes the user's selected model.
   if(loading.isConnected&&S.user?.id===mediaOwner){
@@ -6320,6 +6397,7 @@ function openPersonalHfImageEditor(item,root){
    const res=await api("/api/connections/custom",{action,owner,provider:item?.provider,revision:item?.updatedAt,protocol:"hf-space",baseUrl:PERSONAL_HF_IMAGE_BASE,model:PERSONAL_HF_IMAGE_MODEL,capability:"image",confirmTest:true,apiKey:action==="save"?supplied:""},15000);
    if(S.user?.id!==owner)return;
    key.value="";
+   zeroGpuView={owner,accounts:null,at:0,flight:null,error:false};
    if(res.connection){rememberCustomConnection(S.savedProviders,res.connection);unavailableChatModels.delete(chatModelKey(res.connection.provider,res.connection.model))}
    else if(item){delete S.savedProviders[item.provider];delete S.connected[item.provider];if(S.provider===item.provider)restoreSuccessfulMode("personal")}
    if(current()){
@@ -6329,6 +6407,7 @@ function openPersonalHfImageEditor(item,root){
     if(root.id==="keyFixedProviderEditor")$("keyStatus").textContent=feedback.textContent;else root.append(feedback);
    }
    refreshSourceChips();updateComposerModel();if($("modelDialog").open)renderModels();
+   renderZeroGpuQuota(zeroGpuView);void loadZeroGpuQuota(res.connection?.provider||"",true);
   }catch(e){if(current())status.textContent=humanError(e)}
   finally{busy=false;if(current())for(const el of form.elements)el.disabled=false}
  };
@@ -7294,8 +7373,8 @@ function wire(){
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
  initYouCreditForm();
- $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open)void loadUsageOverview()});
- $("settingsUsageRefresh").addEventListener("click",()=>void loadUsageOverview(true));
+ $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open){void loadUsageOverview();void loadZeroGpuQuota()}});
+ $("settingsUsageRefresh").addEventListener("click",()=>{void loadUsageOverview(true);void loadZeroGpuQuota()});
  const usageCounting=$("usageCounting"),usageExplain=$("settingsUsageExplain");
  usageExplain.addEventListener("click",()=>usageCounting.scrollIntoView({block:"start"}));
  $("settingsDictationLang").addEventListener("change",event=>{
