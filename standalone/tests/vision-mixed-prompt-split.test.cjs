@@ -29,3 +29,23 @@ test("multi-image output never crosses the fence boundary",()=>{
  assert.equal(result.split(fence)[1],"image-prompt\n"+drawing+"\n");
  assert.equal(result.split(fence)[3],"image-prompt\n"+second+"\n");
 });
+test("a new image heading inside the same fence never becomes part of image one's draw payload",()=>{
+ const tail="图二 图片内容：\n近景，右手不在画面内。\n另一段未标明用途的近景文字。";
+ const raw=packet(drawing+"\n"+tail);
+ const normalized=normalize("图片内容：图一 图片内容：\n"+observation+"\n\n"+raw,1,true);
+ assert.equal(normalized.split(fence)[1],"image-prompt\n"+drawing+"\n");
+ assert.doesNotMatch(normalized,/另一段/);
+ const display=front.normalizePromptSections(raw.split("\n"),true).join("\n");
+ assert.equal(display.split(fence)[1],"image-prompt\n"+drawing+"\n");
+ assert.equal(display.split("image-prompt").length-1,1);
+ assert.match(display,/图二[\s\S]*未标明用途/);
+ assert.equal(front.imageDrawingPayload(drawing+"\n"+tail),"正向提示词："+drawing);
+ assert.equal(normalize(raw,2,true),null);
+});
+test("two explicitly labelled prompts confined to their own image sections stay actionable",()=>{
+ const second="特写，白色咖啡杯，暖光。";
+ const raw=packet(drawing+"\n图二 图片内容：\n一只杯子。\nimage-prompt："+second);
+ const display=front.normalizePromptSections(raw.split("\n"),true).join("\n");
+ assert.equal(display.split(fence)[1],"image-prompt\n"+drawing+"\n");
+ assert.equal(display.split(fence)[3],"image-prompt\n"+second+"\n");
+});

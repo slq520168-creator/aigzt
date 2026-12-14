@@ -2170,10 +2170,16 @@ function normalizePromptSections(lines,imageContext=false){
   if(f){
    const end=closeAt(i+1,f),body=lines.slice(i+1,end).join("\n");
    if(/^image-prompt$/i.test(f[2])){
-    const mixed=splitVisionPromptFence(body);
-    if(mixed?.description)out.push("**图片内容**","",mixed.description,"");
-    const subject=imageDrawingPayload(mixed?mixed.prompt:body).replace(/^正向提示词：/,"");
-    if(subject)wrap(subject,false,true);
+    const sections=splitNumberedVisionFence(body);
+    for(const [index,section] of sections.entries()){
+     const mixed=splitVisionPromptFence(section.body);
+     if(section.label)out.push("", "**"+section.label+"**");
+     const description=mixed?.description||(section.observation&&!mixed?section.body:"");
+     if(description)out.push("**图片内容**","",description,"");
+     const eligible=mixed?mixed.prompt:!section.observation&&index===0?section.body:"";
+     const subject=imageDrawingPayload(eligible).replace(/^正向提示词：/,"");
+     if(subject)wrap(subject,false,true);
+    }
     i=end;continue;
    }
    const prev=lines.slice(0,i).reverse().find(x=>x.trim())||"";
@@ -2217,6 +2223,15 @@ function unwrapVisionSubject(text){
  }catch{}
  return "";
 }
+function splitNumberedVisionFence(value){
+ const raw=String(value??"").replace(/\r\n?/g,"\n").trim();
+ const marks=[...raw.matchAll(/^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?((?:第[ \t]*[0-9一二三四五六七八九十]+[ \t]*(?:张图(?:片)?|幅图(?:片)?)|图(?:片)?[ \t]*[0-9一二三四五六七八九十]+))(?:\*\*)?[ \t]*(?:(?:[:：][ \t]*)?(图片内容|图像内容|原图描述|图片描述|画面描述)[ \t]*[:：]|[：:]?[ \t]*$)/gim)];
+ if(!marks.length)return [{body:raw,observation:false,label:""}];
+ const out=[];
+ if(marks[0].index>0)out.push({body:raw.slice(0,marks[0].index).trim(),observation:false,label:""});
+ for(const [i,mark] of marks.entries())out.push({body:raw.slice(mark.index+mark[0].length,marks[i+1]?.index??raw.length).trim(),observation:Boolean(mark[2])||mark.index>0,label:mark[1]});
+ return out;
+}
 function splitVisionPromptFence(value){
  const text=String(value??"").replace(/\r\n?/g,"\n").trim();
  const marker=/^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?(?:image[-_ ]prompt|作图提示词|正向(?:作图)?提示词)(?:\*\*)?[ \t]*[:：][ \t]*(?:\*\*)?/im.exec(text);
@@ -2225,8 +2240,10 @@ function splitVisionPromptFence(value){
 }
 function imageDrawingPayload(value){
  // Strip exclusions from older cards too. Keep the marker for the existing text-to-image route.
- const raw=unwrapVisionSubject(String(value||""));
+ const section=splitNumberedVisionFence(unwrapVisionSubject(String(value||"")))[0];
+ const raw=section?.body||"";
  const split=splitVisionPromptFence(raw);
+ if(!split&&section?.observation)return "";
  const subject=(split?split.prompt:raw).split(/(?:中文\s*)?(?:负面|反向|负向|否定)\s*(?:作图)?提示词\s*[:：]?|negative\s+prompts?\s*[:：]?/i,1)[0].replace(/[\s*#>-]+$/,"");
  const positive=imagePromptPayload(subject).replace(/^(?:图片主题|画面主题|主题)\s*[:：]\s*/,"").trim();
  return positive?"正向提示词："+positive:"";
@@ -3490,6 +3507,7 @@ async function fullUserMessageText(row,fallback){
 // The original media composer handles generation, consent, saved jobs and retries.
 function replyDrawPrompt(row,content){
  if(!row?.classList.contains("assistant")||row.dataset.messageKind||row.dataset.incomplete==="1"||row.querySelector(".chat-prompt-generate, img.chat-generated-image"))return "";
+ if(splitNumberedVisionFence(content).some(section=>section.observation))return "";
  return imagePromptPayload(content);
 }
 function appendMessageCopy(row,content){
