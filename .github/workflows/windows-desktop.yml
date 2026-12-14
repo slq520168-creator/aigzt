@@ -1,0 +1,73 @@
+name: Build IMAI Windows installer
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.desktop-windows/**'
+      - '.github/workflows/windows-desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: .desktop-windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: .desktop-windows/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate app policy
+        run: npm test
+      - name: Stage official IMAI icon
+        run: Copy-Item ../standalone/assets/aigzt-premium-512.png icon.png
+      - name: Package Windows x64 setup
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win
+      - name: Install and launch the packaged app on Windows
+        run: |
+          $installer = Get-ChildItem dist/IMAI-Setup-*-x64.exe | Select-Object -First 1
+          if (-not $installer) { throw 'Installer missing' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'IMAI-Windows-Smoke'
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$installDir" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Installer exit code: $($p.ExitCode)" }
+          $installed = Get-ChildItem $installDir -Filter IMAI.exe -Recurse | Select-Object -First 1
+          if (-not $installed) { throw 'Installed executable missing' }
+          $desktop = [Environment]::GetFolderPath('Desktop')
+          $start = [Environment]::GetFolderPath('StartMenu')
+          $shortcuts = Get-ChildItem @($desktop,$start) -File -Filter 'IMAI.lnk' -Recurse -ErrorAction SilentlyContinue
+          if (@($shortcuts).Count -lt 1) { throw 'IMAI shortcut missing' }
+          $env:AIGZT_WINDOWS_SMOKE_RECEIPT = Join-Path (Resolve-Path dist) 'windows-launch.json'
+          $proc = Start-Process -FilePath $installed.FullName -ArgumentList '--windows-launch-smoke' -PassThru
+          if (-not $proc.WaitForExit(75000)) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue; throw 'Desktop start timed out' }
+          if (-not (Test-Path $env:AIGZT_WINDOWS_SMOKE_RECEIPT)) { throw 'No desktop launch receipt' }
+          $receipt = Get-Content $env:AIGZT_WINDOWS_SMOKE_RECEIPT -Raw | ConvertFrom-Json
+          if ($proc.ExitCode -ne 0 -or -not $receipt.ok) { throw "Desktop start failed: $($receipt.reason)" }
+          $sign = (Get-AuthenticodeSignature $installer.FullName).Status.ToString()
+          $receipt | Add-Member -NotePropertyName installerSignature -NotePropertyValue $sign
+          $receipt | Add-Member -NotePropertyName shortcutCount -NotePropertyValue (@($shortcuts).Count)
+          $receipt | ConvertTo-Json -Depth 6 | Set-Content $env:AIGZT_WINDOWS_SMOKE_RECEIPT -Encoding UTF8
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - name: Collect Windows verification artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IMAI-Windows-x64
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          path: |
+            .desktop-windows/dist/IMAI-Setup-*-x64.exe
+            .desktop-windows/dist/windows-launch.json
+            .desktop-windows/dist/SHA256SUMS.txt

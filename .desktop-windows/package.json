@@ -1,0 +1,53 @@
+{
+  "name": "aigzt-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IMAI Windows 客户端",
+  "author": "IM",
+  "main": "main.cjs",
+  "scripts": {
+    "test": "node --test policy.test.cjs",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "online.youxuansi.aigzt",
+    "productName": "IMAI",
+    "files": [
+      "main.cjs",
+      "policy.cjs",
+      "icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "executableName": "IMAI",
+      "artifactName": "IMAI-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "IMAI",
+      "runAfterFinish": false,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
