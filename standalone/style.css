@@ -360,6 +360,8 @@ a{color:inherit}
 .composer-model-catalog .composer-model-symbol{flex:none}
 .composer-mode-trigger{flex:none;white-space:nowrap;font-size:0.75rem}
 .composer-model-line[hidden]{display:none}
+.composer-personal-draw-controls{display:flex;align-items:center;gap:.25rem;flex:none;margin-inline-start:auto;white-space:nowrap}
+.composer-personal-draw-controls[hidden]{display:none}
 #composerPersonalHfRatio,#composerPersonalHfStyle{flex:none;font-size:.72rem;padding:0;width:auto;max-width:3.8rem}
 .composer-model-switch{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:23px;padding:0 3px 0 0;border:0;background:transparent;border-radius:7px;color:var(--appearance-purple,#7460b7);cursor:pointer;text-align:left}.composer-model-symbol{display:grid;place-items:center;width:22px;height:22px;border:0;background:transparent;border-radius:5px}.composer-model-switch .model-switch-chevron{color:var(--appearance-muted,#81909b);width:12px;height:12px}.composer-model-switch .model-switch-chevron svg{width:12px;height:12px}
 .composer-model-switch .ui-icon,.composer-model-switch .ui-icon svg{display:block;width:16px;height:16px}
@@ -866,10 +868,11 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 }
 .workspace-view .model-tools,.workspace-view .source-chips,.workspace-view .model-count{flex:none}
 #modelDialog[open]{overflow:hidden;gap:3px;background:var(--aigzt-page-bg,var(--appearance-surface,#fff)) center top/100vw 100dvh fixed;padding:max(12px,env(safe-area-inset-top)) clamp(12px,3vw,30px) max(12px,env(safe-area-inset-bottom));height:100dvh;max-height:100dvh;min-height:0}
-/* Filters remain sticky within the scrolling model catalog, below the standalone return arrow. */
-#modelScroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:clip;gap:7px;scroll-padding-block-start:7rem}
-#modelDialog .model-sticky-filters{position:sticky;top:0;z-index:5;flex:0 0 auto;min-width:0;display:flex;flex-direction:column;gap:5px;background:var(--aigzt-sticky-bg,var(--appearance-surface,#fff));padding:4px 0 7px;border-bottom:1px solid var(--appearance-line,#e8ecf1)}
-#modelDialog .model-tools{grid-template-columns:minmax(0,1fr) minmax(68px,95px) auto;align-items:center;background:transparent;border:0;border-radius:0;padding:0;gap:8px}
+/* The fixed controls sit outside the only scrolling list, so they cannot cover items. */
+#modelScroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:clip;gap:7px;scroll-padding-block:.5rem;padding-block-end:.75rem}
+#modelDialog .model-hall-controls{flex:0 0 auto;min-width:0;display:flex;flex-direction:column;gap:4px;padding:2px 0 6px;border-bottom:1px solid var(--appearance-line,#e8ecf1)}
+#modelHallFilters{display:grid;gap:3px}
+#modelDialog .model-tools{grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));align-items:center;background:transparent;border:0;border-radius:0;padding:0;gap:8px}
 #modelDialog .model-tools input,#modelDialog .model-tools select,#modelDialog #modelSourceSelect{margin-top:0;min-width:0;min-height:2.25rem;height:auto;box-sizing:border-box;border-radius:8px;padding:.25rem .5rem;font-size:1rem}
  #modelDialog .model-tools select{padding:4px 5px;text-overflow:clip;white-space:nowrap}
 #modelDialog .source-chips{padding:2px 0 4px;gap:6px;align-items:center;min-height:34px} #modelDialog #modelSourceSelect{width:auto;min-width:66px;max-width:116px;flex:1 1 auto;margin-left:auto} #modelDialog [hidden]{display:none!important}
@@ -908,7 +911,7 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 
 @media(max-width:650px){
  #modelDialog[open]{padding:8px 11px max(8px,env(safe-area-inset-bottom));gap:7px}
- #modelDialog .model-tools{grid-template-columns:minmax(0,1fr) minmax(66px,90px) auto;padding:0;gap:7px}
+ #modelDialog .model-tools{grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));padding:0;gap:7px}
  #modelDialog .model-list{grid-template-columns:1fr;gap:8px}
  #modelDialog .model-row{min-height:58px;padding:8px 10px;border-radius:10px}
  #modelDialog .model-info strong{font-size:0.8125rem}
@@ -1788,7 +1791,14 @@ html.aigzt-ios-pwa #workModelDialog[open]{
 .task-platform-actions .task-platform-action{flex:0 1 auto;font-size:.75rem;padding:5px 8px;min-height:30px;text-decoration:none;white-space:normal;text-align:center}
 .manus-platform-links{padding:0 0 8px 40px}
 
-.provider-directory-row{padding:.6rem 0;border-bottom:1px solid var(--appearance-line,#ddd)}
+.provider-directory-row,.provider-account-group{padding:.45rem 0;border-bottom:1px solid var(--appearance-line,#ddd)}
+.provider-account-group>summary{cursor:pointer;padding:.2rem 0;list-style:none}
+.provider-account-group>.provider-directory-row{margin-inline-start:.65rem}
+#modelDialog .model-catalog-head{display:flex;justify-content:flex-end;gap:.35rem}
+#modelDialog .model-catalog-head>button{min-height:2rem;padding:.3rem .7rem;font-size:.8rem;white-space:nowrap}
+#modelDialog #modelSourceSelect{width:100%;max-width:none;margin:0}
+.settings-dialog a.settings-direct{text-decoration:none}
+.settings-dialog #settingsAdmin[hidden]{display:none}
 .provider-directory-heading,.provider-directory-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
 .provider-directory-heading strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.9rem}
 .provider-connection-state{margin-inline-start:auto;color:var(--appearance-muted,#5a6772)}

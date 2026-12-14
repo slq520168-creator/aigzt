@@ -639,7 +639,7 @@ function providerAuthorizationOpen(){return $("modelDialog").open&&!$("providerA
 function closeProviderAuthorization(){
  collapseProviderEditor();resetFixedProviderPanel();
  $("providerAuthorization").hidden=true;
- $("bindProviderQuick").setAttribute("aria-expanded","false");$("bindProviderQuick").textContent="授权管理";
+ $("bindProviderQuick").setAttribute("aria-expanded","false");syncModelHallView();
 }
 function leaveProviderAuthorization(){closeProviderAuthorization();hide("modelDialog")}
 function providerConnectionState(saved){
@@ -673,18 +673,33 @@ function collapseProviderEditor(){
  for(const panel of directory.querySelectorAll(".provider-inline-edit")){panel.hidden=true;for(const field of panel.querySelectorAll('input[type="password"]'))field.value=""}
  expandedProvider=null;
 }
+function hallVendor(provider,saved=S.savedProviders[provider]){
+ const names={openai:"OpenAI",claude:"Anthropic",gemini:"Google",grok:"xAI",zhipu:"智谱",qwen:"阿里云百炼",kimi:"月之暗面",doubao:"火山方舟",qianfan:"百度千帆",hunyuan:"腾讯混元",xiaomi:"小米",replicate:"Replicate"};
+ if(!saved?.custom)return {key:provider,label:names[provider]||providerLabel(provider)};
+ if(saved.personalHfImage)return {key:"huggingface",label:"Hugging Face"};
+ let host="";
+ try{host=new URL(saved.baseUrl).hostname}catch{}
+ const known={"api.cloudflare.com":["cloudflare","Cloudflare Workers AI"],"api.you.com":["you","You.com"],"api.xkiro.com":["xkiro","xKiro"],"api.openai.com":["openai","OpenAI"],"api.anthropic.com":["claude","Anthropic"],"generativelanguage.googleapis.com":["gemini","Google"],"api.groq.com":["groq","Groq"],"openrouter.ai":["openrouter","OpenRouter"]}[host];
+ return known?{key:known[0],label:known[1]}:{key:host||provider,label:host||"自定义服务商"};
+}
+function hallModelVendor(model){
+ const route=modelRoute(model);
+ if(route==="free")return model.autoService||model.shared?{key:model.autoService||"openrouter",label:autoServiceLabel(model)}:null;
+ return hallVendor(route);
+}
 function renderProviderDirectory(){
  const directory=$("providerDirectory"),select=$("keyProvider");
  $("keyProviderNative").hidden=true;
  if(!providerAuthorizationOpen())return;
  const accounts=Object.values(S.savedProviders).filter(account=>account.custom);
- const options=Array.from(select.options);
+ const options=Array.from(select.options),groupNodes=new Map(),allSections=[];
+ const groupOpen=new Set([...directory.querySelectorAll(".provider-account-group[open]")].map(el=>el.dataset.vendor));
  const signature=JSON.stringify([S.user?.id,S.connectionsLoaded,options.map(o=>[o.value,S.savedProviders[o.value]?.verified]),accounts.map(a=>[a.provider,a.updatedAt,a.verified]),fixedPersonalProviderStatus("cloudflare"),fixedPersonalProviderStatus("you"),chatTools.loaded.connector,chatTools.manusConnected,chatTools.agent]);
  if(directory.dataset.signature===signature)return;
  if(directory.dataset.owner===(S.user?.id||"")&&expandedProvider&&directory.querySelector('input[type="password"]:not(:placeholder-shown)'))return;
  directory.dataset.owner=S.user?.id||"";
  collapseProviderEditor();directory.replaceChildren();directory.dataset.signature=signature;
- function add(id,name,logo,status,url,edit,hasSaved=false){
+ function add(id,name,logo,status,url,edit,hasSaved=false,vendor=hallVendor(id)){
   const row=node("section","provider-directory-row"),header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions");
   row.dataset.provider=id;
   const state=node("small","provider-connection-state",status);
@@ -698,18 +713,19 @@ function renderProviderDirectory(){
    if(edit){const panel=$("keyFixedProviderEditor");row.append(panel);panel.hidden=false;edit(panel);return}
    select.value=id;const form=$("keyForm");row.append(form);form.hidden=false;refreshKeyPanel();
    const existingManagement=hasSaved&&manage;
-   form.querySelector(".compact-model-manage").open=manage;
+   $("keyManageControls").hidden=!manage;
    $("keyAdvanced").hidden=existingManagement;
-   $("keySaveLabel").hidden=true;
+   $("keySaveLabel").hidden=existingManagement;
    $("allowPaid").closest("label").hidden=existingManagement;
    $("providerReplaceKey").hidden=!existingManagement;
    if(!manage)$("personalKey").focus({preventScroll:true});
   }
   if(!hasSaved){const bind=button("绑定",()=>expand(false));bind.dataset.action="bind"}
-  if(url)actions.append(taskPlatformLink(url,"获取"));
-  if(!hasSaved)button("保存",()=>{if(expandedProvider!==id){expand(false);return}const form=row.querySelector("form");if(form=== $("keyForm"))form.requestSubmit($("keySaveLabel"));else form?.querySelector('[type="submit"]')?.click()});
-  const manage=button("管理",()=>expand(true));manage.dataset.action="manage";
-  row.append(header,actions);directory.append(row);
+  if(!hasSaved&&url)actions.append(taskPlatformLink(url,"获取"));
+  if(hasSaved){const manage=button("管理",()=>expand(true));manage.dataset.action="manage"}
+  row.append(header,actions);
+  if(!groupNodes.has(vendor.key)){const group={vendor,rows:[]};groupNodes.set(vendor.key,group);allSections.push(group)}
+  groupNodes.get(vendor.key).rows.push(row);
  }
  const manus=node("section","provider-directory-row");directory.append(manus);appendManusAccount(manus);
  // Display existing authorizations first. Keep the saved provider ID per row so
@@ -718,26 +734,43 @@ function renderProviderDirectory(){
   const entry=PERSONAL_PROVIDER_ENTRY[account.baseUrl];
   const cf=account.baseUrl?.startsWith("https://api.cloudflare.com/client/v4/accounts/");
   const duplicates=accounts.filter(a=>a.name===account.name);
-  const label=duplicates.length>1?account.name+" · "+account.provider.slice(-8):account.name;
+  const vendor=hallVendor(account.provider,account),multiple=accounts.filter(a=>hallVendor(a.provider,a).key===vendor.key).length>1;
+  const label=account.personalHfImage?"Hugging Face · 个人作图":multiple?(duplicates.length>1?account.name+" · "+account.provider.slice(-8):account.name):vendor.label;
   add(account.provider,label,cf?providerLogo("cloudflare"):entry?compactBrand(entry[1],account.name):providerLogo(account.provider),providerConnectionState(account),cf?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":entry?.[0],panel=>openCustomModelEditor(account,false,null,panel),true);
  }
  for(const [id,name,domain,url] of [["cloudflare","Cloudflare Workers AI","developers.cloudflare.com","https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai"],["you","You.com · 研究与搜索","you.com",PERSONAL_TASK_PLATFORMS[1].url]]){
   const status=fixedPersonalProviderStatus(id),existing=accounts.some(a=>fixedPersonalCatalogKind(a)===id);
-  if(existing&&id==="you")continue;
+  if(existing)continue;
   add(id,existing?name+" · 添加账号":name,compactBrand(domain,name),S.user&&!S.connectionsLoaded?"待读取":existing?"新账号":status||"未连接",url,panel=>openCustomModelEditor(null,false,id,panel));
  }
  if(!accounts.some(a=>a.personalHfImage))add("hf-image","Hugging Face · 个人作图",compactBrand("huggingface.co","Hugging Face"),S.user&&!S.connectionsLoaded?"待读取":"未连接","https://huggingface.co/settings/tokens",panel=>openPersonalHfImageEditor(null,panel));
  for(const option of options){const id=option.value,rec=S.savedProviders[id];
-  add(id,option.textContent,providerLogo(id),providerConnectionState(rec),KEY_SITES[id]?.url,undefined,Boolean(rec));
+  add(id,hallVendor(id).label,providerLogo(id),providerConnectionState(rec),KEY_SITES[id]?.url,undefined,Boolean(rec));
+ }
+ for(const {vendor,rows} of allSections){
+  const allowAnother=vendor.key==="cloudflare"&&accounts.some(a=>fixedPersonalCatalogKind(a)==="cloudflare");
+  if(rows.length===1&&!allowAnother){directory.append(rows[0]);continue}
+  const group=node("details","provider-account-group"),summary=node("summary","provider-directory-heading");
+  group.dataset.vendor=vendor.key;group.open=groupOpen.has(vendor.key);
+  summary.append(node("strong","",vendor.label),node("small","provider-connection-state",rows.length+" 个账号"));
+  group.append(summary,...rows);
+  if(allowAnother){
+   const more=node("button","outline","添加账号");more.type="button";
+   more.onclick=()=>{
+    if(!S.user){show("authDialog");return}
+    collapseProviderEditor();expandedProvider="cloudflare";
+    const panel=$("keyFixedProviderEditor");group.append(panel);panel.hidden=false;openCustomModelEditor(null,false,"cloudflare",panel);
+   };group.append(more);
+  }
+  directory.append(group);
  }
 }
 function connected(p){return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
-function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"连接";b.classList.toggle("connected-button",ok)}
+function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"验证并保存";b.classList.toggle("connected-button",ok)}
 function refreshKeyPanel(){
- const provider=$("keyProvider").value,rec=S.savedProviders[provider],site=KEY_SITES[provider];
+ const provider=$("keyProvider").value,rec=S.savedProviders[provider];
  $("recheckProvider").hidden=!rec||VIDEO_ONLY_PROVIDERS.has(provider);
  renderProviderDirectory();
- const a=$("providerKeyLink");a.href=site.url;a.textContent="获取";a.title=site.name;
  $("providerHelp").textContent=provider==="yandex"?"使用 AI Studio 创建的密钥与同一文件夹 ID。需要有效计费账户；本站不自动开通付费。":
  provider==="replicate"?"复制官方 r8_ 开头的40字符 Token；连接只验证账户，不生成图片。作图可能收费，需授权个人额度。":
  provider==="gigachat"?"填写 GigaChat 项目的授权密钥（默认个人版 PERS；企业版可加 B2B: 前缀）。本站按需兑换短期令牌。":
@@ -748,7 +781,7 @@ function refreshKeyPanel(){
  provider==="novai"?"使用 Nova 官方主、备用 API 自动验证。免费模型以账号实际返回为准。":
  provider==="novai_pro"?"部分 Flash 模型限额免费；其他模型可能收费。":
  provider==="openai"?"支持 GPT-6 Luna（gpt-6-luna）。官方 API 按量收费；账户专属免费奖励须在 OpenAI Data Controls 核实，不会加入平台免费自动模式。":
- provider==="openrouter"?"可用官方账号授权，或创建 API Key。":"登录服务商账号创建 API Key，再返回粘贴。";
+ provider==="openrouter"?"可用官方账号授权，或创建 API Key。":"";
  $("personalKey").value="";
  $("personalKey").placeholder=rec?"••••••••••":provider==="replicate"?"r8_…":"API Key";
  syncChatConnectButton();
@@ -4263,7 +4296,7 @@ function renderQuickModels(){
 }
 function updateComposerModel(){
  syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();
- const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel");
+ const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel"),drawControls=$("composerPersonalDrawControls");
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
  const active=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
@@ -4288,7 +4321,9 @@ function updateComposerModel(){
  let hfRatio=$("composerPersonalHfRatio"),hfStyle=$("composerPersonalHfStyle");
  if(hfStyle&&hfStyle.dataset.owner!==S.user?.id){hfStyle.remove();hfStyle=null}
  if(hfRatio&&hfRatio.dataset.owner!==S.user?.id){hfRatio.remove();hfRatio=null}
- if(!line.hidden&&personalReplyDrawProvider(selectedChatMode,true)){
+ const showDrawControls=!line.hidden&&Boolean(personalReplyDrawProvider(selectedChatMode,true));
+ drawControls.hidden=!showDrawControls;
+ if(showDrawControls){
   if(!hfRatio){
    hfRatio=node("select","composer-model-switch");hfRatio.id="composerPersonalHfRatio";hfRatio.title="Z-Image Turbo · 回复作图比例";hfRatio.setAttribute("aria-label","回复作图比例");
    for(const ratio of PERSONAL_HF_IMAGE_RATIOS){const opt=node("option","",ratio);opt.value=ratio;hfRatio.append(opt)}
@@ -4296,7 +4331,7 @@ function updateComposerModel(){
    const stored=readModelPref("aigzt:hf-reply-draw-ratio:"+owner);
    hfRatio.value=PERSONAL_HF_IMAGE_RATIOS.includes(stored)?stored:"3:4";
    hfRatio.addEventListener("change",()=>{if(S.user?.id===owner&&PERSONAL_HF_IMAGE_RATIOS.includes(hfRatio.value))writeModelPref("aigzt:hf-reply-draw-ratio:"+owner,hfRatio.value)});
-   hfRatio.dataset.owner=owner;line.prepend(hfRatio);
+   hfRatio.dataset.owner=owner;drawControls.prepend(hfRatio);
   }
   if(!hfStyle){
    hfStyle=node("select","composer-model-switch");hfStyle.id="composerPersonalHfStyle";hfStyle.title="回复作图摄影风格";hfStyle.setAttribute("aria-label","回复作图摄影风格");
@@ -4602,7 +4637,7 @@ async function uploadSelected(files){
 
 
 const CURATED_FREE_TOOLS=[{"provider":"PromptHero","name":"PromptHero · 提示词库","category":"作图","categories":["作图","视频","搜索","写作"],"url":"https://prompthero.com/","features":["图片提示词","视频提示词","创作灵感"],"access":"free","note":"免费浏览公开提示词；高级功能按原站收费。","verified":true,"aliases":["Prompt Hero","提示词"]},{"provider":"Unlimited AI","name":"Unlimited AI · 中文聊天","category":"聊天","categories":["聊天","综合","写作"],"url":"https://app.unlimitedai.chat/zh","features":["中文对话","故事创作"],"access":"free","guest":true,"login":"原站标注免登录","note":"标准模型有免费入口，VIP 功能及实际额度以原站为准。","verified":true,"aliases":["Unlimited AI Chat","无限AI"]},{"provider":"Venice AI","name":"Venice Agent · 智能体","category":"聊天","categories":["聊天","智能体","角色"],"url":"https://venice.ai/chat/agent/B2AcOHq","features":["智能体对话"],"access":"daily","login":"以原站为准","note":"用户提供的专属智能体直达链接，智能体访问权限及免费额度以原站为准。","aliases":["Venice","B2AcOHq"]},{"provider":"Venice AI","name":"Venice · 自由聊天","category":"聊天","categories":["聊天","角色","综合"],"url":"https://venice.ai/ai-tools/ai-chat","features":["私密聊天","开放创作","多模型"],"access":"daily","login":"需登录","note":"免费档约10次文本提问/天，部分模型功能收费。","featured":true,"verified":true,"policy":"开放创作"},{"provider":"Venice AI","name":"Venice · AI 作图","category":"作图","categories":["作图","综合"],"url":"https://venice.ai/ai-tools/ai-image-generator","features":["文生图","私密作图","开放创作"],"access":"daily","login":"需登录","note":"免费档约15次图片提示/天，高级功能可能收费。","featured":true,"verified":true,"policy":"开放创作"},{"provider":"Venice AI","name":"Venice · 图片编辑","category":"图生图","categories":["图生图","修图"],"url":"https://venice.ai/ai-tools/ai-photo-editor","features":["图生图","提示词修图","开放创作"],"access":"daily","login":"需登录","note":"共用免费图片额度，部分图片编辑能力需要订阅。","featured":false,"verified":true,"policy":"开放创作"},{"provider":"Mage","name":"Mage · 多模型作图","category":"作图","categories":["作图","综合"],"url":"https://www.mage.space/ai-image-generator","features":["多模型","文生图","写实与动漫"],"access":"trial","login":"按官网要求","note":"可使用初始免费Gems，不同模型费用不同。","featured":true,"verified":true},{"provider":"Mage","name":"Mage · 图生图","category":"图生图","categories":["图生图","修图"],"url":"https://www.mage.space/ai-image-to-image-generator","features":["图像变体","上传参考图","图片重绘"],"access":"trial","login":"按官网要求","note":"免费开始，后续按模型消耗Gems。","featured":false,"verified":true},{"provider":"Viggle","name":"Viggle · 图片转视频","category":"视频","categories":["视频","图生图","角色"],"url":"https://viggle.ai/tools/image-to-video-ai/","features":["图生视频","动作迁移","角色动画"],"access":"daily","login":"需登录","note":"官网说明免费账号约5条视频/天，免费导出带水印。","featured":true,"verified":true},{"provider":"Viggle","name":"Viggle · 图片动画","category":"视频","categories":["视频","角色"],"url":"https://viggle.ai/tools/ai-image-animator/","features":["人物动效","动作模板","照片动画"],"access":"daily","login":"需登录","note":"免费额度每日刷新；高质量导出有限制。","featured":false,"verified":true},{"provider":"PixVerse","name":"PixVerse · AI 视频","category":"视频","categories":["视频","综合"],"url":"https://pixverse.ai/en/product/ai-video-generator","features":["文生视频","镜头控制","视频效果"],"access":"daily","login":"需登录","note":"有免费积分，复杂视频和部分模型可能需要付费。","featured":false,"verified":true},{"provider":"PixVerse","name":"PixVerse · 图生视频","category":"视频","categories":["视频"],"url":"https://pixverse.ai/en/product/image-to-video","features":["图生视频","照片运动","镜头动画"],"access":"daily","login":"需登录","note":"每天免费积分，生成门槛随模型变化。","featured":false,"verified":true},{"provider":"Recraft","name":"Recraft · 图片设计","category":"作图","categories":["作图","修图"],"url":"https://www.recraft.ai/ai-image-generator","features":["文生图","文字海报","创意设计"],"access":"daily","login":"需登录","note":"免费账户有每日积分，部分作品限非商业用途。","featured":false,"verified":true},{"provider":"Recraft","name":"Recraft · 图片编辑","category":"图生图","categories":["图生图","修图"],"url":"https://www.recraft.ai/ai-photo-editor","features":["上传照片","自然语言修图","局部编辑"],"access":"daily","login":"需登录","note":"免费图像编辑与生成共用每日积分。","featured":false,"verified":true},{"provider":"Recraft","name":"Recraft · SVG 矢量图","category":"作图","categories":["作图","修图"],"url":"https://www.recraft.ai/vector-editor","features":["矢量图","SVG","设计素材"],"access":"daily","login":"需登录","note":"免费每日积分，商用权限和导出限制以套餐为准。","featured":false,"verified":true},{"provider":"Leonardo AI","name":"Leonardo · 创意生图","category":"作图","categories":["作图","图生图"],"url":"https://leonardo.ai/","features":["艺术作图","图像变体","风格生成"],"access":"daily","login":"需登录","note":"官方免费档有每日Token，高级模型付费。","featured":false,"verified":true},{"provider":"Ideogram","name":"Ideogram · 文字海报","category":"作图","categories":["作图","修图"],"url":"https://ideogram.ai/","features":["文字入图","海报","LOGO"],"access":"daily","login":"需登录","note":"符合条件的账号可获每周免费积分，注册渠道可能影响资格。","featured":false,"verified":true},{"provider":"SeaArt","name":"SeaArt · 图片视频创作","category":"综合","categories":["综合" ,"作图","修图"],"url":"https://www.seaart.ai/","features":["AI作图","图生视频","图片处理"],"access":"daily","login":"需登录","note":"免费每日体力或积分，具体模型各有消耗。","featured":false,"verified":true},{"provider":"Tensor.Art","name":"Tensor.Art · 模型画廊","category":"作图","categories":["作图","图生图","视频"],"url":"https://tensor.art/","features":["LoRA","模型作图","图生图"],"access":"daily","login":"需登录","note":"每日免费Energy，视频免费活动可能临时变化。","featured":false,"verified":true},{"provider":"Qwen Studio","name":"千问 · 聊天与作图","category":"聊天","categories":["聊天","作图","综合"],"url":"https://chat.qwen.ai/","features":["中文聊天","图片生成","多模态"],"access":"free","login":"按官网要求","note":"提供基础免费体验，模型和地区可能设限。","featured":false,"verified":true},{"provider":"Qwen Studio","name":"千问 · 图片编辑","category":"图生图","categories":["图生图","修图"],"url":"https://chat.qwen.ai/?inputFeature=image_edit","features":["中文修图","图像编辑","上传图片"],"access":"free","login":"按官网要求","note":"千问官方图像编辑入口，登录要求按网页提示。","featured":false,"verified":true},{"provider":"Character.AI","name":"Character.AI · 角色聊天","category":"聊天","categories":["聊天","角色"],"url":"https://character.ai/","features":["角色扮演","人物互动","故事对话"],"access":"free","login":"需登录","note":"基础消息聊天免费，并非无审核服务。","featured":false,"verified":true},{"provider":"Janitor","name":"Janitor · 角色互动","category":"角色","categories":["角色","聊天"],"url":"https://jani.com/","features":["社区角色","情景对话","自建人物"],"access":"free","login":"需登录","note":"Janitor 官方站点，模型和付费条件依使用方式决定。","featured":false,"verified":true},{"provider":"KoboldAI","name":"KoboldAI Lite · 社区聊天","category":"聊天","categories":["聊天","角色","写作"],"url":"https://lite.koboldai.net/","features":["AI Horde","自由聊天","故事写作"],"access":"community","login":"可直接体验","note":"社区志愿者模型可能排队，私密内容不要直接提交。","featured":false,"verified":true},{"provider":"Marvis AI","name":"Marvis · 免费视频体验","category":"视频","categories":["视频"],"url":"https://ai.jxzhihi.com/","features":["文生视频","短视频","免注册"],"access":"trial","login":"可直接体验","note":"官方说明无需注册即可免费尝试，但个人GPU可能排队。","featured":false,"verified":true},{"provider":"Hugging Face","name":"Qwen · 图像编辑演示","category":"图生图","categories":["图生图","修图"],"url":"https://huggingface.co/spaces/Qwen/Qwen-Image-Edit","features":["Qwen修图","图像编辑","社区演示"],"access":"community","login":"按官网要求","note":"第三方Space可能休眠排队或要求登录。","featured":false,"verified":true},{"provider":"Hugging Face","name":"Real-ESRGAN · 图片增强","category":"修图","categories":["修图"],"url":"https://huggingface.co/spaces/akhaliq/Real-ESRGAN","features":["高清放大","照片增强","清晰化"],"access":"community","login":"按官网要求","note":"社区Space可能休眠或暂停推理。","featured":false,"verified":true},{"provider":"Runway","name":"Runway · 视频试用","category":"视频","categories":["视频","图生图"],"url":"https://app.runwayml.com/","features":["文生视频","图生视频","视频编辑"],"access":"trial","login":"需登录","note":"免费计划主要为一次性试用积分，很多模型不在免费档。","featured":false,"verified":true},{"provider":"Luma","name":"Luma · Dream Machine","category":"视频","categories":["视频","图生图"],"url":"https://lumalabs.ai/dream-machine","features":["图转视频","镜头运动","短片生成"],"access":"trial","login":"需登录","note":"免费档有严格限制，功能和商用授权按官网规则。","featured":false,"verified":true}];
-const VERIFIED_ADDITIONAL_FREE_TOOLS=[{"name":"ChatGPT · AI 对话","provider":"OpenAI","category":"聊天","categories":["聊天"],"url":"https://chatgpt.com/","features":["AI 对话"],"access":"free","note":"支持地区可免登录基础对话；有额度限制，历史及高级功能需登录。","verified":true,"guest":true,"login":"部分地区免登录","source":"https://help.openai.com/en/articles/9125172-the-chatgpt-home-page"},{"name":"Claude · AI 写作与分析","provider":"Anthropic","category":"聊天","categories":["聊天"],"url":"https://claude.ai/","features":["AI 写作与分析"],"access":"free","note":"免费版有额度及地区限制","verified":true},{"name":"Gemini · Google AI 助手","provider":"Google","category":"聊天","categories":["聊天"],"url":"https://gemini.google.com/app","features":["Google AI 助手"],"access":"free","note":"支持地区及设备可使用基础访客聊天；部分功能需账号。","verified":true,"guest":true,"login":"部分地区免登录","source":"https://support.google.com/gemini/answer/13275745"},{"name":"DeepSeek · 免费 AI 对话","provider":"DeepSeek","category":"聊天","categories":["聊天"],"url":"https://chat.deepseek.com/","features":["免费 AI 对话"],"access":"free","note":"提供免费网页聊天","verified":true},{"name":"Mistral Vibe · AI 聊天与工作","provider":"Mistral AI","category":"聊天","categories":["聊天"],"url":"https://chat.mistral.ai/","features":["AI 聊天与工作"],"access":"free","note":"原 Le Chat；免费版有限额","verified":true},{"name":"Perplexity · AI 搜索问答","provider":"Perplexity","category":"综合","categories":["综合","聊天"],"url":"https://www.perplexity.ai/","features":["AI 搜索问答"],"access":"free","note":"免费基础搜索，访客可用性因地区及版本变化，可能需要登录。","verified":true,"login":"访客待核实"},{"name":"Microsoft Copilot · AI 搜索与聊天","provider":"Microsoft","category":"聊天","categories":["聊天"],"url":"https://copilot.microsoft.com/","features":["AI 搜索与聊天"],"access":"free","note":"部分功能需登录","verified":true},{"name":"Gemini Notebook · 资料研究助手","provider":"Google","category":"写作","categories":["写作"],"url":"https://notebooklm.google.com/","features":["资料研究助手"],"access":"free","note":"原 NotebookLM，额度有限","verified":true},{"name":"Hugging Face · AI 工具演示馆","provider":"Hugging Face","category":"目录","categories":["目录"],"url":"https://huggingface.co/spaces","features":["AI 工具演示馆"],"access":"community","note":"社区演示各有使用规则","verified":true},{"name":"Bing Image Creator · 免费 AI 生图","provider":"Microsoft","category":"作图","categories":["作图"],"url":"https://www.bing.com/images/create","features":["免费 AI 生图"],"access":"free","note":"登录微软账号，额度与速度受限","verified":true},{"name":"Canva · AI 设计与海报","provider":"Canva","category":"作图","categories":["作图"],"url":"https://www.canva.com/","features":["AI 设计与海报"],"access":"free","note":"免费设计与有限 AI 额度","verified":true},{"name":"Adobe Firefly · AI 图像创作","provider":"Adobe","category":"作图","categories":["作图"],"url":"https://firefly.adobe.com/","features":["AI 图像创作"],"access":"daily","note":"Firefly 免费档有每日生成额度；高级功能以官网为准","verified":true},{"name":"Photopea · 在线 PSD 修图","provider":"Photopea","category":"修图","categories":["修图"],"url":"https://www.photopea.com/","features":["在线 PSD 修图"],"access":"free","note":"在线免费编辑","verified":true},{"name":"Pixlr Editor · 高级图片编辑","provider":"Pixlr","category":"修图","categories":["修图"],"url":"https://pixlr.com/editor/","features":["高级图片编辑"],"access":"free","note":"免费基础功能","verified":true},{"name":"Pixlr Express · 快捷 AI 修图","provider":"Pixlr","category":"修图","categories":["修图"],"url":"https://pixlr.com/express/","features":["快捷 AI 修图"],"access":"free","note":"免费基础功能","verified":true},{"name":"remove.bg · 智能图片抠图","provider":"remove.bg","category":"修图","categories":["修图"],"url":"https://www.remove.bg/","features":["智能图片抠图"],"access":"free","note":"低清免费，高清需付费","verified":true},{"name":"Cleanup.pictures · 图片物体消除","provider":"Cleanup.pictures","category":"修图","categories":["修图"],"url":"https://cleanup.pictures/","features":["图片物体消除"],"access":"free","note":"免费版有分辨率限制","verified":true},{"name":"Upscale.media · AI 照片增强","provider":"Upscale.media","category":"修图","categories":["修图"],"url":"https://www.upscale.media/","features":["AI 照片增强"],"access":"free","note":"免费使用有次数限制","verified":true},{"name":"Pixelcut · AI 图片放大","provider":"Pixelcut","category":"修图","categories":["修图"],"url":"https://www.pixelcut.ai/image-upscaler","features":["AI 图片放大"],"access":"free","note":"提供免费放大","verified":true},{"name":"Pixelcut · AI 扩图","provider":"Pixelcut","category":"图生图","categories":["图生图"],"url":"https://www.pixelcut.ai/uncrop","features":["AI 扩图"],"access":"free","note":"每日免费额度有限","verified":true},{"name":"Pika · AI 视频创作","provider":"Pika","category":"视频","categories":["视频"],"url":"https://pika.art/","features":["AI 视频创作"],"access":"free","note":"每月免费积分有限","verified":true},{"name":"Clipchamp · 在线视频剪辑","provider":"Microsoft","category":"视频","categories":["视频"],"url":"https://clipchamp.com/en/video-editor/","features":["在线视频剪辑"],"access":"free","note":"基本视频编辑与1080p导出免费","verified":true},{"name":"CapCut · AI 视频剪辑","provider":"CapCut","category":"视频","categories":["视频"],"url":"https://www.capcut.com/features/free-ai-video-editor","features":["AI 视频剪辑"],"access":"free","note":"免费编辑，部分素材收费","verified":true},{"name":"Suno · AI 音乐生成","provider":"Suno","category":"音频","categories":["音频"],"url":"https://suno.com/","features":["AI 音乐生成"],"access":"free","note":"免费额度有限，不含商业使用权","verified":true},{"name":"ElevenLabs · AI 语音朗读","provider":"ElevenLabs","category":"音频","categories":["音频"],"url":"https://elevenlabs.io/text-to-speech","features":["AI 语音朗读"],"access":"free","note":"免费额度有限，商用需付费","verified":true},{"name":"TTSMaker · 免费文字转语音","provider":"TTSMaker","category":"音频","categories":["音频"],"url":"https://ttsmaker.com/","features":["免费文字转语音"],"access":"free","note":"有字数限制","verified":true},{"name":"ttsMP3 · 文字朗读 MP3","provider":"ttsMP3","category":"音频","categories":["音频"],"url":"https://ttsmp3.com/","features":["文字朗读 MP3"],"access":"free","note":"有每日字符限制","verified":true},{"name":"Gamma · AI 幻灯片","provider":"Gamma","category":"写作","categories":["写作"],"url":"https://gamma.app/","features":["AI 幻灯片"],"access":"free","note":"免费生成额度有限","verified":true},{"name":"Napkin AI · 文字转信息图","provider":"Napkin AI","category":"作图","categories":["作图"],"url":"https://www.napkin.ai/","features":["文字转信息图"],"access":"free","note":"免费额度有限","verified":true},{"name":"DeepL Write · AI 润色改写","provider":"DeepL","category":"写作","categories":["写作"],"url":"https://www.deepl.com/write","features":["AI 润色改写"],"access":"free","note":"免费版有功能限制","verified":true},{"name":"LanguageTool · 语法纠错","provider":"LanguageTool","category":"写作","categories":["写作"],"url":"https://languagetool.org/","features":["语法纠错"],"access":"free","note":"免费基础纠错","verified":true},{"name":"QuillBot · 文章改写","provider":"QuillBot","category":"写作","categories":["写作"],"url":"https://quillbot.com/paraphrasing-tool","features":["文章改写"],"access":"free","note":"免费基础改写","verified":true},{"name":"GitHub Copilot · AI 编程助手","provider":"GitHub","category":"编程","categories":["编程"],"url":"https://github.com/features/copilot","features":["AI 编程助手"],"access":"free","note":"免费版有月度额度限制","verified":true},{"name":"Google AI Studio · AI 模型试验","provider":"Google","category":"编程","categories":["编程"],"url":"https://aistudio.google.com/","features":["AI 模型试验"],"access":"free","note":"免费使用与地区限额","verified":true},{"name":"Excalidraw · 免费白板绘图","provider":"Excalidraw","category":"作图","categories":["作图"],"url":"https://excalidraw.com/","features":["免费白板绘图"],"access":"free","note":"无AI生成功能的免费白板","verified":true},{"name":"Figma · 在线 UI 设计","provider":"Figma","category":"作图","categories":["作图"],"url":"https://www.figma.com/","features":["在线 UI 设计"],"access":"free","note":"Starter 免费版有限制","verified":true},{"name":"Pixelcut · 免费 AI 文生图","provider":"Pixelcut","category":"作图","categories":["作图"],"url":"https://www.pixelcut.ai/ai-image-generator","features":["免费 AI 文生图"],"access":"free","note":"免费额度有限","verified":true}];
+const VERIFIED_ADDITIONAL_FREE_TOOLS=[{"name":"ChatGPT · AI 对话","provider":"OpenAI","category":"聊天","categories":["聊天"],"url":"https://chatgpt.com/","features":["AI 对话"],"access":"free","note":"支持地区可免登录基础对话；有额度限制，历史及高级功能需登录。","verified":true,"guest":true,"login":"部分地区免登录","source":"https://help.openai.com/en/articles/9125172-the-chatgpt-home-page"},{"name":"Claude · AI 写作与分析","provider":"Anthropic","category":"聊天","categories":["聊天"],"url":"https://claude.ai/","features":["AI 写作与分析"],"access":"free","note":"免费版有额度及地区限制","verified":true},{"name":"Gemini · Google AI 助手","provider":"Google","category":"聊天","categories":["聊天"],"url":"https://gemini.google.com/app","features":["Google AI 助手"],"access":"free","note":"支持地区及设备可使用基础访客聊天；部分功能需账号。","verified":true,"guest":true,"login":"部分地区免登录","source":"https://support.google.com/gemini/answer/13275745"},{"name":"DeepSeek · 免费 AI 对话","provider":"DeepSeek","category":"聊天","categories":["聊天"],"url":"https://chat.deepseek.com/","features":["免费 AI 对话"],"access":"free","note":"提供免费网页聊天","verified":true},{"name":"Mistral Vibe · AI 聊天与工作","provider":"Mistral AI","category":"聊天","categories":["聊天"],"url":"https://chat.mistral.ai/","features":["AI 聊天与工作"],"access":"free","note":"原 Le Chat；免费版有限额","verified":true},{"name":"Mistral Vibe Code","provider":"Mistral AI","category":"编程","categories":["编程"],"url":"https://code.mistral.ai/","features":["网页编程"],"access":"public","note":"官方入口；使用资格和额度以 Mistral 账号为准。","verified":true},{"name":"Perplexity · AI 搜索问答","provider":"Perplexity","category":"综合","categories":["综合","聊天"],"url":"https://www.perplexity.ai/","features":["AI 搜索问答"],"access":"free","note":"免费基础搜索，访客可用性因地区及版本变化，可能需要登录。","verified":true,"login":"访客待核实"},{"name":"Microsoft Copilot · AI 搜索与聊天","provider":"Microsoft","category":"聊天","categories":["聊天"],"url":"https://copilot.microsoft.com/","features":["AI 搜索与聊天"],"access":"free","note":"部分功能需登录","verified":true},{"name":"Gemini Notebook · 资料研究助手","provider":"Google","category":"写作","categories":["写作"],"url":"https://notebooklm.google.com/","features":["资料研究助手"],"access":"free","note":"原 NotebookLM，额度有限","verified":true},{"name":"Hugging Face · AI 工具演示馆","provider":"Hugging Face","category":"目录","categories":["目录"],"url":"https://huggingface.co/spaces","features":["AI 工具演示馆"],"access":"community","note":"社区演示各有使用规则","verified":true},{"name":"Bing Image Creator · 免费 AI 生图","provider":"Microsoft","category":"作图","categories":["作图"],"url":"https://www.bing.com/images/create","features":["免费 AI 生图"],"access":"free","note":"登录微软账号，额度与速度受限","verified":true},{"name":"Canva · AI 设计与海报","provider":"Canva","category":"作图","categories":["作图"],"url":"https://www.canva.com/","features":["AI 设计与海报"],"access":"free","note":"免费设计与有限 AI 额度","verified":true},{"name":"Adobe Firefly · AI 图像创作","provider":"Adobe","category":"作图","categories":["作图"],"url":"https://firefly.adobe.com/","features":["AI 图像创作"],"access":"daily","note":"Firefly 免费档有每日生成额度；高级功能以官网为准","verified":true},{"name":"Photopea · 在线 PSD 修图","provider":"Photopea","category":"修图","categories":["修图"],"url":"https://www.photopea.com/","features":["在线 PSD 修图"],"access":"free","note":"在线免费编辑","verified":true},{"name":"Pixlr Editor · 高级图片编辑","provider":"Pixlr","category":"修图","categories":["修图"],"url":"https://pixlr.com/editor/","features":["高级图片编辑"],"access":"free","note":"免费基础功能","verified":true},{"name":"Pixlr Express · 快捷 AI 修图","provider":"Pixlr","category":"修图","categories":["修图"],"url":"https://pixlr.com/express/","features":["快捷 AI 修图"],"access":"free","note":"免费基础功能","verified":true},{"name":"remove.bg · 智能图片抠图","provider":"remove.bg","category":"修图","categories":["修图"],"url":"https://www.remove.bg/","features":["智能图片抠图"],"access":"free","note":"低清免费，高清需付费","verified":true},{"name":"Cleanup.pictures · 图片物体消除","provider":"Cleanup.pictures","category":"修图","categories":["修图"],"url":"https://cleanup.pictures/","features":["图片物体消除"],"access":"free","note":"免费版有分辨率限制","verified":true},{"name":"Upscale.media · AI 照片增强","provider":"Upscale.media","category":"修图","categories":["修图"],"url":"https://www.upscale.media/","features":["AI 照片增强"],"access":"free","note":"免费使用有次数限制","verified":true},{"name":"Pixelcut · AI 图片放大","provider":"Pixelcut","category":"修图","categories":["修图"],"url":"https://www.pixelcut.ai/image-upscaler","features":["AI 图片放大"],"access":"free","note":"提供免费放大","verified":true},{"name":"Pixelcut · AI 扩图","provider":"Pixelcut","category":"图生图","categories":["图生图"],"url":"https://www.pixelcut.ai/uncrop","features":["AI 扩图"],"access":"free","note":"每日免费额度有限","verified":true},{"name":"Pika · AI 视频创作","provider":"Pika","category":"视频","categories":["视频"],"url":"https://pika.art/","features":["AI 视频创作"],"access":"free","note":"每月免费积分有限","verified":true},{"name":"Clipchamp · 在线视频剪辑","provider":"Microsoft","category":"视频","categories":["视频"],"url":"https://clipchamp.com/en/video-editor/","features":["在线视频剪辑"],"access":"free","note":"基本视频编辑与1080p导出免费","verified":true},{"name":"CapCut · AI 视频剪辑","provider":"CapCut","category":"视频","categories":["视频"],"url":"https://www.capcut.com/features/free-ai-video-editor","features":["AI 视频剪辑"],"access":"free","note":"免费编辑，部分素材收费","verified":true},{"name":"Suno · AI 音乐生成","provider":"Suno","category":"音频","categories":["音频"],"url":"https://suno.com/","features":["AI 音乐生成"],"access":"free","note":"免费额度有限，不含商业使用权","verified":true},{"name":"ElevenLabs · AI 语音朗读","provider":"ElevenLabs","category":"音频","categories":["音频"],"url":"https://elevenlabs.io/text-to-speech","features":["AI 语音朗读"],"access":"free","note":"免费额度有限，商用需付费","verified":true},{"name":"TTSMaker · 免费文字转语音","provider":"TTSMaker","category":"音频","categories":["音频"],"url":"https://ttsmaker.com/","features":["免费文字转语音"],"access":"free","note":"有字数限制","verified":true},{"name":"ttsMP3 · 文字朗读 MP3","provider":"ttsMP3","category":"音频","categories":["音频"],"url":"https://ttsmp3.com/","features":["文字朗读 MP3"],"access":"free","note":"有每日字符限制","verified":true},{"name":"Gamma · AI 幻灯片","provider":"Gamma","category":"写作","categories":["写作"],"url":"https://gamma.app/","features":["AI 幻灯片"],"access":"free","note":"免费生成额度有限","verified":true},{"name":"Napkin AI · 文字转信息图","provider":"Napkin AI","category":"作图","categories":["作图"],"url":"https://www.napkin.ai/","features":["文字转信息图"],"access":"free","note":"免费额度有限","verified":true},{"name":"DeepL Write · AI 润色改写","provider":"DeepL","category":"写作","categories":["写作"],"url":"https://www.deepl.com/write","features":["AI 润色改写"],"access":"free","note":"免费版有功能限制","verified":true},{"name":"LanguageTool · 语法纠错","provider":"LanguageTool","category":"写作","categories":["写作"],"url":"https://languagetool.org/","features":["语法纠错"],"access":"free","note":"免费基础纠错","verified":true},{"name":"QuillBot · 文章改写","provider":"QuillBot","category":"写作","categories":["写作"],"url":"https://quillbot.com/paraphrasing-tool","features":["文章改写"],"access":"free","note":"免费基础改写","verified":true},{"name":"GitHub Copilot · AI 编程助手","provider":"GitHub","category":"编程","categories":["编程"],"url":"https://github.com/features/copilot","features":["AI 编程助手"],"access":"free","note":"免费版有月度额度限制","verified":true},{"name":"Google AI Studio · AI 模型试验","provider":"Google","category":"编程","categories":["编程"],"url":"https://aistudio.google.com/","features":["AI 模型试验"],"access":"free","note":"免费使用与地区限额","verified":true},{"name":"Excalidraw · 免费白板绘图","provider":"Excalidraw","category":"作图","categories":["作图"],"url":"https://excalidraw.com/","features":["免费白板绘图"],"access":"free","note":"无AI生成功能的免费白板","verified":true},{"name":"Figma · 在线 UI 设计","provider":"Figma","category":"作图","categories":["作图"],"url":"https://www.figma.com/","features":["在线 UI 设计"],"access":"free","note":"Starter 免费版有限制","verified":true},{"name":"Pixelcut · 免费 AI 文生图","provider":"Pixelcut","category":"作图","categories":["作图"],"url":"https://www.pixelcut.ai/ai-image-generator","features":["免费 AI 文生图"],"access":"free","note":"免费额度有限","verified":true}];
 const ROLEPLAY_MEDIA_TOOLS=[{"provider":"Yollo AI","name":"Yollo · 角色聊天","category":"角色","categories":["角色","聊天","作图","视频"],"url":"https://www.yollo.ai/","features":["角色扮演","AI 图片","AI 视频"],"roleLabel":"聊天·图片·视频","access":"free","verified":true,"note":"官方宣称聊天、图片和视频有基础免费使用量，具体额度以网站显示为准。"},{"provider":"Bubio","name":"Bubio · 场景角色聊天","category":"角色","categories":["角色","聊天","作图","视频"],"url":"https://bubio.ai/roleplay-chat","features":["角色扮演","AI 图片","视频生成"],"roleLabel":"聊天·图视频积分","access":"trial","verified":true,"note":"注册可领取免费积分；图片、视频生成使用相应积分，免费额度有限。"},{"provider":"PolyBuzz","name":"PolyBuzz · 动态角色互动","category":"角色","categories":["角色","聊天","作图","视频"],"url":"https://www.polybuzz.ai/","features":["角色聊天","Live Photo","Live Video"],"roleLabel":"聊天·图片·视频","access":"trial","verified":true,"note":"官方活动称首张 Live Photo 和首个 Live Video 可免费；后续生成消耗 Coins，且需角色支持。"},{"provider":"DomoAI / Elymi","name":"Elymi · 场景角色互动","category":"角色","categories":["角色","聊天","作图","视频"],"url":"https://www.domoai.app/en/ai-tools/ai-character-chat","features":["角色聊天","角色生图","视频制作"],"roleLabel":"聊天免费·图视频积分","access":"free","verified":true,"note":"文字角色聊天免费；图片和视频消耗 Stars，可通过签到获得部分免费 Stars。"},{"provider":"Rabu AI","name":"Rabu · 故事角色聊天","category":"角色","categories":["角色","聊天","作图","视频"],"url":"https://rabu.ai/roleplay/ai-roleplay-chat","features":["角色聊天","角色图片","短视频"],"roleLabel":"聊天免费·媒体代币","access":"free","verified":true,"note":"广告支持的免费聊天每天约20条；生成图片和短视频消耗代币，不承诺媒体无限免费。"},{"provider":"Anione","name":"Anione · 动漫角色聊天","category":"角色","categories":["角色","聊天","作图","视频"],"url":"https://www.anione.me/","features":["动漫角色聊天","对话生图","图片动画"],"roleLabel":"聊天·图片·视频试用","access":"trial","verified":true,"note":"官网说明新账号有免费聊天和图片试用额度；视频动画可能需要额外积分或付费。"},{"provider":"Talkie","name":"Talkie · 角色语音聊天","category":"角色","categories":["角色","聊天","作图"],"url":"https://www.talkie-ai.com/","features":["角色聊天","角色图像","语音"],"roleLabel":"角色·图片·语音","access":"free","verified":true,"note":"提供免费角色聊天和人物创建；图片生成、视频功能的实际可用次数以账户权益为准。"},{"provider":"Joyland","name":"Joyland · 剧情角色聊天","category":"角色","categories":["角色","聊天","作图"],"url":"https://www.joyland.ai/","features":["角色剧情聊天","聊天中生图"],"roleLabel":"聊天·免费角色图片","access":"free","verified":true,"note":"官方文档支持聊天中生成角色图片；不标称免费角色视频。"},{"provider":"SpicyChat","name":"SpicyChat · 自由角色聊天","category":"角色","categories":["角色","聊天","作图"],"url":"https://spicychat.ai/","features":["剧情角色聊天","有限图片生成"],"roleLabel":"角色聊天·有限图片","access":"free","verified":true,"note":"未登录用户可以有限文本和图片生成；部分内容面向成年人，视频不属于已证实的免费功能。"},{"provider":"Nomi","name":"Nomi · 记忆角色聊天","category":"角色","categories":["角色","聊天","作图"],"url":"https://nomi.ai/","features":["长期角色记忆","每日自拍"],"roleLabel":"聊天·每日免费图片","access":"free","verified":true,"note":"官网说明免费账号可获每日有限图片；视频生成属于付费功能。"}];
 /* External destinations remain links; no unverified API integration or paywall bypass. */
 const VERIFIED_FREE_MEDIA_TOOLS=[
@@ -6120,43 +6155,6 @@ function russianGroupFor(m){
  return RUSSIAN_MODEL_GROUPS.find(g=>m.provider===g.id||g.aliases.test(identity))||null;
 }
 const FAMILY_CONNECTIONS={gpt:[["openai","OpenAI"]],claude:[["claude","Claude"]],grok:[["grok","Grok"]],gemini:[["gemini","Gemini"]],qwen:[["qwen","千问"]],deepseek:[["deepseek","DeepSeek"]],kimi:[["kimi","Kimi"]],novai:[["novai","NovaAI"]]};
-function renderChinaBrands(models){
- const target=$("modelRegionLinks"),chinese=S.source==="family:china"||S.source.startsWith("family:cn:");
- const russian=S.source==="family:russian"||S.source.startsWith("family:ru:");
- const family=S.source.slice(7),providers=FAMILY_CONNECTIONS[family];
- target.hidden=!(S.source==="family:china"||S.source==="family:russian");if(target.hidden){target.replaceChildren();target.dataset.renderSignature="";return}
- if(russian||providers){
-  const groups=russian?RUSSIAN_MODEL_GROUPS:providers.map(([id,name])=>({id,name}));
-  const counts=groups.map(g=>models.filter(m=>russian?russianGroupFor(m)?.id===g.id:m.provider===g.id||modelMatches(m)).length);
-  const signature=S.source+"|"+counts.join("|")+"|"+groups.map(g=>Boolean(S.savedProviders[g.id]?.verified)).join("|");
-  if(target.dataset.renderSignature===signature)return;
-  target.replaceChildren();
-  for(let i=0;i<groups.length;i++){
-   const g=groups[i],count=counts[i],selected=S.source==="family:ru:"+g.id;
-   const b=node("button","model-provider-card"+(selected?" selected":""));b.type="button";
-   b.append(brandHeading(g.name,providerLogo(g.id)),node("small","",count?count+" 个匹配模型":S.savedProviders[g.id]?.verified?"读取已连接模型":"连接官方服务商 · 尚未接入"));
-   b.addEventListener("click",()=>{if(russian&&count)activateSource("family:ru:"+g.id);else if(S.savedProviders[g.id]?.verified){void refreshConnectedModelCatalog(g.id);if(russian)activateSource("family:ru:"+g.id)}else{openKeyPanel(g.id,"modelDialog")}});
-   target.append(b);
-  }
-  target.dataset.renderSignature=signature;return;
- }
- const counts=new Map(CHINA_MODEL_GROUPS.map(group=>[group.id,0]));
- for(const m of models){const id=domesticGroupFor(m)?.id;if(id)counts.set(id,(counts.get(id)||0)+1)}
- const signature=S.source+"|"+CHINA_MODEL_GROUPS.map(g=>g.id+":"+counts.get(g.id)).join("|");
- if(target.dataset.renderSignature===signature)return;
- const previousScroll=target.scrollLeft;target.replaceChildren();
- for(const group of CHINA_MODEL_GROUPS){
-  const count=counts.get(group.id)||0,selected=S.source==="family:cn:"+group.id;
-  const button=node("button","model-provider-card"+(selected?" selected":""));
-  button.type="button";button.setAttribute("aria-pressed",String(selected));
-  button.append(brandHeading(group.name,providerLogo(group.api||group.id)),node("small","",count?count+" 个真实目录模型":group.api?"连接官方 API":"暂无公开模型"));
-  if(count)button.addEventListener("click",()=>activateSource("family:cn:"+group.id));
-  else if(group.api)button.addEventListener("click",()=>{openKeyPanel(group.api,"modelDialog")});
-  else button.disabled=true;
-  target.append(button);
- }
- target.dataset.renderSignature=signature;target.scrollLeft=previousScroll;
-}
 function allModels(){
  const index=new Map(),key=m=>m.provider+"\0"+m.id;
  const shared=S.sharedFreeModels||[],sharedIds=new Set(shared.map(m=>m.sharedModel));
@@ -6223,7 +6221,8 @@ function modelMatches(m,favoriteRank=null){
    ||Boolean(FAMILY_CONNECTIONS[family]?.some(([provider])=>m.provider===provider))
    ||re[family]?.test(id+" "+(m.author||""));
   if(!groupMatch)return false;
- }else if(S.source==="favorites"){if(!(favoriteRank?favoriteRank.has(modelFavoriteKey(m)):readFavorites("models").some(x=>x.key===modelFavoriteKey(m))))return false}
+ }else if(S.source.startsWith("vendor:")){if(hallModelVendor(m)?.key!==S.source.slice(7))return false}
+ else if(S.source==="favorites"){if(!(favoriteRank?favoriteRank.has(modelFavoriteKey(m)):readFavorites("models").some(x=>x.key===modelFavoriteKey(m))))return false}
  else if(S.source==="recent"||S.source==="connected"){if(!modelStatusMatches(modelListStatus(m),S.source))return false}
  else if(S.source.startsWith("auto-service:")){if((m.autoService||(m.shared?"openrouter":""))!==S.source.slice(13))return false}
  else if(S.source.startsWith("route:")){if(providerRoute(modelRoute(m))!==S.source.slice(6))return false}
@@ -6257,19 +6256,13 @@ function rememberCustomConnection(target,item){
  if(!Array.isArray(old?.catalog)&&old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&S.connected[item.provider]?.length)return;
  S.connected[item.provider]=[{id:item.model,name:item.personalHfImage?"Z-Image Turbo · 个人作图":item.outputImages?CF_IMAGE_TIERS[item.model]?.label||item.model:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,free:item.personalHfImage===true,author:item.name,custom:true}];
 }
-function closeCustomModelEditor(){const root=$("customModelEditor");if(!root)return;
- root.replaceChildren();delete root.dataset.editing;
+function closeCustomModelEditor(){
+ const root=$("customModelEditor");if(!root)return;
+ root.replaceChildren();delete root.dataset.editing;root.hidden=true;
+ syncModelHallView();
 }
 function renderCustomModelEditor(scope){
- const root=$("customModelEditor");if(!root)return;
- root.hidden=scope!=="personal";
- if(root.hidden){closeCustomModelEditor();return}
- if(root.childElementCount)return;
- const add=node("button","outline full","+ 添加模型");add.type="button";add.setAttribute("aria-expanded","false");
- add.onclick=()=>openCustomModelEditor();
- const hf=node("button","outline full","绑定 Hugging Face · 个人作图");hf.type="button";hf.onclick=()=>openPersonalHfImageEditor(null,root);
- if(!Object.values(S.savedProviders||{}).some(x=>x.personalHfImage))root.append(hf);
- root.append(add);
+ if(scope!=="personal"&&!$("customModelEditor").hidden)closeCustomModelEditor();
 }
 function resetFixedProviderPanel(){
  const root=$("keyFixedProviderEditor");if(!root)return;
@@ -6279,16 +6272,14 @@ function openPersonalHfImageEditor(item,root){
  const owner=S.user?.id;
  if(!owner){root.replaceChildren(node("p","hint","请先登录 AIGZT，再绑定个人作图。"));return}
  root.replaceChildren();root.dataset.editing=item?.provider||"new";
- const form=node("form","custom-model-form"),actions=node("div","custom-model-actions"),info=node("p","hint","模型：Z-Image Turbo。只用你的 Hugging Face 免费账号，额度用完即停，不使用站内公共额度。");
- const heading=node("strong","","Hugging Face · 个人作图");
- const link=node("a","outline","去 Hugging Face 获取 Access Token");link.href="https://huggingface.co/settings/tokens";link.target="_blank";link.rel="noopener noreferrer";
+ const form=node("form","custom-model-form"),actions=node("div","custom-model-actions");
  const label=node("label","","Hugging Face 密钥"),key=node("input");key.type="password";key.autocomplete="new-password";key.spellcheck=false;key.autocapitalize="none";key.placeholder=item?"留空保留原密钥":"粘贴你的 Hugging Face 密钥";key.setAttribute("autocorrect","off");label.append(key);
  const status=node("p","hint");status.setAttribute("role","status");
  const save=node("button","primary",item?"验证并保存":"验证并绑定");save.type="submit";
  const cancel=node("button","outline","取消");cancel.type="button";
  const remove=item?node("button","outline","解除绑定"):null;
  actions.append(save,cancel);if(remove){remove.type="button";actions.append(remove)}
- form.append(heading,link,info,label,actions,status);root.append(form);
+ form.append(label,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  const close=()=>{key.value="";if(root.id==="keyFixedProviderEditor"){resetFixedProviderPanel();collapseProviderEditor();renderProviderDirectory()}else{closeCustomModelEditor();renderCustomModelEditor("personal")}};
  cancel.onclick=close;
@@ -6348,7 +6339,8 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   official.href=isCloudflare?"https://dash.cloudflare.com/?to=%2F%3Aaccount%2Fai%2Fworkers-ai":"https://you.com/platform/api-keys";
   mcp.href=isCloudflare?"https://mcp.cloudflare.com/mcp":"https://api.you.com/mcp";
   for(const link of [official,mcp]){link.target="_blank";link.rel="noopener noreferrer"}
-  fields.append(official,mcp);
+  if(!inProviderPanel)fields.append(official);
+  fields.append(mcp);
   if(isCloudflare){
    fields.append(node("p","hint","在官方页面点 Use REST API，复制 Account ID 和 API Token。"));
    account=field("账号 ID","text",savedAccount||reuse?.baseUrl.slice(cloudflareBase.length,-6),"粘贴 Cloudflare Account ID");account.required=true;account.maxLength=32;account.pattern="[A-Fa-f0-9]{32}";account.autocapitalize="none";account.spellcheck=false;
@@ -6506,51 +6498,60 @@ function modelProviderDashboard(via){
  }
  return links;
 }
-function arrangeModelHall(scope,models,favoriteRank){
- const page=$("modelDialog"),select=$("modelSourceSelect"),count=$("modelCount"),chips=$("sourceChips");
- page.dataset.catalogScope=scope;
- const compact=scope!=="auto";
- if(compact&&select.parentNode===chips){
-  $("modelFilter").after(select);chips.append(count);
- }else if(!compact&&select.parentNode!==chips){
-  $("modelFilter").after(count);chips.append(select);
+function syncModelHallView(){
+ const scope=composerCatalogMode||selectedChatMode,personal=scope==="personal";
+ const auth=personal&&providerAuthorizationOpen(),editing=personal&&!$("customModelEditor").hidden;
+ $("modelHallFilters").hidden=auth||editing;
+ $("modelList").hidden=auth||editing;
+ $("moreModels").hidden=auth||editing||$("moreModels").dataset.available!=="1";
+ $("bindProviderQuick").hidden=!personal;
+ $("bindProviderQuick").textContent=auth?"返回模型":"服务商";
+ $("addModelTop").hidden=!personal;
+ $("addModelTop").textContent=editing?"返回模型":"添加模型";
+ $("addModelTop").setAttribute("aria-expanded",String(editing));
+}
+function renderHallProviders(models){
+ const select=$("modelSourceSelect"),vendors=new Map();
+ for(const model of models){const info=hallModelVendor(model);if(info)vendors.set(info.key,info.label)}
+ const options=[["","服务商"],...[...vendors].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([id,label])=>["vendor:"+id,label])];
+ const signature=JSON.stringify(options);
+ if(select.dataset.signature!==signature){
+  select.dataset.signature=signature;
+  select.replaceChildren(...options.map(([value,label])=>{const option=node("option","",label);option.value=value;return option}));
  }
- const keys=new Set(),favorites=new Set();let recent=0,linked=0;
- if(compact)for(const m of models){
-  const route=modelRoute(m),key=modelHistoryKey(route,m.id);
-  if(favoriteRank.has(modelFavoriteKey(m)))favorites.add(modelFavoriteKey(m));
+ select.value=options.some(([value])=>value===S.source)?S.source:"";
+}
+function arrangeModelHall(scope,models,favoriteRank){
+ $("modelDialog").dataset.catalogScope=scope;
+ const compact=scope!=="auto",keys=new Set(),favorites=new Set();let recent=0,linked=0;
+ for(const model of models){
+  const route=modelRoute(model),key=modelHistoryKey(route,model.id);
+  if(favoriteRank.has(modelFavoriteKey(model)))favorites.add(modelFavoriteKey(model));
   if(keys.has(key))continue;
   keys.add(key);
-  const status=modelListStatus(m);
+  const status=modelListStatus(model);
   if(status.usedAt)recent++;
   if(status.linked)linked++;
  }
- if(compact)for(const m of modelsWithUsageHistory(scope,[]))if(!keys.has(modelHistoryKey(modelRoute(m),m.id)))recent++;
- for(const [source,label] of [["recent",compact?"历史 "+recent:"常用"],["connected",compact?"已连接 "+linked:"已连接"]]){
-  const chip=chips.querySelector('[data-source="'+source+'"]');if(chip.textContent!==label)chip.textContent=label;
+ for(const m of modelsWithUsageHistory(scope,[]))if(!keys.has(modelHistoryKey(modelRoute(m),m.id)))recent++;
+ for(const [source,label] of [["recent","历史 "+recent],["connected","已连接 "+linked]]){
+  const chip=$("sourceChips").querySelector('[data-source="'+source+'"]');if(chip.textContent!==label)chip.textContent=label;
  }
  return {compact,total:keys.size,favorites:favorites.size};
 }
 function renderModels(){
  if((composerCatalogMode||selectedChatMode)!=="personal"&&providerAuthorizationOpen())closeProviderAuthorization();
  refreshChatModeUI();
- const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);ensureModelHistory();renderCustomModelEditor(scope);
- $("modelExtra").hidden=scope!=="personal";$("mistralOfficialLinks").hidden=scope!=="personal";$("bindProviderQuick").hidden=scope!=="personal";$("bindProviderQuick").textContent=providerAuthorizationOpen()?"收起授权":"授权管理";$("sourceChips").querySelector('[data-source="connected"]').hidden=scope!=="personal";
- const sourceSelect=$("modelSourceSelect");sourceSelect.hidden=scope==="free";
- const autoGroup=$("automaticModelSources");autoGroup.hidden=scope!=="auto";
- for(const group of sourceSelect.querySelectorAll("optgroup"))if(group!==autoGroup)group.hidden=scope==="auto";
- for(const option of sourceSelect.querySelectorAll("optgroup:not(#automaticModelSources) option"))option.disabled=scope==="auto";
- autoGroup.replaceChildren();
- if(scope==="auto")for(const [service,label] of new Map(models.filter(m=>m.autoService||m.shared).map(m=>[m.autoService||"openrouter",autoServiceLabel(m)]))){const option=node("option","",label);option.value="auto-service:"+service;autoGroup.append(option)}
- sourceSelect.value=[...sourceSelect.options].some(o=>o.value===S.source)?S.source:"";
+ const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);
+ ensureModelHistory();renderCustomModelEditor(scope);syncModelHallView();
+ renderHallProviders(models);
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
  const layout=arrangeModelHall(scope,models,favoriteRank);
- const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]'),favoriteText="收藏 "+(layout.compact?layout.favorites:savedFavorites.length+"/40");
+ const favoriteChip=$("sourceChips").querySelector('[data-source="favorites"]'),favoriteText="收藏 "+layout.favorites;
  if(favoriteChip.textContent!==favoriteText)favoriteChip.textContent=favoriteText;
 
  if(S.source==="favorites"){const known=new Set(models.map(modelFavoriteKey));for(const entry of savedFavorites){if(!known.has(entry.key)&&entry.model?.id&&entry.model?.provider&&!customProviderId(entry.model.provider)&&!retiredVideoModel(entry.model.provider,entry.model.id)){models.push({...entry.model,unlisted:true,favoriteMissing:true});known.add(entry.key)}}}
  if(S.source==="recent")models.push(...modelsWithUsageHistory(scope,models).slice(models.length));
- if(scope!=="personal")$("modelRegionLinks").hidden=true;else renderChinaBrands(models.filter(m=>!catalogModeRestriction(m)));
  let visible=models.filter(m=>modelMatches(m,favoriteRank)&&(!freeModeChoosing||m.id!=="free:auto"));
  if(S.source==="favorites"){const seen=new Set();visible=visible.filter(m=>{const k=modelFavoriteKey(m);if(seen.has(k))return false;seen.add(k);return true})}
  if(S.provider&&S.model&&S.provider!=="free"&&(!customProviderId(S.provider)||S.savedProviders[S.provider]?.model===S.model)&&!visible.some(modelIsSelected)){
@@ -6567,8 +6568,8 @@ function renderModels(){
  const countEl=$("modelCount"),countLabel=layout.compact?"总数 "+layout.total:count+" 个";
  if(countEl.textContent!==countLabel)countEl.textContent=countLabel;
  countEl.title=chatModeLabel()+" · "+(layout.compact?"模式目录总数，当前筛选 "+count+" 个":"当前筛选模型数量");
- const retry=$("modelCatalogRetry");retry.hidden=!catalogError;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
- $("moreModels").hidden=count<=shown.length;
+ const retry=$("modelCatalogRetry");retry.hidden=!catalogError||$("modelList").hidden;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
+ $("moreModels").dataset.available=count>shown.length?"1":"0";syncModelHallView();
  const list=$("modelList"),viewKey=[scope,S.source,S.filter,S.query].join("|");
  const signature=viewKey+"|"+(S.user?.id||"")+"|"+(scope==="free"&&geminiRouteAccepted()?"gemini-accepted":"")+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
@@ -6578,7 +6579,7 @@ function renderModels(){
  const appendOnly=layout.compact&&oldLength>0&&oldLength<shown.length&&previousSignature&&signature.startsWith(previousSignature+"|")&&list.firstElementChild?.classList.contains("model-row");
  list.dataset.renderSignature=signature;list.dataset.viewKey=viewKey;
  if(!appendOnly)list.replaceChildren();
- if(!shown.length){list.append(node("p","hint",S.source==="favorites"?"暂无符合当前筛选的收藏模型":S.source==="recent"?"暂无成功使用记录":S.source==="connected"?(S.connectionsLoading?"正在读取已连接模型":"本模式暂无已连接模型"):!$("modelRegionLinks").hidden?"暂无符合当前筛选的已列出模型，可在上方连接对应服务商获取真实目录":catalogError?"目录暂未加载成功，请重试目录":S.loadedCatalog?"暂无符合条件的模型，请切换筛选":"模型目录加载中；免费自动仍可使用"));dialog.scrollTop=previousTop;return}
+ if(!shown.length){list.append(node("p","hint",S.source==="favorites"?"暂无符合当前筛选的收藏模型":S.source==="recent"?"暂无成功使用记录":S.source==="connected"?(S.connectionsLoading?"正在读取已连接模型":"本模式暂无已连接模型"):catalogError?"目录暂未加载成功，请重试目录":S.loadedCatalog?"暂无符合条件的模型，请切换筛选":"模型目录加载中；免费自动仍可使用"));dialog.scrollTop=previousTop;return}
  const rows=document.createDocumentFragment();
  for(const item of (appendOnly?shown.slice(oldLength):shown)){
   const via=modelRoute(item),geminiConsentPending=via==="site-gemini"&&!geminiRouteAccepted(),selected=modelIsSelected(item)&&!geminiConsentPending;
@@ -6589,7 +6590,7 @@ function renderModels(){
   title.replaceChildren(modelLogo(item),node("span","model-name",item.name||item.id));const line=node("div","model-compact-line"),status=modelListStatus(item);
   line.append(node("span","",priceLabel));
   if(status.label)line.append(node("span",status.linked?"model-linked":""," · "+status.label));
-  const providerName=scope==="auto"?autoServiceLabel(item):saved?.custom?saved.name:providerLabel(via);
+  const providerName=hallModelVendor(item)?.label||autoServiceLabel(item);
   line.prepend(node("span","",providerName+" · "));
   if(blocked)line.append(node("span",""," · 不可用"));
   const detail=node("button","model-detail-link","详情");detail.type="button";
@@ -6662,7 +6663,7 @@ async function loadConnectedDomesticCatalogs(){
  }
 }
 function activateSource(name){
- if((composerCatalogMode||selectedChatMode)==="auto"&&!["all","favorites","recent"].includes(name)&&!name.startsWith("auto-service:"))name="all";
+ if((composerCatalogMode||selectedChatMode)==="auto"&&!["all","favorites","recent"].includes(name)&&!name.startsWith("auto-service:")&&!name.startsWith("vendor:"))name="all";
  S.source=name;S.modelPage=0;S.filter=name==="free"?"free":"all";$("modelFilter").value=S.filter;
  const source=$("modelSourceSelect");if(source)source.value=[...source.options].some(o=>o.value===name)?name:"";
  for(const el of els("#sourceChips .chip"))el.classList.toggle("active",el.dataset.source===name);
@@ -6674,9 +6675,7 @@ function activateSource(name){
  else if(S.savedProviders[name])void refreshConnectedModelCatalog(name,true);
 }
 function refreshSourceChips(){
- const group=$("connectedModelSources");if(!group)return;group.replaceChildren();
- for(const [p,stored] of Object.entries(S.savedProviders)){if(!stored.verified||VIDEO_ONLY_PROVIDERS.has(p))continue;const option=node("option","",customProviderId(p)?providerLabel(p)+" · "+stored.model:providerLabel(p));option.value=p;group.append(option)}
- const source=$("modelSourceSelect");if(source)source.value=[...source.options].some(o=>o.value===S.source)?S.source:"";
+ if($("modelDialog")?.open)renderHallProviders(allModels().filter(m=>modelCatalogScope(m)===(composerCatalogMode||selectedChatMode)));
 }
 const HOME_BRAND_ROUTES=Object.freeze({
  openai:{provider:"openai",family:"gpt"}, "claude-color":{provider:"claude",family:"claude"},
@@ -6716,12 +6715,12 @@ function openKeyPanel(provider){
  const hall=$("modelDialog");
  if(!hall.open)openModels(true,"personal");
  else if(composerCatalogMode!=="personal"){composerCatalogMode="personal";S.source="all";renderModels()}
- $("providerAuthorization").hidden=false;
- $("bindProviderQuick").setAttribute("aria-expanded","true");$("bindProviderQuick").textContent="收起授权";
+ closeCustomModelEditor();$("providerAuthorization").hidden=false;
+ $("bindProviderQuick").setAttribute("aria-expanded","true");syncModelHallView();$("modelScroll").scrollTop=0;
  renderProviderDirectory();
  if(S.user&&!chatTools.loaded.connector)void refreshChatToolList("connector",true).then(()=>{if(providerAuthorizationOpen())renderProviderDirectory()});
  if(provider&&$("keyProvider").querySelector('option[value="'+provider+'"]')){
-  const openRow=()=>{if(!providerAuthorizationOpen())return;renderProviderDirectory();const row=$("providerDirectory").querySelector('[data-provider="'+provider+'"]');(row?.querySelector('[data-action="bind"]')||row?.querySelector('[data-action="manage"]'))?.click();row?.scrollIntoView({block:"nearest"})};
+  const openRow=()=>{if(!providerAuthorizationOpen())return;renderProviderDirectory();const row=[...$("providerDirectory").querySelectorAll("[data-provider]")].find(el=>el.dataset.provider===provider);const group=row?.closest("details.provider-account-group");if(group)group.open=true;(row?.querySelector('[data-action="bind"]')||row?.querySelector('[data-action="manage"]'))?.click();row?.scrollIntoView({block:"nearest"})};
   if(S.user&&!S.connectionsLoaded)void fetchConnections().then(ready=>{if(ready)openRow()});
   else if(S.user)openRow();
  }
@@ -7255,7 +7254,6 @@ function wire(){
  $("navCode").addEventListener("click",()=>{startCoding()});
  
 
- $("imageQuick").addEventListener("click",()=>{hide("modelDialog");setComposerMode("image");$("prompt").focus()});
  $("navFiles").addEventListener("click",()=>void openFiles());
  $("navKeys").addEventListener("click",()=>{closeMenu();openKeyPanel()});
  $("groqConnect").addEventListener("click",openUsageFromDrawer);
@@ -7435,7 +7433,13 @@ function wire(){
  });
  $("openrouterLogin").addEventListener("click",()=>void beginOpenRouterOAuth().catch(e=>{$("keyStatus").textContent=humanError(e)}));
  $("keyProvider").addEventListener("change",refreshKeyPanel);
- $("bindProviderQuick").addEventListener("click",()=>{if(providerAuthorizationOpen())closeProviderAuthorization();else openKeyPanel()});
+ $("bindProviderQuick").addEventListener("click",()=>{if(providerAuthorizationOpen()){closeProviderAuthorization();renderModels();$("modelScroll").scrollTop=0}else openKeyPanel()});
+ $("addModelTop").addEventListener("click",()=>{
+  if(!$("customModelEditor").hidden){closeCustomModelEditor();renderModels();return}
+  if(!S.user){show("authDialog");return}
+  if(providerAuthorizationOpen())closeProviderAuthorization();
+  $("customModelEditor").hidden=false;syncModelHallView();$("modelScroll").scrollTop=0;openCustomModelEditor();
+ });
  $("disconnectProvider").addEventListener("click",()=>void removeSavedKey());
  $("providerReplaceKey").addEventListener("click",()=>{
   $("keyAdvanced").hidden=false;
@@ -7916,19 +7920,19 @@ function appendManusAccount(root){
  const bind=actionButton("绑定",()=>{if(!S.user){show("authDialog");return}collapseProviderEditor();account.hidden=false;key.focus()});
  const manage=actionButton("管理",()=>{if(!S.user){show("authDialog");return}const wasOpen=!account.hidden;collapseProviderEditor();account.hidden=wasOpen;form.hidden=Boolean(chatTools.manusConnected);changeKey.hidden=!chatTools.manusConnected});
  const action=actionButton(chatTools.agent==="manus"?"已选择":"使用");
- const saveAction=actionButton("保存",()=>{if(!S.user){show("authDialog");return}account.hidden=false;if(key.value.trim())form.requestSubmit();else key.focus()});
- bind.hidden=saveAction.hidden=Boolean(connected);
- actions.append(bind,taskPlatformLink(source.url,"获取"),saveAction,manage,action);
+ const get=taskPlatformLink(source.url,"获取");
+ const syncActions=()=>{bind.hidden=get.hidden=Boolean(chatTools.manusConnected);manage.hidden=!chatTools.manusConnected;action.hidden=!chatTools.manusConnected};
+ syncActions();actions.append(bind,get,manage);
  root.append(header,actions,account);
  const form=node("form","chat-tool-form"),key=toolInput("password","Manus API Key"),save=node("button","outline full","验证并连接"),status=node("p","small-note","");
- save.type="submit";const link=node("a","","获取官方授权");link.href=MANUS_INTEGRATIONS_URL+"&app_name=api";link.target="_blank";link.rel="noopener noreferrer";
+ save.type="submit";
  form.append(toolLabel("API Key",key),save,status);
  form.hidden=Boolean(connected);
  const changeKey=actionButton("更换密钥",()=>{form.hidden=false;changeKey.hidden=true;key.focus()});
  changeKey.hidden=!connected;
- const change=async(path,body)=>{const owner=S.user?.id;if(!owner||save.disabled)return;save.disabled=true;status.textContent="正在验证…";try{await api(path,body,30000);if(S.user?.id!==owner)return;syncChatToolsOwner();chatTools.loaded.connector=false;await refreshChatToolList("connector",true);if(S.user?.id!==owner)return;if(path.endsWith("/disconnect")){chatTools.agent="";chatTools.ids=[];updateModelTitle()}state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取";bind.hidden=saveAction.hidden=Boolean(chatTools.manusConnected);account.hidden=chatTools.loaded.connector;status.textContent=chatTools.loaded.connector?"已更新":"已保存，状态待刷新";}catch(e){if(S.user?.id===owner)status.textContent=humanError(e)}finally{save.disabled=false;key.value=""}};
+ const change=async(path,body)=>{const owner=S.user?.id;if(!owner||save.disabled)return;save.disabled=true;status.textContent="正在验证…";try{await api(path,body,30000);if(S.user?.id!==owner)return;syncChatToolsOwner();chatTools.loaded.connector=false;await refreshChatToolList("connector",true);if(S.user?.id!==owner)return;if(path.endsWith("/disconnect")){chatTools.agent="";chatTools.ids=[];updateModelTitle()}state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取";syncActions();account.hidden=chatTools.loaded.connector;status.textContent=chatTools.loaded.connector?"已更新":"已保存，状态待刷新";}catch(e){if(S.user?.id===owner)status.textContent=humanError(e)}finally{save.disabled=false;key.value=""}};
  form.addEventListener("submit",e=>{e.preventDefault();if(key.value.trim())void change("/api/work/connect",{provider:"manus",credential:key.value.trim()})});
- account.append(changeKey,form,taskPlatformLink(source.docs,"API 文档"),toolButton("刷新状态",async()=>{await refreshChatToolList("connector",true);state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取"}),toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));
+ account.append(changeKey,form,action,taskPlatformLink(source.docs,"API 文档"),toolButton("刷新状态",async()=>{await refreshChatToolList("connector",true);state.textContent=state.dataset.state=chatTools.loaded.connector?(chatTools.manusConnected?"已连接":"未连接"):"待读取";syncActions()}),toolButton("解除授权",()=>{if(confirm("解除 Manus 授权？历史任务保留。"))void change("/api/work/disconnect",{provider:"manus"})}));
  action.addEventListener("click",async()=>{if(!S.user){show("authDialog");return}syncChatToolsOwner();if(!chatTools.loaded.connector)await refreshChatToolList("connector",true);if(!chatTools.manusConnected){account.hidden=false;return}if(selectedChatMode!=="personal"){switchChatMode("personal")}chatTools.agent=chatTools.agent==="manus"?"":"manus";chatTools.linkIds=[];chatTools.ids=[];chatTools.repositoryConsent=false;updateModelTitle();syncChatToolsBadge();leaveProviderAuthorization()});
  return account;
 }

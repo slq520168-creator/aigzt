@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=842-personal-reply-draw"><script src="/app.js?v=842-personal-reply-draw" defer></script>
+ <link rel="stylesheet" href="/style.css?v=843-compact-model-hall"><script src="/app.js?v=843-compact-model-hall" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -109,6 +109,7 @@
        <button type="button" data-chat-mode="free" aria-pressed="false"><span>自由模式</span><span class="composer-mode-mark"></span></button>
        <button type="button" data-chat-mode="personal" aria-pressed="false"><span>个人模式</span><span class="composer-mode-mark"></span></button>
       </div>
+      <div id="composerPersonalDrawControls" class="composer-personal-draw-controls" hidden></div>
      </div>
      <div class="composer-inner">
       <textarea id="prompt" rows="1" placeholder="向 AI 提问…" aria-label="输入消息"></textarea>
@@ -318,11 +319,9 @@
       <div class="settings-entry-body settings-help-copy"><p><strong>保存期限：</strong>访问统计和成功登录记录保留 30 天。聊天和上传文件不承诺永久保存。第三方链接可能过期，本机生成媒体可能随清理缓存而丢失；退出登录不等于删除服务器数据。</p><p><strong>自行备份：</strong>打开聊天后选择「导出当前聊天」，或用历史聊天的「分享 / 导出聊天」保存 TXT。TXT 不打包图片或附件，也不能导入恢复。请另行下载重要图片、附件和「长消息原文.txt」。</p></div>
      </details>
      <details class="settings-entry" id="settingsLegal"><summary class="settings-row"><span class="settings-entry-icon"><span class="ui-icon" data-icon="info" aria-hidden="true"></span></span><span class="settings-row-text"><strong>关于与版本</strong><small>版本、隐私政策与协议</small></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></summary><div class="settings-entry-body"><p class="small-note"><strong>IMAI __AIGZT_RELEASE_LABEL__</strong> · 独立 AI 聊天与工作台</p><p class="small-note">法律文档版本 2026-12-02</p><details><summary>隐私政策</summary><p>IMAI 独立 AI 聊天与工作台处理注册邮箱、账号标识、验证和会话信息、用户主动输入的聊天、记忆、偏好、附件、头像、模型设置及必要用量和安全数据，以提供服务和保障安全。Cloudflare Worker、独立 D1 与 R2 用于运行与存储；浏览器可能使用 Cookie、本地存储和 IndexedDB 保存会话或设置。生成图片字节可保存在设备 IndexedDB；上游交付地址可能过期。数据仅在服务、争议处理、安全或法定义务所需期间保留，不承诺永久保存。云服务可能涉及跨境处理。</p><p>访问统计记录页面打开时间、来源域名、国家或地区、设备类型及随机浏览器标识，用于估算访问量和近 5 分钟访问设备数；不记录完整来源网址或在访客统计中保存原始 IP。支持浏览器的 DNT / GPC 访问统计退出信号。为账号安全，成功登录时会记录登录时间和来自服务边缘的 IP 等设备信息，只有站点所有者可在后台查看。上述访问和登录记录保留 30 天。</p></details><details><summary>第三方模型与连接器授权</summary><p>自动模式、个人模型、语音和作图可能由用户选择或平台配置的外部服务处理必要输入。个人 API Key 按账户加密存储，服务端调用时可解密，不是端到端加密。连接器任务仅在实际授权范围内访问仓库、文件或服务；外部服务保留及计费规则由其提供者说明。请勿将密码、密钥或无权处理的资料写入普通聊天。授权撤销请通过现有连接与授权设置及第三方官方账户完成。</p></details><details><summary>用户服务协议与AI声明</summary><p>IMAI 提供 AI 聊天、文件处理及实际开放的工作能力。模型输出可能错误、过时或虚构；涉及实时事实应核验来源，不将输出视为专业意见或执行成功的证明。仓库修改、数据库和部署等操作以真实授权及工具返回为准，未经核实不得视为完成。免费额度取决于上游供应商，不承诺无限使用；任何付费服务以实际明确展示的费用及退款规则为准。</p></details><details><summary>未成年人保护</summary><p>未成年人应遵守所在地法律和监护要求，不应上传证件、住址、支付信息或他人隐私。AI 不替代监护人或专业支持。</p></details><details><summary>个人数据与权利</summary><p>可依法申请访问、更正、导出、删除个人数据及限制或撤回相应授权。必要时核验身份。撤回权限不影响此前合法处理；因结算、争议、安全或法定义务确需保留的数据，按适用规则处理。删除设备缓存不等于删除服务器数据；退出登录不等于注销账号。</p></details><details><summary>使用规范与知识产权</summary><p>不得利用服务实施诈骗、骚扰、侵权、违法传播、未经授权收集数据或攻击系统。上传或发布内容须拥有必要权利；用户保留其合法内容权益，服务仅为履行所选功能进行必要技术处理。举报、投诉及申诉请提供必要证据，不得提供密码或验证码。</p></details><details><summary>免责声明与政策更新</summary><p>网络、设备、第三方服务和维护可能影响可用性。平台自身应承担的法定义务不因第三方服务而免除；不排除依法不得免除的责任。重大变更依法告知，更新以实际公布日期为准。</p></details><details><summary>数据管理与帮助</summary><p>设置内可使用现有的聊天导出、记忆管理、已上传文件及 AI 连接与授权入口。账号注销、服务器数据删除及隐私投诉须通过运营方核验处理；本页不提供尚未实现的注销按钮，不承诺已提交请求。运营主体全称及专用联系渠道需由运营方正式公布。</p></details><p class="small-note">© 2026 IMAI</p></div></details>
+     <a id="settingsAdmin" href="/admin" class="settings-entry settings-row settings-direct" hidden><span class="settings-entry-icon"><span class="ui-icon" data-icon="settings" aria-hidden="true"></span></span><span class="settings-row-text"><strong>管理后台</strong></span><span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></a>
     </div>
    </section>
-   <div id="settingsAdmin" hidden>
-    <a href="/admin" class="settings-entry settings-row settings-direct"><span class="settings-entry-icon"><span class="ui-icon" data-icon="settings" aria-hidden="true"></span></span><span class="settings-row-text"><strong>管理后台</strong></span></a>
-   </div>
    <div class="settings-signout"><button type="button" class="settings-entry settings-row settings-direct settings-logout" id="settingsLogout"><span class="settings-entry-icon"><span class="ui-icon" data-icon="log-out" aria-hidden="true"></span></span><span class="settings-row-text"><strong>退出登录</strong><small>结束当前设备的登录</small></span></button></div>
   </div>
  </dialog>
@@ -352,12 +351,19 @@
  </dialog>
  <dialog id="modelDialog" class="modal wide-modal workspace-view" aria-label="模型大厅">
   <div class="page-heading"><button class="close-modal page-back" data-close="modelDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>模型大厅</h2><div id="chatModeMenu" class="model-mode-tabs" role="group" aria-label="切换聊天模式"><button type="button" id="chatAutoChoice" class="model-mode-button" aria-pressed="true">自动模式<span id="chatAutoMark" hidden></span></button><button type="button" id="chatBoundChoice" class="model-mode-button" aria-pressed="false">自由模式<span id="chatBoundMark" hidden></span></button><button type="button" id="chatPersonalChoice" class="model-mode-button" aria-pressed="false">个人模式<span id="chatPersonalMark" hidden></span></button><span id="chatModeCurrent" hidden></span></div></div>
-  <div class="page-content" id="modelScroll">
-    <div class="model-sticky-filters">
-  <div class="model-tools"><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"><select id="modelFilter" aria-label="模型能力"><option value="all">模型</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
-  <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏 0/40</button><button class="chip" data-source="recent" aria-label="使用历史：曾成功使用的模型">使用历史</button><button class="chip" data-source="connected">已连接</button><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option><optgroup id="automaticModelSources" label="自动模式服务商" hidden></optgroup><optgroup label="接入方式"><option value="route:official">官方直连</option><option value="route:third">第三方</option></optgroup><optgroup label="地区"><option value="family:china">国内</option><option value="family:international">海外</option><option value="family:russian">俄罗斯</option></optgroup><optgroup label="模型系列"><option value="family:gpt">GPT</option><option value="family:claude">Claude</option><option value="family:grok">Grok</option><option value="family:gemini">Gemini</option><option value="family:qwen">千问</option><option value="family:novai">NovaAI</option><option value="family:deepseek">DeepSeek</option><option value="family:kimi">Kimi</option><option value="family:llama">Llama</option></optgroup><optgroup id="connectedModelSources" label="已连接服务商"></optgroup></select></div>
-  <div class="model-catalog-head"><div id="modelRegionLinks" class="model-region-links" hidden></div><button type="button" id="modelCatalogRetry" class="outline" hidden>重试目录</button><button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization">授权管理</button></div>
+  <div class="model-hall-controls">
+   <div id="modelHallFilters">
+    <div class="model-tools"><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"><select id="modelFilter" aria-label="模型能力"><option value="all">模型</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option></select></div>
+    <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏 0/40</button><button class="chip" data-source="recent" aria-label="使用历史：曾成功使用的模型">使用历史</button><button class="chip" data-source="connected">已连接</button><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
+   </div>
+   <div class="model-catalog-head">
+    <button type="button" id="addModelTop" class="primary" aria-expanded="false" aria-controls="customModelEditor">添加模型</button>
+    <button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization">服务商</button>
+    <button type="button" id="modelCatalogRetry" class="outline" hidden>重试目录</button>
+   </div>
   </div>
+  <div class="page-content" id="modelScroll">
+  <section id="customModelEditor" class="custom-model-editor" aria-label="添加模型" hidden></section>
 
   <section id="providerAuthorization" aria-label="授权管理" hidden>
     <div id="providerDirectory" aria-label="服务商账号"></div>
@@ -368,10 +374,10 @@
   <div id="savedConnectionPanel" hidden><button class="outline" type="button" id="useSavedKey">使用已连接模型</button></div>
   <label class="check-row"><input type="checkbox" id="allowPaid"><span>允许使用我自己的服务商额度（可能产生费用）</span></label>
   <div id="keyAdvanced" class="compact-key-panel"><span id="keyAdvancedSummary" hidden></span>
-   <div class="compact-key-row"><input id="personalKey" type="password" autocomplete="off" spellcheck="false" placeholder="API Key" aria-label="API Key"><button hidden type="submit" class="primary" id="keySaveLabel">保存</button><a hidden id="providerKeyLink" class="compact-get" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">获取</a></div>
+   <div class="compact-key-row"><input id="personalKey" type="password" autocomplete="off" spellcheck="false" placeholder="API Key" aria-label="API Key"><button hidden type="submit" class="primary" id="keySaveLabel">保存</button></div>
    <div id="manualModelWrap" class="key-field" hidden><div class="key-field-heading"><label id="manualModelLabel" for="manualModel">模型 ID（选填）</label><a id="manualModelLink" href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">查看模型 ↗</a></div><input id="manualModel" type="text" autocomplete="off" spellcheck="false" placeholder="官方模型 ID"></div>
   </div>
-  <details class="compact-model-manage"><summary>管理</summary><p class="small-note">密钥由服务端加密保存，调用时由服务端解密。</p><button type="button" class="outline" id="providerReplaceKey" hidden>更换密钥</button><button type="button" class="outline" id="recheckProvider" hidden>重新验证</button><button type="button" class="outline" id="disconnectProvider" hidden>解除授权</button></details>
+  <section id="keyManageControls" class="compact-model-manage" aria-label="授权操作" hidden><button type="button" class="outline" id="providerReplaceKey" hidden>更换密钥</button><button type="button" class="outline" id="recheckProvider" hidden>重新验证</button><button type="button" class="outline" id="disconnectProvider" hidden>解除授权</button></section>
   <p id="keyStatus" class="form-message" role="status"></p>
 
  </form>
@@ -380,13 +386,6 @@
   </section>
   <div class="model-list" id="modelList"></div>
   <button class="outline full" id="moreModels" type="button" hidden>加载更多模型</button>
-  <section id="customModelEditor" class="custom-model-editor" aria-label="自定义模型" hidden></section>
-  <details class="model-extra" id="modelExtra"><summary>其他工具</summary>
-  <div id="mistralOfficialLinks" hidden><strong>官方网页工具</strong><div class="model-quick"><a class="quick-entry" href="https://chat.mistral.ai/" target="_blank" rel="noopener noreferrer"><span>Mistral 聊天</span><span class="ui-icon" data-icon="external-link" aria-hidden="true"></span></a><a class="quick-entry" href="https://code.mistral.ai/" target="_blank" rel="noopener noreferrer"><span>Mistral Vibe</span><span class="ui-icon" data-icon="external-link" aria-hidden="true"></span></a></div></div>
-  <div class="model-quick">
-   <button type="button" class="quick-entry" id="imageQuick"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span><strong>作图</strong><small>聊天内生成</small></span></button>
-  </div>
-  </details>
   </div>
  </dialog>
 
