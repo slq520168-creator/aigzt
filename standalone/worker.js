@@ -14,8 +14,8 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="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";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.368-art-sites";
-const ASSET_VERSION="837-art-sites";
+const VERSION="aigzt-cf-5.369-personal-hf-image";
+const ASSET_VERSION="838-personal-hf-image";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -1574,9 +1574,79 @@ const CUSTOM_MODEL_ORIGINS=Object.freeze({
  "api.xkiro.com":["/v1"],"api.sea-lion.ai":["/v1"],
  "dashscope-intl.aliyuncs.com":["/compatible-mode/v1"]
 });
+const HF_PERSONAL_IMAGE_BASE="https://slq520-aigzt-image.hf.space";
+const HF_PERSONAL_IMAGE_MODEL="Tongyi-MAI/Z-Image-Turbo";
+const hfPersonalImage=row=>row?.protocol==="hf-space"&&row.base_url===HF_PERSONAL_IMAGE_BASE&&row.model_id===HF_PERSONAL_IMAGE_MODEL;
+const HF_PERSONAL_RATIOS=new Set(["1:1","3:4","4:3","9:16","16:9"]);
+function personalHfImageError(status,detail=""){
+ if(status===429||/quota|gpu time|额度|rate.limit/i.test(detail))return customModelError("Hugging Face 免费作图额度不足或暂时受限，本次未切换线路",429,"HF_IMAGE_QUOTA");
+ if([401,403].includes(status))return customModelError("Hugging Face 个人授权无效或没有调用权限",status,"HF_IMAGE_AUTH");
+ return customModelError("Hugging Face 未返回有效图片，本次未切换线路",502,"HF_IMAGE_UPSTREAM");
+}
+async function checkPersonalHfImageIdentity(key){
+ if(!/^hf_[A-Za-z0-9_-]{16,}$/.test(key||""))throw customModelError("请填写自己的 Hugging Face Access Token",400,"HF_IMAGE_AUTH");
+ let res;
+ try{res=await fetch("https://huggingface.co/api/whoami-v2",{headers:{Authorization:"Bearer "+key,accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(6000)})}
+ catch{throw customModelError("暂时无法验证 Hugging Face 账号，未发送作图请求",503,"HF_IMAGE_AUTH");
+ }
+ if(!res.ok)throw personalHfImageError(res.status);
+ const identity=await res.json().catch(()=>null);
+ if(identity?.type!=="user"||identity.isPro!==false||!identity.name||!Array.isArray(identity.orgs)||identity.orgs.length)throw customModelError("仅允许可核实的 Hugging Face 免费个人账号，未发送作图请求",403,"HF_IMAGE_FREE_ONLY");
+}
+async function readPersonalHfImageEvent(res){
+ const reader=res.body?.getReader();
+ if(!reader)throw personalHfImageError(502);
+ const decoder=new TextDecoder();let raw="";
+ const decode=part=>{
+  const event=part.match(/(?:^|\n)event:\s*([^\n]+)/)?.[1]?.trim();
+  const data=part.split("\n").filter(x=>x.startsWith("data:")).map(x=>x.slice(5).trim()).join("\n");
+  if(event==="error"||event==="failed")throw personalHfImageError(502,data);
+  if(event==="complete"){try{return JSON.parse(data)[0]}catch{throw personalHfImageError(502)}}
+ };
+ try{
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done)break;
+   raw=(raw+decoder.decode(value,{stream:true})).replace(/\r\n/g,"\n");
+   if(raw.length>200000)throw personalHfImageError(502);
+   let end;while((end=raw.indexOf("\n\n"))>=0){
+    const result=decode(raw.slice(0,end));raw=raw.slice(end+2);
+    if(result)return result;
+   }
+  }
+  if(raw.trim()){const result=decode(raw);if(result)return result}
+ }finally{void reader.cancel().catch(()=>{})}
+ throw personalHfImageError(502);
+}
+async function callPersonalHfImage(row,key,prompt,timeout,ratio="3:4"){
+ if(!hfPersonalImage(row)||!HF_PERSONAL_RATIOS.has(ratio))throw customModelError("个人作图模型或比例无效");
+ await checkPersonalHfImageIdentity(key);
+ const endpoint=HF_PERSONAL_IMAGE_BASE+"/gradio_api/call/generate",signal=AbortSignal.timeout(timeout);
+ const headers={"X-HF-Authorization":"Bearer "+key};
+ let response,output;
+ try{
+  response=await fetch(endpoint,{method:"POST",headers:{...headers,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({data:[prompt,ratio,-1]}),redirect:"error",signal});
+  if(!response.ok)throw personalHfImageError(response.status);
+  const eid=(await response.json().catch(()=>null))?.event_id;
+  if(!/^[A-Za-z0-9_-]{8,128}$/.test(eid||""))throw personalHfImageError(502);
+  response=await fetch(endpoint+"/"+eid,{headers:{...headers,accept:"text/event-stream"},redirect:"error",signal});
+  if(!response.ok)throw personalHfImageError(response.status);
+  output=await readPersonalHfImageEvent(response);
+ }catch(e){if(e?.code?.startsWith("HF_IMAGE_"))throw e;throw customModelError("Hugging Face 作图本次结果未确认，未重复提交",504,"HF_IMAGE_UNCERTAIN")}
+ let file;
+ try{file=new URL(output?.url)}catch{throw personalHfImageError(502)}
+ if(file.origin!==HF_PERSONAL_IMAGE_BASE||file.username||file.password||file.search||file.hash||!/^\/gradio_api\/file=\/tmp\/gradio\/[a-z0-9/_\.-]+\.(?:png|jpe?g|webp)$/i.test(file.pathname)||file.pathname.includes(".."))throw personalHfImageError(502);
+ const {a,mime}=await downloadImage(await fetch(file.href,{headers:{accept:"image/*"},redirect:"error",signal}));
+ if(!imageDimensions(a,mime))throw personalHfImageError(502);
+ return {content:"",actualModel:HF_PERSONAL_IMAGE_MODEL,images:[transientImageUrl(a,mime)],usage:null,incomplete:false};
+}
 const customModelId=id=>typeof id==="string"&&/^custom-[a-f0-9]{28}$/.test(id);
 const customModelError=(message,status=400,code)=>Object.assign(Error(message),{status,code});
 function customModelEndpoint(value,protocol){
+ if(protocol==="hf-space"){
+  if(String(value||"").trim().replace(/\/$/,"")!==HF_PERSONAL_IMAGE_BASE)throw customModelError("仅支持 AIGZT 登记的 Hugging Face 作图 Space");
+  return HF_PERSONAL_IMAGE_BASE;
+ }
  if(!["openai","anthropic"].includes(protocol))throw customModelError("请选择支持的 API 协议");
  let u;try{u=new URL(String(value||"").trim())}catch{throw customModelError("请填写官方 HTTPS API 地址")}
  const cfPath=protocol==="openai"&&u.hostname==="api.cloudflare.com"?u.pathname.match(/^\/client\/v4\/accounts\/([a-f0-9]{32})\/ai\/v1(?:\/(?:chat\/completions|models))?\/?$/):null;
@@ -1686,7 +1756,7 @@ function fixedConnectionModel(row,model){
  const kind=fixedProviderDraftKind(row.base_url||"");
  return kind==="cloudflare"?model.startsWith("@cf/")&&!/-batch$/i.test(model):kind==="you";
 }
-const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(cfPersonalImage(r)?{outputImages:true}:{})});
+const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(cfPersonalImage(r)?{outputImages:true}:hfPersonalImage(r)?{outputImages:true,personalHfImage:true,free:true}:{})});
 // Older deployed Workers reject redirect:"error" before attempting the request.
 const personalProviderCooldown=new Map();
 async function personalModelFetch(url,init){
@@ -1930,6 +2000,21 @@ async function customModelAction(req,env,user){
  if(!key&&(!credential||credential.base_url!==base||credential.protocol!==protocol))throw customModelError("先保存这个账号的密钥，或输入同一账号的 API Key");
  const plain=requireIndependentModelKey(env,key||await revealKey(env,user.id,provider||sourceProvider||draftProvider,credential.iv,credential.ciphertext));
  const row={base_url:base,protocol,model_id:typeof b.model==="string"?b.model.trim():""};
+ if(old&&hfPersonalImage(old)&&protocol!=="hf-space"||old&&!hfPersonalImage(old)&&protocol==="hf-space")throw customModelError("不能更改现有绑定的服务商");
+ if(protocol==="hf-space"){
+  if([env.HF_TOKEN,env.HUGGINGFACE_TOKEN,env.HF_IMAGE_EDIT_TOKEN].some(t=>typeof t==="string"&&t.trim()===plain))throw customModelError("请绑定你自己的密钥，不能使用平台公共密钥",403,"MODEL_RESOURCE_ISOLATION");
+  if(b.action==="models")return {ok:true,models:[HF_PERSONAL_IMAGE_MODEL],catalogOnly:true};
+  if(b.action!=="save"||!hfPersonalImage(row)||b.capability!=="image"||b.confirmTest!==true)throw customModelError("只允许绑定个人文生图");
+  await checkPersonalHfImageIdentity(plain);
+  const id=provider||"custom-"+crypto.randomUUID().replaceAll("-","").slice(0,28);
+  const sealed=await protectKey(env,user.id,id,plain),now=Math.max(Date.now(),(old?.updated_at||0)+1);
+  const name="Hugging Face · 个人作图";
+  await ensureCustomModelSchema(env.DB);
+  const sql=old?"UPDATE personal_custom_models SET name=?,base_url=?,protocol=?,model_id=?,iv=?,ciphertext=?,updated_at=? WHERE user_id=? AND provider=? AND updated_at=?":"INSERT INTO personal_custom_models(name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider) VALUES(?,?,?,?,?,?,?,?,?)";
+  const bound=await dbRun(env.DB,sql,name,base,protocol,row.model_id,sealed.iv,sealed.ciphertext,now,user.id,id,...(old?[b.revision]:[]));
+  if(bound.meta?.changes!==1)throw customModelError("模型已在其他页面更新，请刷新",409);
+  return {ok:true,connection:exposeCustomModel({...row,provider:id,name,updated_at:now})};
+ }
  if(b.action==="image-plan"){
   if(!cfPersonalImage(row))throw customModelError("仅支持 Cloudflare 文生图套餐查询");
   return {ok:true,plan:await cloudflareImagePlan(row,plain)};
@@ -4353,8 +4438,9 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(xkiroRow&&!xkiroOffer)throw customModelError("未核实该 xKiro 模型当前为免费，未发送请求",400,"MODEL_PAID_PLAN");
  const customConnection=customStored&&fixedConnectionModel(customStored,model)?{...customStored,model_id:model,xkiroOffer}:null;
  if(customRoute&&!customConnection)throw customModelError("自定义模型已修改或删除，请重新选择",409);
- const customCloudImage=cfPersonalImage(customConnection);
- if(customRoute&&(body.outputImages||body.imageOnly)&&!customCloudImage)throw customModelError("这个模型不支持生图",400);
+ const customCloudImage=cfPersonalImage(customConnection),customHfImage=hfPersonalImage(customConnection);
+ if(customHfImage&&(resourceMode!=="personal"||!body.outputImages||!body.imageOnly||body.continueFrom||attachments.length||body.repositoryId||body.freeFallback===true||body.allowPaid===true||!typed||body.hfImageRatio!==undefined&&!HF_PERSONAL_RATIOS.has(body.hfImageRatio)))throw customModelError("此模型只接收个人模式的文字作图提示，不使用公共线路",403,"HF_IMAGE_MODE");
+ if(customRoute&&(body.outputImages||body.imageOnly)&&!customCloudImage&&!customHfImage)throw customModelError("这个模型不支持生图",400);
  if(customCloudImage&&(!body.imageOnly||!body.outputImages||body.cloudImageFreeOnly!==true&&(body.allowPaid!==true||model!==CF_PERSONAL_FLUX&&body.cloudImageConsent!==cloudflareImageConsent(model,body.cloudImageSize))||body.continueFrom||attachments.length||body.repositoryId||!typed))throw customModelError("Cloudflare 文生图需要个人额度授权和纯文字提示，不接收附件或续写",400);
  let freeCloudImageKey=null;
  if(customCloudImage&&body.cloudImageSize==="max"&&["@cf/black-forest-labs/flux-2-dev","@cf/leonardo/lucid-origin"].includes(model))throw customModelError("该最高分辨率的单张预计消耗超过 Cloudflare 免费日额度，请选择标准分辨率",400,"CLOUDFLARE_FREE_IMAGE_SIZE");
@@ -4517,7 +4603,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const customInstruction=scopedDirective&&!handoff?"用户保存的自定义回复要求：\n"+scopedDirective:"";
  const selectedMessages=customInstruction?[{role:"system",body:customInstruction},...messages]:messages;
  let result,freeFallback=false,primaryFailure=null,primarySucceeded=false;
- const requestStarted=Date.now(),generationBudget=customCloudImage&&model!==CF_PERSONAL_FLUX?78000:provider==="free"&&nativePlan?(replyLevel==="long"?100000:72000):longPersonal&&(inputBytes>LONG_PROMPT_INLINE_BYTES||largePrompt||messages.some(m=>m.fullContext&&utf(m.body).byteLength>LONG_PROMPT_INLINE_BYTES))?165000:replyLevel==="long"?(provider==="free"?90000:165000):50000,remaining=()=>generationBudget-(Date.now()-requestStarted);
+ const requestStarted=Date.now(),generationBudget=customHfImage?100000:customCloudImage&&model!==CF_PERSONAL_FLUX?78000:provider==="free"&&nativePlan?(replyLevel==="long"?100000:72000):longPersonal&&(inputBytes>LONG_PROMPT_INLINE_BYTES||largePrompt||messages.some(m=>m.fullContext&&utf(m.body).byteLength>LONG_PROMPT_INLINE_BYTES))?165000:replyLevel==="long"?(provider==="free"?90000:165000):50000,remaining=()=>generationBudget-(Date.now()-requestStarted);
  let emitted=false;
  const quotaWrites=[],attemptUsage=[],untrackedUsage=[];let untrackedRequests=0;
  const features=[];
@@ -4589,7 +4675,8 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    }
   }else if(customConnection){
    const key=freeCloudImageKey||requireIndependentModelKey(env,await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext)),started=Date.now();
-   try{result=customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativeParts,recognitionImages,forward)}
+   if(customHfImage&&[env.HF_TOKEN,env.HUGGINGFACE_TOKEN,env.HF_IMAGE_EDIT_TOKEN].some(t=>typeof t==="string"&&t.trim()===key))throw customModelError("不能使用平台公共密钥",403,"MODEL_RESOURCE_ISOLATION");
+   try{result=customHfImage?await callPersonalHfImage(customConnection,key,typed,Math.max(1,remaining()),body.hfImageRatio):customCloudImage?await callCloudflarePersonalImage(customConnection,key,typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativeParts,recognitionImages,forward)}
    catch(e){if(!["MODEL_COOLDOWN","UPSTREAM_COOLDOWN"].includes(e.code))await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage||e.observedUsage?.usage});throw e}
    await recordAttempt(provider,model,started,result);
    primarySucceeded=true;

@@ -646,7 +646,11 @@ function providerConnectionState(saved){
  if(S.user&&!S.connectionsLoaded)return "待读取";
  return saved?(saved.verified?"已连接":"待验证"):"未连接";
 }
+const PERSONAL_HF_IMAGE_BASE="https://slq520-aigzt-image.hf.space",PERSONAL_HF_IMAGE_MODEL="Tongyi-MAI/Z-Image-Turbo";
+const PERSONAL_HF_IMAGE_RATIOS=["1:1","3:4","4:3","9:16","16:9"];
+function personalHfImageSelected(provider=S.provider,model=S.model){return model===PERSONAL_HF_IMAGE_MODEL&&S.savedProviders?.[provider]?.personalHfImage===true}
 const PERSONAL_PROVIDER_ENTRY=Object.freeze({
+ [PERSONAL_HF_IMAGE_BASE]:["https://huggingface.co/settings/tokens","huggingface.co"],
  "https://api.you.com/v1":["https://you.com/platform/api-keys","you.com"],
  "https://api.xkiro.com/v1":["https://xkiro.com/dashboard/api/keys","xkiro.com"],
  "https://api.sea-lion.ai/v1":["https://sea-lion.ai/try-sea-lion/","sea-lion.ai"]
@@ -716,6 +720,7 @@ function renderProviderDirectory(){
   if(existing&&id==="you")continue;
   add(id,existing?name+" · 添加账号":name,compactBrand(domain,name),S.user&&!S.connectionsLoaded?"待读取":existing?"新账号":status||"未连接",url,panel=>openCustomModelEditor(null,false,id,panel));
  }
+ if(!accounts.some(a=>a.personalHfImage))add("hf-image","Hugging Face · 个人作图",compactBrand("huggingface.co","Hugging Face"),S.user&&!S.connectionsLoaded?"待读取":"未连接","https://huggingface.co/settings/tokens",panel=>openPersonalHfImageEditor(null,panel));
  for(const option of options){const id=option.value,rec=S.savedProviders[id];
   add(id,option.textContent,providerLogo(id),providerConnectionState(rec),KEY_SITES[id]?.url,undefined,Boolean(rec));
  }
@@ -804,6 +809,7 @@ function isFreeModel(provider,model){
  if(provider==="free")return true;
  if(typeof model!=="string")return false;
  if(provider==="openrouter")return model==="openrouter/free"||model.endsWith(":free");
+ if(personalHfImageSelected(provider,model))return true;
  if(typeof provider==="string"&&provider.startsWith("custom-"))return S.savedProviders?.[provider]?.catalog?.some(m=>m.id===model&&m.free===true)===true;
  if(provider==="novai")return /^\[free\]/i.test(model);
  if(provider==="novai_pro")return ["glm-4.7-flash","glm-4.1v-thinking-flash","glm-4.6v-flash"].includes(model);
@@ -4254,6 +4260,14 @@ function updateComposerModel(){
    imageSize.replaceChildren(standard,largest);
   }
  }else imageSize?.remove();
+ let hfRatio=$("composerPersonalHfRatio");
+ if(selectedChatMode==="personal"&&!line.hidden&&!chatTools.agent&&personalHfImageSelected()){
+  if(!hfRatio){
+   hfRatio=node("select","composer-model-switch");hfRatio.id="composerPersonalHfRatio";hfRatio.setAttribute("aria-label","个人作图比例");
+   for(const ratio of PERSONAL_HF_IMAGE_RATIOS){const opt=node("option","",ratio);opt.value=ratio;hfRatio.append(opt)}
+   hfRatio.value="3:4";name.after(hfRatio);
+  }
+ }else hfRatio?.remove();
  $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
  if(line.hidden||name.hidden)closeQuickModels();else renderQuickModels();
@@ -5203,7 +5217,7 @@ async function apiChatStream(payload,onDelta,onActivity=null,stopSignal=null){
  const automatic=payload.provider==="free"&&payload.chatMode==="auto";
  const autoAttachment=automatic&&payload.attachments?.length>0;
  const unlink=relayRequestStop(stopSignal,controller);
- const deadline=setTimeout(()=>controller.abort(),payload.deepWork?375000:extended||payload.deepWork||largePersonal?210000:autoAttachment?135000:90000);
+ const deadline=setTimeout(()=>controller.abort(),payload.deepWork?375000:payload.hfImageRatio?125000:extended||payload.deepWork||largePersonal?210000:autoAttachment?135000:90000);
  try{
   if(stopSignal?.aborted)throw userStoppedError();
   const resp=await fetch("/api/chat/stream",{method:"POST",headers:{"content-type":"application/json",accept:"text/event-stream"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(payload),signal:controller.signal});
@@ -5517,7 +5531,8 @@ function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
 }
 async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false){
  // Explicit reply drawing uses the existing site image service, never a selected chat key.
- replyDraw=replyDraw===true||retryContext?.replyDraw===true||(!retryContext&&!forceText&&voiceTurn===null&&!continueFrom&&selectedChatMode==="free"&&S.composerMode==="image");
+ const personalHfTurn=!forceFreeOnce&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&personalHfImageSelected(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
+ replyDraw=!personalHfTurn&&(replyDraw===true||retryContext?.replyDraw===true||(!retryContext&&!forceText&&voiceTurn===null&&!continueFrom&&selectedChatMode==="free"&&S.composerMode==="image"));
  const originatingMode=retryContext?.originatingMode||selectedChatMode;
  if(replyDraw&&originatingMode!==selectedChatMode){flashError("请切回原模式继续作图");return}
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
@@ -5525,8 +5540,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.busy||chatOpenLoading)return;
  if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")&&!replyDraw){flashError("自由模式只使用已验证的独立免费线路；原内容已保留");return}
  syncChatToolsOwner();
- const agentTurn=!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
- const repoTurn=selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
+ const agentTurn=!personalHfTurn&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
+ const repoTurn=!personalHfTurn&&selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
  if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode!=="personal"){flashError("请切回个人模式，再继续原授权任务");return}
  if(!S.model&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){
   if(selectedChatMode==="free")flashError("自由模式暂无可用线路，草稿已保留");
@@ -5534,6 +5549,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  if(freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
+ if(personalHfTurn&&(S.attachments.length||continueFrom||voiceTurn!==null||!prompt)){flashError("个人文生图只发送文字提示，原内容已保留");return}
  const approvalCommand=/^确认执行\s+[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(prompt);
  const deepSelected=repoTurn&&deepWorkSelected();
  if(chatTools.repositoryUnlocked&&repositoryRequestLocked(retryContext?.payload)){flashError("仓库已解除锁定，重新选择原仓库后再重试；原任务已保留");return}
@@ -5558,7 +5574,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(!autoMedia&&!forceText&&voiceTurn===null&&originalMode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length)){flashError("请在作图模式重新发送参考图，原附件已保留");return}
  const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  if(approvalCommand&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请使用已授权的 DeepSeek 个人模型确认原任务");return}
- const submittedMode=agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
+ const submittedMode=personalHfTurn||agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
  if(replyDraw&&(submittedMode!=="image"||S.attachments.length)){flashError("请先处理未发送附件，再使用回复作图");return}
  if(selectedChatMode==="free"&&submittedMode!=="text"&&!replyDraw){flashError("请点击作图工具后发送；原内容已保留");return}
  const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
@@ -5652,7 +5668,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const displayBody=longPersonal?sentBody.slice(0,2000)+"\n\n[超长消息发送中，原文不会截断]":sentBody;
  const sentRow=retryContext?.sentRow||appendMessage("user",displayBody);if(longPersonal)sentRow._longInputText=sentBody;$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
- if(submittedMode!=="text"||(submittedCode&&requestProvider==="free"))restoreChatInputMode();
+ if(submittedMode!=="text"||(submittedCode&&requestProvider==="free")||personalHfTurn&&S.composerMode==="image")restoreChatInputMode();
  
  const loading=retryContext?.loading||appendMessage("assistant","");
  loading.dataset.automaticTurn=automaticTurn?"1":"0";
@@ -5670,8 +5686,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,stopMedia);
  else loadingBubble.replaceChildren();
  
- const personalCloudImage=requestChatMode==="personal"&&cloudflareCatalogImage(requestProvider,requestModel);
- const textReading=submittedMode==="text"&&!personalCloudImage&&!(requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages));
+ const personalCloudImage=requestChatMode==="personal"&&cloudflareCatalogImage(requestProvider,requestModel),personalHfImage=requestChatMode==="personal"&&personalHfTurn;
+ const textReading=submittedMode==="text"&&!personalCloudImage&&!personalHfImage&&!(requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages));
  const releaseReadingSpace=textReading&&!retryContext?positionNewTextReply(loading,sentRow,$("conversation")):null;
  const startedAt=Date.now();
  const imageTimer=isImageMessage?window.setInterval(()=>{
@@ -5704,7 +5720,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:prompt,continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent:true}:{}),freeFallback:false,outputImages:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent:true}:{}),freeFallback:false,outputImages:personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages),imageOnly:personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalHfImage?{hfImageRatio:$("composerPersonalHfRatio")?.value||"3:4"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!personalHfImage&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
@@ -6184,7 +6200,7 @@ function rememberCustomConnection(target,item){
   return;
  }
  if(!Array.isArray(old?.catalog)&&old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&S.connected[item.provider]?.length)return;
- S.connected[item.provider]=[{id:item.model,name:item.outputImages?CF_IMAGE_TIERS[item.model]?.label||item.model:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,author:item.name,custom:true}];
+ S.connected[item.provider]=[{id:item.model,name:item.personalHfImage?"Z-Image Turbo · 个人作图":item.outputImages?CF_IMAGE_TIERS[item.model]?.label||item.model:item.model,type:item.outputImages?"image":"text",outputImages:item.outputImages===true,free:item.personalHfImage===true,author:item.name,custom:true}];
 }
 function closeCustomModelEditor(){const root=$("customModelEditor");if(!root)return;
  root.replaceChildren();delete root.dataset.editing;
@@ -6196,13 +6212,61 @@ function renderCustomModelEditor(scope){
  if(root.childElementCount)return;
  const add=node("button","outline full","+ 添加模型");add.type="button";add.setAttribute("aria-expanded","false");
  add.onclick=()=>openCustomModelEditor();
+ const hf=node("button","outline full","绑定 Hugging Face · 个人作图");hf.type="button";hf.onclick=()=>openPersonalHfImageEditor(null,root);
+ if(!Object.values(S.savedProviders||{}).some(x=>x.personalHfImage))root.append(hf);
  root.append(add);
 }
 function resetFixedProviderPanel(){
  const root=$("keyFixedProviderEditor");if(!root)return;
  root.replaceChildren();delete root.dataset.editing;root.hidden=true;$("keyForm").hidden=true;
 }
+function openPersonalHfImageEditor(item,root){
+ const owner=S.user?.id;
+ if(!owner){root.replaceChildren(node("p","hint","请先登录 AIGZT，再绑定个人作图。"));return}
+ root.replaceChildren();root.dataset.editing=item?.provider||"new";
+ const form=node("form","custom-model-form"),actions=node("div","custom-model-actions"),info=node("p","hint","模型：Z-Image Turbo。只用你的 Hugging Face 免费账号，额度用完即停，不使用站内公共额度。");
+ const heading=node("strong","","Hugging Face · 个人作图");
+ const link=node("a","outline","去 Hugging Face 获取 Access Token");link.href="https://huggingface.co/settings/tokens";link.target="_blank";link.rel="noopener noreferrer";
+ const label=node("label","","个人 Access Token"),key=node("input");key.type="password";key.autocomplete="new-password";key.spellcheck=false;key.autocapitalize="none";key.placeholder=item?"留空保留原密钥":"仅填写你自己的免费个人账号 Token";key.required=!item;label.append(key);
+ const status=node("p","hint");status.setAttribute("role","status");
+ const save=node("button","primary",item?"验证并保存":"验证并绑定");save.type="submit";
+ const cancel=node("button","outline","取消");cancel.type="button";
+ const remove=item?node("button","outline","解除绑定"):null;
+ actions.append(save,cancel);if(remove){remove.type="button";actions.append(remove)}
+ form.append(heading,link,info,label,actions,status);root.append(form);
+ const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
+ const close=()=>{key.value="";if(root.id==="keyFixedProviderEditor"){resetFixedProviderPanel();collapseProviderEditor();renderProviderDirectory()}else{closeCustomModelEditor();renderCustomModelEditor("personal")}};
+ cancel.onclick=close;
+ let busy=false;
+ const send=async action=>{
+  if(!current()||busy)return;
+  busy=true;for(const el of form.elements)el.disabled=true;
+  status.textContent=action==="delete"?"正在解除绑定…":"正在核对免费账号…";
+  try{
+   if(connectionsFlight?.owner===owner)await connectionsFlight.promise;
+   if(!current())return;
+   const res=await api("/api/connections/custom",{action,owner,provider:item?.provider,revision:item?.updatedAt,protocol:"hf-space",baseUrl:PERSONAL_HF_IMAGE_BASE,model:PERSONAL_HF_IMAGE_MODEL,capability:"image",confirmTest:true,apiKey:key.value.trim()},15000);
+   if(S.user?.id!==owner)return;
+   key.value="";
+   if(res.connection){rememberCustomConnection(S.savedProviders,res.connection);unavailableChatModels.delete(chatModelKey(res.connection.provider,res.connection.model))}
+   else if(item){delete S.savedProviders[item.provider];delete S.connected[item.provider];if(S.provider===item.provider)restoreSuccessfulMode("personal")}
+   if(current()){
+    close();
+    const feedback=node("p","hint",action==="save"?"免费账号已验证。到个人模式选择「Z-Image Turbo · 个人作图」开始生成。":"个人作图绑定已解除，历史图片不受影响。");
+    feedback.setAttribute("role","status");
+    if(root.id==="keyFixedProviderEditor")$("keyStatus").textContent=feedback.textContent;else root.append(feedback);
+   }
+   refreshSourceChips();if($("modelDialog").open)renderModels();
+  }catch(e){if(current())status.textContent=humanError(e)}
+  finally{busy=false;if(current())for(const el of form.elements)el.disabled=false}
+ };
+ form.onsubmit=e=>{e.preventDefault();void send("save")};
+ if(remove)remove.onclick=()=>{if(remove.dataset.confirm!=="1"){remove.dataset.confirm="1";remove.textContent="确认解除";status.textContent="只解除这个账号的作图密钥，历史图片保留。";return}void send("delete")};
+ key.focus({preventScroll:true});
+}
 function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root=$("customModelEditor")){
+ if(item?.personalHfImage)return openPersonalHfImageEditor(item,root);
+
  const owner=S.user?.id,inProviderPanel=root.id==="keyFixedProviderEditor";
  if(root.hidden)return;
  if(!owner){if(inProviderPanel){resetFixedProviderPanel();$("keyStatus").textContent="请先登录，再添加个人模型。";return}const old=root.querySelector(".hint");if(!old)root.append(node("p","hint","请先登录，再添加个人模型。"));return}
