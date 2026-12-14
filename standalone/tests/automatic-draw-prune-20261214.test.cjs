@@ -4,7 +4,8 @@ const route=Function(w.slice(w.indexOf('const IM_IMAGE_STAGES='),w.indexOf('func
 test('new automatic text-to-image jobs skip only GLM Image and Agnes',()=>{
  const submit=w.slice(w.indexOf('async function submitKrea('),w.indexOf('async function failKreaJob'));
  const marker=submit.match(/autoImage\?\{drawOrder:"([^"]+)"/)?.[1];
- assert.deepEqual(route({v:11,drawOrder:marker}),['zimage','krea','rio','vexa']);
+ assert.deepEqual(route({v:11,drawOrder:marker}),['zimage','krea','rio']);
+ assert.deepEqual(route({v:11,drawOrder:'no-glm-agnes'}),['zimage','krea','rio','vexa']);
  assert.ok(!submit.includes('agnesBackup:agnesVideoEnabled'));
 });
 test('historic jobs keep the same index and image editing is unchanged',()=>{

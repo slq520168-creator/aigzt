@@ -4568,6 +4568,7 @@ function isSiteImageBackend(url){
  catch{return false}
 }
 const ORIGINAL_GENERATION_SITES=[
+ {provider:"DeepAI",name:"DeepAI · 官网作图",category:"作图",categories:["作图"],url:"https://deepai.org/machine-learning-model/text2img",features:["文生图","HD 网页体验"],access:"free",note:"在官网免费体验，额度及付费档以官网为准；不调用站内接口。",verified:true},
  {provider:"AI Horde",name:"AI Horde · 免费图生图",category:"图生图",categories:["图生图","作图"],url:"https://aihorde.net/",features:["社区算力","生成服务"],access:"community",note:"这是社区服务主页；使用网页生成器可打开 ArtBot"},
  {provider:"ArtBot",name:"ArtBot · 图生图工具",category:"图生图",categories:["图生图","作图"],url:"https://artbot.site/create",features:["上传参考图","AI Horde 网页生成"],access:"community",note:"AI Horde 的网页客户端；志愿者算力可能排队"},
  {provider:"LTX Video",name:"LTX · 免费文生视频",category:"视频",categories:["视频"],url:"https://lightricks-ltx-video-distilled.hf.space/",features:["文生视频","原始模型页面"],access:"community",note:"实际生成能力受上游 ZeroGPU 额度限制"},
