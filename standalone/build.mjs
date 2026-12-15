@@ -17,6 +17,11 @@ const clientMarker="/* BUILD_SPEECH_NORMALIZER */";
 if(values["client.js"].split(clientMarker).length!==2)throw Error("Missing speech normalizer marker");
 values["client.js"]=values["client.js"].replace(clientMarker,()=> "const normalizeMandarinSpeech=(()=>{"+speechNormalizer.replace(speechExport,"function normalizeMandarinSpeech(")+"\nreturn normalizeMandarinSpeech;})();");
 
+const evidenceMarker="/* BUILD VIDEO EVIDENCE */";
+if(source.split(evidenceMarker).length!==2)throw Error("Missing video evidence marker");
+const evidenceSource=await readFile(resolve(here,"local-models/video-evidence.mjs"),"utf8");
+source=source.replace(evidenceMarker,()=> "const {validateVideoEvidence,videoEvidenceContext}=(()=>{"+evidenceSource.replace(/^export /gm,"")+"\nreturn {validateVideoEvidence,videoEvidenceContext};})();");
+
 const desktopMarker="/* BUILD DESKTOP DOWNLOAD */";
 if(source.split(desktopMarker).length!==2)throw Error("Missing desktop download component");
 const desktopModule=await readFile(resolve(here,"desktop-download.mjs"),"utf8");
@@ -36,7 +41,7 @@ for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"
  if(source.split(marker).length!==2)throw Error("Missing Worker component marker: "+path);
  const fragment=await readFile(resolve(here,path),"utf8");source=source.replace(marker,()=>fragment);
 }
-const localModelPaths=["public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs","media.mjs","ocr.mjs","ASR-NOTICES.txt","asr.mjs","asr-assets.mjs","asr-vendor.mjs"];
+const localModelPaths=["public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs","media.mjs","video-browser.mjs","video-evidence.mjs","ocr.mjs","ASR-NOTICES.txt","asr.mjs","asr-assets.mjs","asr-vendor.mjs"];
 const diskManifest=JSON.parse(await readFile(resolve(here,"local-models/assets.json"),"utf8"));
 const localModels=["swin2sr","bge"];
 const ocrManifest=JSON.parse(await readFile(resolve(here,"local-models/ocr-assets.json"),"utf8"));

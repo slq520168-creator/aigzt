@@ -33,8 +33,24 @@ test('personal image wait fits selected ratios, counts elapsed time and cleans u
 });
 
 test('only explicit personal reply draws use the scaled placeholder and retries retain the same ratio',()=>{
- assert.match(source,/else if\(personalHfImage\)stopPersonalImageWait=showPersonalImageWaiting\(loadingBubble,hfImageRatio\)/);
+ assert.match(source,/else if\(personalHfImage\)\{[\s\S]*?stopPersonalImageWait=showPersonalImageWaiting\(loadingBubble,hfImageRatio,\$\("conversation"\)\?\.clientHeight\)/);
  assert.match(source,/const hfImageRatio=retryContext\?\.payload\?\.hfImageRatio\|\|/);
  assert.match(source,/hfReplyDraw:true,hfImageRatio,/);
  assert.match(source,/finally\{stopPersonalImageWait\?\.\(\);stopWorkAnimation/);
+});
+
+test('personal result is decoded eagerly and swaps into the same reserved frame without scrolling',async()=>{
+ const match=source.match(/async function fillPersonalImageWaiting\([\s\S]*?\n}/);
+ assert.ok(match);
+ const frame={isConnected:true,children:["timer"],classList:{add(x){this.added=x}},replaceChildren(...children){this.children=children}};
+ let decoded=false;
+ const img={async decode(){assert.equal(this.loading,"eager");assert.deepEqual(frame.children,["timer"]);decoded=true}};
+ const shell={querySelector:()=>img};
+ const fill=new Function('node','appendReplyImage',match[0]+';return fillPersonalImageWaiting;')(()=>shell,()=>true);
+ assert.equal(await fill({frame},"data:image/png;base64,real"),true);
+ assert.equal(decoded,true);
+ assert.deepEqual(frame.children,[img]);
+ assert.equal(frame.classList.added,"personal-image-result");
+ assert.doesNotMatch(match[0],/scroll|followLatestImage/);
+ assert.match(source,/const stablePersonalFrame=existingRow.*personal-image-result/);
 });
