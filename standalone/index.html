@@ -56,11 +56,11 @@
     <div class="page-actions-right"><button class="icon-btn" id="headerNew" aria-label="新聊天"><span class="ui-icon" data-icon="square-pen" aria-hidden="true"></span></button></div>
    </div>
    <section class="free-tools-board" id="freeToolsBoard" hidden aria-label="免费工具">
-    <div class="page-heading free-tools-intro"><button type="button" class="icon-btn free-tools-close page-back" id="freeToolsClose" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>免费工具</h2></div>
+    <div class="page-heading free-tools-intro"><button type="button" class="icon-btn free-tools-close page-back" id="freeToolsClose" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>免费工具</h2><button type="button" class="icon-btn catalog-search-toggle" id="freeToolsSearchToggle" aria-label="搜索免费工具" aria-expanded="false" aria-controls="freeToolsSearchPanel"><span class="ui-icon" data-icon="search" aria-hidden="true"></span></button></div>
     <div class="free-tools-content">
     <div class="free-tools-filters-area">
      <div class="free-tools-controls">
-      <label class="free-tools-search"><span class="ui-icon" data-icon="search" aria-hidden="true"></span><input id="freeToolsSearch" type="search" placeholder="搜索工具" aria-label="搜索免费工具" autocomplete="off"></label>
+      <label id="freeToolsSearchPanel" class="catalog-search-panel" hidden><span class="ui-icon" data-icon="search" aria-hidden="true"></span><input id="freeToolsSearch" type="search" placeholder="搜索工具" aria-label="搜索免费工具" autocomplete="off"></label>
       <div id="freeToolFilters" class="free-tool-filters" aria-label="按功能筛选"></div>
       <div id="localToolsControls" hidden aria-label="本机工具">
        <div id="localToolsGroups" class="free-tool-filters" aria-label="本机工具分类"></div>
@@ -353,19 +353,22 @@
   </div>
  </dialog>
  <dialog id="modelDialog" class="modal wide-modal workspace-view" aria-label="模型大厅">
-  <div class="page-heading"><button class="close-modal page-back" data-close="modelDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>模型大厅</h2><div id="chatModeMenu" class="model-mode-tabs" role="group" aria-label="切换聊天模式"><button type="button" id="chatAutoChoice" class="model-mode-button" aria-pressed="true">自动模式<span id="chatAutoMark" hidden></span></button><button type="button" id="chatBoundChoice" class="model-mode-button" aria-pressed="false">自由模式<span id="chatBoundMark" hidden></span></button><button type="button" id="chatPersonalChoice" class="model-mode-button" aria-pressed="false">个人模式<span id="chatPersonalMark" hidden></span></button><span id="chatModeCurrent" hidden></span></div></div>
+  <div class="page-heading"><button class="close-modal page-back" data-close="modelDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>模型大厅</h2><button type="button" class="icon-btn catalog-search-toggle" id="modelSearchToggle" aria-label="搜索模型" aria-expanded="false" aria-controls="modelSearchPanel"><span class="ui-icon" data-icon="search" aria-hidden="true"></span></button></div>
   <div class="model-hall-controls">
+   <div id="chatModeMenu" class="model-mode-tabs" role="group" aria-label="切换聊天模式"><button type="button" id="chatAutoChoice" class="model-mode-button" aria-pressed="true">自动模式<span id="chatAutoMark" hidden></span></button><button type="button" id="chatBoundChoice" class="model-mode-button" aria-pressed="false">自由模式<span id="chatBoundMark" hidden></span></button><button type="button" id="chatPersonalChoice" class="model-mode-button" aria-pressed="false">个人模式<span id="chatPersonalMark" hidden></span></button><span id="chatModeCurrent" hidden></span></div>
    <div id="modelHallFilters">
-    <div class="model-tools"><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"><select id="modelFilter" aria-label="模型能力"><option value="all">模型</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option></select></div>
-    <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏 0/40</button><button class="chip" data-source="recent" aria-label="使用历史：曾成功使用的模型">使用历史</button><button class="chip" data-source="connected">已连接</button><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
+    <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏</button><button class="chip" data-source="recent" aria-label="使用历史：曾成功使用的模型">历史</button><button class="chip" data-source="connected">已连接</button><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
    </div>
-   <div class="model-catalog-head">
-    <button type="button" id="addModelTop" class="primary" aria-expanded="false" aria-controls="customModelEditor">添加模型</button>
+   <div class="model-tools"><div id="modelHallSelects"><select id="modelFilter" aria-label="模型能力"><option value="all">模型分类</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option></select></div>
+    <div class="model-catalog-head">
+    <button type="button" id="addModelTop" class="outline" aria-expanded="false" aria-controls="customModelEditor">添加模型</button>
     <button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization">服务商</button>
-    <button type="button" id="modelCatalogRetry" class="outline" hidden>重试目录</button>
    </div>
+   </div>
+   <div id="modelSearchPanel" class="catalog-search-panel" hidden><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"></div>
   </div>
   <div class="page-content" id="modelScroll">
+  <button type="button" id="modelCatalogRetry" class="outline" hidden>重试目录</button>
   <section id="customModelEditor" class="custom-model-editor" aria-label="添加模型" hidden></section>
 
   <section id="providerAuthorization" aria-label="授权管理" hidden>
