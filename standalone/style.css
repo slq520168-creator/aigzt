@@ -790,11 +790,11 @@ body:has(> #settingsDialog[open])>#shell{visibility:hidden;opacity:0;pointer-eve
 .settings-dialog .mode-directive-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 8px}
 .settings-dialog .mode-directive-modes button{min-width:0;min-height:44px;padding:6px 0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;overflow-wrap:normal}
 .settings-dialog .mode-directive-modes button[aria-pressed="true"]{color:var(--appearance-blue,#285675);text-decoration:underline;text-underline-offset:6px}
-.settings-dialog .model-instruction-label{display:block;margin:8px 0 5px}
 .settings-dialog textarea.settings-edit-text{display:block;width:100%;min-width:0;height:auto;max-height:none;box-sizing:border-box;resize:none;overflow:hidden;line-height:1.55;font-size:1rem;margin:0;overflow-wrap:anywhere;scroll-margin-block:10px}
-.settings-dialog .settings-edit-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin-block-end:12px}
-.settings-dialog .settings-edit-shortcuts button{min-height:40px;padding:4px 10px;font-size:.875rem}
-.settings-dialog #modeDirectiveModes,.settings-dialog .model-instruction-label{scroll-margin-block:10px}
+.settings-dialog .settings-edit-tabs{display:flex;gap:4px;margin-block-end:12px}
+.settings-dialog .settings-edit-tabs button{flex:1;min-height:44px;padding:4px 10px;border:0;background:none;box-shadow:none;color:inherit;font-size:.875rem}
+.settings-dialog .settings-edit-tabs button[aria-pressed="true"]{color:var(--appearance-blue,#285675);text-decoration:underline;text-underline-offset:6px}
+.settings-dialog #modeDirectiveEdit[hidden]{display:none}
 .settings-dialog #modelInstructionSave{margin-top:8px}
 .settings-dialog #modelInstructionStatus,.settings-dialog #settingsTokenSummary,.settings-dialog #settingsQuotaSummary{line-height:1.6;overflow-wrap:anywhere;margin:7px 0}
 .settings-dialog .memory-form{display:grid;gap:7px;margin:13px 0;scroll-margin-block:10px}

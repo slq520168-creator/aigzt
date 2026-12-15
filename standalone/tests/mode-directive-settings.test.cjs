@@ -2,9 +2,9 @@ const {test}=require("node:test"),assert=require("node:assert/strict"),fs=requir
 const read=n=>fs.readFileSync(__dirname+"/../"+n,"utf8");
 const worker=read("worker.js"),client=read("client.js"),html=read("index.html");
 const cut=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+a.length));
-test("three mode settings are visible; the original single editor opens explicitly",()=>{
+test("three modes share one editor and the separate action is only a read retry",()=>{
  assert.deepEqual([...html.matchAll(/data-directive-mode="(auto|free|personal)"/g)].map(m=>m[1]),["auto","free","personal"]);
- assert.match(html,/id="modeDirectiveEdit"[^>]*>填写指令/);
+ assert.match(html,/id="modeDirectiveEdit"[^>]* hidden>重新读取指令/);
  assert.match(html,/id="modeDirectiveEditor" hidden/);
  assert.equal((html.match(/id="modelInstruction"/g)||[]).length,1);
 });

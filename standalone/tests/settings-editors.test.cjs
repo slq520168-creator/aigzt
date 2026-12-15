@@ -1,9 +1,13 @@
 const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),{DatabaseSync}=require("node:sqlite");
 const read=n=>fs.readFileSync(__dirname+"/../"+n,"utf8"),worker=read("worker.js"),client=read("client.js"),html=read("index.html");
-test("the existing settings page provides jump shortcuts and multiline editors without adding a dialog",()=>{
+test("the existing settings page provides one switch per section and multiline editors without adding a dialog",()=>{
  assert.match(html,/<textarea id="memoryInput"[^>]*rows="3"/);
  assert.match(html,/<textarea id="modelInstruction"[^>]*rows="5"/);
- assert.match(client,/settingsJumpMemory"\).addEventListener\("click",\(\)=>locateSettingsEditor/);
+ assert.equal((html.match(/>自定义指令<\//g)||[]).length,1);
+ assert.equal((html.match(/>会话记忆<\//g)||[]).length,1);
+ assert.match(html,/id="settingsMemoryTab" aria-controls="settingsMemoryPane" aria-pressed="true"/);
+ assert.match(html,/id="settingsDirectivePane" hidden/);
+ assert.match(client,/settingsDirectiveTab"\).addEventListener\("click",\(\)=>setSettingsCustomizePane\("directive"\)/);
  assert.match(client,/anchor\.scrollIntoView\(\{block:"start"/);
  assert.match(client,/field\.style\.height=\(field\.scrollHeight\+border\)/);
 });
