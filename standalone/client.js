@@ -2265,9 +2265,8 @@ function cachedImageModel(blob){
  return blob?.name?.startsWith(DEVICE_IMAGE_MODEL_PREFIX)?imageModelShortName(blob.name.slice(DEVICE_IMAGE_MODEL_PREFIX.length)):"";
 }
 function showImageModel(bubble,model){
- bubble.querySelector(":scope > .image-model-caption")?.remove();
  const name=imageModelShortName(model);
- if(name)bubble.append(node("small","image-model-caption",name));
+ if(name)bubble.dataset.imageModel=name;else delete bubble.dataset.imageModel;
 }
 function renderDeviceMedia(bubble,blob,kind,model=""){
  if(kind==="video"){
@@ -2287,7 +2286,7 @@ async function restoreDeviceMedia(bubble,id,kind,legacyUrl="",legacyJobId="",mod
   const legacyKey=deviceMediaKey(legacyJobId);blob=await deviceMediaGet(legacyKey);
   if(blob instanceof Blob&&blob.size&&key)await deviceMediaPut(key,blob);
  }
- if(!(blob instanceof Blob)&&kind==="image"&&await restoreReplyImages(bubble,id,true,model))return true;
+ if(!(blob instanceof Blob)&&kind==="image"&&await restoreReplyImages(bubble,id,true,model)){const row=bubble.closest(".message");if(row)appendMessageCopy(row,"");return true}
  if(!(blob instanceof Blob)&&legacyUrl){try{blob=await deviceMediaBlob(legacyUrl);if(blob)await deviceMediaPut(key,blob)}catch{}}
  if(blob instanceof Blob&&bubble.isConnected&&deviceMediaKey(id)===key){renderDeviceMedia(bubble,blob,kind,model);return true}return false;
 }
@@ -3861,6 +3860,11 @@ function replyDrawPrompt(row,content){
  if(splitNumberedVisionFence(content).some(section=>section.observation))return "";
  return imagePromptPayload(content);
 }
+function appendMessageTime(bar,row){
+ const stamp=Number(row.dataset.createdAt);if(!(stamp>0))return;
+ const time=node("time","message-time",new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hour12:false}).format(stamp));
+ time.dateTime=new Date(stamp).toISOString();time.title=new Date(stamp).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});bar.append(time);
+}
 function appendMessageCopy(row,content){
  if(!row?.classList?.contains("message"))return;
  if(messageReader?.row===row)stopMessageReader();
@@ -3870,7 +3874,7 @@ function appendMessageCopy(row,content){
  const text=String(content||""),image=row.querySelector("img.chat-generated-image");
  if(row.dataset.messageKind==="video")return;
  if(!text.trim()&&!image)return;
- const user=row.classList.contains("user"),bar=node("div","message-copy-bar");
+ const user=row.classList.contains("user"),bar=node("div",image&&!user?"message-copy-bar image-result-bar":"message-copy-bar");
  if(!image)bar.append(messageTool("copy","复制",async b=>{try{await copyMessageText(user?await fullUserMessageText(row,text):text,b)}catch(e){flashError(humanError(e))}}));
  if(user)bar.append(messageTool("square-pen","编辑消息",async()=>{try{messageDraft(await fullUserMessageText(row,text))}catch(e){flashError(humanError(e))}}));
  const translatable=messageTranslationSource(row,user?row.dataset.sourceText||text:text);
@@ -3896,6 +3900,11 @@ function appendMessageCopy(row,content){
    const play=messageTool("volume-2","朗读回复",b=>startMessageReader(row,text,b));
    play.setAttribute("aria-pressed","false");bar.append(play);
   }
+ }
+ if(image&&!user){
+  const model=image.closest(".bubble")?.dataset.imageModel;
+  if(model){const caption=node("small","image-model-caption",model);caption.title=model;bar.append(caption)}
+  appendMessageTime(bar,row);row.append(bar);return;
  }
  const trigger=node("button","message-copy-btn message-more-trigger"),panel=node("div","message-more-panel");
  trigger.setAttribute("aria-label","更多消息操作");trigger.setAttribute("aria-expanded","false");trigger.title="更多消息操作";trigger.append(iconSlot("ellipsis"));
@@ -3928,7 +3937,7 @@ function appendMessageCopy(row,content){
    }
   }
  }
- if(!user){bar.append(trigger);renderIcons(trigger);const stamp=Number(row.dataset.createdAt);if(stamp>0){const time=node("time","message-time",new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",hour:"2-digit",minute:"2-digit",hour12:false}).format(stamp));time.dateTime=new Date(stamp).toISOString();time.title=new Date(stamp).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});bar.append(time)}bar.append(panel)}
+ if(!user){bar.append(trigger);renderIcons(trigger);appendMessageTime(bar,row);bar.append(panel)}
  const translated=row.querySelector(":scope > .message-translation");
  if(translated)row.append(bar,translated);else row.append(bar);
 }
@@ -4002,6 +4011,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
  row.dataset.usage=typeof usage==="string"?usage:usage?JSON.stringify(usage):(row.dataset.usage||"");
  bubble.classList.remove("chat-image-task");
  if(role==="user")row.dataset.sourceText=String(content||"");
+ if(!stablePersonalFrame)delete bubble.dataset.imageModel;
  if(!stablePersonalFrame&&(role!=="assistant"||!assistantTextState.has(bubble)))bubble.textContent=String(content||"");
  if(role==="assistant"){
   if(!existingRow)row.append(makeAssistantPortrait(),bubble);
@@ -4037,7 +4047,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
    row.dataset.incomplete=incomplete?"1":"0";
   }
   if(Array.isArray(replyImages)&&replyImages.length){for(const src of replyImages)appendReplyImage(bubble,src);if(bubble.querySelector("img.chat-generated-image"))showImageModel(bubble,model)}
-  else if(!existingRow&&messageId&&!pending&&!picture&&!localDone&&!videoPending&&!videoDone&&!paidVideo)void restoreReplyImages(bubble,messageId);
+  else if(!existingRow&&messageId&&!pending&&!picture&&!localDone&&!videoPending&&!videoDone&&!paidVideo)void restoreReplyImages(bubble,messageId,false,model).then(restored=>{if(restored&&row.isConnected)appendMessageCopy(row,content)});
   markImageMessage(row,row.dataset.messageKind==="image"&&!row.dataset.mediaFormat||!!bubble.querySelector(".chat-image-prompt")||!!replyImages?.length);
   if(!pending&&!videoPending&&!videoDone&&!paidVideo&&!picture&&!localDone){
    appendMessageCopy(row,content);
