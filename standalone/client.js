@@ -3894,10 +3894,17 @@ function markImageMessage(row,active){
  if(active&&!tag){tag=node("span","image-message-tag","作图");row.append(tag)}
  else if(!active&&tag)tag.remove();
 }
+function syncReplyNote(row,show){
+ row.querySelector(":scope > .message-reply-note")?.remove();
+ if(!show)return;
+ const text=document.querySelector(".composer-note")?.textContent.trim();
+ if(text)row.append(node("small","message-reply-note",text));
+}
 function appendMessage(role,content,model,existingRow=null,incomplete=false,messageId=null,saved=false,feedback=0,usage=null,createdAt=null,replyImages=[],mount=$("messageList")){
  const row=existingRow||node("div","message "+role),bubble=existingRow?.querySelector(".bubble")||node("div","bubble");
  const stablePersonalFrame=existingRow&&role==="assistant"&&bubble.querySelector(":scope > .personal-image-result");
  if(existingRow){
+  syncReplyNote(row,false);
   row.querySelector(":scope > .message-copy-bar")?.remove();
   row.querySelector(":scope > .message-translation")?.remove();
   messageTranslations.delete(row);
@@ -3949,7 +3956,10 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   if(Array.isArray(replyImages)&&replyImages.length){for(const src of replyImages)appendReplyImage(bubble,src)}
   else if(!existingRow&&messageId&&!pending&&!picture&&!localDone&&!videoPending&&!videoDone&&!paidVideo)void restoreReplyImages(bubble,messageId);
   markImageMessage(row,row.dataset.messageKind==="image"&&!row.dataset.mediaFormat||!!bubble.querySelector(".chat-image-prompt")||!!replyImages?.length);
-   if(!pending&&!videoPending&&!videoDone&&!paidVideo&&!picture&&!localDone)appendMessageCopy(row,content);
+  if(!pending&&!videoPending&&!videoDone&&!paidVideo&&!picture&&!localDone){
+   appendMessageCopy(row,content);
+   syncReplyNote(row,Boolean(messageId&&!incomplete&&!row.dataset.messageKind&&String(content||"").trim()));
+  }
  }else{
   const lines=String(content||"").split(/\n(?=\[文件：)/);
    bubble.replaceChildren();
@@ -6085,7 +6095,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const loading=retryContext?.loading||appendMessage("assistant","");
  loading.dataset.automaticTurn=automaticTurn?"1":"0";
  if(isImageMessage){loading.dataset.messageKind=submittedMode==="video"?"video":"image";markImageMessage(loading,true)}
- if(retryContext){loading.querySelector(":scope > .message-copy-bar")?.remove();assistantTextState.delete(loading.querySelector(".bubble"));}
+ if(retryContext){syncReplyNote(loading,false);loading.querySelector(":scope > .message-copy-bar")?.remove();assistantTextState.delete(loading.querySelector(".bubble"));}
  let workRun=null,workTurn=false;
  setPortraitState(loading,isImageMessage?"creating":"thinking");
  let receivedStreamingText=false,streamedContent="";
