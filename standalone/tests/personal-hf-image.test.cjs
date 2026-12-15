@@ -130,7 +130,7 @@ test('bound Hugging Face is used only by an explicit personal reply action',()=>
  assert.match(c,/function drawFromReply[\s\S]{0,550}messageDraft\(text,true,"image",null,true\)/);
  assert.match(w,/customHfImage&&\(body\.hfReplyDraw!==true\|\|resourceMode!=="personal"/);
  assert.doesNotMatch(c,/立即作图/);
- assert.ok(c.includes("hfRatio.dataset.owner=owner;drawControls.prepend(hfRatio)"));
+ assert.ok(c.includes('hfRatio.dataset.owner=owner;$("personalDrawSettingsInputs").append(hfRatio)'));
  assert.ok(c.includes("hfRatio.after(hfStyle)"));
 });
 test('reply button routes one turn, ordinary chat never opts in, and camera presets are optional',()=>{

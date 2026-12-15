@@ -113,7 +113,18 @@
        <button type="button" data-chat-mode="free" aria-pressed="false"><span>自由模式</span><span class="composer-mode-mark"></span></button>
        <button type="button" data-chat-mode="personal" aria-pressed="false"><span>个人模式</span><span class="composer-mode-mark"></span></button>
       </div>
-      <div id="composerPersonalDrawControls" class="composer-personal-draw-controls" hidden></div>
+      <div id="composerPersonalDrawControls" class="composer-personal-draw-controls" hidden>
+       <button type="button" id="personalDrawSettingsToggle" class="composer-model-switch" aria-controls="personalDrawSettingsPanel" aria-expanded="false" aria-label="图片设置"><span id="personalDrawSettingsLabel">3:4</span><span class="model-switch-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
+       <div id="personalDrawSettingsPanel" class="composer-mode-menu personal-draw-settings-panel" role="group" aria-label="图片设置" hidden>
+        <div class="personal-draw-settings-tabs">
+         <button type="button" data-draw-setting="model" aria-pressed="false"><span>作图模型</span><strong></strong></button>
+         <button type="button" data-draw-setting="ratio" aria-pressed="false"><span>作图比例</span><strong></strong></button>
+         <button type="button" data-draw-setting="style" aria-pressed="false"><span>作图风格</span><strong></strong></button>
+        </div>
+        <div id="personalDrawSettingsOptions" class="personal-draw-settings-options"></div>
+       </div>
+       <div id="personalDrawSettingsInputs" hidden></div>
+      </div>
      </div>
      <div class="composer-inner">
       <textarea id="prompt" rows="1" placeholder="向 AI 提问…" aria-label="输入消息"></textarea>

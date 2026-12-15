@@ -361,9 +361,17 @@ a{color:inherit}
 .composer-model-catalog .composer-model-symbol{flex:none}
 .composer-mode-trigger{flex:none;white-space:nowrap;font-size:0.75rem}
 .composer-model-line[hidden]{display:none}
-.composer-personal-draw-controls{display:flex;align-items:center;gap:.25rem;flex:none;margin-inline-start:auto;white-space:nowrap}
-.composer-personal-draw-controls[hidden]{display:none}.personal-draw-model-control{display:flex;align-items:center;gap:2px;min-width:0}.personal-draw-model-control>.ui-icon,.personal-draw-model-control>.ui-icon svg{width:14px;height:14px}.personal-draw-model-control select{font-size:.72rem;max-width:clamp(3.5rem,20vw,7rem);text-overflow:ellipsis}#composerPersonalHfRatio[hidden]{display:none}.provider-directory-actions .ui-icon{display:inline-flex;width:14px;height:14px;margin-inline-end:4px;vertical-align:middle}
-#composerPersonalHfRatio,#composerPersonalHfStyle{flex:none;font-size:.72rem;padding:0;width:auto;max-width:3.8rem}
+.composer-personal-draw-controls{display:flex;align-items:center;flex:none;margin-inline-start:auto;white-space:nowrap}
+.composer-personal-draw-controls[hidden],.personal-draw-settings-panel[hidden],.personal-draw-settings-tabs button[hidden],#personalDrawSettingsInputs[hidden]{display:none}
+#personalDrawSettingsToggle{padding-inline:4px;font-size:.72rem;gap:3px;white-space:nowrap}
+#personalDrawSettingsLabel{overflow:hidden;text-overflow:ellipsis;max-width:4.5rem}
+.personal-draw-settings-panel{inset:auto 0 calc(100% + 5px) auto;width:min(20rem,100%);min-width:0;max-height:min(15rem,34dvh);overflow:auto;overscroll-behavior:contain;box-sizing:border-box}
+.personal-draw-settings-tabs{display:flex;gap:2px}
+.personal-draw-settings-tabs button{flex:1 1 0;min-width:0;display:grid;justify-content:stretch;gap:2px;padding:6px;text-align:center;font-size:.71rem}
+.personal-draw-settings-tabs strong{overflow:hidden;text-overflow:ellipsis;font-size:.68rem;color:var(--appearance-purple,#7460b7)}
+.personal-draw-settings-panel button[aria-pressed="true"]{background:var(--appearance-soft,#edf3f8)}
+.personal-draw-settings-options button{white-space:normal;overflow-wrap:anywhere;min-height:38px;padding:5px 8px}
+.provider-directory-actions .ui-icon{display:inline-flex;width:14px;height:14px;margin-inline-end:4px;vertical-align:middle}
 .composer-model-switch{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:23px;padding:0 3px 0 0;border:0;background:transparent;border-radius:7px;color:var(--appearance-purple,#7460b7);cursor:pointer;text-align:left}.composer-model-symbol{display:grid;place-items:center;width:22px;height:22px;border:0;background:transparent;border-radius:5px}.composer-model-switch .model-switch-chevron{color:var(--appearance-muted,#81909b);width:12px;height:12px}.composer-model-switch .model-switch-chevron svg{width:12px;height:12px}
 .composer-model-switch .ui-icon,.composer-model-switch .ui-icon svg{display:block;width:16px;height:16px}
 .composer-model-switch:hover,.composer-model-switch:focus-visible{background:var(--appearance-soft,#f3f5f8)}

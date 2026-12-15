@@ -4535,6 +4535,65 @@ function renderQuickModels(){
  }
  header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="free"?"all":S.provider&&S.model?"current":"all");
 }
+const personalDrawSettingFields={model:"composerPersonalDrawModel",ratio:"composerPersonalHfRatio",style:"composerPersonalHfStyle"};
+function personalDrawSettingsLabel(ratio,style){
+ return ratio&&!ratio.hidden&&ratio.value?ratio.value:style?.selectedOptions[0]?.textContent.trim()||"原风格";
+}
+function syncPersonalDrawMenu(){
+ const controls=$("composerPersonalDrawControls"),panel=$("personalDrawSettingsPanel");
+ if(controls.hidden){closePersonalDrawSettings();return}
+ const label=personalDrawSettingsLabel($("composerPersonalHfRatio"),$("composerPersonalHfStyle"));
+ $("personalDrawSettingsLabel").textContent=label;
+ $("personalDrawSettingsToggle").setAttribute("aria-label","图片设置，当前："+label);
+ for(const button of panel.querySelectorAll("[data-draw-setting]")){
+  const select=$(personalDrawSettingFields[button.dataset.drawSetting]);
+  const allowed=!!select&&!select.hidden;
+  button.hidden=!allowed;
+  button.setAttribute("aria-pressed",String(allowed&&panel.dataset.setting===button.dataset.drawSetting));
+  button.querySelector("strong").textContent=select?.selectedOptions[0]?.textContent.trim()||"未选";
+  if(!allowed&&panel.dataset.setting===button.dataset.drawSetting)delete panel.dataset.setting;
+ }
+ if(!panel.hidden)renderPersonalDrawOptions();
+}
+function renderPersonalDrawOptions(){
+ const panel=$("personalDrawSettingsPanel"),options=$("personalDrawSettingsOptions");
+ const select=$(personalDrawSettingFields[panel.dataset.setting]);
+ options.replaceChildren();
+ if(!select||select.hidden)return;
+ for(const item of select.options){
+  if(item.disabled)continue;
+  const button=node("button","",item.textContent);
+  button.type="button";button.dataset.value=item.value;
+  button.setAttribute("aria-pressed",String(item.value===select.value));
+  if(item.value===select.value){const check=node("span","","✓");check.setAttribute("aria-hidden","true");button.append(check)}
+  button.addEventListener("click",()=>{
+   select.value=item.value;select.dispatchEvent(new Event("change",{bubbles:true}));syncPersonalDrawMenu();
+   if(!panel.hidden)Array.from(options.children).find(b=>b.dataset.value===item.value)?.focus({preventScroll:true});
+  });
+  options.append(button);
+ }
+}
+function closePersonalDrawSettings(returnFocus=false){
+ const panel=$("personalDrawSettingsPanel"),toggle=$("personalDrawSettingsToggle");
+ if(!panel||panel.hidden)return;
+ panel.hidden=true;delete panel.dataset.setting;$("personalDrawSettingsOptions").replaceChildren();toggle.setAttribute("aria-expanded","false");
+ if(returnFocus)toggle.focus({preventScroll:true});
+}
+function wirePersonalDrawSettings(){
+ const controls=$("composerPersonalDrawControls"),panel=$("personalDrawSettingsPanel"),toggle=$("personalDrawSettingsToggle");
+ toggle.addEventListener("click",()=>{
+  if(!panel.hidden){closePersonalDrawSettings();return}
+  closeQuickModels();panel.hidden=false;toggle.setAttribute("aria-expanded","true");syncPersonalDrawMenu();
+ });
+ panel.addEventListener("click",event=>{
+  const tab=event.target.closest("[data-draw-setting]");if(!tab)return;
+  const setting=tab.dataset.drawSetting;
+  if(panel.dataset.setting===setting)delete panel.dataset.setting;else panel.dataset.setting=setting;
+  syncPersonalDrawMenu();
+ });
+ document.addEventListener("pointerdown",event=>{if(!controls.contains(event.target))closePersonalDrawSettings()});
+ controls.addEventListener("keydown",event=>{if(event.key==="Escape"&&!panel.hidden){event.preventDefault();event.stopPropagation();closePersonalDrawSettings(true)}});
+}
 function updateComposerModel(){
  syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel"),drawControls=$("composerPersonalDrawControls");
@@ -4565,14 +4624,12 @@ function updateComposerModel(){
  const drawOwner=S.user?.id||"",drawAccounts=selectedChatMode==="personal"&&drawOwner?personalDrawAccounts():[];
  const showDrawControls=!line.hidden&&drawAccounts.length>0;
  let drawPicker=$("composerPersonalDrawModel");
- if(drawPicker&&drawPicker.dataset.owner!==drawOwner){drawPicker.parentElement.remove();drawPicker=null}
+ if(drawPicker&&drawPicker.dataset.owner!==drawOwner){drawPicker.remove();drawPicker=null}
  if(showDrawControls&&!drawPicker){
-  const control=node("label","personal-draw-model-control"),icon=iconSlot("image");
-  icon.setAttribute("aria-hidden","true");
   drawPicker=node("select","composer-model-switch");drawPicker.id="composerPersonalDrawModel";drawPicker.dataset.owner=drawOwner;
   drawPicker.setAttribute("aria-label","个人作图模型");
   drawPicker.addEventListener("change",()=>{if(S.user?.id===drawOwner&&personalDrawAccounts().some(([id])=>id===drawPicker.value)){writeModelPref("aigzt:personal-draw-model:"+drawOwner,drawPicker.value);updateComposerModel()}});
-  control.append(icon,drawPicker);drawControls.prepend(control);renderIcons(control);
+  $("personalDrawSettingsInputs").append(drawPicker);
  }
  const chosenDraw=personalReplyDrawProvider(selectedChatMode,true);
  if(drawPicker&&showDrawControls){
@@ -4581,7 +4638,7 @@ function updateComposerModel(){
    const placeholder=node("option","","选作图模型");placeholder.value="";placeholder.disabled=true;
    drawPicker.replaceChildren(placeholder,...drawAccounts.map(([id,item])=>{
     const label=item.personalHfImage?"Z-Image Turbo":CF_IMAGE_TIERS[item.model].label;
-    const opt=node("option","",drawAccounts.filter(([,x])=>x.model===item.model).length>1?label+" · "+(item.name||id.slice(-6)):label);opt.value=id;return opt;
+    const opt=node("option","",drawAccounts.filter(([,x])=>x.model===item.model).length>1?label+" · "+(item.name?item.name+" ":"")+"账号 "+(drawAccounts.filter(([,x])=>x.model===item.model).findIndex(([key])=>key===id)+1):label);opt.value=id;return opt;
    }));
    drawPicker.dataset.signature=signature;
   }
@@ -4597,7 +4654,7 @@ function updateComposerModel(){
    const stored=readModelPref("aigzt:hf-reply-draw-ratio:"+owner);
    hfRatio.value=PERSONAL_HF_IMAGE_RATIOS.includes(stored)?stored:"3:4";
    hfRatio.addEventListener("change",()=>{if(S.user?.id===owner&&PERSONAL_HF_IMAGE_RATIOS.includes(hfRatio.value))writeModelPref("aigzt:hf-reply-draw-ratio:"+owner,hfRatio.value)});
-   hfRatio.dataset.owner=owner;drawControls.prepend(hfRatio);
+   hfRatio.dataset.owner=owner;$("personalDrawSettingsInputs").append(hfRatio);
   }
   if(!hfStyle){
    hfStyle=node("select","composer-model-switch");hfStyle.id="composerPersonalHfStyle";hfStyle.title="回复作图摄影风格";hfStyle.setAttribute("aria-label","回复作图摄影风格");
@@ -4613,9 +4670,9 @@ function updateComposerModel(){
    hfStyle.addEventListener("change",()=>{if(S.user?.id===owner)writeModelPref(pref,hfStyle.value)});
    hfRatio.after(hfStyle);
   }
-  if(drawPicker)drawControls.prepend(drawPicker.parentElement);
   hfRatio.hidden=!!chosenDraw&&!S.savedProviders[chosenDraw]?.personalHfImage;
- }else{hfRatio?.remove();hfStyle?.remove();drawPicker?.parentElement.remove()}
+ }else{hfRatio?.remove();hfStyle?.remove();drawPicker?.remove()}
+ syncPersonalDrawMenu();
  $("composerCurrentMode").textContent=composerDisplayMode();
  switcher.setAttribute("aria-label","切换模式");switcher.title="切换模式";
  if(line.hidden||name.hidden)closeQuickModels();else renderQuickModels();
@@ -7865,7 +7922,7 @@ function wire(){
  $("moreModels").addEventListener("click",()=>{S.modelPage++;renderModels()});
  $("createButton").addEventListener("click",()=>void generateMedia());
  $("drawCancel").addEventListener("click",stopDrawBatch);
- drawPrefs();wireImageViewer();
+ drawPrefs();wireImageViewer();wirePersonalDrawSettings();
  // Closing the page must not cancel a task or delete images; cancellation is explicit via drawCancel.
  $("modelDialog").addEventListener("close",()=>{if(!$("modelDialog").open){closeProviderAuthorization();homeBrandBinding=null}});
  if(VOICE_CHAT_ENABLED)voiceWire();
