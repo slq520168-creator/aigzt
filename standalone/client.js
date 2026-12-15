@@ -2159,7 +2159,7 @@ async function cacheReplyImages(owner,id,sources){
  const saved=await deviceMediaPut(owner+":"+id+":reply-images",blobs);
  return saved&&blobs.length===sources.length;
 }
-async function restoreReplyImages(bubble,id,replace=false){
+async function restoreReplyImages(bubble,id,replace=false,model=""){
  const key=deviceMediaKey(id);if(!key)return false;
  let blobs=await deviceMediaGet(key+":reply-images");
  if(!Array.isArray(blobs)||!blobs.length){const legacy=await deviceMediaGet(key);blobs=legacy instanceof Blob&&legacy.type.startsWith("image/")?[legacy]:[]}
@@ -2169,6 +2169,7 @@ async function restoreReplyImages(bubble,id,replace=false){
  for(const blob of blobs){
   bubble.append(localImageElement(blob,"lazy"));
  }
+ if(model)showImageModel(bubble,model);
  return true;
 }
 async function visitDeviceMedia(owner,remove=false){
@@ -2251,26 +2252,44 @@ async function deviceMediaBlob(src){
  const blob=await res.blob();return /^(image\/|video\/)/.test(blob.type)?blob:null;
 }
 function localMediaNotice(bubble,kind){bubble.replaceChildren(node("span","video-job-hint",kind==="video"?"视频仅保留在原设备；不会自动重新生成":"图片仅保留在原设备；不会自动重新生成"))}
-function renderDeviceMedia(bubble,blob,kind){
+function imageModelShortName(model){
+ const name=typeof model==="string"?model.trim().split("/").at(-1):"";
+ return name&&name.length<=100&&!/[\r\n]/.test(name)&&!["免费作图","自动作图","贴纸","GIF动图","ComfyUI · Replicate","free:auto","auto"].includes(name)?name:"";
+}
+const DEVICE_IMAGE_MODEL_PREFIX="aigzt-model:";
+function imageBlobWithModel(blob,model){
+ const name=imageModelShortName(model);
+ return blob instanceof Blob&&blob.type.startsWith("image/")&&name&&typeof File==="function"?new File([blob],DEVICE_IMAGE_MODEL_PREFIX+name,{type:blob.type}):blob;
+}
+function cachedImageModel(blob){
+ return blob?.name?.startsWith(DEVICE_IMAGE_MODEL_PREFIX)?imageModelShortName(blob.name.slice(DEVICE_IMAGE_MODEL_PREFIX.length)):"";
+}
+function showImageModel(bubble,model){
+ bubble.querySelector(":scope > .image-model-caption")?.remove();
+ const name=imageModelShortName(model);
+ if(name)bubble.append(node("small","image-model-caption",name));
+}
+function renderDeviceMedia(bubble,blob,kind,model=""){
  if(kind==="video"){
   const url=URL.createObjectURL(blob);
   const video=node("video","chat-generated-video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src=url;
   const link=node("a","chat-video-save","下载");link.href=url;link.download="aigzt-video.mp4";bubble.replaceChildren(video,link);
  }else{
   bubble.replaceChildren(localImageElement(blob));
+  showImageModel(bubble,cachedImageModel(blob)||model);
   const row=bubble.closest(".message");if(row)appendMessageCopy(row,"");
  }
 }
-async function restoreDeviceMedia(bubble,id,kind,legacyUrl="",legacyJobId=""){
+async function restoreDeviceMedia(bubble,id,kind,legacyUrl="",legacyJobId="",model=""){
  const key=deviceMediaKey(id);localMediaNotice(bubble,kind);
  let blob=await deviceMediaGet(key);
  if(!(blob instanceof Blob)&&kind==="image"&&legacyJobId&&legacyJobId!==id){
   const legacyKey=deviceMediaKey(legacyJobId);blob=await deviceMediaGet(legacyKey);
   if(blob instanceof Blob&&blob.size&&key)await deviceMediaPut(key,blob);
  }
- if(!(blob instanceof Blob)&&kind==="image"&&await restoreReplyImages(bubble,id,true))return true;
+ if(!(blob instanceof Blob)&&kind==="image"&&await restoreReplyImages(bubble,id,true,model))return true;
  if(!(blob instanceof Blob)&&legacyUrl){try{blob=await deviceMediaBlob(legacyUrl);if(blob)await deviceMediaPut(key,blob)}catch{}}
- if(blob instanceof Blob&&bubble.isConnected&&deviceMediaKey(id)===key){renderDeviceMedia(bubble,blob,kind);return true}return false;
+ if(blob instanceof Blob&&bubble.isConnected&&deviceMediaKey(id)===key){renderDeviceMedia(bubble,blob,kind,model);return true}return false;
 }
 
 function showImageStopped(bubble,detail="已停止作图"){
@@ -2330,7 +2349,7 @@ async function pollImageJob(bubble,id,manual){
   const source=r.video||r.image,kind=r.video?"video":"image";
   const autoMedia=autoMediaJobModel(bubble.closest(".message")?.dataset.usedModel);
   if(r.done&&!r.failed&&source){
-   try{blob=await deviceMediaBlob(source);cached=blob instanceof Blob&&blob.size>0&&blob.type.startsWith(kind+"/")&&await deviceMediaPut(key,blob)}catch{cached=false}
+   try{blob=imageBlobWithModel(await deviceMediaBlob(source),r.model);cached=blob instanceof Blob&&blob.size>0&&blob.type.startsWith(kind+"/")&&await deviceMediaPut(key,blob)}catch{cached=false}
   }
   if(!bubble.isConnected||bubble.dataset.imageTask!==id||S.user?.id!==owner)return;
   if(Number.isFinite(r.startedAt)&&r.startedAt>0)bubble.dataset.imageStart=String(r.startedAt);
@@ -2362,6 +2381,7 @@ async function pollImageJob(bubble,id,manual){
     const follow=chatImageNearBottom(bubble);
     delete bubble.dataset.imageFinalizing;
     bubble.classList.remove("chat-image-task");bubble.replaceChildren(img);
+    showImageModel(bubble,r.model);
     const row=bubble.closest(".message");
     if(row){row.dataset.messageKind="image";appendMessageCopy(row,"")}
     if(!cached)mediaCacheWarning(bubble);
@@ -3992,7 +4012,7 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
    row.dataset.usedModel=typeof model==="string"?model:"";
    row.dataset.incomplete=incomplete?"1":"0";
    for(const src of replyImages.slice(1))appendReplyImage(bubble,src);
-   markImageMessage(row,true);appendMessageCopy(row,content);return row;
+   markImageMessage(row,false);if(bubble.querySelector("img.chat-generated-image"))showImageModel(bubble,model);appendMessageCopy(row,content);return row;
   }
   if(model==="GIF动图")row.dataset.mediaFormat="gif";else if(model==="贴纸")row.dataset.mediaFormat="sticker";
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
@@ -4009,14 +4029,14 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   if(videoDone){row.dataset.messageKind="video";void restoreDeviceMedia(bubble,messageId||videoDone[1],"video","/api/video/media/"+videoDone[1]);}
   if(!pending&&!picture&&!videoPending&&!videoDone&&!paidVideo&&/^(?:视频、GIF 和贴纸生成已下线|图生图已下线(?:，仍可识别图片)?|(?:图生图|贴纸生成|视频生成|生成服务)已下线(?:，原有记录保留)?)$/.test(String(content||"").trim())){row.remove();return row}
   const localDone=/^(图片已生成[（(]|图生图已生成[（(]|视频已生成[（(])/.test(String(content||""));
-  if(localDone){const kind=String(content).startsWith("视频")?"video":"image";row.dataset.messageKind=kind;void restoreDeviceMedia(bubble,messageId,kind)}
+  if(localDone){const kind=String(content).startsWith("视频")?"video":"image";row.dataset.messageKind=kind;void restoreDeviceMedia(bubble,messageId,kind,"","",kind==="image"?model:"")}
   if(!pending&&!picture&&!videoPending&&!videoDone&&!paidVideo&&!localDone&&String(content||"").trim()){
    updateAssistantText(bubble,content,true);
    // Keep the answer clean; all actions are in the compact toolbar.
    row.dataset.usedModel=typeof model==="string"?model:"";
    row.dataset.incomplete=incomplete?"1":"0";
   }
-  if(Array.isArray(replyImages)&&replyImages.length){for(const src of replyImages)appendReplyImage(bubble,src)}
+  if(Array.isArray(replyImages)&&replyImages.length){for(const src of replyImages)appendReplyImage(bubble,src);if(bubble.querySelector("img.chat-generated-image"))showImageModel(bubble,model)}
   else if(!existingRow&&messageId&&!pending&&!picture&&!localDone&&!videoPending&&!videoDone&&!paidVideo)void restoreReplyImages(bubble,messageId);
   markImageMessage(row,row.dataset.messageKind==="image"&&!row.dataset.mediaFormat||!!bubble.querySelector(".chat-image-prompt")||!!replyImages?.length);
   if(!pending&&!videoPending&&!videoDone&&!paidVideo&&!picture&&!localDone){
@@ -6359,7 +6379,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    // Keep the selected preference; the actual reply model is recorded below.
    if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;if(result.userMessageBody){delete sentRow._longInputText;appendMessage("user",result.userMessageBody,null,sentRow,false,result.userMessageId)}appendMessageCopy(sentRow,result.userMessageBody||displayBody)}
    appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);
-     if(!stopPersonalImageWait&&result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId);
+     if(!stopPersonalImageWait&&result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId,false,result.usedModel);
      if(result.images?.length){void cacheReplyImages(mediaOwner,result.assistantMessageId,result.images).catch(()=>false).then(saved=>{if(!saved&&loading.isConnected&&S.user?.id===mediaOwner&&loading.dataset.messageId===result.assistantMessageId)mediaCacheWarning(loading.querySelector(".bubble"))})}
     if(submittedMode==="text"&&!workTurn)setPortraitState(loading,"finished");
   }
@@ -7398,9 +7418,9 @@ function paintDrawStopwatch(batch,tiles){
   tile.clock.textContent=drawElapsedText((tile.finishedAt||now)-tile.startedAt);
  }
 }
-async function drawResult(tile,url){
+async function drawResult(tile,url,model=""){
  let cached=true;
- if(tile.cacheKey){requestDeviceMediaPersistence();try{cached=await deviceMediaPut(tile.cacheKey,await deviceMediaBlob(url))}catch{cached=false}}
+ if(tile.cacheKey){requestDeviceMediaPersistence();try{cached=await deviceMediaPut(tile.cacheKey,imageBlobWithModel(await deviceMediaBlob(url),model))}catch{cached=false}}
  const img=node("img");img.alt="生成图片";img.loading="eager";img.className="draw-image-reveal";
  const ok=await new Promise(resolve=>{img.onload=()=>resolve(true);img.onerror=()=>resolve(false);img.src=url});
  if(!ok||!tile.picture.isConnected){showDrawRetry(tile,"图片暂时未能加载，可重新尝试");return false}
@@ -7419,7 +7439,9 @@ async function drawResult(tile,url){
  duck.href="https://duck.ai/";duck.target="_blank";duck.rel="noopener noreferrer";
  duck.title="先下载这张图片，再到 Duck.ai 上传原图继续编辑";
  actions.append(revise,duck);tile.tile.append(actions);
- tile.caption.textContent=cached?"保留在本机 · 网站不保存":"本机缓存失败，请下载图片";
+ tile.caption.textContent=imageModelShortName(model);
+ tile.caption.hidden=!tile.caption.textContent;
+ if(!cached)mediaCacheWarning(tile.picture);
  return true;
 }
 function drawSleep(ms,signal){
@@ -7433,7 +7455,7 @@ function drawSleep(ms,signal){
 }
 function showDrawRetry(tile,reason){
  tile.picture.replaceChildren(node("span","draw-stopped","暂未出图"));
- tile.caption.textContent=String(reason||"免费来源暂未返回图片");
+ tile.caption.hidden=false;tile.caption.textContent=String(reason||"免费来源暂未返回图片");
  if(tile.tile.querySelector(".draw-retry"))return;
  const b=node("button","outline draw-retry","重新尝试");b.type="button";
  b.addEventListener("click",()=>{if(S.drawBatch)return;void retryDrawTile(tile)});tile.tile.append(b);
@@ -7447,7 +7469,7 @@ async function drawTrackJob(id,tile,batch){
    if(batch.cancelled)return false;
    if(r.done){
     if(r.failed){tile.jobId=null;tile.submitPayload=null;showDrawRetry(tile,r.error||"免费来源暂未返回图片");return false}
-    if(typeof r.image==="string")return await drawResult(tile,r.image);
+    if(typeof r.image==="string")return await drawResult(tile,r.image,r.model);
     showDrawRetry(tile,"作图服务未返回图片");return false;
    }
    tile.caption.textContent="正在生成";
@@ -7567,7 +7589,7 @@ function setCreationMode(){
 function openCreate(){
  if(!S.user){show("authDialog");return}
  setCreationMode("image");show("createDialog");closeMenu();
- if(!$("drawResults").children.length&&!S.drawBatch){const owner=S.user.id;void (async()=>{let record;try{record=JSON.parse(localStorage.getItem(deviceMediaKey("draw-latest"))||"null")}catch{};if(!record||![1,2,4].includes(record.count))return;for(let i=0;i<record.count;i++){const blob=await deviceMediaGet(owner+":draw:"+record.id+":"+i);if(!blob||S.user?.id!==owner||S.drawBatch||S.createMode!=="image")continue;const tile=drawTile(i+1,"本机图片",record.shape);await drawResult(tile,URL.createObjectURL(blob))}})().catch(()=>{})}
+ if(!$("drawResults").children.length&&!S.drawBatch){const owner=S.user.id;void (async()=>{let record;try{record=JSON.parse(localStorage.getItem(deviceMediaKey("draw-latest"))||"null")}catch{};if(!record||![1,2,4].includes(record.count))return;for(let i=0;i<record.count;i++){const blob=await deviceMediaGet(owner+":draw:"+record.id+":"+i);if(!blob||S.user?.id!==owner||S.drawBatch||S.createMode!=="image")continue;const tile=drawTile(i+1,"本机图片",record.shape);await drawResult(tile,URL.createObjectURL(blob),cachedImageModel(blob))}})().catch(()=>{})}
 }
 async function generateMedia(){if(!S.user){show("authDialog");return}await runFreeDraw()}
 const oauthBase64=(b)=>btoa(Array.from(b,x=>String.fromCharCode(x)).join("")).replace(/\+/g,"-").replace(/\//g,"_").replace(/=/g,"");

@@ -548,6 +548,8 @@ a{color:inherit}
 .draw-photo[data-shape="landscape"]{aspect-ratio:4/3}
 .draw-photo[data-shape="landscape169"]{aspect-ratio:16/9}
 .draw-caption{display:block;padding:8px 10px;color:var(--appearance-muted,#708086);font-size:0.75rem;overflow-wrap:anywhere}
+.draw-caption[hidden]{display:none}
+.image-model-caption{display:block;margin-top:4px;color:var(--appearance-muted,#708086);font-size:0.75rem;line-height:1.25;overflow-wrap:anywhere}
 .draw-tile-actions{display:flex;gap:12px;padding:6px 10px 10px;flex-wrap:wrap;align-items:center}
 .draw-tile-actions a,.draw-tile-actions button{min-height:30px;display:inline-flex;align-items:center}
 .image-viewer:not([open]){display:none}
