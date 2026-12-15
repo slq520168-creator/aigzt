@@ -93,3 +93,10 @@ test('both pools reuse the existing usage bar classes and unknown quota has no p
  assert.match(client,/showZeroGpuQuota\(website,state\.site\)/);
  assert.match(client,/showZeroGpuQuota\(group,account\)/);
 });
+
+test('a failed personal generation refreshes its own quota and leaves the website quota alone',()=>{
+ assert.match(client,/personalHfImage&&submittedPayload\?\.hfReplyDraw[\s\S]{0,390}HF_IMAGE_RUN[\s\S]{0,270}loadZeroGpuQuota\(requestProvider\)/);
+ assert.match(worker,/if\(customModelId\(refresh\)\)return response\(await personalZeroGpuQuota\(env,user,refresh\)\)/);
+ assert.match(client,/if\(Object\.hasOwn\(data,"site"\)\)state\.site=data\.site/);
+ assert.match(client,/account\.stale\?"上次记录 · ":"查询时间 · "/);
+});

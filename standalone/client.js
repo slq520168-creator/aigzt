@@ -1606,7 +1606,7 @@ function showZeroGpuQuota(root,account){
   const detail=node("div","usage-mode-foot");
   detail.append(node("span","","恢复（北京时间）： "+zeroGpuDate(q.resetsAt)),node("span","","超额付费： "+gpuQuotaSeconds(q.overquotaUsed)));
   root.append(foot,detail);
-  if(account.stale)root.append(node("small","usage-quota-unknown","上次记录 · "+zeroGpuDate(q.checkedAt)));
+  root.append(node("small","usage-quota-unknown",(account.stale?"上次记录 · ":"查询时间 · ")+zeroGpuDate(q.checkedAt)));
  }
 }
 function renderZeroGpuQuota(state){
@@ -1640,16 +1640,16 @@ async function loadZeroGpuQuota(refreshProvider="",reload=false){
   if(S.user?.id!==owner||zeroGpuView!==state)return;
   return loadZeroGpuQuota(refreshProvider);
  }
- if(!refreshProvider&&!reload&&state.at>Date.now()-30000&&![state.site,...state.accounts||[]].some(a=>a?.quota?.checkedAt<a?.quota?.resetsAt&&a.quota.resetsAt<=Date.now())){renderZeroGpuQuota(state);return}
+ if(!refreshProvider&&!reload&&state.site&&state.at>Date.now()-30000&&![state.site,...state.accounts||[]].some(a=>a?.quota?.checkedAt<a?.quota?.resetsAt&&a.quota.resetsAt<=Date.now())){renderZeroGpuQuota(state);return}
  const suffix=refreshProvider?"?refresh="+encodeURIComponent(refreshProvider):"";
  state.flight=(async()=>{
   try{
    const data=await api("/api/usage/zero-gpu"+suffix,undefined,18000);
    if(S.user?.id!==owner||zeroGpuView!==state)return;
-   state.accounts=data.accounts;state.site=data.site;state.error=false;
+   state.accounts=data.accounts;if(Object.hasOwn(data,"site"))state.site=data.site;state.error=false;
   }catch{
    state.accounts=state.accounts?.map(a=>({...a,status:"unavailable",stale:!!a.quota}))||null;
-   state.site={...state.site,status:"unavailable",stale:!!state.site?.quota};
+   if(!/^custom-[a-f0-9]{28}$/.test(refreshProvider))state.site={...state.site,status:"unavailable",stale:!!state.site?.quota};
    state.error=true;
   }finally{
    state.at=Date.now();state.flight=null;
@@ -6370,6 +6370,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   if(!applyChatReceipt(result))void fetchChats();
  }catch(e){
+   // A failed or unconfirmed run can still consume GPU time. Refresh the bound account, never resubmit generation.
+   if(personalHfImage&&submittedPayload?.hfReplyDraw&&S.user?.id===mediaOwner&&
+    ["HF_IMAGE_RUN","HF_IMAGE_QUOTA","HF_IMAGE_RATE","HF_IMAGE_SUBMIT","HF_IMAGE_UNCERTAIN","HF_IMAGE_FILE","HF_IMAGE_DOWNLOAD","HF_IMAGE_UPSTREAM","REQUEST_UNCERTAIN","REQUEST_PENDING"].includes(e?.code))void loadZeroGpuQuota(requestProvider);
    if(S.user?.id!==mediaOwner||!loading.isConnected)return;
    if(isImageMessage&&imageStopRequested){showImageStopped(loadingBubble,"已停止等待，服务器状态未确认");return}
    if(e?.code==="USER_STOPPED"){

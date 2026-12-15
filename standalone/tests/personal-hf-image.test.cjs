@@ -39,14 +39,14 @@ test('Hugging Face binding and replies select the personal lane',()=>{
  assert.match(c,/outputImages:!videoTurn&&\(personalCloudImage\|\|personalHfImage/);
  assert.match(w,/AUTO_IMAGE_STAGES_V11_NO_VEXA=Object.freeze\(\["zimage","krea","rio"\]\)/);
 });
-test('quota rejection stops on this provider without retry or fallback',async()=>{
+test('bare 429 is rate limiting, not proof of exhausted quota, and does not resubmit',async()=>{
  const calls=[];
  const api=load(async(url,opts)=>{
   calls.push([String(url),opts]);
   if(url==='https://huggingface.co/api/whoami-v2')return Response.json({type:'user',isPro:false,name:'fixture',orgs:[]});
   return new Response('limited',{status:429});
  });
- await assert.rejects(api.callPersonalHfImage({base_url:'https://slq520-aigzt-image.hf.space',protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'hf_testing_key_123456789','test',12000),{code:'HF_IMAGE_QUOTA'});
+ await assert.rejects(api.callPersonalHfImage({base_url:'https://slq520-aigzt-image.hf.space',protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'hf_testing_key_123456789','test',12000),{code:'HF_IMAGE_RATE'});
  assert.equal(calls.length,2);
 });
 test('binding accepts copied Bearer values and invisible clipboard edges, not interior corruption',async()=>{
@@ -184,4 +184,25 @@ test('a result download failure never schedules a second generation',async()=>{
  });
  await assert.rejects(api.callPersonalHfImage({base_url:src,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'fixture','test',12000),{code:'HF_IMAGE_DOWNLOAD'});
  assert.equal(submissions,1);
+});
+
+test('opaque Gradio errors and explicit ZeroGPU quota responses are distinguished without retrying',async()=>{
+ const base='https://slq520-aigzt-image.hf.space';
+ const row={base_url:base,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'};
+ for(const [stream,code] of [
+  ['event: error\r\ndata: null\r\n\r\n','HF_IMAGE_RUN'],
+  ['event: error\ndata: {"error":"You have exceeded your GPU quota"}\n\n','HF_IMAGE_QUOTA'],
+  ['event: complete\ndata: [null,42]\n\n','HF_IMAGE_RUN'],
+  ['event: heartbeat\ndata: null\n\n','HF_IMAGE_UNCERTAIN']
+ ]){
+  let calls=0;
+  const api=load(async(url)=>{
+   calls++;if(calls===1)return Response.json({type:'user',isPro:false});
+   if(calls===2)return Response.json({event_id:'1234567890123456'});
+   assert.equal(url,base+'/gradio_api/call/generate/1234567890123456');
+   return new Response(stream);
+  });
+  await assert.rejects(api.callPersonalHfImage(row,'fixture','test',12000),{code});
+  assert.equal(calls,3);
+ }
 });
