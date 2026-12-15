@@ -17,6 +17,20 @@ const clientMarker="/* BUILD_SPEECH_NORMALIZER */";
 if(values["client.js"].split(clientMarker).length!==2)throw Error("Missing speech normalizer marker");
 values["client.js"]=values["client.js"].replace(clientMarker,()=> "const normalizeMandarinSpeech=(()=>{"+speechNormalizer.replace(speechExport,"function normalizeMandarinSpeech(")+"\nreturn normalizeMandarinSpeech;})();");
 
+// These URLs are immutable in the browser. Tie both to the exact built JS and
+// CSS so a deployed UI fix never needs a hard refresh or a storage reset.
+const assetDecl=/const ASSET_VERSION="([A-Za-z0-9.-]+)";/;
+const baseAssetVersion=source.match(assetDecl)?.[1];
+if(!baseAssetVersion)throw Error("Missing static asset version");
+const assetFingerprint=createHash("sha256").update(values["client.js"]).update("\0").update(values["style.css"]).digest("hex").slice(0,16);
+const builtAssetsVersion=baseAssetVersion+"-"+assetFingerprint;
+for(const file of ["app.js","style.css"]){
+ const previous="/"+file+"?v="+baseAssetVersion;
+ if(values["index.html"].split(previous).length!==2)throw Error("Missing page asset version: "+file);
+ values["index.html"]=values["index.html"].replace(previous,"/"+file+"?v="+builtAssetsVersion);
+}
+source=source.replace(assetDecl,'const ASSET_VERSION="'+builtAssetsVersion+'";');
+
 const evidenceMarker="/* BUILD VIDEO EVIDENCE */";
 if(source.split(evidenceMarker).length!==2)throw Error("Missing video evidence marker");
 const evidenceSource=await readFile(resolve(here,"local-models/video-evidence.mjs"),"utf8");
