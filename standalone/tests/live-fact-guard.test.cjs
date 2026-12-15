@@ -28,3 +28,10 @@ test("the site Gemini text exception receives an authoritative clock without cha
  assert.match(c,/siteGeminiTurn&&!inputParts\.length/);
  assert.match(c,/body\.systemInstruction=\{parts:\[\{text:currentTimeContext\(\)\}\]\}/);
 });
+
+test("past editions and earlier public records remain ordinary history questions",()=>{
+ const {liveFactKind:kind}=compile();
+ const now=new Date("2026-12-15T08:00:00Z");
+ for(const q of ["柬埔寨往届有哪些动漫展？","2024金边漫展有哪些","去年的动漫展是谁主办的","柬埔寨以前办过哪些漫展","2026年10月金边漫展","回顾2019年新闻","Which anime conventions did Cambodia host in 2024?","Past anime conventions in Cambodia"])assert.equal(kind(q,false,now),null,q);
+ for(const q of ["2024和2027年柬埔寨动漫展","往届办过，那么明年排期和票价呢","去年办过的动漫展现在有官网吗","2026年12月31日柬埔寨漫展"])assert.equal(kind(q,false,now),"event",q);
+});
