@@ -1244,6 +1244,9 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 .free-tools-close{display:grid;place-items:center;flex:none;width:36px;height:2.25rem;min-height:2.25rem;border:0;background:transparent;color:var(--ink)}
 .free-tools-close svg{width:18px;height:18px}
 .free-tools-controls{display:flex;flex-direction:column;gap:.4375rem;margin-top:.25rem}
+.local-cache-row{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;margin-top:.375rem}
+.local-cache-row #localCacheStatus{color:var(--appearance-muted,#546975);font-size:.78rem}
+.local-cache-row button{display:inline-flex;align-items:center;gap:.3rem}
 .free-tools-search{display:flex!important;align-items:center;gap:.5rem;width:100%;height:auto;margin:0!important;padding:0 .625rem!important;border:1px solid var(--appearance-line,#e5e9ee);border-radius:9px;background:var(--appearance-soft,#f5f7f9);min-height:var(--aigzt-touch-size)}
 .free-tools-search .ui-icon{flex:none;width:15px;height:15px;color:var(--appearance-muted,#83919f)}
 .free-tools-search .ui-icon svg{width:15px;height:15px}

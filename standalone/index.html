@@ -62,6 +62,10 @@
      <div class="free-tools-controls">
       <label class="free-tools-search"><span class="ui-icon" data-icon="search" aria-hidden="true"></span><input id="freeToolsSearch" type="search" placeholder="搜索工具" aria-label="搜索免费工具" autocomplete="off"></label>
       <div id="freeToolFilters" class="free-tool-filters" aria-label="按功能筛选"></div>
+      <div id="localToolsControls" hidden aria-label="本机工具">
+       <div id="localToolsGroups" class="free-tool-filters" aria-label="本机工具分类"></div>
+       <div class="local-cache-row"><button type="button" id="localCacheView" class="free-filter"><span class="ui-icon" data-icon="layers" aria-hidden="true"></span>模型缓存</button><span id="localCacheStatus" role="status"></span><button type="button" id="localCacheClear" class="free-filter" hidden>清理模型缓存</button></div>
+      </div>
      </div>
     </div>
     <div class="free-tools-results"><div id="freeToolsList" class="free-tools-list"></div><p id="freeToolEmpty" class="free-tools-empty" hidden>没有匹配的工具</p></div>

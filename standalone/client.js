@@ -4842,7 +4842,12 @@ const EXTERNAL_FREE_TOOLS=[{"provider":"MiriCanvas","name":"MiriCanvas · 海报
 const FREE_TOOL_CATEGORIES=["全部","收藏","最近使用","本地","Perchance","P作图","P聊天","P修图","角色创建","P编程","P写作","聊天","免注册","免费API","翻译","搜索","编程","作图","图生图","视频","修图","写作","办公","智能体","营销","API/开发","试用/付费","综合","角色","互动","音频","识图","音乐","思维导图","目录"];
 const FREE_ACCESS_LABELS={free:"基础免费",daily:"限额免费",trial:"试用/评估",community:"社区共享",paid:"付费/待核",local:"本地运行",api:"免费API额度"};
 
-const NATIVE_FREE_TOOLS=[{id:"local-ocr",name:"本机中文图片取字",category:"本地",categories:["本地"],icon:"scan",path:"/tools/local/ocr",tool:"ocr"},{id:"local-mandarin",name:"本机普通话转文字",category:"本地",categories:["本地"],icon:"mic",path:"/tools/local/mandarin",tool:"translate"},{id:"local-upscale",name:"本机图片放大",category:"本地",categories:["本地"],icon:"image",path:"/tools/local/upscale",tool:"ocr"},{id:"local-chinese-search",name:"本机中文段落检索",category:"本地",categories:["本地"],icon:"search",path:"/tools/local/chinese-search",tool:"search"},{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
+const NATIVE_FREE_TOOLS=[
+ {id:"local-media",name:"本机视频与字幕",localGroup:"视频",localAlso:["音频","格式转换"],localKeywords:["音频","WAV","关键帧","SRT","VTT","音轨"],category:"本地",categories:["本地"],icon:"film",path:"/tools/local/media",tool:"local-media"},
+ {id:"local-image-edit",name:"本机图片批处理",localGroup:"图片",localAlso:["格式转换","隐私安全"],localKeywords:["压缩","格式转换","裁剪","元数据","EXIF","ComfyUI"],category:"本地",categories:["本地"],icon:"image",path:"/tools/local/image-edit",tool:"image-browser"},
+ {id:"local-pdf",name:"本机 PDF 合并与拆分",localGroup:"文档",localKeywords:["PDF","提取页面"],category:"本地",categories:["本地"],icon:"file-text",path:"/tools/local/pdf",tool:"pdf"},
+ {id:"local-text-diff",name:"本机文本对比",localGroup:"文档",localKeywords:["文本","差异","对照"],category:"本地",categories:["本地"],icon:"list-checks",path:"/tools/local/text-diff",tool:"text-diff"},
+ {id:"local-ocr",localGroup:"本地 AI",name:"本机中文图片取字",category:"本地",categories:["本地"],icon:"scan",path:"/tools/local/ocr",tool:"ocr"},{id:"local-mandarin",localGroup:"本地 AI",name:"本机普通话转文字",category:"本地",categories:["本地"],icon:"mic",path:"/tools/local/mandarin",tool:"translate"},{id:"local-upscale",localGroup:"本地 AI",name:"本机图片放大",category:"本地",categories:["本地"],icon:"image",path:"/tools/local/upscale",tool:"ocr"},{id:"local-chinese-search",localGroup:"本地 AI",name:"本机中文段落检索",category:"本地",categories:["本地"],icon:"search",path:"/tools/local/chinese-search",tool:"search"},{id:"ocr",name:"图片文字识别",category:"识图",categories:["识图","办公"],prompt:"提取图片中的全部文字，保留原文与顺序。",tool:"ocr"},{id:"search",name:"百科联网查询",category:"搜索",categories:["搜索"],prompt:"联网查询：",tool:"search"},{id:"translate",name:"多语种翻译",category:"翻译",categories:["翻译"],prompt:"翻译成中文：",tool:"translate"}];
 // Favorites are independent from recent activity, scoped to the signed-in account on this device.
 const FAVORITE_LIMIT=40;
 function favoriteScope(kind){return "aigzt:favorites:v1:"+kind+":"+String(S.user?.id||"guest")}
@@ -5147,9 +5152,39 @@ function refreshManagedFreeTools(){
  }).catch(()=>{managedToolLoadError=true;managedToolStaleAt=0;}).finally(()=>{managedToolFetch=null;if(S.freeToolsMode)renderFreeTools();});
  return managedToolFetch;
 }
+let localToolsGroup="全部",localCacheBusy=false;
+function syncLocalToolsControls(){
+ const host=$("localToolsControls");
+ if(!host)return;
+ host.hidden=S.freeToolsCategory!=="本地";
+ if(host.hidden)return;
+ const groups=$("localToolsGroups");
+ if(!groups.childElementCount){
+  for(const name of ["全部",...new Set(NATIVE_FREE_TOOLS.flatMap(t=>[t.localGroup,...(t.localAlso||[])]).filter(Boolean))]){
+   const button=node("button","free-filter",name);button.type="button";
+   button.dataset.group=name;button.addEventListener("click",()=>{localToolsGroup=name;renderFreeTools()});groups.append(button);
+  }
+  const showCache=$("localCacheView"),clearCache=$("localCacheClear"),status=$("localCacheStatus");
+  async function readCache(clear){
+   if(localCacheBusy)return;
+   localCacheBusy=true;showCache.disabled=clearCache.disabled=true;
+   try{
+    const mod=await import("/local-models/v3/model-cache.mjs");
+    if(clear)await mod.clearLocalModels();
+    const result=await mod.cacheOverview();
+    const size=result.bytes>=1048576?(result.bytes/1048576).toFixed(1)+" MB":Math.ceil(result.bytes/1024)+" KB";
+    status.textContent=result.entries?size+" · "+result.entries+" 个资源"+(result.unknown?"（部分大小未知）":""):clear?"模型缓存已清理":"暂无模型缓存";
+    clearCache.hidden=!result.entries;
+   }catch(e){status.textContent=e.message;clearCache.hidden=true}
+   finally{localCacheBusy=false;showCache.disabled=clearCache.disabled=false}
+  }
+  showCache.addEventListener("click",()=>void readCache(false));clearCache.addEventListener("click",()=>void readCache(true));
+ }
+ for(const button of groups.children){const active=button.dataset.group===localToolsGroup;button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active))}
+}
 function renderFreeTools(){
- freeToolsFilters();
- if(!managedToolSnapshot){
+ freeToolsFilters();syncLocalToolsControls();
+ if(!managedToolSnapshot&&S.freeToolsCategory!=="本地"){
   $("freeToolsList").replaceChildren();
   const empty=$("freeToolEmpty");empty.hidden=false;empty.replaceChildren();
   if(managedToolLoadError){
@@ -5160,7 +5195,7 @@ function renderFreeTools(){
  }
  const search=$("freeToolsSearch").value.trim().toLowerCase(),category=S.freeToolsCategory,seen=new Set(),list=$("freeToolsList");
  const desired=[],recent=category==="最近使用",favorites=category==="收藏",favoriteKeys=new Set(readFavorites("tools").map(x=>x.key)),recentRank=new Map(recent?freeToolRecentRead().map((key,index)=>[key,index]):[]);
- const hits=managedExternalTools().filter(item=>{
+ const hits=category==="本地"?[]:managedExternalTools().filter(item=>{
   if(["视频","动图","贴纸"].includes(item.category)&&!VERIFIED_CREATION_LINKS.has(item.url))return false;
   const categories=Array.isArray(item.categories)?[...item.categories]:[item.category];
   if(category==="图生图"&&(!item.verified||!["free","daily","community"].includes(item.access))&&!VERIFIED_CREATION_LINKS.has(item.url))return false;
@@ -5207,7 +5242,7 @@ function renderFreeTools(){
   const view=managedToolView("model:tool:"+item.id,item);
   return item.path?.startsWith("/tools/local/")?{...view,category:"本地",categories:["本地"]}:view;
  }).sort((a,b)=>(a.adminRank??Infinity)-(b.adminRank??Infinity));
- for(const item of builtin){const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node(item.path?"a":"button","free-tool-card");if(item.path)card.href=item.path;else card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function",item.path?"本站 · 本机处理":"本站 · 自动模式可用"));card.onclick=()=>{if(item.path){freeToolRemember(key);return}if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;$("prompt").focus({preventScroll:true});if(item.tool==="ocr")showAttachMenu()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
+ for(const item of builtin){if(category==="本地"&&localToolsGroup!=="全部"&&item.localGroup!==localToolsGroup&&!item.localAlso?.includes(localToolsGroup))continue;const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories,item.localGroup||"",...(item.localKeywords||[])].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node(item.path?"a":"button","free-tool-card");if(item.path)card.href=item.path;else card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function",item.path?(item.localGroup||"本站")+" · 本机处理":"本站 · 自动模式可用"));card.onclick=()=>{if(item.path){freeToolRemember(key);return}if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;$("prompt").focus({preventScroll:true});if(item.tool==="ocr")showAttachMenu()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
  for(const item of hits){
   const key="site:"+item.url;
   if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));continue}
@@ -5234,7 +5269,7 @@ function renderFreeTools(){
  for(const child of Array.from(list.children))if(!keep.has(child))child.remove();
  desired.forEach((card,i)=>{if(list.children[i]!==card)list.insertBefore(card,list.children[i]||null)});
  const empty=$("freeToolEmpty");empty.textContent=favorites&&!search?"暂无收藏":recent&&!search?"暂无最近使用的工具":"没有匹配的工具";empty.hidden=desired.length>0;
- preloadFreeToolLogos();
+ if(category!=="本地")preloadFreeToolLogos();
 }
 let restoringWorkspace=false;
 function currentWorkspace(){return S.freeToolsMode?"tools":""}
@@ -5277,9 +5312,11 @@ function setFreeToolsMode(enabled){
  closeMenu();syncHomeAmbient();syncWorkAnimation();
 }
 function restoreWorkspaceRoute(){
- const next=location.hash==="#tools"?"tools":"";
+ const local=location.hash==="#tools-local";
+ const next=location.hash==="#tools"||local?"tools":"";
+ if(local)S.freeToolsCategory="本地";
  if(location.hash==="#work")history.replaceState({...history.state,aigztWorkspace:false},"",location.pathname+location.search);
- if(currentWorkspace()===next)return;
+ if(currentWorkspace()===next){if(local)renderFreeTools();return}
  restoringWorkspace=true;
  try{
   if(S.freeToolsMode&&next!=="tools")setFreeToolsMode(false);

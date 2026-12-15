@@ -41,7 +41,7 @@ for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"
  if(source.split(marker).length!==2)throw Error("Missing Worker component marker: "+path);
  const fragment=await readFile(resolve(here,path),"utf8");source=source.replace(marker,()=>fragment);
 }
-const localModelPaths=["public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs","media.mjs","video-browser.mjs","video-evidence.mjs","ocr.mjs","ASR-NOTICES.txt","asr.mjs","asr-assets.mjs","asr-vendor.mjs"];
+const localModelPaths=["local-media.mjs","local-media.css","image-browser.mjs","local-text-diff.mjs","local-text-diff.css","pdf-browser.mjs","pdf-worker.mjs","pdf-page-ranges.mjs","pdf-lib-1.17.1.min.js","PDF-LIB-NOTICE.txt","public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs","media.mjs","video-browser.mjs","video-evidence.mjs","model-cache.mjs","ocr.mjs","ASR-NOTICES.txt","asr.mjs","asr-assets.mjs","asr-vendor.mjs"];
 const diskManifest=JSON.parse(await readFile(resolve(here,"local-models/assets.json"),"utf8"));
 const localModels=["swin2sr","bge"];
 const ocrManifest=JSON.parse(await readFile(resolve(here,"local-models/ocr-assets.json"),"utf8"));

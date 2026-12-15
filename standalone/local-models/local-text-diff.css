@@ -1,0 +1,13 @@
+.text-diff{max-width:1000px;margin:auto;padding:12px max(14px,env(safe-area-inset-left)) 28px;box-sizing:border-box}
+.text-diff h1{font-size:1.5rem;margin:.6em 0 .3em}.text-diff p{margin:.5em 0 1em}
+.text-diff .inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.text-diff label{font-weight:600}.text-diff input[type=file]{max-width:100%;margin-top:8px}
+.text-diff textarea{box-sizing:border-box;width:100%;min-height:9rem;resize:vertical;padding:10px;margin-top:7px;
+font:inherit;line-height:1.4;border:1px solid GrayText;border-radius:7px;background:Field;color:FieldText}
+.text-diff .action-row{margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.text-diff button{font:inherit;padding:.45em .7em;min-height:42px;cursor:pointer}
+.text-diff [hidden]{display:none!important}.text-diff .table-wrap{overflow:auto}
+.text-diff table{width:100%;border-collapse:collapse}.text-diff th,.text-diff td{padding:8px;border-bottom:1px solid GrayText;text-align:left;vertical-align:top}
+.text-diff .num,.text-diff .kind{white-space:nowrap}.text-diff .code{white-space:pre-wrap;overflow-wrap:anywhere;width:75%;font: .91rem ui-monospace,monospace}
+.text-diff .row-added{background:color-mix(in srgb,#198551 16%,Canvas)}.text-diff .row-removed{background:color-mix(in srgb,#c04b53 16%,Canvas)}
+@media(max-width:580px){.text-diff .inputs{grid-template-columns:1fr}.text-diff th,.text-diff td{padding:7px 5px}}

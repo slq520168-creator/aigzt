@@ -1,0 +1,7 @@
+#local-media-tools video,#local-media-tools audio{display:block;width:100%;max-width:100%;margin:.5rem 0;border-radius:10px}
+#local-media-tools video{max-height:44vh;background:#111;object-fit:contain}
+#local-media-tools h2{margin:.7rem 0 0}
+#local-media-tools .actions{align-items:center;gap:.5rem}
+#local-media-time{width:8rem}
+#local-media-caption-editor{font-family:ui-monospace,monospace;line-height:1.45}
+#result-content img[data-media-frame]{display:block;max-width:100%;max-height:48vh;object-fit:contain}
