@@ -3370,7 +3370,7 @@ function voiceSendTranscript(text,turn){
  if(!transcript){voiceReady("重新说话");sayStatus("没有识别到语句，请重新说话");return}
  $("voiceHeard").hidden=true;$("voiceHeard").textContent=transcript;
  if(S.busy||$("prompt").value.trim()||S.attachments.length){voiceReady();$("voiceHeard").hidden=false;$("voiceHeard").textContent=transcript;sayStatus("聊天已有请求或草稿，识别文字已保留");return}
- $("prompt").value=transcript;voiceSession.pending=true;$("voiceStart").disabled=true;$("voiceStart").textContent="等待回答…";
+ setComposerDraft(transcript);voiceSession.pending=true;$("voiceStart").disabled=true;$("voiceStart").textContent="等待回答…";
  voiceStreamReset();$("voiceReplay").disabled=true;voiceTranscript("user",transcript);sayStatus("正在思考");void sendMessage(null,false,turn).finally(()=>{if(turn===voiceSession.turn&&voiceSession.pending){voiceSession.pending=false;$("voiceReplay").disabled=!voiceSession.lastReply;voiceReady();sayStatus("发送未完成，请返回聊天检查原消息")}});
 }
 function voiceRecordSupported(){return typeof window.MediaRecorder==="function"&&!!navigator.mediaDevices?.getUserMedia}
@@ -3639,7 +3639,7 @@ function messageDraft(content,send=false,mode="text",continueFrom=null,personalR
  if(input.value.trim()&&input.value.trim()!==text&&!confirm("替换当前未发送的草稿？"))return false;
  if(send&&mode==="image"&&S.attachments.length){flashError("当前有未发送附件，请先发送或移除后再使用回复作图");return false}
  if(send&&/\[文件：/.test(text)){flashError("原消息包含附件，请重新选择文件后发送");return false}
- input.value=text;setComposerMode(mode);
+ setComposerDraft(text);setComposerMode(mode);
  if(send)void sendMessage(continueFrom,false,null,null,false,mode==="image",personalReplyDraw);else input.focus();
  return true;
 }
@@ -4146,13 +4146,13 @@ function newChat(keepDrawer=false){
  
  if(history.state?.aigztWorkspace)history.replaceState({...history.state,aigztWorkspace:false},"",location.pathname+location.search);
  S.chatId=null;S.attachments=[];renderAttachments();setComposerMode("text");disposeChatAgentCards();$("messageList").replaceChildren();showWelcome();
- $("prompt").value="";saveNormalDraft();$("prompt").placeholder="向 AI 提问…";flashError("");renderHistory();if(keepDrawer!==true)closeMenu();
+ setComposerDraft("");saveNormalDraft();$("prompt").placeholder="向 AI 提问…";flashError("");renderHistory();if(keepDrawer!==true)closeMenu();
 }
 function startCoding(){
  if(S.busy)return;
  newChat();
  S.code=true;$("codeToggle").classList.add("active");$("codeToggle").setAttribute("aria-pressed","true");
- $("prompt").value="请帮我完成以下编程需求，提供完整可运行的代码、错误处理和验证步骤：\n";
+ setComposerDraft("请帮我完成以下编程需求，提供完整可运行的代码、错误处理和验证步骤：\n");
  $("prompt").focus();
 }
 function placeOpenedChatAtBottom(id,owner,epoch){
@@ -5558,7 +5558,16 @@ function returnWorkspace(){
 
 /* Normal chat drafts remain account scoped. */
 let normalDraftOwner=null;
-function syncNormalDraftOwner(){const owner=S.user?.id||null;if(owner===normalDraftOwner)return;normalDraftOwner=owner;const draft=owner?readModelPref("aigzt:chat-draft:v1:"+owner):null;$("prompt").value=typeof draft==="string"?draft:"";}
+function sizeComposerPrompt(followCaret=false){
+ const field=$("prompt");
+ if(!field.clientWidth)return;
+ const top=field.scrollTop;
+ field.style.height="0px";
+ field.style.height=field.scrollHeight+"px";
+ field.scrollTop=followCaret&&field.selectionEnd===field.value.length?field.scrollHeight:top;
+}
+function setComposerDraft(value){$("prompt").value=value;sizeComposerPrompt()}
+function syncNormalDraftOwner(){const owner=S.user?.id||null;if(owner===normalDraftOwner)return;normalDraftOwner=owner;const draft=owner?readModelPref("aigzt:chat-draft:v1:"+owner):null;setComposerDraft(typeof draft==="string"?draft:"");}
 function saveNormalDraft(){if(S.user?.id)writeModelPref("aigzt:chat-draft:v1:"+S.user.id,$("prompt").value)}
 function setFreeToolsMode(enabled){
  
@@ -6246,7 +6255,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const sentBody=question+(videoFile?"\n"+videoFile.name:"")+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const longPersonal=submittedMode==="text"&&requestChatMode==="personal"&&!agentTurn&&new TextEncoder().encode(sentBody).byteLength>128*1024;
  const displayBody=longPersonal?sentBody.slice(0,2000)+"\n\n[超长消息发送中，原文不会截断]":sentBody;
- const sentRow=retryContext?.sentRow||appendMessage("user",displayBody);if(longPersonal)sentRow._longInputText=sentBody;$("prompt").value="";saveNormalDraft();S.attachments=[];renderAttachments();
+ const sentRow=retryContext?.sentRow||appendMessage("user",displayBody);if(longPersonal)sentRow._longInputText=sentBody;setComposerDraft("");saveNormalDraft();S.attachments=[];renderAttachments();
  // Consume explicit tool choice once. Pending media owns its message, not the composer.
  if(submittedMode!=="text"||(submittedCode&&requestProvider==="free")||personalDrawTurn&&S.composerMode==="image")restoreChatInputMode();
  
@@ -6397,7 +6406,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    const edit=messageTool("pencil","补充仓库名",()=>{
     if(S.busy||S.freeToolsMode||!sentRow.isConnected)return;
     const input=$("prompt");
-    if(!input.value.trim()&&!S.attachments.length){input.value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft();}
+    if(!input.value.trim()&&!S.attachments.length){setComposerDraft(prompt);S.attachments=attached.slice();renderAttachments();saveNormalDraft();}
     input.focus({preventScroll:true});
    });
    edit.append(node("span","","补充仓库名"));
@@ -6407,7 +6416,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    ["SAVED_RETRYABLE","UPSTREAM_ROUTE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN","UPSTREAM_COOLDOWN","AUTH","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY","ACCESS","CAPACITY","MODEL_RETIRED","MODEL_UNAVAILABLE","MODEL_PAID_PLAN","GEMINI_PRECONDITION","GEMINI_INVALID_REQUEST"].includes(e?.code);
   if(exhausted){
    if((videoTurn||!e.savedTurn?.userMessageId)&&!$("prompt").value.trim()&&!S.attachments.length){
-    $("prompt").value=prompt;S.attachments=sourceAttachments.slice();renderAttachments();saveNormalDraft();
+    setComposerDraft(prompt);S.attachments=sourceAttachments.slice();renderAttachments();saveNormalDraft();
    }
    status.textContent=videoTurn?"暂未收到视频分析结果，原视频未修改。":e.savedTurn?.userMessageId?"原消息已保留。":"暂未收到回复。";
    bubble.append(status);flashError("");return;
@@ -6421,7 +6430,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     if(S.busy||S.user?.id!==mediaOwner||selectedChatMode!==requestChatMode||!sentRow.isConnected)return;
     const input=$("prompt");
     if((input.value.trim()||S.attachments.length)&&!confirm("恢复本轮消息会替换当前未发送草稿，继续吗？"))return;
-    input.value=prompt;S.attachments=attached.slice();renderAttachments();saveNormalDraft();
+    setComposerDraft(prompt);S.attachments=attached.slice();renderAttachments();saveNormalDraft();
     openModels(false,requestChatMode);
    });
    choose.append(node("span","","选择对话模型"));
@@ -6455,7 +6464,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if(needsConversion){
     S.uploading=true;retry.disabled=true;try{retryAttachments=await repairSavedImageAttachments(attached,mediaOwner);if(S.user?.id!==mediaOwner||!sentRow.isConnected)return;retryPayload={...submittedPayload,attachments:retryAttachments.map(x=>x.id)}}catch(err){flashError(humanError(err));return}finally{S.uploading=false;retry.disabled=false}
    }
-   input.value=prompt;S.attachments=retryAttachments;renderAttachments();
+   setComposerDraft(prompt);S.attachments=retryAttachments;renderAttachments();
    void sendMessage(continueFrom,forceFreeOnce||(!videoTurn&&requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload,replyDraw,originatingMode});
   });
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
@@ -7599,7 +7608,7 @@ async function login(event){
   if(S.authRegister||S.authRecovery){if(!S.authChallenge||!/^[0-9]{6}$/.test(form.elements.code.value.trim()))throw Error("请先发送并填写 6 位验证码")}
   if(S.authRecovery){await api("/api/reset-password",{email,password,code:form.elements.code.value.trim(),challenge:S.authChallenge});setAuthMode("login");$("authError").textContent="密码已重置，请使用新密码登录";return}
   const d=await api(S.authRegister?"/api/register":"/api/login",{email,password,...(S.authRegister?{code:form.elements.code.value.trim(),challenge:S.authChallenge}:{})});
-  ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();$("prompt").value=draft;saveNormalDraft();void loadModelHistory();void loadCatalog();
+  ++accountFetchEpoch;S.user=d.user;restoredChatModelOwner=null;activateModelPrefOwner(String(d.user.id));restoreChatModelSelection();chatModelPreferenceReady=true;setAuthUI();hide("authDialog");form.reset();const draft=$("prompt").value;newChat();setComposerDraft(draft);saveNormalDraft();void loadModelHistory();void loadCatalog();
   await Promise.all([fetchMe(),fetchChats(),fetchConnections()]);
   const brand=pendingHomeBrand;pendingHomeBrand=null;if(brand)openHomeBrand(brand);
  }catch(e){$("authError").textContent=humanError(e)}
@@ -7797,7 +7806,18 @@ function wire(){
  $("settingsDialog").addEventListener("close",()=>{resetUsageDrawerView();resetMemoryEditor();setSettingsCustomizePane("memory");modeDirectiveView=null;$("modeDirectiveEditor").hidden=true;$("modeDirectiveEdit").hidden=true;$("modelInstruction").value=""});
  $("newChat").addEventListener("click",()=>newChat());
  $("headerNew").addEventListener("click",()=>newChat());
- $("prompt").addEventListener("input",saveNormalDraft);
+ const composerPrompt=$("prompt");
+ composerPrompt.addEventListener("input",()=>{sizeComposerPrompt(true);saveNormalDraft()});
+ let composerPromptWidth=0;
+ if(typeof ResizeObserver==="function"){
+  new ResizeObserver(([entry])=>{
+   const width=entry.contentRect.width;
+   if(width===composerPromptWidth)return;
+   composerPromptWidth=width;
+   if(width>0)sizeComposerPrompt();
+  }).observe(composerPrompt);
+ }else window.addEventListener("resize",()=>sizeComposerPrompt(),{passive:true});
+ sizeComposerPrompt();
  $("searchBtn").addEventListener("click",()=>{closeMenu();show("searchDialog");$("chatSearchInput").focus()});
  $("accountBtn").addEventListener("click",()=>{if(!S.user)show("authDialog");else void openSettings()});
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
