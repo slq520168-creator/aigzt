@@ -1,5 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const w=fs.readFileSync('standalone/worker.js','utf8'),c=fs.readFileSync('standalone/client.js','utf8');
+const streamPath='/gradio_api/queue/data?session_hash=1234567890123456';
+const queueEvent=message=>'data: '+JSON.stringify(message)+'\n\n';
+const completed=(success,output,event_id='1234567890123456')=>queueEvent({msg:'process_completed',event_id,success,output});
 function load(fetch){
  const a=w.indexOf('const HF_PERSONAL_IMAGE_BASE='), b=w.indexOf('const customModelId=',a);
  assert.ok(a>=0&&b>a,'pinned Space route');
@@ -12,7 +15,7 @@ test('valid free personal key must be verified before the one generation, and cr
   calls.push([String(url),opts]);
   if(url==='https://huggingface.co/api/whoami-v2')return Response.json({type:'user',isPro:false,name:'fixture',orgs:[{name:'fixture-team'}]});
   if(url===src+'/gradio_api/call/generate')return Response.json({event_id:'1234567890123456'});
-  if(String(url).endsWith('/1234567890123456'))return new Response('event: heartbeat\ndata: null\n\nevent: complete\ndata: '+JSON.stringify([{url:src+'/gradio_api/file=/tmp/gradio/abc/image.png'},42])+'\n\n',{headers:{'content-type':'text/event-stream'}});
+  if(String(url).endsWith(streamPath))return new Response(queueEvent({msg:'heartbeat',event_id:null})+completed(true,{data:[{url:src+'/gradio_api/file=/tmp/gradio/abc/image.png'},42]}),{headers:{'content-type':'text/event-stream'}});
   return new Response('image');
  });
  const row={base_url:src,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'};
@@ -23,6 +26,7 @@ test('valid free personal key must be verified before the one generation, and cr
  assert.equal(calls.length,4);
  assert.equal(calls[1][1].headers['X-HF-Authorization'],'Bearer hf_testing_key_123456789');
  assert.deepEqual(JSON.parse(calls[1][1].body),{data:['原始提示词','9:16',-1]});
+ assert.equal(calls[2][1].headers['X-HF-Authorization'],'Bearer hf_testing_key_123456789');
  assert.ok(!calls[3][1].headers?.['X-HF-Authorization']);
  assert.ok(calls.every(x=>x[1].redirect==="manual"));
 });
@@ -166,7 +170,7 @@ test('personal generation reads relative Gradio FileData and canonical local pat
   const api=load(async(url,opts)=>{
    if(url==='https://huggingface.co/api/whoami-v2')return Response.json({type:'user',isPro:false});
    if(url===src+'/gradio_api/call/generate'){submissions++;return Response.json({event_id:'1234567890123456'})}
-   if(String(url).endsWith('/1234567890123456'))return new Response('event: complete\ndata: '+JSON.stringify([output,42])+'\n\n');
+   if(String(url).endsWith(streamPath))return new Response(completed(true,{data:[output,42]}));
    downloads++;assert.equal(url,src+file);assert.equal(opts.headers['X-HF-Authorization'],undefined);return new Response('image');
   });
   const task=api.callPersonalHfImage({base_url:src,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'fixture', 'test',12000);
@@ -179,7 +183,7 @@ test('a result download failure never schedules a second generation',async()=>{
  const api=load(async(url)=>{
   if(url==='https://huggingface.co/api/whoami-v2')return Response.json({type:'user',isPro:false});
   if(url===src+'/gradio_api/call/generate'){submissions++;return Response.json({event_id:'1234567890123456'})}
-  if(String(url).endsWith('/1234567890123456'))return new Response('event: complete\ndata: [{"path":"/tmp/gradio/abc/image.png"},42]\n\n');
+  if(String(url).endsWith(streamPath))return new Response(completed(true,{data:[{path:'/tmp/gradio/abc/image.png'},42]}));
   return new Response('expired',{status:404});
  });
  await assert.rejects(api.callPersonalHfImage({base_url:src,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'fixture','test',12000),{code:'HF_IMAGE_DOWNLOAD'});
@@ -190,16 +194,17 @@ test('opaque Gradio errors and explicit ZeroGPU quota responses are distinguishe
  const base='https://slq520-aigzt-image.hf.space';
  const row={base_url:base,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'};
  for(const [stream,code] of [
-  ['event: error\r\ndata: null\r\n\r\n','HF_IMAGE_RUN'],
-  ['event: error\ndata: {"error":"You have exceeded your GPU quota"}\n\n','HF_IMAGE_QUOTA'],
-  ['event: complete\ndata: [null,42]\n\n','HF_IMAGE_RUN'],
-  ['event: heartbeat\ndata: null\n\n','HF_IMAGE_UNCERTAIN']
+  [completed(false,{}).replace(/\n/g,'\r\n'),'HF_IMAGE_RUN'],
+  [completed(false,{error:'You have exceeded your GPU quota'}),'HF_IMAGE_QUOTA'],
+  [completed(true,{data:[null,42]}),'HF_IMAGE_RUN'],
+  [queueEvent({msg:'heartbeat',event_id:null}),'HF_IMAGE_UNCERTAIN'],
+  [completed(true,{data:[{path:'/tmp/gradio/abc/image.png'}]},'another-event-id')+queueEvent({msg:'close_stream',event_id:null}),'HF_IMAGE_UNCERTAIN']
  ]){
   let calls=0;
   const api=load(async(url)=>{
    calls++;if(calls===1)return Response.json({type:'user',isPro:false});
    if(calls===2)return Response.json({event_id:'1234567890123456'});
-   assert.equal(url,base+'/gradio_api/call/generate/1234567890123456');
+   assert.equal(url,base+streamPath);
    return new Response(stream);
   });
   await assert.rejects(api.callPersonalHfImage(row,'fixture','test',12000),{code});
