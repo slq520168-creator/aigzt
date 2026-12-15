@@ -36,7 +36,7 @@ test('Pro and unknown identities stop before any generation',async()=>{
 test('Hugging Face binding and replies select the personal lane',()=>{
  assert.match(w,/resourceMode!=="personal".*?HF_IMAGE/);
  assert.match(c,/personalHfImageSelected/);
- assert.match(c,/outputImages:personalCloudImage\|\|personalHfImage/);
+ assert.match(c,/outputImages:!videoTurn&&\(personalCloudImage\|\|personalHfImage/);
  assert.match(w,/AUTO_IMAGE_STAGES_V11_NO_VEXA=Object.freeze\(\["zimage","krea","rio"\]\)/);
 });
 test('quota rejection stops on this provider without retry or fallback',async()=>{

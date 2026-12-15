@@ -1935,38 +1935,119 @@ function showChatImageWaiting(bubble,label,onStop){
  if(S.busy)followLatestImage(bubble);
 }
 
+function personalOutputFrame({mode,text,hf,cloud,routerImageOnly,ratio}){
+ if(mode!=="personal"||!text)return null;
+ if(hf)return PERSONAL_HF_IMAGE_RATIOS.includes(ratio)?ratio:"3:4";
+ return cloud||routerImageOnly?"1:1":null;
+}
+function fitPersonalImageWidth(frame,ratio,viewportHeight){
+ const [w,h]=ratio.split(":").map(Number);
+ const fitHeight=viewportHeight>0?Math.min(440,Math.max(48,viewportHeight-36)):440;
+ frame.style.maxWidth=Math.min(440,fitHeight*w/h)+"px";
+}
+function watchPersonalImageViewport(frame,ratio,viewport,list){
+ if(!viewport||!list)return ()=>{};
+ let stopped=false,tick=0;
+ const disengage=()=>{
+  if(stopped)return;stopped=true;observer?.disconnect();
+  if(tick)cancelAnimationFrame(tick);
+  viewport.removeEventListener("touchmove",disengage);
+  viewport.removeEventListener("wheel",disengage);
+ };
+ const align=()=>{
+  if(stopped||tick)return;
+  tick=requestAnimationFrame(()=>{
+   tick=0;
+   if(stopped||!frame.isConnected||frame.closest(".message")!==list.lastElementChild||viewport.hidden){disengage();return}
+   fitPersonalImageWidth(frame,ratio,viewport.clientHeight);
+   const view=viewport.getBoundingClientRect(),slot=frame.getBoundingClientRect(),gap=8;
+   if(slot.bottom>view.bottom-gap)viewport.scrollTop+=slot.bottom-view.bottom+gap;
+   else if(slot.top<view.top+gap)viewport.scrollTop+=slot.top-view.top-gap;
+  });
+ };
+ const observer=typeof ResizeObserver==="function"?new ResizeObserver(align):null;
+ observer?.observe(viewport);
+ viewport.addEventListener("touchmove",disengage,{passive:true,once:true});
+ viewport.addEventListener("wheel",disengage,{passive:true,once:true});
+ align();
+ return disengage;
+}
 function showPersonalImageWaiting(bubble,ratio,viewportHeight=0){
- const [w,h]=(PERSONAL_HF_IMAGE_RATIOS.includes(ratio)?ratio:"3:4").split(":").map(Number);
+ const use=PERSONAL_HF_IMAGE_RATIOS.includes(ratio)?ratio:"3:4";
+ const [w,h]=use.split(":").map(Number);
  const frame=node("div","image-loading-card personal-image-wait");
  frame.style.aspectRatio=w+" / "+h;
- const fitHeight=viewportHeight>0?Math.min(440,Math.max(80,viewportHeight-58)):440;
- frame.style.maxWidth=Math.min(440,fitHeight*w/h)+"px";
+ fitPersonalImageWidth(frame,use,viewportHeight);
  const label=node("div","personal-image-wait-time","作图中 · 0秒");
  label.setAttribute("role","timer");
  frame.append(label);bubble.replaceChildren(frame);
- followLatestImage(bubble);
  const started=Date.now();
  const timer=window.setInterval(()=>{
-  if(!frame.isConnected){window.clearInterval(timer);return}
+  if(!frame.isConnected){window.clearInterval(timer);stop.observe?.();return}
   label.textContent="作图中 · "+Math.max(0,Math.floor((Date.now()-started)/1000))+"秒";
  },1000);
- const stop=()=>{window.clearInterval(timer);if(!frame.classList?.contains("personal-image-result"))frame.remove()};
+ const stop=()=>{window.clearInterval(timer);stop.observe?.();if(!frame.classList?.contains("personal-image-result"))frame.remove()};
  stop.frame=frame;
  return stop;
+}
+async function waitPersonalFrameImage(image,signal){
+ if(signal?.aborted)return false;
+ if(image.complete&&image.naturalWidth)return true;
+ return new Promise(resolve=>{
+  let done=false;
+  const settle=value=>{
+   if(done)return;done=true;clearTimeout(watchdog);
+   image.removeEventListener("load",load);image.removeEventListener("error",lose);
+   signal?.removeEventListener("abort",lose);resolve(value);
+  };
+  const load=()=>settle(Boolean(image.naturalWidth)),lose=()=>settle(false);
+  const watchdog=setTimeout(lose,12000);
+  image.addEventListener("load",load,{once:true});
+  image.addEventListener("error",lose,{once:true});
+  signal?.addEventListener("abort",lose,{once:true});
+  if(signal?.aborted)lose();
+  else if(image.complete)load();
+  else if(typeof image.decode==="function")image.decode().then(()=>{if(image.naturalWidth)load()}).catch(()=>{if(image.complete)load()});
+ });
 }
 async function fillPersonalImageWaiting(wait,source,signal){
  const frame=wait?.frame;
  if(!frame?.isConnected||signal?.aborted)return false;
  const prepared=node("div");
- if(!appendReplyImage(prepared,source,"生成的图片"))return false;
+ if(source instanceof Blob)prepared.append(localImageElement(source,"eager"));
+ else if(source)appendReplyImage(prepared,source,"生成的图片");
  const image=prepared.querySelector("img");
- if(!image)return false;
- image.loading="eager";
- try{await image.decode()}catch{return false}
- if(!frame.isConnected||signal?.aborted)return false;
+ let ready=false;
+ if(image){
+  image.loading="eager";
+  image.classList.add("personal-image-decoding");
+  frame.append(image);
+  ready=await waitPersonalFrameImage(image,signal);
+ }
+ if(!frame.isConnected||signal?.aborted){
+  if(image?.src?.startsWith("blob:"))URL.revokeObjectURL(image.src);
+  return false;
+ }
+ wait.observe?.();
  frame.classList.add("personal-image-result");
- frame.replaceChildren(image);
- return true;
+ if(ready){
+  image.classList.remove("personal-image-decoding");
+  frame.replaceChildren(image);
+ }else{
+  if(image?.src?.startsWith("blob:"))URL.revokeObjectURL(image.src);
+  const note=node("div","personal-image-result-note","这张图片暂未显示");
+  if(image?.src?.startsWith("https:")||image?.getAttribute("src")?.startsWith("/api/files/")){
+   const link=node("a","chat-inline-link","打开原图");link.href=image.src;link.target="_blank";link.rel="noopener noreferrer";note.append(document.createElement("br"),link);
+  }
+  frame.replaceChildren(note);
+ }
+ return ready;
+}
+async function personalReplayedImage(owner,id){
+ if(!owner||!id||owner!==S.user?.id)return null;
+ const value=await deviceMediaGet(owner+":"+id+":reply-images");
+ if(owner!==S.user?.id||!Array.isArray(value))return null;
+ return value.find(item=>item instanceof Blob&&item.size>0&&/^image\/(?:png|jpeg|webp|gif|avif)$/i.test(item.type))||null;
 }
 
 /* Generated media is stored only on this device; reading history never submits jobs. */
@@ -3813,7 +3894,7 @@ function markImageMessage(row,active){
 }
 function appendMessage(role,content,model,existingRow=null,incomplete=false,messageId=null,saved=false,feedback=0,usage=null,createdAt=null,replyImages=[],mount=$("messageList")){
  const row=existingRow||node("div","message "+role),bubble=existingRow?.querySelector(".bubble")||node("div","bubble");
- const stablePersonalFrame=existingRow&&role==="assistant"&&replyImages?.length===1&&bubble.querySelector(":scope > .personal-image-result");
+ const stablePersonalFrame=existingRow&&role==="assistant"&&bubble.querySelector(":scope > .personal-image-result");
  if(existingRow){
   row.querySelector(":scope > .message-copy-bar")?.remove();
   row.querySelector(":scope > .message-translation")?.remove();
@@ -3834,6 +3915,13 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   if(!existingRow)row.append(makeAssistantPortrait(),bubble);
   else if(!row.querySelector(":scope > .avatar-ai"))row.prepend(makeAssistantPortrait());
   restoreWorkTrace(row,usage);
+  if(stablePersonalFrame){
+   row.dataset.messageKind="image";
+   row.dataset.usedModel=typeof model==="string"?model:"";
+   row.dataset.incomplete=incomplete?"1":"0";
+   for(const src of replyImages.slice(1))appendReplyImage(bubble,src);
+   markImageMessage(row,true);appendMessageCopy(row,content);return row;
+  }
   if(model==="GIF动图")row.dataset.mediaFormat="gif";else if(model==="贴纸")row.dataset.mediaFormat="sticker";
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
   if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow&&!detachedMount)mount.append(row);return row}
@@ -3851,12 +3939,12 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   const localDone=/^(图片已生成[（(]|图生图已生成[（(]|视频已生成[（(])/.test(String(content||""));
   if(localDone){const kind=String(content).startsWith("视频")?"video":"image";row.dataset.messageKind=kind;void restoreDeviceMedia(bubble,messageId,kind)}
   if(!pending&&!picture&&!videoPending&&!videoDone&&!paidVideo&&!localDone&&String(content||"").trim()){
-   if(!stablePersonalFrame)updateAssistantText(bubble,content,true);
+   updateAssistantText(bubble,content,true);
    // Keep the answer clean; all actions are in the compact toolbar.
    row.dataset.usedModel=typeof model==="string"?model:"";
    row.dataset.incomplete=incomplete?"1":"0";
   }
-  if(!stablePersonalFrame&&Array.isArray(replyImages)&&replyImages.length){for(const src of replyImages)appendReplyImage(bubble,src)}
+  if(Array.isArray(replyImages)&&replyImages.length){for(const src of replyImages)appendReplyImage(bubble,src)}
   else if(!existingRow&&messageId&&!pending&&!picture&&!localDone&&!videoPending&&!videoDone&&!paidVideo)void restoreReplyImages(bubble,messageId);
   markImageMessage(row,row.dataset.messageKind==="image"&&!row.dataset.mediaFormat||!!bubble.querySelector(".chat-image-prompt")||!!replyImages?.length);
    if(!pending&&!videoPending&&!videoDone&&!paidVideo&&!picture&&!localDone)appendMessageCopy(row,content);
@@ -5996,11 +6084,15 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const stopMedia=()=>{imageStopRequested=true;showImageStopped(loadingBubble,"正在停止生成…")};
  const personalCloudImage=requestChatMode==="personal"&&cloudflareCatalogImage(requestProvider,requestModel),personalHfImage=requestChatMode==="personal"&&personalHfTurn;
  const hfImageRatio=retryContext?.payload?.hfImageRatio||$("composerPersonalHfRatio")?.value||"3:4";
+ const routerDraw=requestProvider==="openrouter"&&(retryContext?.payload?retryContext.payload.imageOnly===true:S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText));
+ const slotRatio=personalOutputFrame({mode:requestChatMode,text:submittedMode==="text"&&!videoTurn&&!agentTurn&&!deepTurn,hf:personalHfImage,cloud:personalCloudImage,routerImageOnly:routerDraw,ratio:hfImageRatio});
  let stopPersonalImageWait=null;
  if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,stopMedia);
- else if(personalHfImage){
+ else if(slotRatio){
   loading.dataset.readFromStart="1";markImageMessage(loading,true);
-  stopPersonalImageWait=showPersonalImageWaiting(loadingBubble,hfImageRatio,$("conversation")?.clientHeight);
+  const viewport=$("conversation");
+  stopPersonalImageWait=showPersonalImageWaiting(loadingBubble,slotRatio,viewport?.clientHeight);
+  stopPersonalImageWait.observe=watchPersonalImageViewport(stopPersonalImageWait.frame,slotRatio,viewport,$("messageList"));
  }
  else loadingBubble.replaceChildren();
 
@@ -6018,7 +6110,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     let pending="",scheduled=false,active=true;
     const bubble=loadingBubble,viewport=$("conversation");
     const onDelta=token=>{
-     if(!active||!loading.isConnected||S.user?.id!==mediaOwner)return;
+     if(!active||!loading.isConnected||S.user?.id!==mediaOwner||slotRatio)return;
      const first=!receivedStreamingText;
      if(first&&!workTurn)setPortraitState(loading,"speaking");
       receivedStreamingText=true;
@@ -6058,8 +6150,11 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    }
    return;
   }
-  if(personalHfImage&&result.images?.length===1)await fillPersonalImageWaiting(stopPersonalImageWait,result.images[0],stopSignal);
-  if(personalHfImage&&stopSignal.aborted)throw userStoppedError();
+  if(stopPersonalImageWait){
+   const display=result.images?.[0]||(result.replayed?await personalReplayedImage(mediaOwner,result.assistantMessageId):null);
+   if(S.user?.id===mediaOwner&&loading.isConnected)await fillPersonalImageWaiting(stopPersonalImageWait,display,stopSignal);
+   if(stopSignal.aborted)throw userStoppedError();
+  }
   if(personalHfImage&&result.images?.length&&!result.replayed&&S.user?.id===mediaOwner)void loadZeroGpuQuota(requestProvider);
   if(submittedPayload?.deepWork&&loading.isConnected)clearWorkReceipt(mediaOwner,requestId);
   // A completed response never changes the user's selected model.
@@ -6074,7 +6169,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    // Keep the selected preference; the actual reply model is recorded below.
    if(result.userMessageId){sentRow.dataset.messageId=result.userMessageId;if(result.userMessageBody){delete sentRow._longInputText;appendMessage("user",result.userMessageBody,null,sentRow,false,result.userMessageId)}appendMessageCopy(sentRow,result.userMessageBody||displayBody)}
    appendMessage("assistant",result.reply,result.usedModel||result.model||null,loading,Boolean(result.incomplete),result.assistantMessageId||null,false,0,result.usage||null,result.createdAt||Date.now(),result.images||[]);
-     if(result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId);
+     if(!stopPersonalImageWait&&result.replayed&&!result.images?.length&&result.assistantMessageId)void restoreReplyImages(loading.querySelector(".bubble"),result.assistantMessageId);
      if(result.images?.length){void cacheReplyImages(mediaOwner,result.assistantMessageId,result.images).catch(()=>false).then(saved=>{if(!saved&&loading.isConnected&&S.user?.id===mediaOwner&&loading.dataset.messageId===result.assistantMessageId)mediaCacheWarning(loading.querySelector(".bubble"))})}
     if(submittedMode==="text"&&!workTurn)setPortraitState(loading,"finished");
   }
