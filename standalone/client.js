@@ -1708,6 +1708,16 @@ async function loadUsageOverview(force=false){
  finally{if(usageOverviewFlight===flight){usageOverviewFlight=null;button.disabled=false;root.setAttribute("aria-busy","false")}}})();
  return flight.job;
 }
+function sizeSettingsEditor(field){
+ if(!field.getClientRects().length)return;
+ const border=field.offsetHeight-field.clientHeight;
+ field.style.height="auto";
+ field.style.height=(field.scrollHeight+border)+"px";
+}
+function locateSettingsEditor(field,anchor=field){
+ field.focus({preventScroll:true});
+ anchor.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"});
+}
 let modeDirectiveView=null;
 function selectModeDirective(mode,reset=false){
  const owner=S.user?.id||"";
@@ -1726,14 +1736,14 @@ async function openModeDirective(){
  if(!$("modeDirectiveEditor").hidden)return;
  const state=modeDirectiveView,field=$("modelInstruction"),note=$("modelInstructionStatus"),save=$("modelInstructionSave");
  $("modeDirectiveEditor").hidden=false;$("modeDirectiveEdit").setAttribute("aria-expanded","true");
- field.disabled=true;save.disabled=true;note.textContent="读取中…";
+ field.readOnly=true;save.disabled=true;note.textContent="读取中…";
+ locateSettingsEditor(field,field.previousElementSibling);
  try{
   const instruction=state.drafts.has(state.mode)?state.drafts.get(state.mode):(await api("/api/mode-directive?mode="+encodeURIComponent(state.mode))).instruction||"";
   if(!modeDirectiveVisible(state))return;
-  field.value=instruction;field.disabled=false;save.disabled=false;
-  note.textContent="随该模式的请求发送，换模型也生效。";
-  field.focus({preventScroll:true});
- }catch(e){if(modeDirectiveVisible(state)){note.textContent="读取失败，请重新点「填写指令」。";$("modeDirectiveEdit").setAttribute("aria-expanded","false");$("modeDirectiveEditor").hidden=true;flashError(humanError(e))}}
+  field.value=instruction;field.readOnly=false;save.disabled=false;note.textContent="";
+  sizeSettingsEditor(field);
+ }catch(e){if(modeDirectiveVisible(state)){field.readOnly=false;note.textContent="读取失败，请重新点「填写指令」。";$("modeDirectiveEdit").setAttribute("aria-expanded","false");$("modeDirectiveEditor").hidden=true;flashError(humanError(e))}}
 }
 async function saveModeDirective(){
  const state=modeDirectiveView,save=$("modelInstructionSave"),field=$("modelInstruction"),note=$("modelInstructionStatus");
@@ -1741,7 +1751,7 @@ async function saveModeDirective(){
  const instruction=field.value.trim();save.disabled=true;field.disabled=true;
  try{
   await api("/api/mode-directive",{mode:state.mode,instruction});
-  if(modeDirectiveVisible(state)){state.drafts.delete(state.mode);field.value=instruction;note.textContent=instruction?"已保存":"已清空"}
+  if(modeDirectiveVisible(state)){state.drafts.delete(state.mode);field.value=instruction;sizeSettingsEditor(field);note.textContent=instruction?"已保存":"已清空"}
  }catch(e){if(modeDirectiveVisible(state))note.textContent=humanError(e)}
  finally{if(modeDirectiveVisible(state)){save.disabled=false;field.disabled=false}}
 }
@@ -1766,19 +1776,61 @@ async function toggleSavedMessages(){
   }
  }catch(e){list.replaceChildren(node("div","hint","收藏读取失败："+humanError(e)))}
 }
+let memoryEditId=null,memoryNewDraft="",memorySaveFlight=null;
+function resetMemoryEditor(draft=""){
+ memoryEditId=null;memoryNewDraft="";
+ $("memoryInput").value=draft;
+ $("memoryCancel").hidden=true;$("memorySave").textContent="保存记忆";
+ $("memoryStatus").textContent="";
+ sizeSettingsEditor($("memoryInput"));
+}
+function editMemoryNote(id){
+ if(memorySaveFlight)return;
+ const row=S.notes.find(x=>x.id===id);if(!row)return;
+ const field=$("memoryInput");
+ if(!memoryEditId)memoryNewDraft=field.value;
+ else if(memoryEditId===id){locateSettingsEditor(field);return}
+ else if(field.value!==S.notes.find(x=>x.id===memoryEditId)?.note&&!confirm("放弃这条记忆的未保存修改？"))return;
+ memoryEditId=id;field.value=row.note;
+ $("memoryCancel").hidden=false;$("memorySave").textContent="保存修改";$("memoryStatus").textContent="";
+ sizeSettingsEditor(field);
+ field.setSelectionRange(0,0);
+ locateSettingsEditor(field);
+}
 function renderNotes(){
  const list=$("memoryList");list.replaceChildren();
  if(!S.notes.length){list.append(node("div","hint","还没有保存的长期记忆"));return}
  for(const m of S.notes){
-  const row=node("div","memory-row"),text=node("span","",m.note),del=node("button","icon-btn","");del.title="删除记忆";del.append(iconSlot("x"));
-  del.addEventListener("click",async()=>{try{await api("/api/memory/"+m.id+"/delete",{});S.notes=S.notes.filter(x=>x.id!==m.id);renderNotes()}catch(e){flashError(humanError(e))}});
-  row.append(text,del);list.append(row);renderIcons(row)
+  const row=node("div","memory-row"),text=node("span","memory-preview",m.note),actions=node("div","memory-row-actions");
+  const edit=node("button","outline","编辑"),del=node("button","icon-btn","");
+  edit.type=del.type="button";
+  edit.addEventListener("click",()=>editMemoryNote(m.id));
+  del.title="删除记忆";del.setAttribute("aria-label","删除记忆");del.append(iconSlot("x"));
+  del.addEventListener("click",async()=>{if(memorySaveFlight||del.disabled)return;const owner=S.user?.id;del.disabled=true;try{
+   await api("/api/memory/"+m.id+"/delete",{});
+   if(owner!==S.user?.id)return;
+   S.notes=S.notes.filter(x=>x.id!==m.id);if(memoryEditId===m.id)resetMemoryEditor(memoryNewDraft);renderNotes();
+  }catch(e){if(owner===S.user?.id)flashError(humanError(e))}finally{del.disabled=false}});
+  actions.append(edit,del);row.append(text,actions);list.append(row);renderIcons(row);
  }
 }
 async function saveNote(e){
  e.preventDefault();
- try{const d=await api("/api/memory",{note:$("memoryInput").value.trim()});S.notes.unshift(d.note);$("memoryInput").value="";renderNotes()}
- catch(e){flashError(humanError(e))}
+ const owner=S.user?.id,field=$("memoryInput"),save=$("memorySave"),cancel=$("memoryCancel"),status=$("memoryStatus"),id=memoryEditId,note=field.value.trim();
+ if(!owner||!note||memorySaveFlight)return;
+ const flight={};memorySaveFlight=flight;
+ field.readOnly=save.disabled=cancel.disabled=true;status.textContent="保存中…";
+ try{
+  const d=await api(id?"/api/memory/"+id+"/update":"/api/memory",{note});
+  if(owner!==S.user?.id)return;
+  if(id)S.notes=S.notes.map(x=>x.id===id?d.note:x);else S.notes.unshift(d.note);
+  if($("settingsDialog").open){
+   resetMemoryEditor(id?memoryNewDraft:"");
+   status.textContent="已保存";
+   renderNotes();
+  }
+ }catch(e){if(owner===S.user?.id&&$("settingsDialog").open)status.textContent=humanError(e)}
+ finally{if(memorySaveFlight===flight){memorySaveFlight=null;field.readOnly=save.disabled=cancel.disabled=false}}
 }
 async function listArchived(fromDrawer=false){
  if(!fromDrawer)hide("settingsDialog");
@@ -7734,7 +7786,7 @@ function wire(){
  $("navFiles").addEventListener("click",()=>void openFiles());
  $("navKeys").addEventListener("click",()=>{closeMenu();openKeyPanel()});
  $("groqConnect").addEventListener("click",openUsageFromDrawer);
- $("settingsDialog").addEventListener("close",()=>{resetUsageDrawerView();modeDirectiveView=null;$("modeDirectiveEditor").hidden=true;$("modeDirectiveEdit").setAttribute("aria-expanded","false");$("modelInstruction").value=""});
+ $("settingsDialog").addEventListener("close",()=>{resetUsageDrawerView();resetMemoryEditor();modeDirectiveView=null;$("modeDirectiveEditor").hidden=true;$("modeDirectiveEdit").setAttribute("aria-expanded","false");$("modelInstruction").value=""});
  $("newChat").addEventListener("click",()=>newChat());
  $("headerNew").addEventListener("click",()=>newChat());
  $("prompt").addEventListener("input",saveNormalDraft);
@@ -7743,7 +7795,7 @@ function wire(){
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
  $("settingsBtn").addEventListener("click",()=>void openSettings());
  $("recoverWorkButton").addEventListener("click",()=>void syncWorkReceiptPointer(S.user?.id,true));
- $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open)selectModeDirective(selectedChatMode,true);else modeDirectiveView=null});
+ $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open){selectModeDirective(selectedChatMode,true);sizeSettingsEditor($("memoryInput"))}else modeDirectiveView=null});
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
  initYouCreditForm();
@@ -7786,6 +7838,18 @@ function wire(){
  $("chatSearchInput").addEventListener("input",e=>{if(!chatSearchComposing&&!e.isComposing)queueChatSearch()});
  $("searchDialog").addEventListener("close",()=>{clearTimeout(chatSearchTimer);++chatSearchSerial;chatSearchComposing=false});
  $("memoryForm").addEventListener("submit",e=>void saveNote(e));
+ $("settingsJumpMemory").addEventListener("click",()=>locateSettingsEditor($("memoryInput")));
+ $("settingsJumpDirective").addEventListener("click",()=>{
+  if($("modeDirectiveEditor").hidden)void openModeDirective();
+  else locateSettingsEditor($("modelInstruction"),$("modelInstruction").previousElementSibling);
+ });
+ $("memoryCancel").addEventListener("click",()=>{resetMemoryEditor(memoryNewDraft);locateSettingsEditor($("memoryInput"))});
+ for(const id of ["memoryInput","modelInstruction"]){
+  const field=$(id);
+  field.addEventListener("input",()=>sizeSettingsEditor(field));
+  field.addEventListener("focus",()=>{if(!$("settingsDialog").open)return;const box=$("settingsDialog").querySelector(".settings-scroll").getBoundingClientRect(),r=field.getBoundingClientRect();if(r.top>=box.bottom-48||r.bottom<=box.top)field.scrollIntoView({block:"start",behavior:"instant"})});
+ }
+
  $("settingMemory").addEventListener("change",e=>{S.memoryEnabled=e.target.checked;void persistPrefs().catch(err=>flashError(humanError(err)))});
  for(const radio of document.querySelectorAll('input[name="appearanceMode"]'))radio.addEventListener("change",e=>{if(e.target.checked)setAppearance(e.target.value)});
  if(appearanceMedia.addEventListener)appearanceMedia.addEventListener("change",syncAppearance);else appearanceMedia.addListener(syncAppearance);
@@ -7794,8 +7858,10 @@ function wire(){
  $("settingBreathing").addEventListener("change",e=>{applyTheme(e.target.checked?"breathing":"plain");void persistPrefs().catch(err=>flashError(humanError(err)))});
  $("archivedChats").addEventListener("click",()=>void listArchived());
  for(const tab of els("#modeDirectiveModes [data-directive-mode]"))tab.addEventListener("click",()=>{
-  if(modeDirectiveView?.mode===tab.dataset.directiveMode||(!$("modeDirectiveEditor").hidden&&$("modelInstruction").disabled))return;
+  if(modeDirectiveView?.mode===tab.dataset.directiveMode||(!$("modeDirectiveEditor").hidden&&($("modelInstruction").disabled||$("modelInstruction").readOnly)))return;
+  const wasOpen=!$("modeDirectiveEditor").hidden;
   selectModeDirective(tab.dataset.directiveMode);
+  if(wasOpen)void openModeDirective();
  });
  $("modeDirectiveEdit").addEventListener("click",()=>void openModeDirective());
  $("modelInstruction").addEventListener("input",()=>{const state=modeDirectiveView;if(state&&modeDirectiveVisible(state))state.drafts.set(state.mode,$("modelInstruction").value)});
@@ -7873,7 +7939,10 @@ function wire(){
  document.addEventListener("gesturestart",preventPageGesture,{passive:false});
  document.addEventListener("gesturechange",preventPageGesture,{passive:false});
  window.addEventListener("resize",syncMobileHeight,{passive:true});
- window.addEventListener("resize",positionSettingsViewport,{passive:true});
+ window.addEventListener("resize",()=>{
+  positionSettingsViewport();
+  if($("settingsDialog").open){sizeSettingsEditor($("memoryInput"));sizeSettingsEditor($("modelInstruction"))}
+ },{passive:true});
  window.addEventListener("pageshow",positionSettingsViewport);
  window.visualViewport?.addEventListener("resize",positionSettingsViewport,{passive:true});
  window.visualViewport?.addEventListener("scroll",positionSettingsViewport,{passive:true});

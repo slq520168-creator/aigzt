@@ -193,9 +193,17 @@
        <span class="settings-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span>
       </summary>
       <div class="settings-entry-body">
+       <nav class="settings-edit-shortcuts" aria-label="自定义设置定位">
+        <button type="button" id="settingsJumpMemory">会话记忆</button>
+        <button type="button" id="settingsJumpDirective">自定义指令</button>
+       </nav>
        <h3 class="settings-subtitle">跨会话记忆</h3>
        <label class="setting-switch">在新对话中引用历史上下文<input type="checkbox" id="settingMemory"></label>
-       <form id="memoryForm" class="memory-form"><input id="memoryInput" maxlength="450" placeholder="保存需要长期记住的内容" aria-label="记忆内容" required><button class="primary" type="submit">保存</button></form>
+       <form id="memoryForm" class="memory-form">
+        <textarea id="memoryInput" class="settings-edit-text" rows="3" maxlength="450" placeholder="保存需要长期记住的内容" aria-label="记忆内容" required></textarea>
+        <div class="memory-actions"><button class="outline" type="button" id="memoryCancel" hidden>取消</button><button class="primary" type="submit" id="memorySave">保存记忆</button></div>
+        <p class="small-note" id="memoryStatus" role="status"></p>
+       </form>
        <div id="memoryList" class="result-list"></div>
        <div class="settings-inner-divider"></div>
        <h3 class="settings-subtitle">自定义指令</h3>
@@ -207,7 +215,7 @@
        <button type="button" id="modeDirectiveEdit" class="outline full" aria-controls="modeDirectiveEditor" aria-expanded="false">填写指令</button>
        <div id="modeDirectiveEditor" hidden>
         <label class="model-instruction-label" for="modelInstruction">自定义回复要求</label>
-        <textarea id="modelInstruction" rows="5" maxlength="1600" placeholder="例如：先给结论，再列出操作步骤。"></textarea>
+        <textarea id="modelInstruction" class="settings-edit-text" rows="5" maxlength="1600" placeholder="例如：先给结论，再列出操作步骤。"></textarea>
         <button type="button" class="outline full" id="modelInstructionSave">保存指令</button>
         <p class="small-note" id="modelInstructionStatus" role="status"></p>
        </div>
