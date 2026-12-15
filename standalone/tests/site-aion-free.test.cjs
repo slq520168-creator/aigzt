@@ -9,7 +9,7 @@ test('only a free text selection can reach the authenticated site Aion handler',
  for(const invalid of [{chatMode:'auto'},{chatMode:'personal'},{apiKey:'test'},{deepWork:{}},{allowPaid:true},{model:'aion-labs/aion-3.5'}])assert.throws(()=>guard({chatMode:'free',model,...invalid},'site-aion'),{code:'MODEL_RESOURCE_ISOLATION'});
  for(const invalid of [{imageOnly:true},{outputImages:true},{attachments:[{}]},{videoEvidence:{}}])assert.throws(()=>guard({chatMode:'free',model,...invalid},'site-aion'),{code:'ATTACHMENT_UNSUPPORTED'});
  assert.match(w,/requireUser\(user\);\s+const body=parsedBody/);
- assert.match(w,/else if\(siteAion\)\{\s+try\{\s+result=await callExternal\("site-aion",model,aionCredential/);
+ assert.match(w,/else if\(siteAion\)\{\s+try\{\s+if\(!aionCredential\)throw [^\n]+;\s+result=await callExternal\("site-aion",model,aionCredential/);
  assert.doesNotMatch(part(w,'function freeSources','async function readSiteGeminiState'),/AION_API_KEY|site-aion/);
 });
 test('availability remains bound to the verified Cloudflare secret; no probe for unknown keys',async()=>{
