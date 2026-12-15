@@ -6228,11 +6228,12 @@ async function imageRioRead(env,endpoint,eventId,timeoutMs=10500){
  return fail?{status:"failed",error:"Rio 生成失败"}:result!==null?{status:"complete",data:result}:{status:"pending"};
 }
 const IMAGE_RESULT_MODELS=Object.freeze({
- zimage:"Z-Image-Turbo",krea:"Krea-2",rio:"Krea-2-Turbo",glm:"GLM Image","agnes-image":AGNES_IMAGE_MODEL
+ zimage:"Z-Image-Turbo",krea:"Krea-2",rio:"Krea-2-Turbo",glm:"GLM Image"
 });
 function imageResultModel(ref){
  if(ref.v===13)return "SDXL-Flash";
  const stage=Number.isInteger(ref.stage)?imageStages(ref)[ref.stage]:ref.provider;
+ if(stage==="agnes-image")return AGNES_IMAGE_MODEL;
  if(Object.hasOwn(AUTO_IMAGE_SPACES,stage))return AUTO_IMAGE_SPACES[stage].model;
  return Object.hasOwn(IMAGE_RESULT_MODELS,stage)?IMAGE_RESULT_MODELS[stage]:"";
 }
