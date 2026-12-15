@@ -158,3 +158,30 @@ test('reply button routes one turn, ordinary chat never opts in, and camera pres
  assert.equal(style('原始提示词','toString'),'原始提示词');
  assert.match(style('原始提示词','studio-portrait'),/^原始提示词\n\n画面风格：studio portrait photography/);
 });
+
+test('personal generation reads relative Gradio FileData and canonical local paths, without sending credentials to the file',async()=>{
+ const src='https://slq520-aigzt-image.hf.space', path='/tmp/gradio/abc/output.png', file='/gradio_api/file='+path;
+ for(const [output,accept] of [[{url:file},true],[{path},true],[{url:'https://external.example'+file,path},true],[{url:'https://external.example'+file},false],[{path:'/tmp/gradio/abc/../output.png'},false],[{url:file+'?unexpected=1'},false]]){
+  let submissions=0, downloads=0;
+  const api=load(async(url,opts)=>{
+   if(url==='https://huggingface.co/api/whoami-v2')return Response.json({type:'user',isPro:false});
+   if(url===src+'/gradio_api/call/generate'){submissions++;return Response.json({event_id:'1234567890123456'})}
+   if(String(url).endsWith('/1234567890123456'))return new Response('event: complete\ndata: '+JSON.stringify([output,42])+'\n\n');
+   downloads++;assert.equal(url,src+file);assert.equal(opts.headers['X-HF-Authorization'],undefined);return new Response('image');
+  });
+  const task=api.callPersonalHfImage({base_url:src,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'fixture', 'test',12000);
+  if(accept)assert.deepEqual((await task).images,['test-image']);else await assert.rejects(task,{code:'HF_IMAGE_FILE'});
+  assert.equal(submissions,1);assert.equal(downloads,Number(accept));
+ }
+});
+test('a result download failure never schedules a second generation',async()=>{
+ const src='https://slq520-aigzt-image.hf.space';let submissions=0;
+ const api=load(async(url)=>{
+  if(url==='https://huggingface.co/api/whoami-v2')return Response.json({type:'user',isPro:false});
+  if(url===src+'/gradio_api/call/generate'){submissions++;return Response.json({event_id:'1234567890123456'})}
+  if(String(url).endsWith('/1234567890123456'))return new Response('event: complete\ndata: [{"path":"/tmp/gradio/abc/image.png"},42]\n\n');
+  return new Response('expired',{status:404});
+ });
+ await assert.rejects(api.callPersonalHfImage({base_url:src,protocol:'hf-space',model_id:'Tongyi-MAI/Z-Image-Turbo'},'fixture','test',12000),{code:'HF_IMAGE_DOWNLOAD'});
+ assert.equal(submissions,1);
+});
