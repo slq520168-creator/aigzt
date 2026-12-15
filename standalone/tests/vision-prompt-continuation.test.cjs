@@ -22,3 +22,25 @@ test("真正的代码仍要求精确断点，prompt-set 则不要求",()=>{
  assert.throws(()=>mergeCodeContinuation(code,"1;",a),/代码断点/);
  assert.equal(unfinishedCodeAnchor(tick+"prompt-set\n横屏城市夜景"),null);
 });
+
+test("外置 image-prompt 标题和带冒号的围栏视作提示词，断在半个词时可以直接接上",()=>{
+ for(const [$heading,$lang] of [["**image-prompt:**",""],["image-prompt：","text"],["### image_prompt","txt"],["**作图提示词：**","plaintext"],["", "image-prompt:"],["","prompt-set："]]){
+  const before="图片内容：人物站在室内。\n\n"+($heading?$heading+"\n\n":"")+tick+$lang+"\n人物正视镜头，椭";
+  const fence=unfinishedContinuationFence(before);
+  assert.ok(fence?.imagePrompt,$heading+" "+$lang);
+  assert.equal(unfinishedCodeAnchor(before,fence),null);
+  const after=mergeTextContinuation(before,"圆脸，背景干净。\n"+tick,fence);
+  assert.equal(after,before+"圆脸，背景干净。\n"+tick);
+  assert.equal(unfinishedContinuationFence(after),null);
+ }
+});
+test("明确的编程语言始终保留严格代码断点，即使上方是提示词标题",()=>{
+ const code="**image-prompt:**\n"+tick+"javascript\nconst current =";
+ assert.equal(unfinishedCodeAnchor(code),"const current =");
+ assert.throws(()=>mergeCodeContinuation(code,"42;",unfinishedCodeAnchor(code)),/代码断点/);
+});
+test("续写提示词只带原问题和原回复，不能带入更早的图文或记忆",()=>{
+ const c=src.slice(src.indexOf("async function chat(req,"),src.indexOf("/* User-authorized Gemini TTS"));
+ assert.match(c,/if\(continuationFence\?\.imagePrompt\)messages=\[original,\{role:"assistant",body:continuation.body\}\]\.filter\(Boolean\)/);
+ assert.match(c,/if\(!freshImageTurn&&!continuationFence\?\.imagePrompt&&!siteGemini/);
+});

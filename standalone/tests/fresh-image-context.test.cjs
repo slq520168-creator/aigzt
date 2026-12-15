@@ -23,6 +23,6 @@ test("fresh context bypasses previous turns and project or memory reads without 
  assert.match(c,/const freshImageTurn=isolateFreshImageTurn\(/);
  assert.match(c,/const previous=deepCtx\|\|freshImageTurn\?null/);
  assert.match(c,/freshImageTurn\?\[\{id:messageId,role:"user",body:modelMessage\}\]/);
- assert.match(c,/if\(!freshImageTurn&&!siteGemini&&!siteZai&&!deepCtx&&preference/);
+ assert.match(c,/if\(!freshImageTurn&&!continuationFence\?\.imagePrompt&&!siteGemini&&!siteZai&&!deepCtx&&preference/);
  assert.doesNotMatch(c,/DELETE FROM messages/);
 });
