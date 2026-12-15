@@ -150,7 +150,7 @@ test('reply button routes one turn, ordinary chat never opts in, and camera pres
  assert.deepEqual(draftCalls.pop(),['a picture',true,'image']);
  mode='personal';missing=true;run({isConnected:true},'a picture');assert.equal(draftCalls.length,0);
  assert.ok(c.includes('if(personalHfTurn){requestProvider=hfProvider;requestModel=PERSONAL_HF_IMAGE_MODEL}'));
- assert.ok(c.includes('!personalHfTurn&&!submittedPayload?.agent'));
+ assert.ok(c.includes('!personalDrawTurn&&!submittedPayload?.agent'));
  assert.ok(w.includes('if(!customHfImage&&!handoff'));
  const map=w.match(/const KREA_STYLES=Object.freeze\(\{[\s\S]*?\n\}\);/)[0];
  const style=Function(map+cut(w,'function personalReplyImagePrompt(','async function callPersonalHfImage(')+';return personalReplyImagePrompt')();
