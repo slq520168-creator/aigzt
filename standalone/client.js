@@ -353,33 +353,26 @@ function wireDrawerGestures(){
   if(!gesture)return;
   if(event.touches.length!==1||event.touches[0].identifier!==gesture.id){gesture=null;return}
   const touch=event.touches[0],dx=touch.clientX-gesture.x,dy=touch.clientY-gesture.y;
-  if(gesture.committed){if(event.cancelable)event.preventDefault();return}
   if(gesture.action==="open"||gesture.action==="close"){
    const distance=dx*gesture.direction;
-   if(Math.abs(dy)>32||(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*.7)||distance< -16){gesture=null;return}
-   // Begin the drawer transition as soon as horizontal intent is clear, not on touchend.
-   if(distance>12&&distance>Math.abs(dy)*2.2){
-    if(event.cancelable)event.preventDefault();
-    if(distance>=drawerOpenDistance&&Math.abs(dy)<=24){
-     if(gesture.action==="open"&&window.getSelection?.()?.toString()){gesture=null;return}
-     gesture.committed=true;
-     if(gesture.action==="open")openMenu();else closeMenu();
-    }
-   }
+   if(Math.abs(dy)>24||(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*.7)||distance< -16){gesture=null;return}
+   // Claim a deliberate horizontal gesture, but do not move the drawer or blur
+   // the composer until release. A cancelled or reversed swipe leaves both intact.
+   if(distance>12&&distance>Math.abs(dy)*2.2&&event.cancelable)event.preventDefault();
   }
   if((Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))||dx*gesture.direction< -16){gesture=null;return}
   if(["page","back","viewer"].includes(gesture.action)&&dx>12&&dx>Math.abs(dy)*2&&event.cancelable)event.preventDefault();
  },{passive:false});
  document.addEventListener("touchend",event=>{
   const origin=gesture;gesture=null;
-  if(!origin||origin.committed||event.touches.length!==0||event.changedTouches.length!==1||!isMobile())return;
+  if(!origin||event.touches.length!==0||event.changedTouches.length!==1||!isMobile())return;
   if((origin.action==="viewer")!==$("imageViewer").open)return;
   const touch=event.changedTouches[0];
   if(touch.identifier!==origin.id||activePage()!==origin.page)return;
   const dx=touch.clientX-origin.x,dy=touch.clientY-origin.y;
-  const opening=origin.action==="open";
-   if(dx*origin.direction<((opening||origin.action==="close")?drawerOpenDistance:minDistance)||Math.abs(dx)<Math.abs(dy)*(opening?1.7:1.5)||(opening&&Math.abs(dy)>42))return;
-   if(opening&&window.getSelection?.()?.toString())return;
+  const opening=origin.action==="open",drawer=opening||origin.action==="close";
+  if(dx*origin.direction<(drawer?drawerOpenDistance:minDistance)||Math.abs(dx)<Math.abs(dy)*(drawer?2.2:1.5)||(drawer&&Math.abs(dy)>24))return;
+  if(opening&&window.getSelection?.()?.toString())return;
   if(["page","back","viewer"].includes(origin.action)){goBack();return}
   if(document.querySelector("dialog[open]"))return;
   const open=$("shell").classList.contains("menu-open");

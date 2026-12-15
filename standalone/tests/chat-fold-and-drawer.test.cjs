@@ -17,7 +17,7 @@ test("seven distinct gradients replace forced gray",()=>{
  assert.doesNotMatch(s,/\.message-copy-btn svg\{stroke:/);
  assert.match(c,/el\.closest\("\.message-copy-btn"\)&&MESSAGE_ICON_COLORS\[name\]/);
 });
-function run(type,x,dx,dy,mode="chat",selection=""){
+function run(type,x,dx,dy,mode="chat",selection="",tail=null){
  const code=c.slice(c.indexOf("function wireDrawerGestures(){"),c.indexOf("function flashError("));
  const make=new Function("window","document","Element","$","S","activeBackDialog","openMenu","closeMenu","goBack",code+";return wireDrawerGestures;");
  const handlers={};let opens=0,back=0,claimed=0;
@@ -25,12 +25,13 @@ function run(type,x,dx,dy,mode="chat",selection=""){
  const body=new E("body"),target=new E(type);target.parentElement=body;
  const w={matchMedia:()=>({matches:true}),innerWidth:390,getComputedStyle:()=>({overflowX:"visible"}),getSelection:()=>({toString:()=>selection}),addEventListener(){}};
  const d={body,querySelector:()=>null,addEventListener:(n,f)=>handlers[n]=f};
- make(w,d,E,id=>id==="imageViewer"?{hidden:true}:{classList:{contains:()=>false}},{freeToolsMode:mode==="tools",workMode:false},()=>null,()=>opens++,()=>{},()=>back++)();
+ make(w,d,E,id=>id==="imageViewer"?{open:false}:{classList:{contains:()=>false}},{freeToolsMode:mode==="tools",workMode:false},()=>null,()=>opens++,()=>{},()=>back++)();
  const t=(a,b)=>({identifier:1,clientX:a,clientY:b});
  handlers.touchstart({touches:[t(x,120)],target});
  handlers.touchmove({touches:[t(x+dx*.6,120+dy*.6)],target,cancelable:true,preventDefault(){claimed++}});
  const beforeRelease=opens;
- handlers.touchend({touches:[],changedTouches:[t(x+dx,120+dy)],target});
+ if(tail==="cancel")handlers.touchcancel();
+ handlers.touchend({touches:[],changedTouches:[t(x+(tail?.dx??dx),120+(tail?.dy??dy))],target});
  return {opens,back,claimed,beforeRelease};
 }
 test("drawer opens only on deliberate outer edge swipe",()=>{
@@ -85,9 +86,12 @@ test("message menu is an anchored button popover with bounded size and no layout
  assert.doesNotMatch(s,/\.message-more-panel\{[^}]*position:fixed/);
 });
 
-test("confirmed right swipe opens before finger release, only once",()=>{
+test("only a completed right swipe opens the drawer, without moving on cancellation or reversal",()=>{
  const result=run("bubble",18,65,0);
- assert.equal(result.beforeRelease,1);assert.equal(result.opens,1);
+ assert.equal(result.beforeRelease,0);assert.equal(result.opens,1);
+ assert.equal(run("bubble",18,80,0,"chat","","cancel").opens,0);
+ assert.equal(run("bubble",18,80,0,"chat","",{dx:5,dy:0}).opens,0);
+ assert.equal(run("bubble",18,80,0,"chat","",{dx:85,dy:45}).opens,0);
  assert.equal(run("bubble",18,20,0).opens,0);
  assert.equal(run("bubble",150,150,0).claimed,0);
  assert.match(s,/transition:transform \.18s/);
@@ -95,7 +99,7 @@ test("confirmed right swipe opens before finger release, only once",()=>{
 });
 
 test("edge swipe works over chat photos without opening on interior or vertical image gestures",()=>{
- assert.equal(run("photo",12,75,0).beforeRelease,1);
+ assert.equal(run("photo",12,75,0).beforeRelease,0);
  assert.equal(run("photo",12,75,0).opens,1);
  assert.equal(run("photo",80,140,0).opens,0);
  assert.equal(run("photo",12,0,120).opens,0);
