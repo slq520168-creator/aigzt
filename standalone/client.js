@@ -4593,7 +4593,7 @@ function renderQuickModels(){
  const view=[["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
  const providers=new Map(ranked.map(row=>[row.category.key,row.category.label]));
  const familyLabels=new Set(QUICK_MODEL_FAMILIES.map(x=>x[1]));
- const providerViews=[...QUICK_MODEL_FAMILIES.map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
+ const providerViews=[...QUICK_MODEL_FAMILIES.filter(([id])=>scope!=="personal"||ranked.some(({m})=>quickModelFamily(m,id))).map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
  let activeProvider="",activeSource="all",categoryNotice="";
  const current=()=>ranked.find(x=>modelRoute(x.m)===S.provider&&x.m.id===S.model)?.m||{provider:S.provider,id:S.model,name:S.modelTitle};
  function showRows(source){
@@ -4623,11 +4623,11 @@ function renderQuickModels(){
   }
   if(categoryNotice&&scope!=="personal")options.unshift(node("p","quick-model-empty",categoryNotice));
   if(scope==="personal"){list.title=categoryNotice;list.setAttribute("aria-description",categoryNotice)}
-  list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",scope==="personal"?"暂无可用的已绑定模型":source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?"本模式暂无已连接模型":source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
+  list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?(scope==="personal"?"暂无可用的已绑定模型":"本模式暂无已连接模型"):source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
   menu.scrollTop=0;
  }
  function refreshQuickDirectory(route,source,categoryKey,loadPublic=false){
-  if(typeof refreshConnectedModelCatalog!=="function")return;
+  if(scope==="personal"||typeof refreshConnectedModelCatalog!=="function")return;
   const update=async()=>{
    let result;
    if(route&&S.savedProviders?.[route]?.verified&&route!=="openrouter")result=await refreshConnectedModelCatalog(route,true);
@@ -4644,14 +4644,6 @@ function renderQuickModels(){
   activeProvider="";categoryNotice="";showRows(key);
   if(key==="current"&&S.provider&&S.model)refreshQuickDirectory(S.provider,key,"",S.provider==="openrouter");
  }
- if(scope==="personal"){
-  menu.replaceChildren(list);showRows("all");
-  if(!S.connectionsLoaded&&owner)void fetchConnections().then(ok=>{
-   if(!ok||!list.isConnected||menu.hidden||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
-   delete menu.dataset.quickScope;renderQuickModels();
-  });
-  return;
- }
  for(const [key,label] of view){
   const tab=node("button","quick-model-filter",label);tab.type="button";tab.addEventListener("click",()=>selectSource(key));tabs.set(key,tab);filters.append(tab);
  }
@@ -4665,7 +4657,11 @@ function renderQuickModels(){
    refreshQuickDirectory(route,activeSource,key,Boolean(family)||route==="openrouter");
   });providerTabs.set(key,tab);categories.append(tab);
  }
- header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="free"?"all":S.provider&&S.model?"current":"all");
+ header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="personal"?"connected":scope==="free"?"all":S.provider&&S.model?"current":"all");
+ if(scope==="personal"&&!S.connectionsLoaded&&owner)void fetchConnections().then(ok=>{
+  if(!ok||!header.isConnected||menu.hidden||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
+  delete menu.dataset.quickScope;renderQuickModels();
+ });
 }
 const personalDrawSettingFields={model:"composerPersonalDrawModel",ratio:"composerPersonalHfRatio",style:"composerPersonalHfStyle"};
 function personalDrawSettingsLabel(ratio,style){

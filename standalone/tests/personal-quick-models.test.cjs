@@ -14,9 +14,36 @@ for(const [name,patch,result] of [
  ["verified custom model",{saved:{verified:true,custom:true,model:"test"},status:{linked:true,usedAt:0}},true],
  ["verified NovAI free model",{m:{...row.m,id:"glm-4.6v-flash"},route:"novai_pro",status:{linked:true,usedAt:0}},true]
 ])test(name,()=>assert.equal(f({...row,...patch}),result));
-test("personal popup renders one list and uses existing selection handler",()=>{
- const at=source.indexOf('menu.replaceChildren(list);showRows("all");');
- assert.ok(at>source.indexOf("function renderQuickModels("));
- assert.match(source.slice(at,at+460),/return;\s*}\s*for\(const \[key,label\] of view\)/);
- assert.match(source,/closeQuickModels\(\);composerCatalogMode=scope;setModel\(m\)/);
+test("personal picker restores categories, filters unusable rows and selects without a model call",()=>{
+ const mk=(tag,kind="",label="")=>({tag,kind,label,dataset:{},children:[],attrs:{},handlers:{},classList:{toggle(){}},append(...kids){this.children.push(...kids)},replaceChildren(...kids){this.children=kids},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.handlers[k]=f}});
+ const menu=mk("div"),models=[
+  {id:"gpt-good",type:"text",provider:"openai",used:4},
+  {id:"glm-good",type:"text",provider:"zhipu",used:1},
+  {id:"glm-failed",type:"text",provider:"zhipu",used:3,failed:true},
+  {id:"claude-unbound",type:"text",provider:"claude",used:4},
+ ];
+ const S={provider:"openai",model:"gpt-good",user:{id:"test"},connectionsLoaded:true,savedProviders:{openai:{verified:true},zhipu:{verified:true}},connected:{}};
+ let selected=null,closed=false,refreshes=0;
+ const ctx={S,selectedChatMode:"personal",$:()=>menu,ensureModelHistory(){},allModels:()=>models,modelCatalogScope:()=>"personal",modelRoute:m=>m.provider,
+  modelsWithUsageHistory:(_,rows)=>rows,readFavorites:()=>[{key:"glm-good"}],modelFavoriteKey:m=>m.id,
+  unavailableChatModel:(route,id)=>id==="glm-failed"?{code:"MODEL_RETIRED"}:null,modelListStatus:m=>({linked:true,usedAt:m.used}),
+  quickModelRouteSelectable:()=>true,connected:p=>!!S.savedProviders[p],modelHealth:()=>({}),modeModelAllowed:()=>true,modelAcceptsNativeImage:()=>false,
+  quickProviderCategory:m=>({key:m.provider,label:m.provider}),quickModelRank:()=>0,modelCapability:()=>({score:0}),modelIsSelected:m=>m.id===S.model,
+  positionQuickModels(){},node:mk,QUICK_MODEL_FAMILIES:[["gpt","GPT"],["glm","GLM"],["claude","Claude"]],
+  quickModelFamily:(m,id)=>m.id.startsWith(id),currentQuickModelGroup:(a,b)=>a.provider===b.provider,modelStatusMatches:()=>true,
+  providerLabel:p=>p,modelLogo:()=>mk("logo"),quickModelBadge:()=>mk("badge"),personalQuickModelEligible:f,
+  closeQuickModels(){closed=true},setModel(m){selected=m.id},refreshConnectedModelCatalog(){refreshes++}};
+ vm.runInNewContext(source.slice(source.indexOf("function renderQuickModels("),source.indexOf("const personalDrawSettingFields="))+";renderQuickModels()",ctx);
+ const [header,list]=menu.children, [filters,categories]=header.children;
+ const labels=()=>list.children.map(row=>row.children[1].children[0].label);
+ assert.deepEqual(filters.children.map(b=>b.label),["当前模型","收藏模型","使用历史","已连接模型","全部模型"]);
+ assert.deepEqual(labels(),["gpt-good","glm-good"]);
+ assert.ok(categories.children.some(b=>b.label==="GLM"));
+ assert.ok(!categories.children.some(b=>b.label==="Claude"||b.label==="claude"));
+ categories.children.find(b=>b.label==="GLM").handlers.click();
+ assert.deepEqual(labels(),["glm-good"]);
+ filters.children.find(b=>b.label==="收藏模型").handlers.click();
+ assert.deepEqual(labels(),["glm-good"]);
+ list.children[0].handlers.click();
+ assert.equal(selected,"glm-good");assert.equal(closed,true);assert.equal(refreshes,0);
 });
