@@ -831,7 +831,7 @@ async function fetchConnections(){
    const active=saved[S.provider];
    if(!active)restoreSuccessfulMode("personal");
    else if(cloudflarePaidOnly(S.provider,S.model)){S.provider="";S.model="";S.modelTitle="";S.allowPaid=false;S.selectedFree=false;freeModeChoosing=false}
-   else if(active.model!==S.model&&!fixedPersonalCatalogKind(active)){S.model=active.model;S.modelTitle=active.model;rememberChatModelSelection()}
+   else if(active.model!==S.model&&!fixedPersonalCatalogKind(active)&&!(active.baseUrl==="https://api.xkiro.com/v1"&&(!active.catalog?.length||active.catalog.some(m=>m.id===S.model)))&&!active.catalog?.some(m=>m.id===S.model)){S.model=active.model;S.modelTitle=active.model;rememberChatModelSelection()}
   }
   S.allowPaid=Boolean(S.savedProviders[S.provider]?.consent);
   S.selectedFree=isFreeModel(S.provider,S.model);
@@ -4437,6 +4437,7 @@ function modelAcceptsNativeImage(provider,model,entry=null){
  if(provider==="site-zai")return model==="glm-4.6v-flash"&&S.siteZaiModels?.some(m=>m.id===model&&m.inputImages===true);
  if(provider==="site-gemini")return model==="gemini-3.5-flash-lite"&&S.siteModel?.inputImages===true;
  if(provider==="openrouter")return entry?.inputImages===true;
+ if(provider==="doubao")return model==="doubao-seed-2-1-turbo-260628";
  if(provider==="deepseek")return deepVisionModel(model);
  if(provider==="groq")return model==="qwen/qwen3.8-27b";
  if(provider==="gemini")return model==="gemma-4-26b-a4b-it";
@@ -4650,7 +4651,11 @@ function renderQuickModels(){
    refreshQuickDirectory(route,activeSource,key,Boolean(family)||route==="openrouter");
   });providerTabs.set(key,tab);categories.append(tab);
  }
- header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="free"?"all":S.provider&&S.model?"current":"all");
+ header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="personal"?"connected":scope==="free"?"all":S.provider&&S.model?"current":"all");
+ if(scope==="personal"&&!S.connectionsLoaded&&owner)void fetchConnections().then(ok=>{
+  if(!ok||!header.isConnected||menu.hidden||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
+  delete menu.dataset.quickScope;renderQuickModels();
+ });
 }
 const personalDrawSettingFields={model:"composerPersonalDrawModel",ratio:"composerPersonalHfRatio",style:"composerPersonalHfStyle"};
 function personalDrawSettingsLabel(ratio,style){
@@ -6288,7 +6293,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(!modelAcceptsNativeImage(requestProvider,requestModel,advertised)){
    flashError(videoTurn?"请在当前模式选可识图的模型；不会换线，视频和草稿已保留":"当前模型未确认支持原生识图，请在当前模式切换识图模型；原图和草稿已保留");
    const trigger=$("composerModelName"),picker=$("composerQuickModels");
-   if(trigger&&!trigger.hidden&&picker?.hidden)trigger.click();
+   if(requestChatMode!=="personal"&&trigger&&!trigger.hidden&&picker?.hidden)trigger.click();
    return;
   }
  }
@@ -6846,9 +6851,12 @@ function modelDetail(root,item,via,price,rank,verified,saved,blocked){root.repla
 function customProviderId(provider){return /^custom-[a-f0-9]{28}$/.test(provider)}
 function rememberCustomConnection(target,item){
  const old=S.savedProviders?.[item.provider];
- target[item.provider]={...item,model:item.model||"",consent:true,verified:true};
- if(Array.isArray(item.catalog)){
-  S.connected[item.provider]=item.catalog.map(m=>({id:m.id,name:m.name||m.id,type:"text",free:m.free===true,inputImages:m.inputImages===true,reasoning:m.reasoning===true,author:item.name,custom:true,catalogOnly:m.id!==item.model}));
+ const sameBinding=old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&old?.model===item.model;
+ const catalog=item.baseUrl==="https://api.xkiro.com/v1"&&!item.catalog?.length
+  ?(sameBinding&&old?.catalog?.length?old.catalog:undefined):item.catalog;
+ target[item.provider]={...item,catalog,model:item.model||"",consent:true,verified:true};
+ if(Array.isArray(catalog)){
+  S.connected[item.provider]=catalog.map(m=>({id:m.id,name:m.name||m.id,type:"text",free:m.free===true,inputImages:m.inputImages===true,reasoning:m.reasoning===true,author:item.name,custom:true,catalogOnly:m.id!==item.model}));
   return;
  }
  if(!Array.isArray(old?.catalog)&&old?.updatedAt===item.updatedAt&&old?.baseUrl===item.baseUrl&&S.connected[item.provider]?.length)return;

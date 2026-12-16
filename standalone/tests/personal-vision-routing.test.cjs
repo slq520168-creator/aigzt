@@ -33,3 +33,30 @@ test('backend admits personal Gemma photos but does not relabel PDF or a text-on
  await assert.rejects(fn(env,'gemini','gemma-2-9b-it',files),{code:'ATTACHMENT_UNSUPPORTED'});
  await assert.rejects(fn(env,'gemini',gemma,[{type:'application/pdf',size:1,key:'fake'}]),{code:'ATTACHMENT_UNSUPPORTED'});
 });
+
+test('Ark Turbo supports image attachments through the personal route only',async()=>{
+ const ark='doubao-seed-2-1-turbo-260628';
+ const supports=new Function(chunk(c,'function modelAcceptsNativeImage','function arrangeModelsByCapability')+';return modelAcceptsNativeImage')();
+ assert.equal(supports('doubao',ark),true);
+ assert.equal(supports('doubao','ordinary-text-model'),false);
+ const deps={ATTACHMENT_UPLOAD_MAX:24000000,attachmentImageEncoding:()=> 'image/png',nativeAttachmentImage:()=>true,toB64:()=> 'YQ=='};
+ const fn=new Function(...Object.keys(deps),chunk(w,'function personalGoogleVisionModel','// History keeps owner-private file references')+';return planNativeChatAttachments')(...Object.values(deps));
+ const env={MEDIA:{get:async()=>({size:1,arrayBuffer:async()=>Uint8Array.of(97).buffer})}};
+ const files=[{type:'image/png',size:1,key:'fake'}];
+ assert.equal((await fn(env,'doubao',ark,files)).provider,'doubao');
+ await assert.rejects(fn(env,'doubao','ordinary-text-model',files),{code:'ATTACHMENT_UNSUPPORTED'});
+ await assert.rejects(fn(env,'doubao',ark,[{type:'application/pdf',size:1,key:'fake'}]),{code:'ATTACHMENT_UNSUPPORTED'});
+});
+test('personal picker starts on connected models and retains last seen xKiro catalog for the same binding',()=>{
+ assert.match(c,/selectSource\(scope==="personal"\?"connected"/);
+ const baseUrl='https://api.xkiro.com/v1',provider='custom-example';
+ const item={provider,baseUrl,model:'x/first',updatedAt:1,catalog:[{id:'x/first'},{id:'x/second',inputImages:true}]};
+ const S={savedProviders:{},connected:{}};
+ const remember=new Function('S',chunk(c,'function rememberCustomConnection','function closeCustomModelEditor')+';return rememberCustomConnection')(S);
+ remember(S.savedProviders,item);
+ remember(S.savedProviders,{...item,catalog:[]});
+ assert.deepEqual(S.connected[provider].map(x=>x.id),['x/first','x/second']);
+ assert.equal(S.connected[provider][1].inputImages,true);
+ remember(S.savedProviders,{...item,updatedAt:2,catalog:[]});
+ assert.deepEqual(S.connected[provider].map(x=>x.id),['x/first']);
+});
