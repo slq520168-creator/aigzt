@@ -2689,7 +2689,7 @@ function isDirectImageRequest(value){
  /^(?:please\s+)?(?:generate|create|draw|make|render|paint)\b.{0,40}\b(?:image|picture|photo|portrait|illustration|poster|artwork|wallpaper)\b/i.test(s);
 }
 function renderAssistantText(bubble,answer,imageContext=false){
- const vision=typeof selectedChatMode!=="undefined"&&selectedChatMode==="free"?freeVisionReplyParts(answer):null;
+ const vision=typeof selectedChatMode!=="undefined"&&(selectedChatMode==="free"||selectedChatMode==="auto")?freeVisionReplyParts(answer):null;
  const rendered=vision?.prompt?vision.before+"\n\n"+vision.marker+"image-prompt\n"+vision.prompt+"\n"+vision.marker:answer;
  const lines=normalizePromptSections(normalizeAssistantMarkdown(rendered),imageContext);
  bubble.classList.remove("chat-revealing");bubble.replaceChildren();let paragraph=[],list=null,pre=null,code=null,activeFence=null;
@@ -3881,9 +3881,10 @@ async function fullUserMessageText(row,fallback){
 // The original media composer handles generation, consent, saved jobs and retries.
 function replyDrawPrompt(row,content){
  if(!row?.classList.contains("assistant")||row.dataset.messageKind||row.dataset.incomplete==="1"||row.querySelector(".chat-prompt-generate, img.chat-generated-image"))return "";
- if(typeof selectedChatMode!=="undefined"&&selectedChatMode==="free"){
+ if(typeof selectedChatMode!=="undefined"&&(selectedChatMode==="free"||selectedChatMode==="auto")){
   const vision=freeVisionReplyParts(content);
-  if(vision)return vision.prompt?imageDrawingPayload(freeVisionDrawText(vision.prompt,messageQuestion(row))):"";
+  if(vision?.prompt)return imageDrawingPayload(freeVisionDrawText(vision.prompt,messageQuestion(row)));
+  if(vision)return "";
  }
  if(splitNumberedVisionFence(content).some(section=>section.observation))return "";
  return imagePromptPayload(content);

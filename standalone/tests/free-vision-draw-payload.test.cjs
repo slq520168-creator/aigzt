@@ -25,5 +25,13 @@ test("observation only, unfinished fence or ambiguous multiple cards do not get 
 });
 test("ordinary chat and other modes preserve their existing action",()=>{
  assert.equal(h.replyDrawPrompt(row(),"普通聊天"),"普通聊天");
- for(const mode of ["auto","personal"])assert.equal(harness(mode).replyDrawPrompt(row(),sample),sample);
+ assert.equal(harness("personal").replyDrawPrompt(row(),sample),sample);
+});
+
+test("automatic vision uses only the Chinese drawing prompt and does not send an incomplete or ambiguous reply",()=>{
+ const auto=harness("auto");
+ assert.equal(auto.replyDrawPrompt(row(),sample),clean);
+ assert.equal(auto.replyDrawPrompt(row(),sample.slice(0,-3)),"");
+ assert.equal(auto.replyDrawPrompt(row(),sample+"\n\n"+sample),"");
+ assert.equal(auto.replyDrawPrompt(row(),"普通聊天"),"普通聊天");
 });
