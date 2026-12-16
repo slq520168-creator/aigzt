@@ -2580,6 +2580,27 @@ function splitVisionPromptFence(value){
  if(!marker)return null;
  return {description:text.slice(0,marker.index).trim().replace(/^(?:图片内容|原图描述)\s*[:：]\s*/,""),prompt:text.slice(marker.index+marker[0].length).trim()};
 }
+function freeVisionReplyParts(answer){
+ const raw=String(answer||"").replace(/\r\n?/g,"\n").trim();
+ const observation=/^(?:(?:#{1,6}[ \t]+)?(?:\*\*)?(?:图片|图)\s*(?:\d+|[一二三四五六七八九十]+)(?:\*\*)?[ \t]*[:：]?[ \t]*\n\s*)?(?:\*\*)?[「『【]?(?:图片内容|图像内容|原图描述|图片描述|画面描述)(?:\*\*)?[」』】]?[ \t]*[:：]?(?:\*\*)?(?=\s|\p{Script=Han}|\d|$)/u;
+ if(!observation.test(raw))return null;
+ const fences=[...raw.matchAll(/^[ \t]*(\x60{3,}|~{3,})[ \t]*([a-z-]*)[ \t]*\n([\s\S]*?)\n[ \t]*\1[ \t]*(?=\n|$)/gim)];
+ if(fences.length!==1)return {prompt:""};
+ const [fence]=fences,[whole,marker,lang,body]=fence;
+ const before=raw.slice(0,fence.index).trim(),after=raw.slice(fence.index+whole.length).trim();
+ if(after||/^[ \t]*(?:\x60{3,}|~{3,})/m.test(before)||splitNumberedVisionFence(before).filter(s=>s.label).length>1)return {prompt:""};
+ const visual=/^(?:markdown|md|text)?$/i.test(lang)&&looksLikeImagePrompt(body);
+ if(!visual&&!/^image-prompt$/i.test(lang))return {prompt:""};
+ return {prompt:body.trim(),before,marker};
+}
+function freeVisionDrawText(value,question){
+ const raw=String(value||"");
+ if(/(?:保留|复刻|还原|模仿|生成|画出|做成).{0,16}(?:(?:快手|抖音|小红书)(?:\s*APP)?\s*界面|APP界面|应用界面|状态栏|手机界面|社交平台截图)/i.test(question))return raw;
+ // Omit inferred measurements and obvious app chrome, not visible pose or composition.
+ return raw.replace(/(^|[，,、；;。]\s*)(?:(?:身高|体重)\s*[:：]?\s*)?\d+(?:\.\d+)?\s*(?:cm|厘米|kg|千克|公斤)(?=\s*[,，、；;。]|$)/gi,"$1")
+  .replace(/(^|[，,；;。]\s*)(?:(?:保留|呈现|带有|叠加)\s*)?(?:手机\s*)?(?:快手|抖音|小红书|TikTok|Instagram)(?:\s*(?:APP|应用|短视频))?\s*(?:界面(?:元素|状态)?|交互按钮|状态栏)\s*(?:[（(][^）)\n]*[）)])?(?=\s*[,，；;。]|$)/gi,"$1")
+  .replace(/[，,、；;][ \t]*(?=[。.!！？?])/g,"").replace(/([，,、；;。])[ \t]*[，,、；;。]+/g,"$1").replace(/^[，,、。；;\s]+|[，,、；;\s]+$/g,"");
+}
 function imageDrawingPayload(value){
  // Strip exclusions from older cards too. Keep the marker for the existing text-to-image route.
  const section=splitNumberedVisionFence(unwrapVisionSubject(String(value||"")))[0];
@@ -2668,7 +2689,9 @@ function isDirectImageRequest(value){
  /^(?:please\s+)?(?:generate|create|draw|make|render|paint)\b.{0,40}\b(?:image|picture|photo|portrait|illustration|poster|artwork|wallpaper)\b/i.test(s);
 }
 function renderAssistantText(bubble,answer,imageContext=false){
- const lines=normalizePromptSections(normalizeAssistantMarkdown(answer),imageContext);
+ const vision=typeof selectedChatMode!=="undefined"&&selectedChatMode==="free"?freeVisionReplyParts(answer):null;
+ const rendered=vision?.prompt?vision.before+"\n\n"+vision.marker+"image-prompt\n"+vision.prompt+"\n"+vision.marker:answer;
+ const lines=normalizePromptSections(normalizeAssistantMarkdown(rendered),imageContext);
  bubble.classList.remove("chat-revealing");bubble.replaceChildren();let paragraph=[],list=null,pre=null,code=null,activeFence=null;
  function inline(target,value){
   const pattern=/(!\[[^\]]*\]\((?:https:\/\/[^\s)]+|\/api\/files\/[0-9a-f-]{36})\)|\*\*[^*]+\*\*|(\x60+)[^\x60]+\2)/gi;
@@ -2730,7 +2753,8 @@ function renderAssistantText(bubble,answer,imageContext=false){
     if(promptBlock){
      pre.classList.add("chat-image-prompt");
      const generate=node("button","chat-prompt-generate");generate.type="button";generate.title="使用此提示词作图";generate.append(iconSlot("image"),node("span","","作图"));
-     generate.addEventListener("click",event=>{const text=imageDrawingPayload(event.currentTarget.closest("pre")?.querySelector("code")?.textContent);if(text)drawFromReply(event.currentTarget.closest(".message"),text)});
+     generate.addEventListener("click",event=>{const target=event.currentTarget,row=target.closest(".message"),raw=target.closest("pre")?.querySelector("code")?.textContent;const prompt=target.dataset.freeVision==="1"?freeVisionDrawText(raw,messageQuestion(row)):raw;const text=imageDrawingPayload(prompt);if(text)drawFromReply(row,text)});
+     if(vision)generate.dataset.freeVision="1";
      pre.prepend(generate);renderIcons(generate);
     }
     bubble.append(pre);renderIcons(button);
@@ -3857,6 +3881,10 @@ async function fullUserMessageText(row,fallback){
 // The original media composer handles generation, consent, saved jobs and retries.
 function replyDrawPrompt(row,content){
  if(!row?.classList.contains("assistant")||row.dataset.messageKind||row.dataset.incomplete==="1"||row.querySelector(".chat-prompt-generate, img.chat-generated-image"))return "";
+ if(typeof selectedChatMode!=="undefined"&&selectedChatMode==="free"){
+  const vision=freeVisionReplyParts(content);
+  if(vision)return vision.prompt?imageDrawingPayload(freeVisionDrawText(vision.prompt,messageQuestion(row))):"";
+ }
  if(splitNumberedVisionFence(content).some(section=>section.observation))return "";
  return imagePromptPayload(content);
 }
