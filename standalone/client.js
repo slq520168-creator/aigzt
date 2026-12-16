@@ -4436,6 +4436,7 @@ function modelAcceptsNativeImage(provider,model,entry=null){
  if(!model||model==="openrouter/free")return false;
  if(provider==="site-zai")return model==="glm-4.6v-flash"&&S.siteZaiModels?.some(m=>m.id===model&&m.inputImages===true);
  if(provider==="site-gemini")return model==="gemini-3.5-flash-lite"&&S.siteModel?.inputImages===true;
+ if(provider==="novai_pro")return model==="glm-4.6v-flash";
  if(provider==="openrouter")return entry?.inputImages===true;
  if(provider==="doubao")return model==="doubao-seed-2-1-turbo-260628";
  if(provider==="deepseek")return deepVisionModel(model);
