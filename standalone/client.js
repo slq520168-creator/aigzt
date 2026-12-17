@@ -234,7 +234,7 @@ function openMenu(){
  // The composer must release the iOS keyboard before the independent drawer opens.
  const focused=document.activeElement;
  if(focused?.closest?.("#composerArea")&&focused.matches?.("input,textarea,[contenteditable]")){focused.blur();syncMobileHeight()}
- if(!$("attachMenu").hidden)hideAttachMenu();
+ if($("attachMenu").open)hideAttachMenu();
  closeChatToolsPanel();
  $("shell").classList.add("menu-open");
  $("sideShade").hidden=false;
@@ -1412,7 +1412,7 @@ function resetUsageDrawerView(){
  $("settingsPageTitle").textContent="设置";
  $("settingsUsage").open=Boolean(S.user&&settingsOverviewAfterUsage?.owner===S.user.id&&settingsOverviewAfterUsage.open);
 }
-async function openSettings(){
+async function openSettings(fromDrawer=false){
  const dialog=$("settingsDialog");resetUsageDrawerView();dialog.toggleAttribute("data-appearance-guest",!S.user);
  show("settingsDialog");closeMenu();syncAppearance();
  if(!S.user){for(const item of dialog.querySelectorAll("details.settings-entry"))item.open=false;$("settingsAppearance").open=true;dialog.querySelector(".settings-scroll").scrollTop=0;return}
@@ -1421,7 +1421,8 @@ async function openSettings(){
  showDeviceMediaSettings();
  if(settingsStateOwner!==S.user.id){settingsStateOwner=S.user.id;for(const item of $("settingsDialog").querySelectorAll("details.settings-entry"))item.open=false;$("settingsDialog").querySelector(".settings-scroll").scrollTop=0;$("savedMessagesList").hidden=true;}
  $("settingsExportChat").disabled=!S.chatId;
- if(settingsOverviewAfterUsage?.owner===S.user.id)dialog.querySelector(".settings-scroll").scrollTop=settingsOverviewAfterUsage.top;
+ if(fromDrawer){$("settingsCustom").open=false;dialog.querySelector(".settings-scroll").scrollTop=0;}
+ else if(settingsOverviewAfterUsage?.owner===S.user.id)dialog.querySelector(".settings-scroll").scrollTop=settingsOverviewAfterUsage.top;
  settingsOverviewAfterUsage=null;
  if($("settingsCustom").open)selectModeDirective(selectedChatMode,true);
  $("settingsDictationLang").value=settingsDictationLanguage();
@@ -1710,13 +1711,26 @@ async function loadUsageOverview(force=false){
 }
 function sizeSettingsEditor(field){
  if(!field.getClientRects().length)return;
- const border=field.offsetHeight-field.clientHeight;
- field.style.height="auto";
- field.style.height=(field.scrollHeight+border)+"px";
+ field.style.height="";
+ if(document.activeElement!==field)return;
+ const border=field.offsetHeight-field.clientHeight,min=field.offsetHeight;
+ field.style.height=Math.max(min,field.scrollHeight+border)+"px";
 }
-function locateSettingsEditor(field,anchor=field){
+function revealSettingsEditor(field,align=false){
+ const page=$("settingsDialog"),scroll=page.querySelector(".settings-scroll");
+ if(!page.open||!field.getClientRects().length)return;
+ const box=scroll.getBoundingClientRect(),r=field.getBoundingClientRect();
+ if(align||r.top<box.top+8||r.bottom>box.bottom-8)scroll.scrollTop+=r.top-box.top-12;
+}
+function locateSettingsEditor(field){
  field.focus({preventScroll:true});
- anchor.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"});
+ sizeSettingsEditor(field);
+ revealSettingsEditor(field,true);
+}
+function syncSettingsEditorViewport(){
+ positionSettingsViewport();
+ const field=document.activeElement;
+ if(field===$("memoryInput")||field===$("modelInstruction"))requestAnimationFrame(()=>{if(document.activeElement===field)revealSettingsEditor(field)});
 }
 function setSettingsCustomizePane(mode){
  const showMemory=mode==="memory";
@@ -1746,6 +1760,7 @@ async function openModeDirective(){
  const state=modeDirectiveView,field=$("modelInstruction"),note=$("modelInstructionStatus"),save=$("modelInstructionSave");
  $("modeDirectiveEditor").hidden=false;$("modeDirectiveEdit").hidden=true;
  field.readOnly=true;save.disabled=true;note.textContent="读取中…";
+ revealSettingsEditor(field);
  try{
   const instruction=state.drafts.has(state.mode)?state.drafts.get(state.mode):(await api("/api/mode-directive?mode="+encodeURIComponent(state.mode))).instruction||"";
   if(!modeDirectiveVisible(state))return;
@@ -7911,7 +7926,7 @@ function wire(){
  $("searchBtn").addEventListener("click",()=>{closeMenu();show("searchDialog");$("chatSearchInput").focus()});
  $("accountBtn").addEventListener("click",()=>{if(!S.user)show("authDialog");else void openSettings()});
  $("accountAvatar").addEventListener("click",()=>{if(!S.user)show("authDialog")});
- $("settingsBtn").addEventListener("click",()=>void openSettings());
+ $("settingsBtn").addEventListener("click",()=>void openSettings(true));
  $("recoverWorkButton").addEventListener("click",()=>void syncWorkReceiptPointer(S.user?.id,true));
  $("settingsCustom").addEventListener("toggle",event=>{if(event.currentTarget.open){selectModeDirective(selectedChatMode,true);setSettingsCustomizePane("memory")}else modeDirectiveView=null});
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
@@ -7962,7 +7977,8 @@ function wire(){
  for(const id of ["memoryInput","modelInstruction"]){
   const field=$(id);
   field.addEventListener("input",()=>sizeSettingsEditor(field));
-  field.addEventListener("focus",()=>{if(!$("settingsDialog").open)return;const box=$("settingsDialog").querySelector(".settings-scroll").getBoundingClientRect(),r=field.getBoundingClientRect();if(r.top>=box.bottom-48||r.bottom<=box.top)field.scrollIntoView({block:"start",behavior:"instant"})});
+  field.addEventListener("focus",()=>{sizeSettingsEditor(field);revealSettingsEditor(field)});
+  field.addEventListener("blur",()=>sizeSettingsEditor(field));
  }
 
  $("settingMemory").addEventListener("change",e=>{S.memoryEnabled=e.target.checked;void persistPrefs().catch(err=>flashError(humanError(err)))});
@@ -7985,7 +8001,10 @@ function wire(){
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
  $("chatToolsClose").addEventListener("click",closeChatToolsPanel);
  $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
- $("attachButton").addEventListener("click",()=>{if($("attachMenu").hidden){showAttachMenu()}else hideAttachMenu()});
+ $("attachButton").addEventListener("click",showAttachMenu);
+ $("attachCancel").addEventListener("click",hideAttachMenu);
+ $("attachMenu").addEventListener("click",e=>{if(e.target===$("attachMenu"))hideAttachMenu()});
+ $("attachMenu").addEventListener("close",()=>{if(!$("attachMenu").open){$("attachButton").setAttribute("aria-expanded","false");queueLayerSync()}});
  // Native <label for=file-input> activation is a real iPhone user gesture.
  for(const id of ["cameraAction","photosAction","filesAction"]){
   // Leave native label's default activation untouched until the OS picker opens.
@@ -8058,7 +8077,7 @@ function wire(){
   if($("settingsDialog").open){sizeSettingsEditor($("memoryInput"));sizeSettingsEditor($("modelInstruction"))}
  },{passive:true});
  window.addEventListener("pageshow",positionSettingsViewport);
- window.visualViewport?.addEventListener("resize",positionSettingsViewport,{passive:true});
+ window.visualViewport?.addEventListener("resize",syncSettingsEditorViewport,{passive:true});
  window.visualViewport?.addEventListener("scroll",positionSettingsViewport,{passive:true});
  window.addEventListener("orientationchange",()=>{composerViewportBaseline=0;installedStableWidth=0;document.documentElement.style.removeProperty("--aigzt-pwa-height");syncMobileHeight()},{passive:true});
  if(window.visualViewport){
@@ -8067,8 +8086,7 @@ function wire(){
  }
  syncMobileHeight();
 
- document.addEventListener("click",e=>{if(!$("attachMenu").hidden&&!$("attachMenu").contains(e.target)&&!$("attachButton").contains(e.target))hideAttachMenu()});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"){hideAttachMenu();closeChatToolsPanel()}});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("attachMenu").open)closeChatToolsPanel()});
  for(const btn of els("[data-close]"))btn.addEventListener("click",()=>backDialog(btn.dataset.close));
  $("authLegal").addEventListener("click",()=>{
   void openSettings();
@@ -8990,8 +9008,13 @@ function renderChatAgentTask(bubble,id){
  observer.observe(bubble);
 }
 
-function showAttachMenu(){closeChatToolsPanel();closeReplyLevel();$("prompt").blur();$("attachMenu").hidden=false;$("attachButton").setAttribute("aria-expanded","true");syncMobileHeight()}
-function hideAttachMenu(){$("attachMenu").hidden=true;$("attachButton").setAttribute("aria-expanded","false");syncMobileHeight()}
+function showAttachMenu(){
+ closeChatToolsPanel();closeReplyLevel();closeQuickModels();
+ $("composerModeMenu").hidden=true;$("composerSwitchModel").setAttribute("aria-expanded","false");
+ $("prompt").blur();
+ show("attachMenu");$("attachButton").setAttribute("aria-expanded","true");
+}
+function hideAttachMenu(){hide("attachMenu");$("attachButton").setAttribute("aria-expanded","false")}
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();

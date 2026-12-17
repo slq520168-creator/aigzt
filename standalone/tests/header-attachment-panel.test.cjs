@@ -1,18 +1,25 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const h=fs.readFileSync("standalone/index.html","utf8"),c=fs.readFileSync("standalone/client.js","utf8"),s=fs.readFileSync("standalone/style.css","utf8");
-test("header is a single icon switch with work-only centered title",()=>{
- assert.match(h,/id="workModeTitle"[^>]*hidden>工作<\/span>/);
- assert.match(h,/id="topChatMode"[^>]*hidden>/);
- assert.match(c,/topChatMode"\)\.hidden=!active/);
- assert.match(c,/workModeTitle"\)\.hidden=!active/);
- assert.match(s,/\.page-actions \.top-mode-switch\{border:0;border-radius:0;background:transparent;box-shadow:none\}/);
+test("home keeps its two existing buttons without glass borders",()=>{
+ assert.match(h,/class="page-actions-left"[^\n]*id="menuBtn"/);
+ assert.match(h,/class="page-actions-right"[^\n]*id="headerNew"/);
+ assert.match(s,/\.page-actions :is\(#menuBtn,#headerNew\)\{border:0;background:transparent;box-shadow:none\}/);
 });
-test("attachment panel is above chat form and uses native selection",()=>{
- assert.ok(h.indexOf('id="attachMenu"')<h.indexOf('id="chatForm"')); assert.match(s,/\.attach-menu\{position:relative;[^}]*padding:0 0 8px/);
- assert.match(h,/id="photosAction" for="photosInput"/);
- assert.match(h,/id="photosInput"[^>]*multiple/);
- assert.match(c,/recentAttachmentKey=owner=>/);
- assert.match(c,/S\.user\?\.id!==owner\|\|W\.mode!=="chat"/);
- assert.match(c,/S\.attachments\.push\(item\);renderAttachments\(\);hideAttachMenu\(\)/);
- assert.match(s,/\.recent-attachment-grid\{display:grid;grid-template-columns:repeat\(4/);
+test("the shared plus button opens one browser dialog without expanding the composer",()=>{
+ assert.equal((h.match(/id="attachButton"/g)||[]).length,1);
+ assert.match(h,/id="attachButton"[^>]*aria-haspopup="dialog"[^>]*aria-controls="attachMenu"/);
+ const menu=h.match(/<dialog class="attach-menu"[\s\S]*?<\/dialog>/)?.[0];
+ assert.ok(menu);
+ assert.match(menu,/照片[\s\S]*拍照[\s\S]*文件[\s\S]*作图/);
+ for(const input of ["photosInput","cameraInput","attachmentInput"])assert.match(menu,new RegExp('id="'+input+'"[^>]*type="file"'));
+ assert.match(c,/\$\("attachButton"\).addEventListener\("click",showAttachMenu\)/);
+ assert.match(c,/show\("attachMenu"\);\$\("attachButton"\).setAttribute\("aria-expanded","true"\)/);
+ assert.match(s,/\.attach-menu\{position:fixed/);
+});
+test("drawer settings starts at the top and shows compact, scrollable editors",()=>{
+ assert.match(c,/\$\("settingsBtn"\).addEventListener\("click",\(\)=>void openSettings\(true\)\)/);
+ assert.match(c,/if\(fromDrawer\)\{\$\("settingsCustom"\).open=false;dialog.querySelector\("\.settings-scroll"\).scrollTop=0;/);
+ assert.match(h,/id="modelInstruction"[^>]*rows="3"/);
+ assert.match(s,/textarea\.settings-edit-text\{[^}]*max-height:[^;]*;[^}]*overflow:auto;/);
+ assert.match(c,/function locateSettingsEditor\(field\)\{\s*field.focus\(\{preventScroll:true\}\);\s*sizeSettingsEditor\(field\);\s*revealSettingsEditor\(field,true\)/);
 });

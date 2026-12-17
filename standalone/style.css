@@ -420,13 +420,14 @@ a{color:inherit}
 .attachment-image-item button{position:absolute;right:-6px;top:-6px;width:24px;height:24px;display:grid;place-items:center;background:var(--appearance-surface,#fff);border:1px solid var(--appearance-line,#dfe6ec);border-radius:50%;box-shadow:0 2px 5px rgba(12,24,36,.1);padding:2px}
 .attachment-image-item button .ui-icon,.attachment-image-item button svg{width:15px;height:15px}
 .attachment-image-error{font-size:0.6875rem;max-width:90px;color:var(--appearance-muted,#657583)}
-.attach-menu{position:relative;width:100%;max-height:min(43dvh,340px);overflow:auto;overscroll-behavior:contain;border:0;border-radius:0;padding:0 0 8px;display:flex;flex-direction:column;gap:8px;background:transparent;box-shadow:none;box-sizing:border-box}.attach-menu[hidden],.attach-menu [hidden]{display:none!important}
-.attach-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.attach-menu .attach-shortcuts>button,.attach-menu .attach-shortcuts>label{min-width:0;min-height:63px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:5px 1px;font-size:0.75rem;white-space:nowrap;background:var(--appearance-soft,#f1f3f5);border:0;border-radius:12px;color:var(--appearance-blue,#25354a)}
-.attach-shortcuts .ui-icon{width:27px;height:27px;flex:none;pointer-events:none}.attach-shortcuts .ui-icon svg{width:27px;height:27px}
-
-.attach-menu button,.attach-menu label{display:flex;align-items:center;gap:14px;text-align:left;padding:11px 13px;border-radius:12px;font-size:0.9375rem;cursor:pointer}
-.attach-menu button:hover,.attach-menu label:hover,.attach-menu label:focus-visible{background:var(--appearance-soft,#f2f5f6)}
+.attach-menu{position:fixed;inset:auto 0 0;margin:0 auto;width:min(calc(100% - 24px),410px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border:0;padding:0 0 max(12px,env(safe-area-inset-bottom,0px));background:transparent;color:var(--appearance-blue,#25354a);box-sizing:border-box}
+.attach-menu::backdrop{background:rgba(0,0,0,.32)}
+.attach-shortcuts{display:flex;flex-direction:column;overflow:hidden;border-radius:16px;background:var(--appearance-paper,#fff)}
+.attach-menu .attach-shortcuts>button,.attach-menu .attach-shortcuts>label,.attach-menu .attach-cancel{width:100%;min-height:45px;display:flex;align-items:center;justify-content:flex-start;gap:14px;text-align:left;padding:9px 16px;font-size:1rem;color:inherit;background:var(--appearance-paper,#fff);box-sizing:border-box;border:0;border-radius:0;cursor:pointer}
+.attach-menu .attach-shortcuts>*+*{border-top:1px solid var(--glass-edge)}
+.attach-shortcuts .ui-icon{width:22px;height:22px;flex:none;pointer-events:none}.attach-shortcuts .ui-icon svg{width:22px;height:22px}
+.attach-menu .attach-cancel{justify-content:center;margin-top:8px;border-radius:16px}
+.attach-menu button:hover,.attach-menu label:hover{background:var(--appearance-soft,#f2f5f6)}
 .native-media-file-input{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;padding:0!important;opacity:0!important;clip-path:inset(50%)!important;pointer-events:none!important}
 .subtle{display:inline-flex;align-items:center;gap:3px;padding:5px 4px;font-size:0.6875rem;color:var(--appearance-ink,#435a63);border-radius:8px}
 .subtle:hover,.subtle.active{background:var(--appearance-soft,#edf2f7);color:var(--appearance-blue,#234667)}
@@ -793,7 +794,7 @@ body:has(> #settingsDialog[open])>#shell{visibility:hidden;opacity:0;pointer-eve
 .settings-dialog .mode-directive-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 8px}
 .settings-dialog .mode-directive-modes button{min-width:0;min-height:44px;padding:6px 0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;overflow-wrap:normal}
 .settings-dialog .mode-directive-modes button[aria-pressed="true"]{color:var(--appearance-blue,#285675);text-decoration:underline;text-underline-offset:6px}
-.settings-dialog textarea.settings-edit-text{display:block;width:100%;min-width:0;height:auto;max-height:none;box-sizing:border-box;resize:none;overflow:hidden;line-height:1.55;font-size:1rem;margin:0;overflow-wrap:anywhere;scroll-margin-block:10px}
+.settings-dialog textarea.settings-edit-text{display:block;width:100%;min-width:0;height:auto;max-height:calc(9.3em + 22px);box-sizing:border-box;resize:none;overflow:auto;line-height:1.55;font-size:1rem;margin:0;overflow-wrap:anywhere;scroll-margin-block:10px}
 .settings-dialog .settings-edit-tabs{display:flex;gap:4px;margin-block-end:12px}
 .settings-dialog .settings-edit-tabs button{flex:1;min-height:44px;padding:4px 10px;border:0;background:none;box-shadow:none;color:inherit;font-size:.875rem}
 .settings-dialog .settings-edit-tabs button[aria-pressed="true"]{color:var(--appearance-blue,#285675);text-decoration:underline;text-underline-offset:6px}
@@ -867,7 +868,6 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
  .welcome{padding:0 16px 15px}
  .welcome h1{font-size:1.625rem}
  .composer-area{padding:4px 8px max(7px,env(safe-area-inset-bottom))}
- .attach-menu{width:100%;max-height:min(42dvh,300px)}
  .modal{max-height:87dvh;padding:20px}
  .wide-modal{height:85dvh}
  .model-tools{grid-template-columns:minmax(0,1fr) 115px}
@@ -1511,7 +1511,7 @@ html.aigzt-im-embedded{--aigzt-visible-height:100%}
 .page-actions-left{display:flex;align-items:center;gap:0}
 .page-actions-right{display:flex;align-items:center;gap:2px;padding:0;height:38px}
 .page-actions .icon-btn{width:38px;height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center;color:var(--appearance-blue,#25354a);padding:0}
-.page-actions .icon-btn:not(.page-back){border-radius:50%;border:1px solid var(--glass-edge);background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control);box-shadow:inset 0 1px 0 var(--glass-sheen);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.page-actions :is(#menuBtn,#headerNew){border:0;background:transparent;box-shadow:none}
 .page-actions .icon-btn .ui-icon,.page-actions .icon-btn .ui-icon svg{width:20px;height:20px}
 .page-actions #menuBtn{width:38px;height:38px}
 .page-actions .icon-btn[hidden]{display:none!important}
