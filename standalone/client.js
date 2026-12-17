@@ -851,7 +851,7 @@ function groqModerationModel(provider,id){return provider==="openrouter"?["meta-
 function isFreeModel(provider,model){
  if(provider==="site-ovh")return model==="Olala-v1.0-mini-7A1B";
  if(provider==="site-aion")return model==="aion-labs/aion-2.0";
- if(provider==="site-zai")return ["glm-4.7-flash","glm-4.6v-flash","glm-4.5-flash"].includes(model);
+ if(provider==="site-zai")return model==="glm-4.6v-flash";
  if(provider==="site-gemini")return model==="gemini-3.5-flash-lite";
  if(provider==="free")return true;
  if(typeof model!=="string")return false;
@@ -867,9 +867,9 @@ let restoredChatModelOwner=null,chatModelPreferenceReady=false,freeModeChoosing=
 let selectedChatMode="auto",modeSwitchSerial=0,composerCatalogMode=null;
 function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId)}
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
-function dedicatedFreeChoice(provider,model){return provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&model==="gemini-3.5-flash-lite"||provider==="site-zai"&&["glm-4.7-flash","glm-4.6v-flash","glm-4.5-flash"].includes(model)}
+function dedicatedFreeChoice(provider,model){return provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&model==="gemini-3.5-flash-lite"||provider==="site-zai"&&model==="glm-4.6v-flash"}
 function dedicatedFreeCandidate(pref){
- const routes=[S.siteModel,...(S.siteZaiModels||[]),...(S.siteAionModels||[]),...(S.siteOvhModels||[])].filter(row=>row&&dedicatedFreeChoice(row.provider,row.id));
+ const routes=[S.siteModel,...(S.siteAionModels||[]),...(S.siteZaiModels||[]),...(S.siteOvhModels||[])].filter(row=>row&&dedicatedFreeChoice(row.provider,row.id));
  const row=routes.find(row=>row.provider===pref?.provider&&row.id===pref.model)||routes[0];
  return row?{provider:row.provider,model:row.id,title:row.name}:null;
 }
