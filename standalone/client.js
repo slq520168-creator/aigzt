@@ -234,7 +234,6 @@ function openMenu(){
  // The composer must release the iOS keyboard before the independent drawer opens.
  const focused=document.activeElement;
  if(focused?.closest?.("#composerArea")&&focused.matches?.("input,textarea,[contenteditable]")){focused.blur();syncMobileHeight()}
- if($("attachMenu").open)hideAttachMenu();
  closeChatToolsPanel();
  $("shell").classList.add("menu-open");
  $("sideShade").hidden=false;
@@ -2984,7 +2983,7 @@ function wireReplyLevel(){
  chooseReplyLevel(saved);
  const button=$("replyLevelTrigger"),menu=$("replyLevelMenu");
  button.addEventListener("click",()=>{
-  hideAttachMenu();menu.hidden=!menu.hidden;
+  menu.hidden=!menu.hidden;
   button.setAttribute("aria-expanded",String(!menu.hidden));
  });
  menu.addEventListener("click",event=>{
@@ -4940,7 +4939,7 @@ function syncMobileHeight(){
 
 function restoreChatInputMode(){
  S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false");
- setComposerMode("text");hideAttachMenu();
+ setComposerMode("text");
 }
 let selectedImageProvider="free";
 function chooseReplicateImage(){
@@ -5107,13 +5106,13 @@ async function uploadSelected(files){
  }
  if(S.composerMode==="image"&&S.attachments.length+files.length>4){flashError("一次最多上传4个附件");return}
  const owner=S.user.id,view=chatOpenEpoch;const current=()=>S.user?.id===owner&&chatOpenEpoch===view;
- S.uploading=true;$("attachButton").disabled=true;flashError("");
+ S.uploading=true;$("attachmentInput").disabled=true;flashError("");
  try{
  const concurrency=S.composerMode==="image"?1:2;
  await uploadInSelectionOrder(files,concurrency,current,file=>uploadChatAttachment(file,current),d=>{
   S.attachments.push(d);renderAttachments();
  },e=>flashError("上传失败："+humanError(e)));
- }finally{S.uploading=false;$("attachButton").disabled=false}
+ }finally{S.uploading=false;$("attachmentInput").disabled=false}
 }
 
 
@@ -5605,7 +5604,7 @@ function renderFreeTools(){
   const view=managedToolView("model:tool:"+item.id,item);
   return item.path?.startsWith("/tools/local/")?{...view,category:"本地",categories:["本地"]}:view;
  }).sort((a,b)=>(a.adminRank??Infinity)-(b.adminRank??Infinity));
- for(const item of builtin){if(category==="本地"&&localToolsGroup!=="全部"&&item.localGroup!==localToolsGroup&&!item.localAlso?.includes(localToolsGroup))continue;const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories,item.localGroup||"",...(item.localKeywords||[])].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node(item.path?"a":"button","free-tool-card");if(item.path)card.href=item.path;else card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function",item.path?(item.localGroup||"本站"):"本站工具"),node("small","free-tool-access",item.path?"本地运行":"站内限额"));card.onclick=()=>{if(item.path){freeToolRemember(key);return}if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;$("prompt").focus({preventScroll:true});if(item.tool==="ocr")showAttachMenu()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
+ for(const item of builtin){if(category==="本地"&&localToolsGroup!=="全部"&&item.localGroup!==localToolsGroup&&!item.localAlso?.includes(localToolsGroup))continue;const key="model:tool:"+item.id;if(favorites?!favoriteKeys.has(key):recent?!recentRank.has(key):category!=="全部"&&!item.categories.includes(category))continue;if(search&&![item.name,item.category,...item.categories,item.localGroup||"",...(item.localKeywords||[])].some(x=>x.toLowerCase().includes(search)))continue;if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));nativeCount++;continue}const card=node(item.path?"a":"button","free-tool-card");if(item.path)card.href=item.path;else card.type="button";card.dataset.freeToolKey=key;card.append(freeToolGraphic(item),node("strong","free-tool-name",item.name),node("small","free-tool-function",item.path?(item.localGroup||"本站"):"本站工具"),node("small","free-tool-access",item.path?"本地运行":"站内限额"));card.onclick=()=>{if(item.path){freeToolRemember(key);return}if(S.busy)return;freeToolRemember(key);setFreeToolsMode(false);restoreChatInputMode();$("prompt").value=item.prompt;$("prompt").focus({preventScroll:true});if(item.tool==="ocr")$("attachmentInput").click()};const tile=wrapFreeToolCard(card,key,favoriteKeys.has(key));freeToolCards.set(key,tile);desired.push(tile);nativeCount++}
  for(const item of hits){
   const key="site:"+item.url;
   if(freeToolCards.has(key)){desired.push(freeToolCards.get(key));continue}
@@ -8003,22 +8002,15 @@ function wire(){
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
  $("chatToolsClose").addEventListener("click",closeChatToolsPanel);
  $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
- $("attachButton").addEventListener("click",showAttachMenu);
- $("attachCancel").addEventListener("click",hideAttachMenu);
- $("attachMenu").addEventListener("click",e=>{if(e.target===$("attachMenu"))hideAttachMenu()});
- $("attachMenu").addEventListener("close",()=>{if(!$("attachMenu").open){$("attachButton").setAttribute("aria-expanded","false");queueLayerSync()}});
- // Native <label for=file-input> activation is a real iPhone user gesture.
- for(const id of ["cameraAction","photosAction","filesAction"]){
-  // Leave native label's default activation untouched until the OS picker opens.
-  $(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$(id).click()}});
- }
- for(const id of ["attachmentInput","cameraInput","photosInput"]){$(id).addEventListener("change",e=>{hideAttachMenu();void uploadSelected(Array.from(e.target.files||[]));e.target.value=""})}
+ $("attachmentInput").addEventListener("change",e=>{
+  const files=Array.from(e.target.files||[]);e.target.value="";
+  if(files.length)void uploadSelected(files);
+ });
  $("imageMode").addEventListener("click",()=>{
-  hideAttachMenu();setComposerMode(S.composerMode==="image"?"text":"image");
+  setComposerMode(S.composerMode==="image"?"text":"image");
   $("prompt").focus({preventScroll:true});
  });
  $("codeToggle").addEventListener("click",()=>{
-  hideAttachMenu();
   if(S.composerMode!=="text")setComposerMode("text");
   S.code=!S.code;
   $("codeToggle").classList.toggle("active",S.code);
@@ -8032,15 +8024,15 @@ function wire(){
  $("modelDialog").addEventListener("click",e=>{const menu=$("chatModeMenu");if(menu.open&&!menu.contains(e.target))menu.open=false});
  const composerModeMenu=$("composerModeMenu"),composerSwitch=$("composerSwitchModel");
  const closeComposerMode=()=>{composerModeMenu.hidden=true;composerSwitch.setAttribute("aria-expanded","false")};
- composerSwitch.addEventListener("click",()=>{if(S.busy)return;closeQuickModels();hideAttachMenu();closeReplyLevel();composerModeMenu.hidden=!composerModeMenu.hidden;composerSwitch.setAttribute("aria-expanded",String(!composerModeMenu.hidden));refreshChatModeUI()});
- $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeComposerMode();hideAttachMenu();closeReplyLevel();openModels(false,selectedChatMode)});
+ composerSwitch.addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeReplyLevel();composerModeMenu.hidden=!composerModeMenu.hidden;composerSwitch.setAttribute("aria-expanded",String(!composerModeMenu.hidden));refreshChatModeUI()});
+ $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeComposerMode();closeReplyLevel();openModels(false,selectedChatMode)});
  for(const b of composerModeMenu.querySelectorAll("[data-chat-mode]"))b.addEventListener("click",()=>{
   if(S.busy){closeComposerMode();return}
   const choice=b.dataset.chatMode;closeComposerMode();closeQuickModels();if(S.composerMode!=="text")restoreChatInputMode();composerCatalogMode=choice;switchChatMode(choice);
  });
  document.addEventListener("click",e=>{if(!composerModeMenu.hidden&&!composerModeMenu.contains(e.target)&&!composerSwitch.contains(e.target))closeComposerMode()});
  $("composerModelName").addEventListener("click",()=>{
-  if(S.busy)return;closeComposerMode();hideAttachMenu();closeReplyLevel();const menu=$("composerQuickModels");
+  if(S.busy)return;closeComposerMode();closeReplyLevel();const menu=$("composerQuickModels");
   if(!menu.hidden){closeQuickModels();return}
   // Keep the same accessible panel; moving it outside the backdrop-filtered composer avoids viewport clipping.
   if(menu.parentElement!==document.body)document.body.append(menu);
@@ -8064,7 +8056,7 @@ function wire(){
  document.addEventListener("click",e=>{if(!$("composerQuickModels").hidden&&!$("composerQuickModels").contains(e.target)&&!$("composerModelName").contains(e.target))closeQuickModels()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposerMode();closeQuickModels()}});
  $("sendBtn").addEventListener("click",e=>{if(activeComposerRun){e.preventDefault();stopComposerRun()}});
- $("chatForm").addEventListener("submit",e=>{e.preventDefault();hideAttachMenu();void sendMessage()});
+ $("chatForm").addEventListener("submit",e=>{e.preventDefault();void sendMessage()});
  $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendMessage()}});
  $("prompt").addEventListener("focus",syncMobileHeight);
  $("prompt").addEventListener("blur",syncMobileHeight);
@@ -8088,7 +8080,7 @@ function wire(){
  }
  syncMobileHeight();
 
- document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("attachMenu").open)closeChatToolsPanel()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeChatToolsPanel()});
  for(const btn of els("[data-close]"))btn.addEventListener("click",()=>backDialog(btn.dataset.close));
  $("authLegal").addEventListener("click",()=>{
   void openSettings();
@@ -8246,7 +8238,7 @@ async function openChatTools(panel){
  if(!S.user){show("authDialog");return}
  if(S.busy||!chatToolVisible(panel))return;
  syncChatToolsOwner();if(chatTools.panel===panel){closeChatToolsPanel();syncMobileHeight();return}
- hideAttachMenu();closeReplyLevel();$("prompt").blur();clearRepoDiscovery();chatTools.panel=panel;
+ closeReplyLevel();$("prompt").blur();clearRepoDiscovery();chatTools.panel=panel;
  if(panel==="repo")chatTools.repoCatalogValidated=false;
  $("chatToolsTitle").replaceChildren(brandHeading(panel==="repo"?"仓库":"连接器",panel==="repo"?githubBrand():skillIconMark("link")));
  show("chatToolsPanel");
@@ -9010,13 +9002,6 @@ function renderChatAgentTask(bubble,id){
  observer.observe(bubble);
 }
 
-function showAttachMenu(){
- closeChatToolsPanel();closeReplyLevel();closeQuickModels();
- $("composerModeMenu").hidden=true;$("composerSwitchModel").setAttribute("aria-expanded","false");
- $("prompt").blur();
- show("attachMenu");$("attachButton").setAttribute("aria-expanded","true");
-}
-function hideAttachMenu(){hide("attachMenu");$("attachButton").setAttribute("aria-expanded","false")}
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();

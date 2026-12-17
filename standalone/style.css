@@ -390,8 +390,11 @@ a{color:inherit}
 .composer-action-spacer{flex:1 1 0;min-width:0}
 .composer-actions>.icon-btn,.composer-actions>.reply-level-trigger,.composer-actions>.send{width:32px;height:32px;min-width:32px;flex:0 0 32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%}
 .composer-actions>.icon-btn .ui-icon,.composer-actions>.icon-btn .ui-icon svg,.composer-actions>.send .ui-icon,.composer-actions>.send .ui-icon svg{width:20px;height:20px}
-.composer-actions>.plus-tool,.composer-actions>#voiceInput{color:var(--appearance-muted,#536873);background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control)}
-.composer-actions>.plus-tool:hover,.composer-actions>#voiceInput:hover{background:var(--appearance-soft,#f1f4f6)}
+.composer-actions>.plus-tool{position:relative;overflow:hidden;border-radius:50%;cursor:pointer}
+.composer-actions>.plus-tool:focus-within{outline:2px solid var(--appearance-blue,#285675);outline-offset:2px}
+.composer-actions .composer-native-picker{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.composer-actions>.plus-tool,.composer-actions>#imageMode,.composer-actions>#voiceInput{color:var(--appearance-muted,#536873);background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control)}
+.composer-actions>.plus-tool:hover,.composer-actions>#imageMode:hover,.composer-actions>#voiceInput:hover{background:var(--appearance-soft,#f1f4f6)}
 .composer-actions>.send{background:linear-gradient(145deg,rgba(255,255,255,.14),transparent 72%),#203942;color:#fff}
 .send svg{stroke-width:2.8}
 .composer-actions>.reply-level-trigger{background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control);color:var(--appearance-purple,#7460b7);cursor:pointer}
@@ -420,15 +423,6 @@ a{color:inherit}
 .attachment-image-item button{position:absolute;right:-6px;top:-6px;width:24px;height:24px;display:grid;place-items:center;background:var(--appearance-surface,#fff);border:1px solid var(--appearance-line,#dfe6ec);border-radius:50%;box-shadow:0 2px 5px rgba(12,24,36,.1);padding:2px}
 .attachment-image-item button .ui-icon,.attachment-image-item button svg{width:15px;height:15px}
 .attachment-image-error{font-size:0.6875rem;max-width:90px;color:var(--appearance-muted,#657583)}
-.attach-menu{position:fixed;inset:auto 0 0;margin:0 auto;width:min(calc(100% - 24px),360px);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border:0;padding:0 0 max(12px,env(safe-area-inset-bottom,0px));background:transparent;color:var(--appearance-blue,#25354a);box-sizing:border-box}
-.attach-menu::backdrop{background:rgba(0,0,0,.32)}
-.attach-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:hidden;border-radius:16px;background:var(--appearance-paper,#fff)}
-.attach-menu .attach-shortcuts>button,.attach-menu .attach-shortcuts>label,.attach-menu .attach-cancel{width:100%;min-width:0;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:5px 2px;font-size:.875rem;color:inherit;background:var(--appearance-paper,#fff);box-sizing:border-box;border:0;border-radius:0;cursor:pointer}
-.attach-menu .attach-shortcuts>*+*{border-inline-start:1px solid var(--glass-edge)}
-.attach-shortcuts .ui-icon{width:22px;height:22px;flex:none;pointer-events:none}.attach-shortcuts .ui-icon svg{width:22px;height:22px}
-.attach-menu .attach-cancel{min-height:44px;margin-top:4px;border-radius:12px}
-.attach-menu button:hover,.attach-menu label:hover{background:var(--appearance-soft,#f2f5f6)}
-.native-media-file-input{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;padding:0!important;opacity:0!important;clip-path:inset(50%)!important;pointer-events:none!important}
 .subtle{display:inline-flex;align-items:center;gap:3px;padding:5px 4px;font-size:0.6875rem;color:var(--appearance-ink,#435a63);border-radius:8px}
 .subtle:hover,.subtle.active{background:var(--appearance-soft,#edf2f7);color:var(--appearance-blue,#234667)}
 .subtle .ui-icon{width:17px;height:17px}
