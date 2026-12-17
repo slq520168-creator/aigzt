@@ -15,11 +15,14 @@ test("the shared plus button opens one browser dialog without expanding the comp
  assert.match(c,/\$\("attachButton"\).addEventListener\("click",showAttachMenu\)/);
  assert.match(c,/show\("attachMenu"\);\$\("attachButton"\).setAttribute\("aria-expanded","true"\)/);
  assert.match(s,/\.attach-menu\{position:fixed/);
+ assert.match(s,/\.attach-shortcuts\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 });
-test("drawer settings starts at the top and shows compact, scrollable editors",()=>{
+test("drawer settings starts at the top; selected directives expand in full without opening the keyboard",()=>{
  assert.match(c,/\$\("settingsBtn"\).addEventListener\("click",\(\)=>void openSettings\(true\)\)/);
  assert.match(c,/if\(fromDrawer\)\{\$\("settingsCustom"\).open=false;dialog.querySelector\("\.settings-scroll"\).scrollTop=0;/);
  assert.match(h,/id="modelInstruction"[^>]*rows="3"/);
  assert.match(s,/textarea\.settings-edit-text\{[^}]*max-height:[^;]*;[^}]*overflow:auto;/);
+ assert.match(s,/#modelInstruction\{max-height:none;overflow-y:hidden\}/);
+ assert.match(c,/const expandFull=field.id==="modelInstruction";[\s\S]*?if\(!expandFull&&document.activeElement!==field\)return;/);
  assert.match(c,/function locateSettingsEditor\(field\)\{\s*field.focus\(\{preventScroll:true\}\);\s*sizeSettingsEditor\(field\);\s*revealSettingsEditor\(field,true\)/);
 });

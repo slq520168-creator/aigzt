@@ -1711,8 +1711,10 @@ async function loadUsageOverview(force=false){
 }
 function sizeSettingsEditor(field){
  if(!field.getClientRects().length)return;
+ const expandFull=field.id==="modelInstruction";
+ if(expandFull&&CSS.supports("field-sizing","content"))return;
  field.style.height="";
- if(document.activeElement!==field)return;
+ if(!expandFull&&document.activeElement!==field)return;
  const border=field.offsetHeight-field.clientHeight,min=field.offsetHeight;
  field.style.height=Math.max(min,field.scrollHeight+border)+"px";
 }
@@ -1720,7 +1722,7 @@ function revealSettingsEditor(field,align=false){
  const page=$("settingsDialog"),scroll=page.querySelector(".settings-scroll");
  if(!page.open||!field.getClientRects().length)return;
  const box=scroll.getBoundingClientRect(),r=field.getBoundingClientRect();
- if(align||r.top<box.top+8||r.bottom>box.bottom-8)scroll.scrollTop+=r.top-box.top-12;
+ if(align||r.top<box.top+8||r.top>box.bottom-44||(r.height<box.height-16&&r.bottom>box.bottom-8))scroll.scrollTop+=r.top-box.top-12;
 }
 function locateSettingsEditor(field){
  field.focus({preventScroll:true});
