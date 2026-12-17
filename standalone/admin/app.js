@@ -167,7 +167,7 @@ function routing(){
   const confirm=(payload,label)=>adminInlineAction(label,()=>api("routing",payload),()=>{if(view==="routing")void query(page);});
   const verifiedPanel=make("div");
   verifiedPanel.append(make("h2","独立免费线路验证"),make("p","使用站点已绑定的 Z.ai 密钥，对官方零价模型执行一次固定能力验证；成功才进入自由模式，不发送用户历史记录。"));
-  for(const [id,label] of [["glm-4.7-flash","验证 GLM-4.7-Flash 文字"],["glm-4.6v-flash","验证 GLM-4.6V-Flash 识图"]]){
+  for(const [id,label] of [["glm-4.7-flash","验证 GLM-4.7-Flash 文字"],["glm-4.5-flash","验证 GLM-4.5-Flash 文字"],["glm-4.6v-flash","验证 GLM-4.6V-Flash 识图"]]){
    const b=button(label,async()=>{b.disabled=true;note("正在验证 "+id+"…");try{const r=await api("routing",{action:"verify-site-zai",model:id});note(r.model+" 实际调用验证通过，已进入自由模式");b.textContent=label+" · 已验证";}catch(e){note(e.message,true);b.disabled=false}});verifiedPanel.append(b);
   }
   panel.append(verifiedPanel);

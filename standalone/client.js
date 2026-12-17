@@ -851,7 +851,7 @@ function groqModerationModel(provider,id){return provider==="openrouter"?["meta-
 function isFreeModel(provider,model){
  if(provider==="site-ovh")return model==="Olala-v1.0-mini-7A1B";
  if(provider==="site-aion")return model==="aion-labs/aion-2.0";
- if(provider==="site-zai")return ["glm-4.7-flash","glm-4.6v-flash"].includes(model);
+ if(provider==="site-zai")return ["glm-4.7-flash","glm-4.6v-flash","glm-4.5-flash"].includes(model);
  if(provider==="site-gemini")return model==="gemini-3.5-flash-lite";
  if(provider==="free")return true;
  if(typeof model!=="string")return false;
@@ -867,7 +867,7 @@ let restoredChatModelOwner=null,chatModelPreferenceReady=false,freeModeChoosing=
 let selectedChatMode="auto",modeSwitchSerial=0,composerCatalogMode=null;
 function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId)}
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
-function dedicatedFreeChoice(provider,model){return provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&model==="gemini-3.5-flash-lite"||provider==="site-zai"&&["glm-4.7-flash","glm-4.6v-flash"].includes(model)}
+function dedicatedFreeChoice(provider,model){return provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&model==="gemini-3.5-flash-lite"||provider==="site-zai"&&["glm-4.7-flash","glm-4.6v-flash","glm-4.5-flash"].includes(model)}
 function dedicatedFreeCandidate(pref){
  const routes=[S.siteModel,...(S.siteZaiModels||[]),...(S.siteAionModels||[]),...(S.siteOvhModels||[])].filter(row=>row&&dedicatedFreeChoice(row.provider,row.id));
  const row=routes.find(row=>row.provider===pref?.provider&&row.id===pref.model)||routes[0];
@@ -8012,12 +8012,23 @@ function wire(){
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
  $("chatToolsClose").addEventListener("click",closeChatToolsPanel);
  $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
- $("attachmentInput").addEventListener("change",e=>{
-  const files=Array.from(e.target.files||[]);e.target.value="";
-  if(files.length)void uploadSelected(files);
+ const attachmentActions=$("attachmentActions"),attachmentToggle=$("attachmentToggle");
+ const closeAttachmentActions=()=>{attachmentActions.hidden=true;attachmentToggle.setAttribute("aria-expanded","false")};
+ attachmentToggle.addEventListener("click",()=>{
+  if(!attachmentActions.hidden){closeAttachmentActions();return}
+  closeComposerMode();closeQuickModels();closeReplyLevel();closePersonalDrawSettings();
+  attachmentActions.hidden=false;attachmentToggle.setAttribute("aria-expanded","true");
  });
+ document.addEventListener("pointerdown",e=>{if(!attachmentActions.hidden&&!attachmentActions.contains(e.target)&&!attachmentToggle.contains(e.target))closeAttachmentActions()});
+ document.addEventListener("focusin",e=>{if(!attachmentActions.hidden&&!attachmentActions.contains(e.target)&&!attachmentToggle.contains(e.target))closeAttachmentActions()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!attachmentActions.hidden){e.preventDefault();closeAttachmentActions();attachmentToggle.focus({preventScroll:true})}});
+ for(const button of attachmentActions.querySelectorAll("[data-picker]")){
+  const input=$(button.dataset.picker);
+  button.addEventListener("click",()=>{if(S.uploading)return;closeAttachmentActions();input.click()});
+  input.addEventListener("change",e=>{const files=Array.from(e.target.files||[]);e.target.value="";if(files.length)void uploadSelected(files)});
+ }
  $("imageMode").addEventListener("click",()=>{
-  setComposerMode(S.composerMode==="image"?"text":"image");
+  closeAttachmentActions();setComposerMode(S.composerMode==="image"?"text":"image");
   $("prompt").focus({preventScroll:true});
  });
  $("codeToggle").addEventListener("click",()=>{
