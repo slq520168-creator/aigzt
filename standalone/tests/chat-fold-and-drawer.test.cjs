@@ -20,24 +20,24 @@ test("seven distinct gradients replace forced gray",()=>{
 function run(type,x,dx,dy,mode="chat",selection="",tail=null){
  const code=c.slice(c.indexOf("function wireDrawerGestures(){"),c.indexOf("function flashError("));
  const make=new Function("window","document","Element","$","S","activeBackDialog","openMenu","closeMenu","goBack",code+";return wireDrawerGestures;");
- const handlers={};let opens=0,back=0,claimed=0;
- class E{constructor(t){this.type=t;this.scrollWidth=100;this.clientWidth=100;this.parentElement=null}closest(sel){return ((this.type==="bubble"&&sel.split(",").includes(".bubble"))||(this.type==="toolbar"&&sel.split(",").includes(".message-copy-bar"))||(this.type==="avatar"&&sel.split(",").includes(".avatar-ai"))||(this.type==="row"&&sel.split(",").includes(".message"))||(this.type==="photo"&&sel.split(",").some(v=>["img",".chat-generated-image",".bubble"].includes(v)))||(this.type==="video"&&sel.split(",").includes("video")))?this:null}}
+ const handlers={};let opens=0,back=0,claimed=0,closes=0;
+ class E{constructor(t){this.type=t;this.scrollWidth=100;this.clientWidth=100;this.parentElement=null}closest(sel){return ((this.type==="bubble"&&sel.split(",").includes(".bubble"))||(this.type==="toolbar"&&sel.split(",").includes(".message-copy-bar"))||(this.type==="avatar"&&sel.split(",").includes(".avatar-ai"))||(this.type==="row"&&sel.split(",").includes(".message"))||(this.type==="photo"&&sel.split(",").some(v=>["img",".chat-generated-image",".bubble"].includes(v)))||(this.type==="sidebar"&&sel.includes("#sidebar"))||(this.type==="video"&&sel.split(",").includes("video")))?this:null}}
  const body=new E("body"),target=new E(type);target.parentElement=body;
  const w={matchMedia:()=>({matches:true}),innerWidth:390,getComputedStyle:()=>({overflowX:"visible"}),getSelection:()=>({toString:()=>selection}),addEventListener(){}};
  const d={body,querySelector:()=>null,addEventListener:(n,f)=>handlers[n]=f};
- make(w,d,E,id=>id==="imageViewer"?{open:false}:{classList:{contains:()=>false}},{freeToolsMode:mode==="tools",workMode:false},()=>null,()=>opens++,()=>{},()=>back++)();
+ make(w,d,E,id=>id==="imageViewer"?{open:false}:{classList:{contains:()=>mode==="open"}},{freeToolsMode:mode==="tools",workMode:false},()=>null,()=>opens++,()=>closes++,()=>back++)();
  const t=(a,b)=>({identifier:1,clientX:a,clientY:b});
  handlers.touchstart({touches:[t(x,120)],target});
  handlers.touchmove({touches:[t(x+dx*.6,120+dy*.6)],target,cancelable:true,preventDefault(){claimed++}});
  const beforeRelease=opens;
  if(tail==="cancel")handlers.touchcancel();
  handlers.touchend({touches:[],changedTouches:[t(x+(tail?.dx??dx),120+(tail?.dy??dy))],target});
- return {opens,back,claimed,beforeRelease};
+ return {opens,back,claimed,beforeRelease,closes};
 }
 test("drawer opens only on deliberate outer edge swipe",()=>{
  assert.equal(run("bubble",5,140,0).opens,1);
  assert.equal(run("bubble",18,65,0).opens,1);
- assert.equal(run("bubble",23,140,0).opens,0);
+ assert.equal(run("bubble",23,140,0).opens,1);
  assert.equal(run("bubble",15,0,120).opens,0);
  assert.equal(run("bubble",150,120,0).opens,0);
  assert.equal(run("toolbar",25,120,0).opens,0);
@@ -45,12 +45,12 @@ test("drawer opens only on deliberate outer edge swipe",()=>{
  assert.equal(run("gutter",18,65,0).opens,1);
  assert.equal(run("avatar",32,75,10).opens,1);
  assert.equal(run("row",42,65,0).opens,1);
- assert.equal(run("row",45,140,0).opens,0);
- assert.equal(run("gutter",18,130,70).opens,0);
+ assert.equal(run("row",53,140,0).opens,0);
+ assert.equal(run("gutter",18,130,90).opens,1);
  assert.equal(run("gutter",18,0,100).claimed,0);
  assert.equal(run("avatar",32,75,10).claimed,1);
  assert.equal(run("bubble",18,130,0).claimed,1);
- assert.equal(run("bubble",18,130,80).claimed,0);
+ assert.equal(run("bubble",18,100,130).claimed,0);
  assert.equal(run("gutter",5,130,0,"chat","selected").opens,0);
  assert.equal(run("gutter",5,130,0,"tools").back,1);
 });
@@ -91,7 +91,7 @@ test("only a completed right swipe opens the drawer, without moving on cancellat
  assert.equal(result.beforeRelease,0);assert.equal(result.opens,1);
  assert.equal(run("bubble",18,80,0,"chat","","cancel").opens,0);
  assert.equal(run("bubble",18,80,0,"chat","",{dx:5,dy:0}).opens,0);
- assert.equal(run("bubble",18,80,0,"chat","",{dx:85,dy:45}).opens,0);
+ assert.equal(run("bubble",18,80,0,"chat","",{dx:85,dy:70}).opens,0);
  assert.equal(run("bubble",18,20,0).opens,0);
  assert.equal(run("bubble",150,150,0).claimed,0);
  assert.match(s,/transition:transform \.18s/);
@@ -132,4 +132,14 @@ test("image zoom remains local to the preview, not the chat page",()=>{
  handlers.touchend({touches:[]});assert.equal(iv.touch,null);
  stage.dataset.kind="document";handlers.touchstart(pinch(20,70));handlers.touchmove(pinch(20,145));
  assert.equal(transforms,1);assert.match(fs.readFileSync("standalone/index.html","utf8"),/user-scalable=no/);
+});
+
+test("the drawer accepts short natural swipes but keeps vertical history scrolling",()=>{
+ assert.equal(run("bubble",48,28,16).opens,1);
+ assert.equal(run("bubble",53,90,0).opens,0);
+ assert.equal(run("sidebar",175,-45,25,"open").closes,1);
+ const vertical=run("sidebar",175,-15,-95,"open");
+ assert.equal(vertical.closes,0);
+ assert.equal(vertical.claimed,0);
+ assert.match(s,/\.sidebar,\.sidebar-chat-scroll,\.side-shade\{touch-action:pan-y\}/);
 });

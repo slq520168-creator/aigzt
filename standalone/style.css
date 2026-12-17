@@ -859,6 +859,7 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
  .sidebar .side-bottom .account-btn{padding:4px 1px}
  .sidebar .side-bottom #accountName{font-size:0.625rem}
  .sidebar .side-bottom #settingsBtn{width:25px;min-width:25px}
+ .sidebar,.sidebar-chat-scroll,.side-shade{touch-action:pan-y}
  .side-shade:not([hidden]){display:block;position:fixed;inset:0;background:rgba(25,35,42,.25);z-index:25}
  .mobile-menu{display:inline-flex}
  .model-select{font-size:0.875rem;padding:7px;max-width:55vw}

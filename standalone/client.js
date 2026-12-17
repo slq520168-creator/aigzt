@@ -295,7 +295,7 @@ function wireDesktopResize(){
 function wireDrawerGestures(){
  let gesture=null;
  const isMobile=()=>window.matchMedia("(max-width:900px)").matches;
- const edgeWidth=24,minDistance=75,drawerEdgeWidth=44,replyEdgeWidth=22,drawerOpenDistance=34;
+ const edgeWidth=24,minDistance=75,drawerEdgeWidth=52,drawerOpenDistance=28,drawerAxisRatio=1.35;
  const excluded="input,textarea,select,[contenteditable='true'],[role='slider'],.chat-table-scroll,table,pre,code,img,video,canvas,.iv-stage,.iv-thumbs,.source-chips,.model-region-links,.work-progress,.free-tool-filters,.tool-tray,.attachment-preview,#composerQuickModels";
  function blockedTarget(target,replyEdge=false){
   if(!(target instanceof Element))return false;
@@ -330,9 +330,7 @@ function wireDrawerGestures(){
    gesture={id:touch.identifier,x:touch.clientX,y:touch.clientY,action:"page",direction:1,page};return;
   }
   if(!open&&touch.clientX>drawerEdgeWidth)return;
-  const replyEdge=!open&&!S.freeToolsMode&&touch.clientX<=replyEdgeWidth;
-  // The wider drawer edge applies to the gutter and avatar, not to the reply body.
-  if(!open&&!S.freeToolsMode&&!replyEdge&&target instanceof Element&&target.closest(".bubble"))return;
+  const replyEdge=!open&&!S.freeToolsMode;
   if(blockedTarget(target,replyEdge))return;
   let action="",direction=0;
   if(open){
@@ -353,11 +351,13 @@ function wireDrawerGestures(){
   if(event.touches.length!==1||event.touches[0].identifier!==gesture.id){gesture=null;return}
   const touch=event.touches[0],dx=touch.clientX-gesture.x,dy=touch.clientY-gesture.y;
   if(gesture.action==="open"||gesture.action==="close"){
-   const distance=dx*gesture.direction;
-   if(Math.abs(dy)>24||(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*.7)||distance< -16){gesture=null;return}
-   // Claim a deliberate horizontal gesture, but do not move the drawer or blur
-   // the composer until release. A cancelled or reversed swipe leaves both intact.
-   if(distance>12&&distance>Math.abs(dy)*2.2&&event.cancelable)event.preventDefault();
+   const distance=dx*gesture.direction,vertical=Math.abs(dy);
+   if(!gesture.horizontal){
+    if(distance< -12||(vertical>=12&&vertical>Math.abs(dx))){gesture=null;return}
+    if(distance>=10&&distance>=vertical*drawerAxisRatio)gesture.horizontal=true;
+   }
+   if(gesture.horizontal&&event.cancelable)event.preventDefault();
+   return;
   }
   if((Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))||dx*gesture.direction< -16){gesture=null;return}
   if(["page","back","viewer"].includes(gesture.action)&&dx>12&&dx>Math.abs(dy)*2&&event.cancelable)event.preventDefault();
@@ -370,7 +370,7 @@ function wireDrawerGestures(){
   if(touch.identifier!==origin.id||activePage()!==origin.page)return;
   const dx=touch.clientX-origin.x,dy=touch.clientY-origin.y;
   const opening=origin.action==="open",drawer=opening||origin.action==="close";
-  if(dx*origin.direction<(drawer?drawerOpenDistance:minDistance)||Math.abs(dx)<Math.abs(dy)*(drawer?2.2:1.5)||(drawer&&Math.abs(dy)>24))return;
+  if(dx*origin.direction<(drawer?drawerOpenDistance:minDistance)||Math.abs(dx)<Math.abs(dy)*(drawer?drawerAxisRatio:1.5))return;
   if(opening&&window.getSelection?.()?.toString())return;
   if(["page","back","viewer"].includes(origin.action)){goBack();return}
   if(document.querySelector("dialog[open]"))return;
