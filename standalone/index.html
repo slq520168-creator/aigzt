@@ -118,19 +118,11 @@
        <div id="personalDrawSettingsInputs" hidden></div>
       </div>
      </div>
-     <div id="attachmentActions" class="attachment-actions" role="group" aria-label="添加" hidden>
-      <button type="button" data-picker="photoAttachment"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>照片</span></button>
-      <button type="button" data-picker="cameraAttachment"><span class="ui-icon" data-icon="camera" aria-hidden="true"></span><span>拍照</span></button>
-      <button type="button" data-picker="attachmentInput"><span class="ui-icon" data-icon="folder" aria-hidden="true"></span><span>文件</span></button>
-      <button type="button" id="imageMode" aria-pressed="false"><span class="ui-icon" data-icon="palette" aria-hidden="true"></span><span>作图</span></button>
-     </div>
-     <input type="file" id="photoAttachment" accept="image/*" multiple hidden>
-     <input type="file" id="cameraAttachment" accept="image/*" capture="environment" hidden>
-     <input id="attachmentInput" type="file" multiple hidden>
      <div class="composer-inner">
       <textarea id="prompt" rows="1" placeholder="向 AI 提问…" aria-label="输入消息"></textarea>
       <div class="composer-actions">
-       <button type="button" class="plus-tool icon-btn" id="attachmentToggle" aria-label="添加" aria-expanded="false" aria-controls="attachmentActions"><span class="ui-icon" data-icon="plus" aria-hidden="true"></span></button>
+       <label class="plus-tool icon-btn" for="attachmentInput"><span class="ui-icon" data-icon="plus" aria-hidden="true"></span><input id="attachmentInput" class="composer-native-picker" type="file" multiple aria-label="添加附件"></label>
+       <button type="button" class="icon-btn" id="imageMode" aria-label="作图" title="作图" aria-pressed="false"><span class="ui-icon" data-icon="palette" aria-hidden="true"></span></button>
        <button type="button" class="icon-btn composer-connection" id="chatRepoButton" aria-label="仓库" title="仓库" aria-controls="chatToolsPanel" aria-expanded="false" hidden><span class="ui-icon" data-icon="folder-plus" aria-hidden="true"></span><small id="chatRepoCount" hidden></small></button>
        <button type="button" class="icon-btn composer-connection" id="chatConnectorButton" aria-label="连接器" title="连接器" aria-controls="chatToolsPanel" aria-expanded="false" hidden><span class="ui-icon" data-icon="plug" aria-hidden="true"></span><small id="chatConnectorCount" hidden></small></button>
        <span class="composer-action-spacer" aria-hidden="true"></span>

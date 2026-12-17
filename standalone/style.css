@@ -390,14 +390,11 @@ a{color:inherit}
 .composer-action-spacer{flex:1 1 0;min-width:0}
 .composer-actions>.icon-btn,.composer-actions>.reply-level-trigger,.composer-actions>.send{width:32px;height:32px;min-width:32px;flex:0 0 32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%}
 .composer-actions>.icon-btn .ui-icon,.composer-actions>.icon-btn .ui-icon svg,.composer-actions>.send .ui-icon,.composer-actions>.send .ui-icon svg{width:20px;height:20px}
-.composer-actions>.plus-tool{cursor:pointer}
-.composer-actions>.plus-tool,.composer-actions>#voiceInput{color:var(--appearance-muted,#536873);background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control)}
-.composer-actions>.plus-tool:hover,.composer-actions>.plus-tool[aria-expanded="true"],.composer-actions>#voiceInput:hover{background:var(--appearance-soft,#f1f4f6)}
-.attachment-actions{position:absolute;inset:auto auto calc(100% + 6px) 0;z-index:41;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;width:min(244px,100%);box-sizing:border-box;padding:4px;border:1px solid var(--appearance-line,#dce4ea);border-radius:12px;background:var(--panel,var(--appearance-surface,#fff));box-shadow:0 6px 24px #17283920}
-.attachment-actions[hidden]{display:none}
-.attachment-actions button{display:grid;justify-items:center;align-content:center;gap:3px;min-height:46px;padding:3px 0;border:0;border-radius:8px;background:transparent;color:inherit;font-size:.75rem;white-space:nowrap;cursor:pointer}
-.attachment-actions button .ui-icon,.attachment-actions button svg{width:18px;height:18px}
-.attachment-actions button:is(:hover,:focus-visible,[aria-pressed="true"]){background:var(--appearance-soft,#edf3f8);color:var(--appearance-blue,#3d6b9b)}
+.composer-actions>.plus-tool{position:relative;overflow:hidden;border-radius:50%;cursor:pointer}
+.composer-actions>.plus-tool:focus-within{outline:2px solid var(--appearance-blue,#285675);outline-offset:2px}
+.composer-actions .composer-native-picker{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
+.composer-actions>.plus-tool,.composer-actions>#imageMode,.composer-actions>#voiceInput{color:var(--appearance-muted,#536873);background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control)}
+.composer-actions>.plus-tool:hover,.composer-actions>#imageMode:hover,.composer-actions>#voiceInput:hover{background:var(--appearance-soft,#f1f4f6)}
 .composer-actions>.send{background:linear-gradient(145deg,rgba(255,255,255,.14),transparent 72%),#203942;color:#fff}
 .send svg{stroke-width:2.8}
 .composer-actions>.reply-level-trigger{background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control);color:var(--appearance-purple,#7460b7);cursor:pointer}

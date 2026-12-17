@@ -8012,23 +8012,12 @@ function wire(){
  $("chatRepoButton").addEventListener("click",()=>void openChatTools("repo"));$("chatConnectorButton").addEventListener("click",()=>void openChatTools("connector"));
  $("chatToolsClose").addEventListener("click",closeChatToolsPanel);
  $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
- const attachmentActions=$("attachmentActions"),attachmentToggle=$("attachmentToggle");
- const closeAttachmentActions=()=>{attachmentActions.hidden=true;attachmentToggle.setAttribute("aria-expanded","false")};
- attachmentToggle.addEventListener("click",()=>{
-  if(!attachmentActions.hidden){closeAttachmentActions();return}
-  closeComposerMode();closeQuickModels();closeReplyLevel();closePersonalDrawSettings();
-  attachmentActions.hidden=false;attachmentToggle.setAttribute("aria-expanded","true");
+ $("attachmentInput").addEventListener("change",e=>{
+  const files=Array.from(e.target.files||[]);e.target.value="";
+  if(files.length)void uploadSelected(files);
  });
- document.addEventListener("pointerdown",e=>{if(!attachmentActions.hidden&&!attachmentActions.contains(e.target)&&!attachmentToggle.contains(e.target))closeAttachmentActions()});
- document.addEventListener("focusin",e=>{if(!attachmentActions.hidden&&!attachmentActions.contains(e.target)&&!attachmentToggle.contains(e.target))closeAttachmentActions()});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!attachmentActions.hidden){e.preventDefault();closeAttachmentActions();attachmentToggle.focus({preventScroll:true})}});
- for(const button of attachmentActions.querySelectorAll("[data-picker]")){
-  const input=$(button.dataset.picker);
-  button.addEventListener("click",()=>{if(S.uploading)return;closeAttachmentActions();input.click();attachmentToggle.focus({preventScroll:true})});
-  input.addEventListener("change",e=>{const files=Array.from(e.target.files||[]);e.target.value="";if(files.length)void uploadSelected(files)});
- }
  $("imageMode").addEventListener("click",()=>{
-  closeAttachmentActions();setComposerMode(S.composerMode==="image"?"text":"image");
+  setComposerMode(S.composerMode==="image"?"text":"image");
   $("prompt").focus({preventScroll:true});
  });
  $("codeToggle").addEventListener("click",()=>{
