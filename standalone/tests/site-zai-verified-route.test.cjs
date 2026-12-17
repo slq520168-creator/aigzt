@@ -20,11 +20,16 @@ test("provider rejection matches actual upstream status, never guesses visitor c
  assert.doesNotMatch(f(400,{error:{status:"FAILED_PRECONDITION",message:"other problem"}},"site-gemini").message,/location/);
  assert.match(c,/geminiUnavailable\?humanError\(e\)/);
 });
-test("site Z.ai requires verification before automatic use and stays isolated from personal credentials",()=>{
- assert.match(w,/result=await callExternal\("site-zai",model,zaiCredential/);
- assert.match(w,/await verifiedSiteZaiModels\(env\)/);
- assert.match(w,/entry.inputImages\?\/红\|\\bred\\b/);
+test("the three site GLM models are exclusive to Free mode at dispatch and transport",()=>{
+ const models=["glm-4.7-flash","glm-4.6v-flash","glm-4.5-flash"];
+ const guard=Function("siteZaiModel","workError",cut(w,"function checkChatResourceMode(","function validDirectiveMode(")+";return checkChatResourceMode")(m=>models.includes(m),(m,status)=>Object.assign(Error(m),{status}));
+ for(const model of models){
+  assert.equal(guard({chatMode:"free",model},"site-zai"),"free");
+  for(const chatMode of ["auto","personal","work"])assert.throws(()=>guard({chatMode,model},"site-zai"),{code:"MODEL_RESOURCE_ISOLATION"});
+ }
+ assert.doesNotMatch(cut(w,"async function autoFreeAttachmentReply(","function legacyQueryPrompt("),/siteZaiKey|site-zai/);
+ assert.match(w,/provider==="site-zai"&&\(!siteZaiModel\(model\)\|\|policy\?\.siteZaiFree!==true\)/);
+ assert.match(w,/requireIndependentModelKey[\s\S]{0,500}env\.AIGZT_ZAI_FREE_API_KEY/);
  assert.match(w,/b\?\.action==="verify-site-zai"/);
  assert.match(c,/S.siteZaiModels=validCatalogRows\(d.siteZaiModels\)/);
- assert.match(c,/if\(dedicatedFreeChoice\(S.provider,S.model\)\)\{pinDedicatedFreeModel\(pref\)/);assert.match(w,/for\(const item of await verifiedSiteZaiModels\(env\)\)/);
 });

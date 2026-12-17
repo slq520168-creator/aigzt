@@ -38,13 +38,10 @@ test("model-specific rejection moves to sibling, confirmed account quota skips s
  assert.equal(await run({uncertain:true}),"unknown");
 });
 
-test("capability check runs only once for simultaneous requests per model and key",async()=>{
- const seen=[],fn=new Function("siteZaiKey","SITE_ZAI_MODELS","siteZaiVerificationKey","dbGet","adminRoutingAllowed","dbRun","verifySiteZaiRoute",cut("const zaiChecks=","async function verifiedSiteZaiModels")+";return warmSiteZai")(
-  env=>env.key,[{id:"t",inputImages:false},{id:"v",inputImages:true}],async(k,m)=>k+m,
-  async()=>null,async()=>true,async()=>({meta:{changes:1}}),async(e,m)=>seen.push(m));
- await Promise.all([false,false,true,true].map(v=>fn({key:"one"},v)));
- assert.deepEqual(seen.sort(),["t","v"]);
- await fn({key:"two"},false);assert.equal(seen.length,3);
+test("scheduled automatic checks cannot spend the dedicated Z.ai key",()=>{
+ assert.doesNotMatch(cut("async function verifyChatRelay(","async function drainAutomatic("),/siteZaiKey|zaiCandidate|verification:scene-zai|verification:vision-zai/);
+ assert.doesNotMatch(w,/warmSiteZai/);
+ assert.match(w,/b\?\.action==="verify-site-zai"/);
 });
 test("Gemini backup is opt-in and receives only current explicit content",()=>{
  const code=cut("const canUseGemini=","}else if(siteGemini){");
