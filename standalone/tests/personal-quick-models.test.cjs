@@ -15,7 +15,7 @@ for(const [name,patch,result] of [
  ["verified NovAI free model",{m:{...row.m,id:"glm-4.6v-flash"},route:"novai_pro",status:{linked:true,usedAt:0}},true]
 ])test(name,()=>assert.equal(f({...row,...patch}),result));
 test("personal picker restores categories, filters unusable rows and selects without a model call",()=>{
- const mk=(tag,kind="",label="")=>({tag,kind,label,dataset:{},children:[],attrs:{},handlers:{},classList:{toggle(){}},get lastElementChild(){return this.children.at(-1)},focus(){},append(...kids){this.children.push(...kids)},replaceChildren(...kids){this.children=kids},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.handlers[k]=f}});
+ const mk=(tag,kind="",label="")=>({tag,kind,label,dataset:{},children:[],attrs:{},handlers:{},classList:{toggle(){}},get lastElementChild(){return this.children.at(-1)},focus(){},append(...kids){this.children.push(...kids)},querySelectorAll(){return this.children},replaceChildren(...kids){this.children=kids},setAttribute(k,v){this.attrs[k]=v},addEventListener(k,f){this.handlers[k]=f}});
  const storage=new Map(),menu=mk("div"),models=[
   {id:"gpt-good",type:"text",provider:"openai",used:4},
   {id:"glm-good",type:"text",provider:"zhipu",used:1},
@@ -24,7 +24,7 @@ test("personal picker restores categories, filters unusable rows and selects wit
  ];
  const S={provider:"openai",model:"gpt-good",user:{id:"test"},connectionsLoaded:true,savedProviders:{openai:{verified:true},zhipu:{verified:true}},connected:{}};
  let selected=null,closed=false,refreshes=0;
- const ctx={S,selectedChatMode:"personal",$:()=>menu,ensureModelHistory(){},allModels:()=>models,modelCatalogScope:()=>"personal",modelRoute:m=>m.provider,
+ const ctx={S,composerCatalogMode:"personal",modelRoute:m=>m.provider,renderModels(){},selectedChatMode:"personal",$:()=>menu,ensureModelHistory(){},allModels:()=>models,modelCatalogScope:()=>"personal",modelRoute:m=>m.provider,
   modelsWithUsageHistory:(_,rows)=>rows,readFavorites:()=>[{key:"glm-good"}],modelFavoriteKey:m=>m.id,
   unavailableChatModel:(route,id)=>id==="glm-failed"?{code:"MODEL_RETIRED"}:null,modelListStatus:m=>({linked:true,usedAt:m.used}),
   quickModelRouteSelectable:()=>true,connected:p=>!!S.savedProviders[p],modelHealth:()=>({}),modeModelAllowed:()=>true,modelAcceptsNativeImage:()=>false,
@@ -34,10 +34,10 @@ test("personal picker restores categories, filters unusable rows and selects wit
   localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},iconSlot:()=>mk("icon"),renderIcons(){},
   providerLabel:p=>p,modelLogo:()=>mk("logo"),quickModelBadge:()=>mk("badge"),personalQuickModelEligible:f,
   closeQuickModels(){closed=true},setModel(m){selected=m.id},refreshConnectedModelCatalog(){refreshes++}};
- const render=vm.runInNewContext(source.slice(source.indexOf("function quickModelPinsKey("),source.indexOf("const personalDrawSettingFields="))+";renderQuickModels",ctx);
+ const {render,pin}=vm.runInNewContext(source.slice(source.indexOf("function quickModelPinsKey("),source.indexOf("const personalDrawSettingFields="))+";({render:renderQuickModels,pin:showHallModelPin})",ctx);
  render();
  const [header,list]=menu.children, [filters,categories]=header.children;
- const labels=()=>list.children.map(row=>row.children[0]?.children[1].children[0].label);
+ const labels=()=>list.children.map(row=>row.children[1]?.children[0].label);
  assert.deepEqual(filters.children.map(b=>b.label),["置顶","当前模型","收藏模型","使用历史","已连接模型","全部模型"]);
  assert.deepEqual(labels(),["gpt-good","glm-good"]);
  assert.ok(categories.children.some(b=>b.label==="GLM"));
@@ -46,21 +46,22 @@ test("personal picker restores categories, filters unusable rows and selects wit
  assert.deepEqual(labels(),["glm-good"]);
  filters.children.find(b=>b.label==="收藏模型").handlers.click();
  assert.deepEqual(labels(),["glm-good"]);
- const toggle=row=>row.children[1].handlers.click({stopPropagation(){}});
- toggle(list.children[0]);
+ const hallPin=()=>pin(models[1],"personal","test",new Set(JSON.parse([...storage.values()][0]||"[]")));
+ assert.equal(hallPin().attrs["aria-pressed"],"false");
+ hallPin().handlers.click();
  assert.equal(selected,null);assert.equal(closed,false);
- filters.children.find(b=>b.label==="置顶").handlers.click();
- assert.deepEqual(labels(),["glm-good"]);
- assert.equal(list.children[0].children[1].attrs["aria-pressed"],"true");
+ assert.equal(hallPin().attrs["aria-pressed"],"true");
  const reopen=()=>{delete menu.dataset.quickScope;render();return menu.children[1]};
- let next=reopen();assert.equal(next.children[0].children[0].children[1].children[0].label,"glm-good");
+ let next=reopen();assert.equal(next.children[0].children[1].children[0].label,"glm-good");
  assert.equal(menu.children[0].children[0].children[0].attrs["aria-pressed"],"true");
+ assert.equal(next.children[0].kind,"quick-model-option");
+ menu.children[0].children[0].children.find(b=>b.label==="全部模型").handlers.click();
+ assert.deepEqual(next.children.map(row=>row.children[1].children[0].label),["glm-good","gpt-good"]);
  S.user.id="another";next=reopen();assert.equal(menu.children[0].children[0].children[0].attrs["aria-pressed"],"false");
  S.user.id="test";models[1].failed=true;ctx.unavailableChatModel=(route,id)=>models.find(m=>m.id===id)?.failed;
  next=reopen();assert.equal(menu.children[0].children[0].children[0].attrs["aria-pressed"],"false");
- models[1].failed=false;next=reopen();toggle(next.children[0]);assert.equal(selected,null);
+ models[1].failed=false;hallPin().handlers.click();assert.equal(selected,null);
  next=reopen();assert.equal(menu.children[0].children[0].children[0].attrs["aria-pressed"],"false");
- assert.equal(next.children[1].children[1].attrs["aria-pressed"],"false");
- next.children[1].children[0].handlers.click();
+ next.children[1].handlers.click();
  assert.equal(selected,"glm-good");assert.equal(closed,true);assert.equal(refreshes,0);
 });

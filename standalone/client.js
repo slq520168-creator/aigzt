@@ -1604,7 +1604,7 @@ function zeroGpuProgress(percent){
 }
 function showZeroGpuQuota(root,account){
  const site=root.dataset.mode==="auto",q=account?.quota;
- const title=site?"网站共享":account?.name?"个人 · @"+account.name:"个人";
+ const title=site?"网站图生图":account?.name?"个人 · @"+account.name:"个人";
  const problem={permission:"无额度读取权限",auth:"Hugging Face 授权无效","identity-unavailable":"账号暂未核实",unavailable:"暂未取得官方额度",unconfigured:"未绑定"}[account?.status];
  const heading=node("div","usage-mode-head"),name=node("strong");
  name.append(usageLabel(title,usageIcon(site?"zap":"circle-user")));
@@ -1636,6 +1636,9 @@ function renderZeroGpuQuota(state){
  title.append(usageLabel("Hugging Face ZeroGPU",compactBrand("huggingface.co","Hugging Face")));box.append(title);
  const website=node("div","usage-mode");website.dataset.mode="auto";
  showZeroGpuQuota(website,state.site);box.append(website);
+ const anonymous=node("div","usage-mode-head");
+ anonymous.append(node("strong","","网站文生图"),node("span","usage-mode-count","匿名额度未公开"));
+ box.append(anonymous);
  const accounts=state.accounts?.length?state.accounts:[{status:state.error?"unavailable":state.accounts?"unconfigured":null}];
  for(const account of accounts){
   const group=node("div","usage-mode");group.dataset.mode="personal";
@@ -1658,11 +1661,11 @@ async function loadZeroGpuQuota(refreshProvider="",reload=false){
   try{
    const data=await api("/api/usage/zero-gpu"+suffix,undefined,18000);
    if(S.user?.id!==owner||zeroGpuView!==state)return;
-   state.accounts=data.accounts;if(Object.hasOwn(data,"site"))state.site=data.site;state.error=false;
+   if(Object.hasOwn(data,"accounts")){state.accounts=data.accounts;state.error=false}
+   if(Object.hasOwn(data,"site"))state.site=data.site;
   }catch{
-   state.accounts=state.accounts?.map(a=>({...a,status:"unavailable",stale:!!a.quota}))||null;
+   if(refreshProvider!=="site"){state.accounts=state.accounts?.map(a=>({...a,status:"unavailable",stale:!!a.quota}))||null;state.error=true}
    if(!/^custom-[a-f0-9]{28}$/.test(refreshProvider))state.site={...state.site,status:"unavailable",stale:!!state.site?.quota};
-   state.error=true;
   }finally{
    state.at=Date.now();state.flight=null;
    if(zeroGpuView===state)renderZeroGpuQuota(state);
@@ -4593,6 +4596,30 @@ function readQuickModelPins(scope,owner){
   return new Set(Array.isArray(keys)?keys.filter(key=>typeof key==="string"):[]);
  }catch{return new Set()}
 }
+function setModelPinned(scope,owner,key,pinned){
+ const pins=readQuickModelPins(scope,owner);
+ if(pinned)pins.add(key);else pins.delete(key);
+ localStorage.setItem(quickModelPinsKey(scope,owner),JSON.stringify([...pins]));
+}
+function rankPinnedModels(rows,pins,key){
+ return [...rows.filter(row=>pins.has(key(row))),...rows.filter(row=>!pins.has(key(row)))];
+}
+function showHallModelPin(item,scope,owner,pins){
+ const key=modelRoute(item)+"\0"+item.id,pinned=pins.has(key),pin=node("button","model-pin");
+ pin.type="button";pin.dataset.modelPin=key;
+ pin.setAttribute("aria-pressed",String(pinned));
+ pin.title=pinned?"取消置顶":"置顶";pin.setAttribute("aria-label",pin.title+" "+(item.name||item.id));
+ pin.append(iconSlot("pin"));renderIcons(pin);
+ pin.addEventListener("click",()=>{
+  if((composerCatalogMode||selectedChatMode)!==scope||String(S.user?.id||"")!==owner)return;
+  try{setModelPinned(scope,owner,key,!pinned)}
+  catch{window.alert("置顶未保存，请检查浏览器存储权限。");return}
+  renderModels();
+  const replacement=[...$("modelList").querySelectorAll("[data-model-pin]")].find(el=>el.dataset.modelPin===key);
+  replacement?.focus({preventScroll:true});
+ });
+ return pin;
+}
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
  const scope=selectedChatMode,owner=String(S.user?.id||"");
@@ -4620,7 +4647,7 @@ function renderQuickModels(){
  ranked.sort((a,b)=>(scope==="personal"?(Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))||b.status.usedAt-a.status.usedAt||Number(b.favorite)-Number(a.favorite)):0)||a.group-b.group||b.score-a.score||(a.key<b.key?-1:a.key>b.key?1:0));
  return ranked;
  }
- let ranked=collectRanked(),pins=readQuickModelPins(scope,owner);
+ let ranked=collectRanked();const pins=readQuickModelPins(scope,owner);
  positionQuickModels();
  const header=node("div","quick-model-header"),categories=node("div","quick-model-categories");categories.setAttribute("role","group");categories.setAttribute("aria-label","模型系列与服务商分类");
  const filters=node("div","quick-model-filters");filters.setAttribute("role","group");filters.setAttribute("aria-label","模型筛选");
@@ -4628,14 +4655,13 @@ function renderQuickModels(){
  const view=[["pinned","置顶"],["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
  let activeProvider="",activeSource="all",categoryNotice="";
  const current=()=>ranked.find(x=>modelRoute(x.m)===S.provider&&x.m.id===S.model)?.m||{provider:S.provider,id:S.model,name:S.modelTitle};
- function showRows(source,focusKey){
-  const previousScroll=menu.scrollTop;
+ function showRows(source){
   activeSource=source;categories.hidden=source==="current"||source==="pinned"||providerTabs.size===0;
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(key===source));
   for(const [key,tab] of providerTabs)tab.setAttribute("aria-pressed",String(key===activeProvider));
   const options=[];
   let ordered=scope!=="personal"&&source==="current"?[...ranked].sort((a,b)=>Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))):ranked;
-  if(source==="all"||source==="connected")ordered=[...ordered.filter(row=>pins.has(row.key)),...ordered.filter(row=>!pins.has(row.key))];
+  if(source==="all"||source==="connected")ordered=rankPinnedModels(ordered,pins,row=>row.key);
   for(const {m,vision,favorite,status,selectable,category,key} of ordered){
    const pinned=pins.has(key);
    if(source==="pinned"&&!pinned)continue;
@@ -4656,29 +4682,12 @@ function renderQuickModels(){
    if(scope==="personal"&&m.custom&&m.outputImages)badges.append(quickModelBadge("image","文生图"));
    if(badges.children.length)button.append(badges);
    button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});
-   const row=node("div","quick-model-row"),pin=node("button","quick-model-pin");
-   pin.type="button";pin.disabled=!selectable;pin.setAttribute("aria-pressed",String(pinned));
-   pin.title=pinned?"取消置顶":"置顶";pin.setAttribute("aria-label",pin.title+" "+display);
-   const icon=iconSlot("pin");pin.append(icon);renderIcons(pin);
-   pin.addEventListener("click",e=>{
-    e.stopPropagation();
-    if(selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
-    const next=readQuickModelPins(scope,owner);
-    if(next.has(key))next.delete(key);else next.add(key);
-    try{localStorage.setItem(quickModelPinsKey(scope,owner),JSON.stringify([...next]))}
-    catch{window.alert("置顶未保存，请检查浏览器存储权限。");return}
-    pins=next;showRows(source,key);
-   });
-   row.dataset.modelKey=key;row.append(button,pin);options.push(row);
+   options.push(button);
   }
   if(categoryNotice&&scope!=="personal")options.unshift(node("p","quick-model-empty",categoryNotice));
   if(scope==="personal"){list.title=categoryNotice;list.setAttribute("aria-description",categoryNotice)}
   list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="pinned"?"暂无可用的置顶模型":source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?(scope==="personal"?"暂无可用的已绑定模型":"本模式暂无已连接模型"):source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
-  if(focusKey){
-   const target=options.find(row=>row.dataset.modelKey===focusKey)?.lastElementChild||tabs.get(source);
-   target?.focus({preventScroll:true});
-   menu.scrollTop=previousScroll;
-  }else menu.scrollTop=0;
+  menu.scrollTop=0;
  }
  function refreshQuickDirectory(route,source,categoryKey,loadPublic=false){
   if(scope!=="auto"||typeof refreshConnectedModelCatalog!=="function")return;
@@ -7291,6 +7300,8 @@ function renderModels(){
  else visible.sort((a,b)=>{if(S.source==="favorites")return favoriteRank.get(modelFavoriteKey(a))-favoriteRank.get(modelFavoriteKey(b));const x=ranks.get(a),y=ranks.get(b);return (scope==="personal"&&S.source==="all"?Number(!!b.custom)-Number(!!a.custom):0)||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||(S.source==="recent"?y.health.last-x.health.last:0)||Number(modelIsSelected(b))-Number(modelIsSelected(a))||x.group-y.group||y.tier.score-x.tier.score||y.health.last-x.health.last||Number(hasFreeAccess(b))-Number(hasFreeAccess(a))||Number(providerRoute(modelRoute(b))==="official")-Number(providerRoute(modelRoute(a))==="official")||a.id.localeCompare(b.id)});
  if(scope==="personal"&&S.source==="all")visible.sort((a,b)=>Number(!!(S.savedProviders[modelRoute(b)]?.verified&&S.savedProviders[modelRoute(b)]?.consent))-Number(!!(S.savedProviders[modelRoute(a)]?.verified&&S.savedProviders[modelRoute(a)]?.consent)));
  const unique=new Set();visible=visible.filter(m=>{const key=modelRoute(m)+"\0"+m.id;if(unique.has(key))return false;unique.add(key);return true});
+ const owner=String(S.user?.id||""),pins=readQuickModelPins(scope,owner);
+ visible=rankPinnedModels(visible,pins,m=>modelRoute(m)+"\0"+m.id);
  const count=visible.length,shown=visible.slice(0,(S.modelPage+1)*60);
  const countEl=$("modelCount"),countLabel="总数 "+layout.total;
  if(countEl.textContent!==countLabel)countEl.textContent=countLabel;
@@ -7298,7 +7309,7 @@ function renderModels(){
  const retry=$("modelCatalogRetry");retry.hidden=!catalogError||$("modelList").hidden;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
  $("moreModels").dataset.available=count>shown.length?"1":"0";syncModelHallView();
  const list=$("modelList"),viewKey=[scope,S.source,S.filter,S.query].join("|");
- const signature=viewKey+"|"+(S.user?.id||"")+"|"+(scope==="free"&&geminiRouteAccepted()?"gemini-accepted":"")+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
+ const signature=viewKey+"|"+owner+"|"+JSON.stringify([...pins])+"|"+(scope==="free"&&geminiRouteAccepted()?"gemini-accepted":"")+"|"+String(composerCatalogMode)+"|"+JSON.stringify(savedFavorites.map(x=>x.key))+"|"+chatModeLabel()+":"+freeModeChoosing+"|"+S.composerMode+"|"+S.provider+":"+S.model+"|"+shown.map(m=>m.provider+":"+m.id+":"+m.name+":"+m.type+":"+m.free+":"+Boolean(m.freeTier)+":"+Boolean(S.savedProviders[m.availableWith==="openrouter-key"?"openrouter":m.provider]?.verified)+":"+(m.custom?(S.savedProviders[m.provider]?.updatedAt||0):"")+":"+(unavailableChatModel(m.availableWith==="openrouter-key"?"openrouter":m.provider,m.id)?.code||"")+":"+Boolean(m.unlisted)+":"+Boolean(m.favoriteMissing)+":"+ranks.get(m).group+":"+ranks.get(m).health.last+":"+ranks.get(m).tier.score).join("|");
  if(shown.length&&list.dataset.renderSignature===signature&&list.querySelectorAll(".model-row").length===shown.length)return;
  const dialog=$("modelScroll"),previousTop=list.dataset.viewKey===viewKey?dialog.scrollTop:0;
  const previousSignature=list.dataset.renderSignature,oldLength=list.childElementCount;
@@ -7366,7 +7377,7 @@ function renderModels(){
    if(geminiConsentPending&&!acceptGeminiRoute())return;
    if(voiceKind)selectMiMoVoice(voiceKind);else setModel(item);
   });
-  row.append(modelLogo(item),info,favoriteButton("models",modelFavoriteEntry(item),renderModels,favoriteRank.has(modelFavoriteKey(item))),button);rows.append(row);
+  row.append(modelLogo(item),info,showHallModelPin(item,scope,owner,pins),favoriteButton("models",modelFavoriteEntry(item),renderModels,favoriteRank.has(modelFavoriteKey(item))),button);rows.append(row);
  }
  list.append(rows);
  dialog.scrollTop=previousTop;

@@ -152,3 +152,16 @@ test('both legacy and newer Hugging Face media bindings show the same account qu
  assert.equal(canDraw({mediaKind:'image',protocol:'openai'}),false);
  assert.match(client,/settingsUsage.*addEventListener\("toggle".*loadZeroGpuQuota\("personal"\)/);
 });
+
+test('automatic edit refresh never reads personal bindings and anonymous draw has no invented quota',async()=>{
+ const route=worker.slice(worker.indexOf('if(path==="/api/usage/zero-gpu"'),worker.indexOf('if(path==="/api/usage/overview"'));
+ const env={},user={id:'owner'},site={status:'auth',quota:null};
+ const run=new Function('path','req','url','env','user','customModelId','requireUser','response','websiteZeroGpuQuota','personalZeroGpuQuota',
+  'return (async()=>{'+route+'})()');
+ assert.deepEqual(await run('/api/usage/zero-gpu',{method:'GET'},new URL('https://site.test/api/usage/zero-gpu?refresh=site'),
+  env,user,()=>false,u=>assert.equal(u,user),v=>v,(e,refresh)=>{assert.equal(e,env);assert.equal(refresh,true);return site},
+  ()=>assert.fail('website refresh touched personal bindings')), {ok:true,site});
+ assert.match(client,/site\?"网站图生图"/);
+ assert.match(client,/网站文生图.*匿名额度未公开/);
+ assert.match(client,/if\(Object\.hasOwn\(data,"accounts"\)\)\{state\.accounts=data\.accounts/);
+});
