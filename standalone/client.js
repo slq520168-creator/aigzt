@@ -871,8 +871,13 @@ let selectedChatMode="auto",modeSwitchSerial=0,composerCatalogMode=null;
 function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId)}
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
 function dedicatedFreeChoice(provider,model){return provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&model==="gemini-3.5-flash-lite"||provider==="site-zai"&&model==="glm-4.6v-flash"}
+function dedicatedFreeAvailableModels(){
+ return [S.siteModel,...(S.siteAionModels||[]),...(S.siteZaiModels||[]),...(S.siteOvhModels||[])].filter(row=>
+  row?.type==="text"&&!row.unlisted&&dedicatedFreeChoice(row.provider,row.id)&&connected(row.provider)&&
+  quickModelRouteSelectable(row.provider)&&!unavailableChatModel(row.provider,row.id));
+}
 function dedicatedFreeCandidate(pref){
- const routes=[S.siteModel,...(S.siteAionModels||[]),...(S.siteZaiModels||[]),...(S.siteOvhModels||[])].filter(row=>row&&dedicatedFreeChoice(row.provider,row.id));
+ const routes=dedicatedFreeAvailableModels();
  const row=routes.find(row=>row.provider===pref?.provider&&row.id===pref.model)||routes[0];
  return row?{provider:row.provider,model:row.id,title:row.name}:null;
 }
@@ -4589,11 +4594,11 @@ function renderQuickModels(){
  menu.dataset.quickScope=scope;menu.dataset.quickOwner=owner;
  ensureModelHistory();
  function collectRanked(){
- const catalog=allModels().filter(m=>(m.type==="text"||scope==="personal"&&m.custom===true&&m.type==="image"&&m.outputImages===true)&&modelCatalogScope(m)===scope);
- if(S.provider&&S.model&&scope!=="auto"&&quickModelRouteSelectable(S.provider)&&modeModelAllowed(S.provider,S.model)&&!catalog.some(m=>modelRoute(m)===S.provider&&m.id===S.model))catalog.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
+ const catalog=scope==="free"?dedicatedFreeAvailableModels():allModels().filter(m=>(m.type==="text"||scope==="personal"&&m.custom===true&&m.type==="image"&&m.outputImages===true)&&modelCatalogScope(m)===scope);
+ if(S.provider&&S.model&&scope==="personal"&&quickModelRouteSelectable(S.provider)&&modeModelAllowed(S.provider,S.model)&&!catalog.some(m=>modelRoute(m)===S.provider&&m.id===S.model))catalog.unshift({provider:S.provider,id:S.model,name:S.modelTitle,type:"text"});
  const favorites=new Set(readFavorites("models").map(item=>item.key)),seen=new Set();
  const ranked=[];
- for(const m of modelsWithUsageHistory(scope,catalog)){
+ for(const m of scope==="free"?catalog:modelsWithUsageHistory(scope,catalog)){
   const route=modelRoute(m),key=route+"\0"+m.id;
   if(seen.has(key))continue;
   const blocked=unavailableChatModel(route,m.id),status=modelListStatus(m),selectable=!m.unlisted&&quickModelRouteSelectable(modelRoute(m))&&route!=="free"&&route!=="replicate"&&connected(route)&&!blocked;
@@ -4615,7 +4620,7 @@ function renderQuickModels(){
  const view=[["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
  const providers=new Map(ranked.map(row=>[row.category.key,row.category.label]));
  const familyLabels=new Set(QUICK_MODEL_FAMILIES.map(x=>x[1]));
- const providerViews=[...QUICK_MODEL_FAMILIES.filter(([id])=>scope!=="personal"||ranked.some(({m})=>quickModelFamily(m,id))).map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
+ const providerViews=[...QUICK_MODEL_FAMILIES.filter(([id])=>scope==="auto"||ranked.some(({m})=>quickModelFamily(m,id))).map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
  let activeProvider="",activeSource="all",categoryNotice="";
  const current=()=>ranked.find(x=>modelRoute(x.m)===S.provider&&x.m.id===S.model)?.m||{provider:S.provider,id:S.model,name:S.modelTitle};
  function showRows(source){
@@ -4649,7 +4654,7 @@ function renderQuickModels(){
   menu.scrollTop=0;
  }
  function refreshQuickDirectory(route,source,categoryKey,loadPublic=false){
-  if(scope==="personal"||typeof refreshConnectedModelCatalog!=="function")return;
+  if(scope!=="auto"||typeof refreshConnectedModelCatalog!=="function")return;
   const update=async()=>{
    let result;
    if(route&&S.savedProviders?.[route]?.verified&&route!=="openrouter")result=await refreshConnectedModelCatalog(route,true);
