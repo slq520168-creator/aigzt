@@ -15,3 +15,22 @@ test('only an explicit free-mode choice enables Gemini fallback and it receives 
  assert.equal(sent[0][10],parts);
  assert.match(c,/:free-backup/);
 });
+test('Aion attempts Gemini only with existing explicit consent, and preserves confirmed daily quota if no backup answers',async()=>{
+ const sent=[];
+ const start=w.indexOf('async function dedicatedBackupRoutes('),end=w.indexOf('async function requireSiteZai(',start);
+ const names={recoverableFreeRoute:()=>true,verifiedSiteZaiModels:async()=>[],requireSiteGemini:async()=> 'site-free-google',adminRoutingAllowed:async()=>true,readSiteGeminiState:async()=>null,SITE_GEMINI_MODEL:'gemini-3.5-flash-lite',dedicatedPlainText:()=>true,callExternal:async(...args)=>{sent.push(args);return {content:'OK'}}};
+ const run=new Function(...Object.keys(names),w.slice(start,end)+';return dedicatedBackup')(...Object.values(names));
+ const status=Object.assign(Error('Aion 今日 Token 额度已达上限'),{code:'QUOTA',limitKind:'aion_daily_tokens'});
+ const base={provider:'site-aion',chatMode:'free',geminiFreeConsent:'18plus-media-v2'};
+ const attempt=body=>run({}, {}, body, [{role:'user',body:'private past'}], [],'standard',()=>35000,null,status,'current');
+ await assert.rejects(attempt(base),err=>err===status);
+ await assert.rejects(attempt({...base,geminiFreeBackupConsent:true,chatId:'existing'}),err=>err===status);
+ assert.equal(sent.length,0);
+ assert.equal((await attempt({...base,geminiFreeBackupConsent:true})).content,'OK');
+ assert.deepEqual(sent[0].slice(0,4),['gemini','gemini-3.5-flash-lite','site-free-google',[{role:'user',body:'current'}]]);
+ const classify=new Function(w.slice(w.indexOf('function classifyModelFailure('),w.indexOf('async function externalModelFailure('))+';return classifyModelFailure')();
+ const providerBody={error:{message:'Daily token limit exceeded.'}};
+ assert.equal(classify(429,providerBody,'site-aion').limitKind,'aion_daily_tokens');
+ assert.equal(classify(429,providerBody,'site-zai').code,'LIMIT_UNKNOWN');
+ assert.equal(classify(429,{},'site-aion').code,'LIMIT_UNKNOWN');
+});

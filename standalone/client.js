@@ -487,6 +487,7 @@ const KEY_SITES={
  openrouter:{url:"https://openrouter.ai/settings/keys",name:"获取 OpenRouter 密钥"},
  groq:{url:"https://console.groq.com/keys",name:"获取 Groq 密钥"},
  cerebras:{url:"https://cloud.cerebras.ai/platform",name:"打开 Cerebras 密钥控制台"},
+ mistral:{url:"https://console.mistral.ai/api-keys",name:"获取 Mistral Studio 密钥"},
  openai:{url:"https://platform.openai.com/api-keys",name:"获取 OpenAI 密钥"},
  claude:{url:"https://console.anthropic.com/settings/keys",name:"获取 Claude API 密钥"},
  novai:{url:"https://once-cf.novai.su/",name:"Nova AI（novai.su）创建令牌"},
@@ -758,6 +759,9 @@ function renderProviderDirectory(){
    $("keySaveLabel").hidden=existingManagement;
    $("allowPaid").closest("label").hidden=existingManagement;
    $("providerReplaceKey").hidden=!existingManagement;
+   form.querySelector(".binding-provider-links")?.remove();
+   const links=modelProviderDashboard(id,true);
+   if(links){links.classList.add("binding-provider-links");form.prepend(links)}
    if(!manage)revealModelHallField($("personalKey"),true);else revealModelHallField($("keyManageControls"));
   }
   if(!hasSaved){const bind=button("绑定",()=>expand(false));bind.dataset.action="bind"}
@@ -820,6 +824,7 @@ function refreshKeyPanel(){
  provider==="iflytek"?"使用官方 HTTP API Password；模型目录可能不支持，请按控制台填写实际模型 ID（例如 generalv3.5），未实测不会显示已验证。":
  provider==="sensetime"?"使用 TokenPlan 的 API Key，模型是否可调用以该账号目录和权限为准。":
  VIDEO_ONLY_PROVIDERS.has(provider)?"专用于视频生成。密钥加密保存，只有点击生成并授权额度才会发起可能收费的请求。":
+ provider==="mistral"?"连接只读取当前工作区模型目录，不发起生成。Mistral 免费计划不含 API 推理；实际调用需要含 API 的套餐或已启用预付额度。":
  provider==="qwen"?"请选择新加坡地区的密钥。":
  provider==="novai"?"使用 Nova 官方主、备用 API 自动验证。免费模型以账号实际返回为准。":
  provider==="novai_pro"?"部分 Flash 模型限额免费；其他模型可能收费。":
@@ -4538,11 +4543,14 @@ function positionQuickModels(){
  // A transient iOS viewport offset can put the trigger outside the visible rectangle.
  const bottom=Math.min(lastY,triggerY>firstY?triggerY:lastY);
  const panelHeight=Math.max(1,Math.min(Math.round(height*2/3),bottom-firstY));
- const panelWidth=Math.min(36*parseFloat(getComputedStyle(document.documentElement).fontSize),width-2*margin);
+ const wide=window.matchMedia?.("(min-width:768px) and (min-height:560px), (min-width:901px) and (pointer:fine), (orientation:landscape) and (min-width:568px)").matches===true;
+ const prompt=wide?$("prompt")?.getBoundingClientRect():null,anchor=wide?$("composerModelLine")?.getBoundingClientRect():null;
+ const panelWidth=prompt?.width||Math.min(36*parseFloat(getComputedStyle(document.documentElement).fontSize),width-2*margin);
+ if(prompt&&anchor)menu.style.setProperty("--quick-model-anchor-x",(prompt.left-anchor.left)+"px");
  menu.style.setProperty("--quick-model-x",Math.round(left+(width-panelWidth)/2)+"px");
  menu.style.setProperty("--quick-model-y",Math.max(firstY,bottom-panelHeight)+"px");
  menu.style.setProperty("--quick-model-height",panelHeight+"px");
- menu.style.setProperty("--quick-model-width",Math.max(1,Math.round(panelWidth))+"px");
+ menu.style.setProperty("--quick-model-width",Math.max(1,prompt?panelWidth:Math.round(panelWidth))+"px");
 }
 let quickModelPositionFrame=0;
 function queueQuickModelPosition(){
@@ -6456,7 +6464,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   ovhFreeConsent="ovh-free-text-v1";
  }
  let geminiFreeConsent;let geminiFreeBackupConsent;
- if(submittedMode==="text"&&requestChatMode==="free"&&requestProvider==="site-zai"&&!S.chatId&&S.siteModel&&geminiRouteAccepted()){
+ if(submittedMode==="text"&&requestChatMode==="free"&&["site-zai","site-aion"].includes(requestProvider)&&!S.chatId&&S.siteModel&&geminiRouteAccepted()){
   try{if(sessionStorage.getItem(geminiConsentKey(S.user.id)+":free-backup")==="1"){geminiFreeConsent="18plus-media-v2";geminiFreeBackupConsent=true}}catch{}
  }
  if(submittedMode==="text"&&requestChatMode==="auto"&&S.siteModel&&S.siteGeminiAuto&&geminiRouteAccepted()){
@@ -7303,16 +7311,18 @@ const MODEL_PROVIDER_DASHBOARDS=Object.freeze({
  openrouter:["https://openrouter.ai/","https://openrouter.ai/activity","https://openrouter.ai/settings/credits"],
  deepseek:["https://www.deepseek.com/","https://platform.deepseek.com/usage","https://platform.deepseek.com/top_up"],
  claude:["https://claude.com/platform/api","https://platform.claude.com/spending/api-usage","https://platform.claude.com/settings/billing"],
- gemini:["https://aistudio.google.com/","https://aistudio.google.com/usage","https://aistudio.google.com/billing"],
+ gemini:["https://aistudio.google.com/","https://aistudio.google.com/usage","https://aistudio.google.com/billing","账单"],
+ groq:["https://groq.com/","https://console.groq.com/settings/usage","https://console.groq.com/settings/billing","账单"],
+ mistral:["https://mistral.ai/","https://admin.mistral.ai/","https://admin.mistral.ai/subscription/upgrade","套餐与账单"],
  replicate:["https://replicate.com/","https://replicate.com/account/billing","https://replicate.com/account/billing","账单"],
 });
-function modelProviderDashboard(via){
+function modelProviderDashboard(via,binding=false){
  const dashboard=Object.hasOwn(MODEL_PROVIDER_DASHBOARDS,via)?MODEL_PROVIDER_DASHBOARDS[via]:null;
  const site=Object.hasOwn(KEY_SITES,via)?KEY_SITES[via]:null;
  if(!dashboard&&!site)return null;
  const [home,usage,billing,billingLabel="充值"]=dashboard||[site.url];
  const links=node("div","model-provider-links");
- for(const [label,href] of [["官网",home],["使用量",usage],[billingLabel,billing]]){
+ for(const [label,href] of [...(binding?[]:dashboard?[["官网",home]]:[]),["获取密钥",site?.url],["使用量",usage],[billingLabel,billing]]){
   if(!href)continue;
   const link=node("a","",label);link.href=href;link.target="_blank";link.rel="noopener noreferrer";
   link.setAttribute("aria-label",providerLabel(via)+" · "+label);links.append(link);
@@ -7442,7 +7452,7 @@ function renderModels(){
    freeBox.type="checkbox";
    try{freeBox.checked=sessionStorage.getItem(freeKey)==="1"}catch{freeBox.disabled=true}
    freeBox.onchange=()=>{try{sessionStorage.setItem(freeKey,freeBox.checked?"1":"0")}catch{freeBox.checked=false}};
-   freeLabel.append(freeBox," 本次登录允许自由模式在智谱失败时，把新对话首条消息和附件交给 Gemini");
+   freeLabel.append(freeBox," 自由模式中智谱或 Aion 失败时，允许将新对话的首条消息和附件交给 Gemini");
    info.append(freeLabel);
   }
   if(geminiConsentPending){

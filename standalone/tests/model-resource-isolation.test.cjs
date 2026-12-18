@@ -8,7 +8,7 @@ function boundary(){
 }
 test("no personal/work adapter may reuse an exact shared key even under different provider",()=>{
  const {requireIndependentModelKey:key}=boundary();
- const configured={...environment,AIGZT_GEMINI_DEDICATED_API_KEY:"only-site-gemini"};
+ const configured={...environment,AIGZT_GEMINI_DEDICATED_API_KEY:"only-site-gemini",AGNES_FREE_API_KEY:"site-agnes-key",SAMBANOVA_API_KEY:"site-sambanova-key",CEREBRAS_API_KEY:"site-cerebras-key",ANYAPI_API_KEY:"site-anyapi-key",SEALION_API_KEY:"site-sealion-key",XKIRO_API_KEY:"site-xkiro-key",HF_IMAGE_EDIT_TOKEN:"site-image-edit-token"};
  for(const shared of Object.values(configured))for(const supplied of [shared," "+shared+" "])assert.throws(()=>key(configured,supplied),{code:"MODEL_RESOURCE_ISOLATION"});
  assert.equal(key(environment,"my-independent-provider-key"),"my-independent-provider-key");
 });
