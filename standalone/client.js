@@ -3044,15 +3044,23 @@ function wireReplyLevel(){
  });
  document.addEventListener("keydown",event=>{if(event.key==="Escape")closeReplyLevel()});
 }
-let dictationRecognition=null,dictationCapture=null,preferNativeVoice=false;
+let dictationRecognition=null,dictationCapture=null,preferNativeVoice=0;
 const voiceRoutes={asr:"auto",tts:"device"};
 const MIMO_TTS_VOICES=["mimo_default","冰糖","茉莉","苏打","白桦","Mia","Chloe","Milo","Dean"];
 function mimoVoiceAllowed(){return S.savedProviders.xiaomi?.verified===true&&!!S.savedProviders.xiaomi?.consent}
 function voiceRouteLoad(){try{const v=JSON.parse(localStorage.getItem("aigzt:voice-routes:v1")||"{}");voiceRoutes.asr=["auto","device","xiaomi","local"].includes(v.asr)?v.asr:"auto";voiceRoutes.tts=["xiaomi","melo"].includes(v.tts)?v.tts:"device"}catch{}}
 function voiceRouteSave(){try{localStorage.setItem("aigzt:voice-routes:v1",JSON.stringify(voiceRoutes))}catch{}}
-function syncVoiceRoutes(){for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]]){const el=$(id);if(el){if(key==="tts"){const m=el.querySelector('option[value="melo"]');if(m){m.disabled=S.voiceMeloConfigured!==true;m.textContent=m.disabled?"MeloTTS（待启用）":"MeloTTS（平台限额）"}}el.value=voiceRoutes[key]}}
- const local=voiceRoutes.tts==="device";$("voiceVolume").disabled=local;voiceChoices()}
-function voicePlaybackRoute(){return voiceRoutes.tts==="melo"&&selectedChatMode!=="auto"?"device":voiceRoutes.tts}
+function syncVoiceRoutes(){
+ const playback=voicePlaybackRoute(),asr=$("voiceASR"),tts=$("voiceTTS");
+ if(asr)asr.value=voiceRoutes.asr;
+ if(tts){
+  const m=tts.querySelector('option[value="melo"]');if(m){m.disabled=!voiceCloudAllowed("melo");m.textContent=m.disabled?"MeloTTS（不可用）":"MeloTTS（平台限额）"}
+  const x=tts.querySelector('option[value="xiaomi"]');if(x)x.disabled=!voiceCloudAllowed("xiaomi");
+  tts.value=playback;
+ }
+ $("voiceVolume").disabled=playback==="device";voiceChoices()
+}
+function voicePlaybackRoute(){return voiceCloudAllowed(voiceRoutes.tts)?voiceRoutes.tts:"device"}
 function voiceCloudAllowed(provider){return provider==="xiaomi"?mimoVoiceAllowed():provider==="melo"&&selectedChatMode==="auto"&&S.voiceMeloConfigured===true}
 function voiceSelectedCloud(){const route=voicePlaybackRoute();return voiceCloudAllowed(route)?route:""}
 function voicePlaybackSession(){try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch{}}
@@ -3069,7 +3077,7 @@ function selectMiMoVoice(kind){if(!mimoVoiceAllowed()){openKeyPanel("xiaomi","mo
 function recordedVoiceRoute(mode=selectedChatMode){
  if(voiceRoutes.asr==="local")return "local";
  if(voiceRoutes.asr==="xiaomi")return mimoVoiceAllowed()?"xiaomi":null;
- return voiceRoutes.asr==="auto"&&mode==="auto"&&!preferNativeVoice&&S.voiceTranscriptionConfigured===true?"groq":null;
+ return voiceRoutes.asr==="auto"&&mode==="auto"&&Date.now()>=preferNativeVoice&&S.voiceTranscriptionConfigured===true?"groq":null;
 }
 function useRecordedVoice(){return voiceRecordSupported()&&!!recordedVoiceRoute()}
 function voiceCaptureScope(){return {owner:S.user?.id,chat:S.chatId,mode:selectedChatMode,route:recordedVoiceRoute()}}
@@ -3079,7 +3087,7 @@ async function voiceAsWav(blob){const C=window.AudioContext||window.webkitAudioC
 
 function nativeVoiceAvailable(){return !!(window.SpeechRecognition||window.webkitSpeechRecognition)}
 function voiceRecorder(stream){const Media=window.MediaRecorder;const mime=["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus"].find(x=>Media.isTypeSupported?.(x));try{return new Media(stream,mime?{mimeType:mime,audioBitsPerSecond:64000}:{audioBitsPerSecond:64000})}catch{return new Media(stream)}}
-function voiceRouteFailed(e){if(voiceRoutes.asr==="auto"&&nativeVoiceAvailable()&&[429,502,503,504].includes(e?.status)){preferNativeVoice=true;return true}return false}
+function voiceRouteFailed(e,scope){if(scope?.route==="groq"&&scope.mode==="auto"&&sameVoiceCapture(scope)&&voiceRoutes.asr==="auto"&&nativeVoiceAvailable()&&[429,502,503,504].includes(e?.status)){preferNativeVoice=Date.now()+60000;return true}return false}
 function dictationButton(active,waiting=false){
  const b=$("voiceInput");b.classList.toggle("listening",active);b.disabled=waiting;b.setAttribute("aria-pressed",String(active));b.title=waiting?"识别中":active?"正在录音，点击结束":"语音转文字";
 }
@@ -3141,7 +3149,7 @@ async function startRecordedDictation(){
    if(dictationCapture!==state||state.cancelled)return;
    const ctrl=new AbortController();state.request=ctrl;dictationButton(false,true);state.timer=setTimeout(()=>ctrl.abort(),state.route==="local"?170000:35000);
    try{const audio=new Blob(chunks,{type:rec.mimeType||chunks[0]?.type||"audio/mp4"});const result=await transcribeRecordedAudio(audio,settingsDictationLanguage(),ctrl.signal,state);if(dictationCapture===state&&!state.cancelled&&sameVoiceCapture(state))insertDictation(result)}
-   catch(e){if(dictationCapture===state&&!state.cancelled)flashError(voiceRouteFailed(e)?"站点语音识别暂不可用，再点麦克风使用系统识别":e.name==="AbortError"?"语音识别超时，请重试":e.message)}
+   catch(e){if(dictationCapture===state&&!state.cancelled)flashError(voiceRouteFailed(e,state)?"站点语音识别暂不可用，再点麦克风使用系统识别":e.name==="AbortError"?"语音识别超时，请重试":e.message)}
    finally{releaseDictationCapture(state)}
   };
   rec.start();state.timer=setTimeout(()=>{if(dictationCapture===state&&rec.state==="recording")rec.stop()},30000);
@@ -3164,7 +3172,7 @@ function startDictation(){
  rec.lang=chosen==="auto"?(navigator.language||"zh-CN"):chosen;rec.interimResults=false;rec.continuous=false;
  let last=0;
  rec.onresult=event=>{if(dictationRecognition!==rec)return;for(let i=event.resultIndex||0;i<event.results.length;i++){const r=event.results[i];if(r.isFinal&&i>=last){insertDictation(r[0]?.transcript);last=i+1}}};
- rec.onerror=event=>{if(dictationRecognition!==rec)return;preferNativeVoice=false;finishDictation(rec);if(!["aborted","no-speech"].includes(event.error))flashError(event.error==="not-allowed"?"请允许麦克风权限后重试":"语音识别中断，请重试")};
+ rec.onerror=event=>{if(dictationRecognition!==rec)return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;finishDictation(rec);if(!["aborted","no-speech"].includes(event.error))flashError(event.error==="not-allowed"?"请允许麦克风权限后重试":"语音识别中断，请重试")};
  rec.onend=()=>finishDictation(rec);
  try{rec.start();dictationButton(true);rec._timer=setTimeout(()=>stopDictation(),30000)}catch{finishDictation(rec);flashError("无法开始语音识别，请检查麦克风权限")}
 }
@@ -3211,11 +3219,12 @@ function voiceSave(){try{localStorage.setItem("aigzt:voice:v1",JSON.stringify({v
 function voiceLoad(){try{const x=JSON.parse(localStorage.getItem("aigzt:voice:v1")||"null");if(x){if(typeof x.voice==="string")voiceSession.voice=x.voice;if(MIMO_TTS_VOICES.includes(x.mimoVoice))voiceSession.mimoVoice=x.mimoVoice;if(["zh-CN","zh-TW","en-US","ja-JP"].includes(x.lang))voiceSession.lang=x.lang;if([0.85,1,1.15,1.3].includes(Number(x.rate)))voiceSession.rate=Number(x.rate);if([1,1.5,2].includes(Number(x.volume)))voiceSession.volume=Number(x.volume)}}catch{}}
 function voiceChoices(){
  const sel=$("voiceSelect");if(!sel)return;
- sel.disabled=voiceRoutes.tts==="melo";
- if(voiceRoutes.tts==="xiaomi"){
+ const route=voicePlaybackRoute();
+ sel.disabled=route==="melo";
+ if(route==="xiaomi"){
   sel.replaceChildren(...MIMO_TTS_VOICES.map(v=>new Option(v==="mimo_default"?"自动音色":v,v)));sel.value=voiceSession.mimoVoice;return
  }
- if(voiceRoutes.tts==="melo"){sel.replaceChildren(new Option("按语言自动",""));return}
+ if(route==="melo"){sel.replaceChildren(new Option("按语言自动",""));return}
  const voices=window.speechSynthesis?.getVoices()||[];
  sel.replaceChildren(new Option("系统默认声音",""));
  for(const v of [...voices].sort((a,b)=>Number(b.lang.split("-")[0]===voiceSession.lang.split("-")[0])-Number(a.lang.split("-")[0]===voiceSession.lang.split("-")[0])||Number(b.localService)-Number(a.localService)))sel.add(new Option(v.name+" ("+v.lang+")",v.voiceURI));
@@ -3508,7 +3517,7 @@ async function voiceRecord(turn,scope=voiceSession.captureScope){
     const text=await transcribeRecordedAudio(audio,voiceSession.lang,request.signal,scope);
    if(voiceSession.request===request)voiceSession.request=null;
    voiceSendTranscript(text,turn);
-   }catch(e){if(turn===voiceSession.turn&&voiceSession.active){voiceReady("重新说话");sayStatus(voiceRouteFailed(e)?"站点语音识别暂不可用，点击重新说话使用系统识别":e?.name==="AbortError"?"语音识别超时，请重试":String(e?.message||"识别失败，请重试"))}}
+   }catch(e){if(turn===voiceSession.turn&&voiceSession.active){voiceReady("重新说话");sayStatus(voiceRouteFailed(e,scope)?"站点语音识别暂不可用，点击重新说话使用系统识别":e?.name==="AbortError"?"语音识别超时，请重试":String(e?.message||"识别失败，请重试"))}}
    finally{clearTimeout(timeout);if(voiceSession.request===request)voiceSession.request=null;if(turn===voiceSession.turn&&voiceSession.resumePending)voiceAutoNext()}
   };
   recorder.start();if(voiceSession.context?.state!=="running")try{await Promise.race([voiceSession.context?.resume(),new Promise(resolve=>setTimeout(resolve,600))])}catch{}
@@ -3541,7 +3550,7 @@ function voiceNativeListen(turn){
   return true;
  };
  rec.onresult=e=>{if(!current())return;let partial="";text="";for(const item of Array.from(e.results)){const v=item[0]?.transcript||"";if(item.isFinal)text+=v;else partial+=v}$("voiceHeard").textContent=text+partial};
- rec.onerror=e=>{if(!finish(true))return;preferNativeVoice=false;sayStatus(e.error==="not-allowed"?"麦克风权限未开放":"识别中断，请重新说话")};
+ rec.onerror=e=>{if(!finish(true))return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;sayStatus(e.error==="not-allowed"?"麦克风权限未开放":"识别中断，请重新说话")};
  rec.onend=()=>{if(finish())voiceSendTranscript(text,turn)};
  try{
   rec.start();if(!current())return;
@@ -3592,14 +3601,14 @@ function voiceOpen(autoStart=true){
 }
 function voiceWire(){
  voiceLoad();voiceRouteLoad();syncVoiceRoutes();
- for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]])$(id).addEventListener("change",e=>{const v=e.target.value;if(v==="xiaomi"&&!mimoVoiceAllowed()){syncVoiceRoutes();sayStatus("请先连接小米并授权个人额度");return}if(v==="melo"&&S.voiceMeloConfigured!==true){syncVoiceRoutes();sayStatus("MeloTTS 平台线路尚未启用");return}voiceStop();voiceRoutes[key]=v;voiceRouteSave();syncVoiceRoutes();$("voiceStart").disabled=!voiceRecognitionSupported();sayStatus("点击开始说话")});
+ for(const [id,key] of [["voiceASR","asr"],["voiceTTS","tts"]])$(id).addEventListener("change",e=>{const v=e.target.value;if(v==="xiaomi"&&!mimoVoiceAllowed()){syncVoiceRoutes();sayStatus("请先连接小米并授权个人额度");return}if(v==="melo"&&!voiceCloudAllowed("melo")){syncVoiceRoutes();sayStatus("MeloTTS 平台线路尚未启用");return}voiceStop();voiceRoutes[key]=v;voiceRouteSave();syncVoiceRoutes();$("voiceStart").disabled=!voiceRecognitionSupported();sayStatus("点击开始说话")});
  $("voiceChatOpen").addEventListener("click",()=>voiceOpen());
  $("chatReadToggle").addEventListener("click",()=>{const p=messageReader;if(p)startMessageReader(p.row,p.text,p.button)});$("chatReadStop").addEventListener("click",()=>stopMessageReader());$("voiceVolume").addEventListener("change",e=>{voiceSession.volume=Number(e.target.value);voiceSave()});
  $("voiceReplay").addEventListener("click",()=>{if(voiceSession.reading){if(voiceStream)voiceStream.failed=true;voiceCancel();voiceReady();sayStatus("已停止播报");return}if(voiceSession.listening||voiceSession.opening||voiceSession.pending||voiceSession.request)return;if(voiceSession.lastReply&&!voiceSpeak(voiceSession.lastReply,$("voiceReplay"),true))sayStatus("当前设备不支持播报")});
  $("voiceStart").addEventListener("click",()=>voiceListen());
  $("voiceStop").addEventListener("click",()=>{voiceStop();hide("voiceDialog")});
  $("voiceDialog").addEventListener("close",voiceStop);
- $("voiceSelect").addEventListener("change",e=>{if(voiceRoutes.tts==="xiaomi"&&MIMO_TTS_VOICES.includes(e.target.value))voiceSession.mimoVoice=e.target.value;else if(voiceRoutes.tts==="device")voiceSession.voice=e.target.value;voiceSave()});
+ $("voiceSelect").addEventListener("change",e=>{const route=voicePlaybackRoute();if(route==="xiaomi"&&MIMO_TTS_VOICES.includes(e.target.value))voiceSession.mimoVoice=e.target.value;else if(route==="device")voiceSession.voice=e.target.value;voiceSave()});
  $("voiceLang").addEventListener("change",e=>{voiceSession.lang=e.target.value;voiceSave();voiceChoices()});
  $("voiceRate").addEventListener("change",e=>{voiceSession.rate=Number(e.target.value);voiceSave()});
  window.speechSynthesis?.addEventListener?.("voiceschanged",voiceChoices);
