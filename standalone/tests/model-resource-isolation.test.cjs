@@ -4,11 +4,12 @@ const start=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+a.lengt
 const environment={GROQ_FREE_KEY:"only-automatic-groq",OPENROUTER_FREE_KEY:"only-automatic-openrouter"};
 const err=(msg,status)=>Object.assign(Error(msg),{status});
 function boundary(){
- return vm.runInNewContext(start("function requireIndependentModelKey","async function loadUserProvider")+";({requireIndependentModelKey,checkChatResourceMode})",{SITE_GEMINI_MODEL:"gemini-3.5-flash-lite",workError:err,isPersonalFreeChoice:(p,m)=>p==="openrouter"&&m.endsWith(":free")});
+ return vm.runInNewContext(start("function requireIndependentModelKey","async function loadUserProvider")+";({requireIndependentModelKey,checkChatResourceMode})",{siteGeminiModel:m=>m==="gemini-3.5-flash-lite",workError:err,isPersonalFreeChoice:(p,m)=>p==="openrouter"&&m.endsWith(":free")});
 }
 test("no personal/work adapter may reuse an exact shared key even under different provider",()=>{
  const {requireIndependentModelKey:key}=boundary();
- for(const shared of Object.values(environment))for(const supplied of [shared," "+shared+" "])assert.throws(()=>key(environment,supplied),{code:"MODEL_RESOURCE_ISOLATION"});
+ const configured={...environment,AIGZT_GEMINI_DEDICATED_API_KEY:"only-site-gemini"};
+ for(const shared of Object.values(configured))for(const supplied of [shared," "+shared+" "])assert.throws(()=>key(configured,supplied),{code:"MODEL_RESOURCE_ISOLATION"});
  assert.equal(key(environment,"my-independent-provider-key"),"my-independent-provider-key");
 });
 test("automatic admission only accepts original router, never a personal, legacy shared or work request",()=>{

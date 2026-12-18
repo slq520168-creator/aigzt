@@ -4,7 +4,7 @@ const cut=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
 const MODEL="gemini-3.5-flash-lite";
 const error=(m,status)=>Object.assign(Error(m),{status});
 test("only the dedicated Gemini endpoint accepts free mode; automatic and personal keep their own routes",()=>{
- const run=new Function("SITE_GEMINI_MODEL","workError","isPersonalFreeChoice",cut(worker,"function checkChatResourceMode(","function validDirectiveMode(")+";return checkChatResourceMode")(MODEL,error,()=>true);
+ const run=new Function("siteGeminiModel","workError","isPersonalFreeChoice",cut(worker,"function checkChatResourceMode(","function validDirectiveMode(")+";return checkChatResourceMode")(m=>m===MODEL,error,()=>true);
  assert.equal(run({chatMode:"free",model:MODEL},"site-gemini"),"free");
  for(const [p,model] of [["groq","openai/gpt-oss-120b"],["openrouter","meta/muse-ember-1.1:free"],["gemini",MODEL],["free","free:auto"]])
   assert.throws(()=>run({chatMode:"free",model},p),{code:"MODEL_RESOURCE_ISOLATION"});
@@ -23,11 +23,11 @@ test("free composer keeps only Gemini and does not send a free-mode media reques
 });
 test("restoring an old Groq preference keeps free mode and uses Gemini only when published",()=>{
  const start=client.indexOf("function restoreChatModelSelection("),rest=client.slice(start),end=rest.indexOf("\nfunction ",1),selection=rest.slice(0,end);
- const restore=new Function("S","readModelPref","modeStorageKey","updateModelTitle","localStorage",
+ const restore=new Function("S","readModelPref","modeStorageKey","updateModelTitle","localStorage","connected","quickModelRouteSelectable","unavailableChatModel",
   "let selectedChatMode='auto',restoredChatModelOwner=null;"+cut(client,"function dedicatedFreeChoice(","function personalFreeChoice(")+selection+";return ()=>{restoreChatModelSelection();return selectedChatMode}");
- for(const siteModel of [null,{provider:"site-gemini",id:MODEL,name:"Gemini"}]){
-  const S={user:{id:"owner"},provider:"groq",model:"openai/gpt-oss-120b",allowPaid:true,siteModel};
-  const run=restore(S,()=>({mode:"free",provider:"groq",model:"openai/gpt-oss-120b"}),x=>x,()=>{},null);
+ for(const siteModel of [null,{provider:"site-gemini",id:MODEL,name:"Gemini",type:"text"}]){
+  const S={user:{id:"owner"},provider:"groq",model:"openai/gpt-oss-120b",allowPaid:true,siteGeminiModels:siteModel?[siteModel]:[]};
+  const run=restore(S,()=>({mode:"free",provider:"groq",model:"openai/gpt-oss-120b"}),x=>x,()=>{},null,()=>true,()=>true,()=>false);
   assert.equal(run(),"free");assert.equal(S.provider,siteModel?.provider||"");assert.equal(S.model,siteModel?.id||"");assert.equal(S.allowPaid,false);
  }
 });
