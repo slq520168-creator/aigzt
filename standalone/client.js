@@ -3065,6 +3065,38 @@ function voiceCloudAllowed(provider){return provider==="xiaomi"?mimoVoiceAllowed
 function voiceSelectedCloud(){const route=voicePlaybackRoute();return voiceCloudAllowed(route)?route:""}
 function voicePlaybackSession(){try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch{}}
 function voiceCaptureSession(){try{if(navigator.audioSession)navigator.audioSession.type="play-and-record"}catch{}}
+function voiceNativeCaptureSession(){try{if(navigator.audioSession)navigator.audioSession.type="auto"}catch{}}
+function openVoiceMicrophone(signal){
+ if(signal?.aborted)return Promise.reject(new DOMException("已停止录音","AbortError"));
+ return new Promise((resolve,reject)=>{
+  let finished=false,timer;
+  const settle=(ok,value)=>{
+   if(finished){if(ok)for(const track of value.getTracks())track.stop();return}
+   finished=true;clearTimeout(timer);signal?.removeEventListener("abort",cancel);(ok?resolve:reject)(value);
+  };
+  const cancel=()=>settle(false,new DOMException("已停止录音","AbortError"));
+  signal?.addEventListener("abort",cancel,{once:true});
+  timer=setTimeout(()=>settle(false,new DOMException("等待麦克风权限超时，请重试","TimeoutError")),20000);
+  try{navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false}).then(v=>settle(true,v),e=>settle(false,e))}
+  catch(e){settle(false,e)}
+ });
+}
+function voiceMicrophoneError(e){
+ if(e?.name==="TimeoutError")return "等待麦克风权限超时，请重试";
+ if(e?.name==="NotAllowedError")return "麦克风权限未开放";
+ if(e?.name==="NotFoundError")return "未找到麦克风";
+ return "无法开启麦克风，请重试";
+}
+function voiceNativeError(code){
+ if(code==="not-allowed")return "麦克风权限未开放";
+ if(code==="service-not-allowed")return "系统语音识别不可用";
+ if(code==="no-speech")return "未识别到语音，请重试";
+ if(code==="audio-capture")return "系统未能读取麦克风";
+ return "语音识别中断，请重试";
+}
+function ensureVoiceAudioForNative(){
+ if(document.documentElement.classList.contains("aigzt-ios-pwa"))voiceNativeCaptureSession();
+}
 function voiceNormalizedGain(buffer,boost=1.5){
  let peak=0,sum=0,n=0;for(let ch=0;ch<buffer.numberOfChannels;ch++){const data=buffer.getChannelData(ch);for(let i=0;i<data.length;i++){const a=Math.abs(data[i]);if(!Number.isFinite(a))continue;peak=Math.max(peak,a);sum+=a*a;n++}}
  if(!n||peak<0.0005)return 0;const rms=Math.sqrt(sum/n);
@@ -3096,8 +3128,8 @@ function finishDictation(rec){
  dictationRecognition=null;clearTimeout(rec._timer);dictationButton(false);
 }
 function releaseDictationCapture(state){
- clearTimeout(state.timer);state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;
- if(dictationCapture===state){dictationCapture=null;dictationButton(false)}
+ clearTimeout(state.timer);state.opening?.abort();state.opening=null;state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;
+ if(dictationCapture===state){dictationCapture=null;voiceNativeCaptureSession();dictationButton(false)}
 }
 function stopDictation(abort=false){
  const state=dictationCapture;
@@ -3136,14 +3168,15 @@ async function transcribeRecordedAudio(audio,lang,signal,scope=voiceCaptureScope
 async function startRecordedDictation(){
  if(dictationCapture||dictationRecognition||!S.user)return;
  if(!voiceRecordSupported()){flashError("当前浏览器不支持录音，请使用键盘听写");return}
- const state={stream:null,recorder:null,request:null,timer:null,cancelled:false,...voiceCaptureScope()};dictationCapture=state;dictationButton(true);
+ const state={stream:null,recorder:null,request:null,opening:new AbortController(),timer:null,cancelled:false,...voiceCaptureScope()};dictationCapture=state;dictationButton(true);
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  voiceCaptureSession();
+  const stream=await openVoiceMicrophone(state.opening.signal);state.opening=null;
   if(dictationCapture!==state||state.cancelled){stream.getTracks().forEach(t=>t.stop());return}
   state.stream=stream;
   const rec=voiceRecorder(stream),chunks=[];state.recorder=rec;
   rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
-  rec.onerror=()=>{state.cancelled=true;releaseDictationCapture(state);flashError("录音中断，请重试")};
+  rec.onerror=()=>{if(dictationCapture!==state)return;state.cancelled=true;releaseDictationCapture(state);flashError("录音中断，请重试")};
   rec.onstop=async()=>{
    clearTimeout(state.timer);state.stream?.getTracks().forEach(t=>t.stop());state.stream=null;
    if(dictationCapture!==state||state.cancelled)return;
@@ -3153,7 +3186,7 @@ async function startRecordedDictation(){
    finally{releaseDictationCapture(state)}
   };
   rec.start();state.timer=setTimeout(()=>{if(dictationCapture===state&&rec.state==="recording")rec.stop()},30000);
- }catch(e){if(dictationCapture===state){releaseDictationCapture(state);flashError(e.name==="NotAllowedError"?"请允许麦克风权限":"无法开启麦克风，请重试")}}
+ }catch(e){if(dictationCapture===state){releaseDictationCapture(state);if(e?.name!=="AbortError")flashError(voiceMicrophoneError(e))}}
 }
 function settingsDictationLanguage(){
  try{const value=localStorage.getItem("aigzt:dictation-language")||"auto";return ["auto","zh-CN","zh-TW","en-US","ja-JP"].includes(value)?value:"auto"}catch{return "auto"}
@@ -3168,13 +3201,14 @@ function startDictation(){
  if(useRecordedVoice()){void startRecordedDictation();return}
  if(!Speech&&voiceRecordSupported()){flashError("站点语音识别尚未配置，请使用系统键盘听写");return}
  if(!Speech){flashError("当前浏览器不支持录音，请使用键盘听写");return}
- const rec=new Speech();dictationRecognition=rec;const chosen=settingsDictationLanguage();
+ let rec;try{ensureVoiceAudioForNative();rec=new Speech()}catch{flashError("无法开启系统语音识别");return}
+ dictationRecognition=rec;const chosen=settingsDictationLanguage();
  rec.lang=chosen==="auto"?(navigator.language||"zh-CN"):chosen;rec.interimResults=false;rec.continuous=false;
  let last=0;
  rec.onresult=event=>{if(dictationRecognition!==rec)return;for(let i=event.resultIndex||0;i<event.results.length;i++){const r=event.results[i];if(r.isFinal&&i>=last){insertDictation(r[0]?.transcript);last=i+1}}};
- rec.onerror=event=>{if(dictationRecognition!==rec)return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;finishDictation(rec);if(!["aborted","no-speech"].includes(event.error))flashError(event.error==="not-allowed"?"请允许麦克风权限后重试":"语音识别中断，请重试")};
+ rec.onerror=event=>{if(dictationRecognition!==rec)return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;finishDictation(rec);if(event.error!=="aborted")flashError(voiceNativeError(event.error))};
  rec.onend=()=>finishDictation(rec);
- try{rec.start();dictationButton(true);rec._timer=setTimeout(()=>stopDictation(),30000)}catch{finishDictation(rec);flashError("无法开始语音识别，请检查麦克风权限")}
+ try{rec.start();if(dictationRecognition!==rec)return;dictationButton(true);rec._timer=setTimeout(()=>stopDictation(),30000)}catch{finishDictation(rec);flashError("无法开始语音识别，请检查麦克风权限")}
 }
 function wireDictation(){
  $("voiceInput").addEventListener("click",startDictation);
@@ -3465,6 +3499,7 @@ function startMessageReader(row,text,button){
 }
 
 function voiceReleaseMic(){
+ voiceSession.microphoneOpening?.abort();voiceSession.microphoneOpening=null;
  clearTimeout(voiceSession.recordTimer);voiceSession.recordTimer=null;
  if(voiceSession.frame!==null)cancelAnimationFrame(voiceSession.frame);voiceSession.frame=null;
  try{voiceSession.source?.disconnect()}catch{}voiceSession.source=null;voiceSession.analyser=null;
@@ -3494,8 +3529,10 @@ function voiceRecordSupported(){return typeof window.MediaRecorder==="function"&
 function voiceRecognitionSupported(){if(voiceRoutes.asr==="local")return voiceRecordSupported();return voiceRoutes.asr==="xiaomi"?mimoVoiceAllowed()&&voiceRecordSupported():useRecordedVoice()||nativeVoiceAvailable()}
 async function voiceRecord(turn,scope=voiceSession.captureScope){
  $("voiceStart").disabled=true;$("voiceStart").textContent="开启麦克风…";sayStatus("正在开启麦克风");
+ const opening=new AbortController();voiceSession.microphoneOpening=opening;
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  const stream=await openVoiceMicrophone(opening.signal);
+  if(voiceSession.microphoneOpening===opening)voiceSession.microphoneOpening=null;
   if(turn!==voiceSession.turn||!voiceSession.active){for(const track of stream.getTracks())track.stop();return}
   voiceSession.opening=false;voiceSession.stream=stream;
   const recorder=voiceRecorder(stream);
@@ -3531,13 +3568,14 @@ async function voiceRecord(turn,scope=voiceSession.captureScope){
  }catch(e){
   if(turn!==voiceSession.turn)return;
   voiceSession.opening=false;voiceSession.recorder=null;voiceSession.listening=false;voiceReleaseMic();voiceReady("重新说话");
-  sayStatus(e?.name==="NotAllowedError"?"请在浏览器设置中允许麦克风":"无法开启录音，请检查麦克风权限");
+  sayStatus(voiceMicrophoneError(e));
  }
 }
 function voiceNativeListen(turn){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Speech){voiceReady();sayStatus("当前浏览器不支持录音或语音识别");return}
- const rec=new Speech();voiceSession.recognition=rec;voiceSession.listening=true;rec.lang=voiceSession.lang;rec.interimResults=true;rec.continuous=false;
+ let rec;try{ensureVoiceAudioForNative();rec=new Speech()}catch{voiceReady();sayStatus("无法开启系统语音识别");return}
+ voiceSession.recognition=rec;voiceSession.listening=true;rec.lang=voiceSession.lang;rec.interimResults=true;rec.continuous=false;
  let text="";
  const current=()=>turn===voiceSession.turn&&voiceSession.recognition===rec;
  const finish=(abort=false)=>{
@@ -3550,7 +3588,7 @@ function voiceNativeListen(turn){
   return true;
  };
  rec.onresult=e=>{if(!current())return;let partial="";text="";for(const item of Array.from(e.results)){const v=item[0]?.transcript||"";if(item.isFinal)text+=v;else partial+=v}$("voiceHeard").textContent=text+partial};
- rec.onerror=e=>{if(!finish(true))return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;sayStatus(e.error==="not-allowed"?"麦克风权限未开放":"识别中断，请重新说话")};
+ rec.onerror=e=>{if(!finish(true))return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;sayStatus(voiceNativeError(e.error))};
  rec.onend=()=>{if(finish())voiceSendTranscript(text,turn)};
  try{
   rec.start();if(!current())return;
@@ -3585,7 +3623,12 @@ function voiceListen(auto=false){
  const modelIssue=voiceChatModelIssue();if(modelIssue){sayStatus(modelIssue);return}
  stopDictation(true);stopMessageReader();voiceCancel();voiceSession.active=true;voiceSession.resumePending=false;
  const recording=useRecordedVoice();
- if(!auto){voiceStreamReset();if(voicePlaybackRoute()==="device"){voicePlaybackSession();voicePrime()}if(recording)voiceCaptureSession();voiceAudioContext()}
+ if(!auto){
+  voiceStreamReset();
+  // Starting iOS Home Screen system recognition must not compete with a playback primer.
+  if(voicePlaybackRoute()==="device"&&(recording||!document.documentElement.classList.contains("aigzt-ios-pwa"))){voicePlaybackSession();voicePrime()}
+  if(recording){voiceCaptureSession();voiceAudioContext()}
+ }
  const turn=++voiceSession.turn;voiceSession.captureScope=voiceCaptureScope();
  // Web Speech owns its native audio session; only MediaRecorder needs this category.
  if(recording){if(auto)voiceCaptureSession();voiceSession.opening=true;void voiceRecord(turn)}else voiceNativeListen(turn);
