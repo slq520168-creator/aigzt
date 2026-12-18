@@ -8,9 +8,17 @@ function boundary(){
 }
 test("no personal/work adapter may reuse an exact shared key even under different provider",()=>{
  const {requireIndependentModelKey:key}=boundary();
- const configured={...environment,AIGZT_GEMINI_DEDICATED_API_KEY:"only-site-gemini",AGNES_FREE_API_KEY:"site-agnes-key",SAMBANOVA_API_KEY:"site-sambanova-key",CEREBRAS_API_KEY:"site-cerebras-key",ANYAPI_API_KEY:"site-anyapi-key",SEALION_API_KEY:"site-sealion-key",XKIRO_API_KEY:"site-xkiro-key",HF_IMAGE_EDIT_TOKEN:"site-image-edit-token"};
+ const configured={...environment,AIGZT_GEMINI_DEDICATED_API_KEY:"only-site-gemini",AGNES_FREE_API_KEY:"site-agnes-key",SAMBANOVA_API_KEY:"site-sambanova-key",CEREBRAS_API_KEY:"site-cerebras-key",ANYAPI_API_KEY:"site-anyapi-key",HF_IMAGE_EDIT_TOKEN:"site-image-edit-token"};
  for(const shared of Object.values(configured))for(const supplied of [shared," "+shared+" "])assert.throws(()=>key(configured,supplied),{code:"MODEL_RESOURCE_ISOLATION"});
  assert.equal(key(environment,"my-independent-provider-key"),"my-independent-provider-key");
+});
+test("retired xKiro and SEA-LION test variables do not reject already saved personal bindings",()=>{
+ const {requireIndependentModelKey:key}=boundary();
+ const first="saved-personal-xkiro",second="saved-personal-sea-lion";
+ const env={...environment,XKIRO_API_KEY:first,SEALION_API_KEY:second};
+ assert.equal(key(env," "+first+" "),first);
+ assert.equal(key(env,second),second);
+ assert.throws(()=>key({...env,OPENROUTER_FREE_KEY:first},first),{code:"MODEL_RESOURCE_ISOLATION"});
 });
 test("automatic admission only accepts original router, never a personal, legacy shared or work request",()=>{
  const {checkChatResourceMode:admit}=boundary();

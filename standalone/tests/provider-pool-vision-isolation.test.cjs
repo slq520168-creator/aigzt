@@ -8,8 +8,7 @@ test('old owner preview does not add evaluation credentials to the platform fall
  assert.doesNotMatch(router,/ownerEvaluation|evaluationSources/i);
  assert.doesNotMatch(w,/await ownerEvaluationSources\(/);
  assert.match(w,/config\.personalOnly\)continue/);
- assert.match(w,/id:"xkiro"[^\n]+personalOnly:true/);
- assert.match(w,/id:"sealion"[^\n]+personalOnly:true/);
+ assert.doesNotMatch(w,/\b(?:XKIRO_API_KEY|SEALION_API_KEY)\b/);
 });
 test('site pool only draws from platform bindings, and Groq routes do not borrow a missing private or platform binding',()=>{
  const source=chunk(w,'function freeSources(','// Automatic chat').replace(/async function automaticFreeSources[\s\S]*$/,'');
