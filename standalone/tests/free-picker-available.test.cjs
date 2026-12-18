@@ -22,6 +22,6 @@ test("unlinked, retired, unlisted or unauthorized models cannot be restored or s
 });
 test("quick picker keeps its filters but no longer invents the Free history rows or family categories",()=>{
  assert.match(client,/for\(const m of scope==="free"\?catalog:modelsWithUsageHistory\(scope,catalog\)\)/);
- assert.match(client,/QUICK_MODEL_FAMILIES\.filter\(\(\[id\]\)=>scope==="auto"\|\|ranked\.some/);
+ assert.match(client,/QUICK_MODEL_FAMILIES\.filter\(\(\[id\]\)=>ranked\.some/);
  assert.match(client,/\["current","当前模型"\],\["favorites","收藏模型"\],\["recent","使用历史"\],\["connected","已连接模型"\],\["all","全部模型"\]/);
 });

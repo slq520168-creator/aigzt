@@ -643,6 +643,7 @@ function providerConnectionState(saved){
  if(S.user&&!S.connectionsLoaded)return "待读取";
  return saved?(saved.verified?"已连接":"待验证"):"未连接";
 }
+const HUGGING_FACE_TOKEN_URL="https://huggingface.co/settings/tokens";
 const PERSONAL_HF_IMAGE_BASE="https://slq520-aigzt-image.hf.space",PERSONAL_HF_IMAGE_MODEL="Tongyi-MAI/Z-Image-Turbo";
 const PERSONAL_HF_IMAGE_RATIOS=["1:1","3:4","4:3","9:16","16:9"];
 function personalHfImageSelected(provider=S.provider,model=S.model){
@@ -661,7 +662,7 @@ function personalDrawAccounts(){
   saved.outputImages===true&&typeof cloudflareCatalogImage==="function"&&cloudflareCatalogImage(provider,saved.model)));
 }
 const PERSONAL_PROVIDER_ENTRY=Object.freeze({
- [PERSONAL_HF_IMAGE_BASE]:["https://huggingface.co/settings/tokens","huggingface.co"],
+ [PERSONAL_HF_IMAGE_BASE]:[HUGGING_FACE_TOKEN_URL,"huggingface.co"],
  "https://api.you.com/v1":["https://you.com/platform/api-keys","you.com"],
  "https://api.xkiro.com/v1":["https://xkiro.com/dashboard/api/keys","xkiro.com"],
  "https://api.sea-lion.ai/v1":["https://sea-lion.ai/try-sea-lion/","sea-lion.ai"]
@@ -749,7 +750,7 @@ function renderProviderDirectory(){
   if(existing)continue;
   add(id,existing?name+" · 添加账号":name,compactBrand(domain,name),S.user&&!S.connectionsLoaded?"待读取":existing?"新账号":status||"未连接",url,panel=>openCustomModelEditor(null,false,id,panel));
  }
- if(!accounts.some(a=>a.personalHfImage))add("hf-image","Hugging Face · 个人作图",compactBrand("huggingface.co","Hugging Face"),S.user&&!S.connectionsLoaded?"待读取":"未连接","https://huggingface.co/settings/tokens",panel=>openPersonalHfImageEditor(null,panel));
+ if(!accounts.some(a=>a.personalHfImage))add("hf-image","Hugging Face · 个人作图",compactBrand("huggingface.co","Hugging Face"),S.user&&!S.connectionsLoaded?"待读取":"未连接",HUGGING_FACE_TOKEN_URL,panel=>openPersonalHfImageEditor(null,panel));
  for(const option of options){const id=option.value,rec=S.savedProviders[id];
   if(id==="gigachat"&&!rec)continue;
   add(id,hallVendor(id).label,providerLogo(id),providerConnectionState(rec),KEY_SITES[id]?.url,undefined,Boolean(rec));
@@ -4602,12 +4603,11 @@ function renderQuickModels(){
   const route=modelRoute(m),key=route+"\0"+m.id;
   if(seen.has(key))continue;
   const blocked=unavailableChatModel(route,m.id),status=modelListStatus(m),selectable=!m.unlisted&&quickModelRouteSelectable(modelRoute(m))&&route!=="free"&&route!=="replicate"&&connected(route)&&!blocked;
-  const geminiBlocked=route==="site-gemini"&&["GEMINI_PRECONDITION","GEMINI_BILLING_BLOCK"].includes(blocked?.code);
   if(scope==="personal"&&!personalQuickModelEligible({m,route,saved:S.savedProviders[route],status,blocked,health:modelHealth(route,m.id),boundModels:S.connected[route]}))continue;
-  if(scope!=="personal"&&!selectable&&!status.linked&&!status.usedAt&&!geminiBlocked)continue;
+  if(scope!=="personal"&&!selectable)continue;
   seen.add(key);
   const vision=modelAcceptsNativeImage(route,m.id,m),favorite=favorites.has(modelFavoriteKey(m)),last=status.usedAt;
-  ranked.push({m,vision,favorite,status,selectable:scope==="personal"?true:selectable,geminiBlocked,category:quickProviderCategory(m),group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key});
+  ranked.push({m,vision,favorite,status,selectable:scope==="personal"?true:selectable,category:quickProviderCategory(m),group:quickModelRank({vision,favorite,last}),score:modelCapability(m).score,key});
  }
  ranked.sort((a,b)=>(scope==="personal"?(Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))||b.status.usedAt-a.status.usedAt||Number(b.favorite)-Number(a.favorite)):0)||a.group-b.group||b.score-a.score||(a.key<b.key?-1:a.key>b.key?1:0));
  return ranked;
@@ -4618,18 +4618,15 @@ function renderQuickModels(){
  const filters=node("div","quick-model-filters");filters.setAttribute("role","group");filters.setAttribute("aria-label","模型筛选");
  const list=node("div","quick-model-list");
  const view=[["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
- const providers=new Map(ranked.map(row=>[row.category.key,row.category.label]));
- const familyLabels=new Set(QUICK_MODEL_FAMILIES.map(x=>x[1]));
- const providerViews=[...QUICK_MODEL_FAMILIES.filter(([id])=>scope==="auto"||ranked.some(({m})=>quickModelFamily(m,id))).map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
  let activeProvider="",activeSource="all",categoryNotice="";
  const current=()=>ranked.find(x=>modelRoute(x.m)===S.provider&&x.m.id===S.model)?.m||{provider:S.provider,id:S.model,name:S.modelTitle};
  function showRows(source){
-  activeSource=source;categories.hidden=source==="current";
+  activeSource=source;categories.hidden=source==="current"||providerTabs.size===0;
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(key===source));
   for(const [key,tab] of providerTabs)tab.setAttribute("aria-pressed",String(key===activeProvider));
   const options=[];
   const ordered=scope!=="personal"&&source==="current"?[...ranked].sort((a,b)=>Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))):ranked;
-  for(const {m,vision,favorite,status,selectable,geminiBlocked,category} of ordered){
+  for(const {m,vision,favorite,status,selectable,category} of ordered){
    if(activeProvider&&(activeProvider.startsWith("family:")?!quickModelFamily(m,activeProvider.slice(7)):activeProvider!==category.key))continue;
    if(source==="current"&&!currentQuickModelGroup(current(),m)||source==="favorites"&&!favorite||!modelStatusMatches(status,source))continue;
    const button=node("button","quick-model-option");button.type="button";button.disabled=!selectable;
@@ -4664,7 +4661,7 @@ function renderQuickModels(){
   void update().then(result=>{
    if(menu.hidden||menu.dataset.quickOwner!==owner||menu.dataset.quickScope!==scope||activeSource!==source||activeProvider!==categoryKey)return;
    categoryNotice=result?.error?"目录暂不可用："+result.error:result?.partial?"服务商目录仅返回部分模型；已显示实际收到的 ID":"";
-   ranked=collectRanked();showRows(activeSource);
+   ranked=collectRanked();renderProviderTabs();showRows(activeSource);
   });
  }
  function selectSource(key){
@@ -4674,6 +4671,14 @@ function renderQuickModels(){
  for(const [key,label] of view){
   const tab=node("button","quick-model-filter",label);tab.type="button";tab.addEventListener("click",()=>selectSource(key));tabs.set(key,tab);filters.append(tab);
  }
+ function renderProviderTabs(){
+ const providers=new Map(ranked.map(row=>[row.category.key,row.category.label]));
+ const families=QUICK_MODEL_FAMILIES.filter(([id])=>ranked.some(({m})=>quickModelFamily(m,id)));
+ const familyLabels=new Set(families.map(x=>x[1]));
+ const providerViews=[...families.map(([id,label])=>["family:"+id,label]),...[...providers].sort((a,b)=>a[1].localeCompare(b[1],"zh-CN")).map(([key,label])=>[key,familyLabels.has(label)?label+" 直连":label])];
+ if(activeProvider&&!providerViews.some(([key])=>key===activeProvider))activeProvider="";
+ if(providerViews.length===providerTabs.size&&providerViews.every(([key,label])=>providerTabs.get(key)?.textContent===label))return;
+ providerTabs.clear();categories.replaceChildren();
  for(const [key,label] of providerViews){
   const tab=node("button","quick-model-category",label);tab.type="button";
   tab.addEventListener("click",()=>{
@@ -4684,6 +4689,8 @@ function renderQuickModels(){
    refreshQuickDirectory(route,activeSource,key,Boolean(family)||route==="openrouter");
   });providerTabs.set(key,tab);categories.append(tab);
  }
+ }
+ renderProviderTabs();
  header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="personal"?"connected":scope==="free"?"all":S.provider&&S.model?"current":"all");
  if(scope==="personal"&&!S.connectionsLoaded&&owner)void fetchConnections().then(ok=>{
   if(!ok||!header.isConnected||menu.hidden||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
@@ -6937,7 +6944,7 @@ function openPersonalHfImageEditor(item,root){
  const cancel=node("button","outline","取消");cancel.type="button";
  const remove=item?node("button","outline","解除绑定"):null;
  actions.append(save,cancel);if(remove){remove.type="button";actions.append(remove)}
- form.append(label,actions,status);root.append(form);
+ form.append(label,taskPlatformLink(HUGGING_FACE_TOKEN_URL,"获取密钥"),actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  const close=()=>{key.value="";if(root.id==="keyFixedProviderEditor"){resetFixedProviderPanel();collapseProviderEditor();renderProviderDirectory()}else{closeCustomModelEditor();renderCustomModelEditor("personal")}};
  cancel.onclick=close;
@@ -7026,6 +7033,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
  let mediaArgs=null,qwenPreset=null;
  const isMediaBinding=()=>protocol?.value.startsWith("hf-gradio-")===true;
  if(protocol){
+  const tokenLink=taskPlatformLink(HUGGING_FACE_TOKEN_URL,"获取密钥");fields.append(tokenLink);
   const label=node("label","","Gradio API 参数"),input=node("textarea");
   input.rows=3;input.placeholder='["$prompt"]';input.setAttribute("aria-label","Gradio API 参数");label.append(input);fields.append(label);mediaArgs=input;
   const tip=node("p","hint","按 Space 的 API 文档填 JSON。可用 $prompt、$reference、$references、$gallery、$ratio。");fields.append(tip);
@@ -7035,7 +7043,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
    name.value="Hugging Face";url.value="https://qwen-qwen-image-edit-2511.hf.space/gradio_api/call/infer";
    model.value="Qwen-Image-Edit-2511";input.value=JSON.stringify(["$gallery","$prompt",0,true,4,28,256,256,false]);
   };
-  const show=()=>{label.hidden=tip.hidden=!isMediaBinding();input.required=isMediaBinding()&&!item;key.required=isMediaBinding()&&!item;if(isMediaBinding()){url.placeholder="https://名称.hf.space/gradio_api/call/接口名";key.placeholder=item?"留空保留现有密钥":"输入自己的 Hugging Face 密钥"}};
+  const show=()=>{label.hidden=tip.hidden=tokenLink.hidden=!isMediaBinding();input.required=isMediaBinding()&&!item;key.required=isMediaBinding()&&!item;if(isMediaBinding()){url.placeholder="https://名称.hf.space/gradio_api/call/接口名";key.placeholder=item?"留空保留现有密钥":"输入自己的 Hugging Face 密钥"}};
   protocol.addEventListener("change",show);show();
  }
  select.onchange=()=>{if(isFixed||select.value)model.value=select.value};
