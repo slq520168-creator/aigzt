@@ -85,7 +85,7 @@ test('official auth alone controls binding, which encrypts and reloads without s
  const normalize=Function('customModelError','HF_PERSONAL_IMAGE_BASE',take('function customCredentialInput(', 'async function fixedProviderDraftAction')+'return customCredentialInput')(Error,base);
  let saved;
  const err=(msg,status,code)=>Object.assign(new Error(msg),{status,code});
- const action=Function('parseJSON','customModelError','customModelEndpoint','customCredentialInput','requireIndependentModelKey','hfPersonalImage','checkPersonalHfImageIdentity','validatePersonalHfImageToken','protectKey','ensureCustomModelSchema','dbRun','cfPersonalImage',
+ const action=Function('parseJSON','customModelError','customModelEndpoint','customCredentialInput','requireIndependentModelKey','hfPersonalImage','checkPersonalHfImageIdentity','validatePersonalHfImageToken','protectKey','ensureCustomModelSchema','dbRun','cfPersonalImage','personalGradioKind',
   take('const exposeCustomModel=', '\n')+'\n'+take('async function customModelAction(', '\n const sourceProvider=')+
   take('\n const sourceProvider=', '\n if(b.action==="image-plan")')+'\n};return {customModelAction,exposeCustomModel};')(
   req=>req.json(),err,()=>base,normalize,(_env,k)=>k,api.hfPersonalImage,api.checkPersonalHfImageIdentity,api.validatePersonalHfImageToken,vault.protectKey,async()=>{},async(_db,sql,...p)=>{
@@ -93,7 +93,7 @@ test('official auth alone controls binding, which encrypts and reloads without s
    const [name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider]=p;
    saved={name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider};
    return {meta:{changes:1}};
-  },()=>false);
+  },()=>false,()=>false);
  const env={DB:{},KEY_ENCRYPTION_SECRET:Buffer.alloc(32,42).toString('base64')},user={id:'fixture-user'};
  const body={action:'save',owner:user.id,protocol:'hf-space',model:'Tongyi-MAI/Z-Image-Turbo',baseUrl:base,capability:'image',confirmTest:true,apiKey:token};
  const result=await action.customModelAction(new Request('https://local.test/api/connections/custom',{method:'POST',body:JSON.stringify(body)}),env,user);

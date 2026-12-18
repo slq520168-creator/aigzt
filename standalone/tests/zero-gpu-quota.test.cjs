@@ -7,20 +7,20 @@ function harness(bindings,upstream){
  const block=worker.match(/\/\* BEGIN PERSONAL ZERO GPU QUOTA \*\/([\s\S]*?)\/\* END PERSONAL ZERO GPU QUOTA \*\//)?.[1];
  assert.ok(block,'personal ZeroGPU quota handler exists');
  const owner={id:'owner'};
- return new Function('fetch','requireUser','ensureCustomModelSchema','hfPersonalImage','revealKey','validatePersonalHfImageToken','checkPersonalHfImageIdentity','requireIndependentModelKey',
+ return new Function('fetch','requireUser','ensureCustomModelSchema','hfPersonalImage','revealKey','validatePersonalHfImageToken','checkPersonalHfImageIdentity','requirePersonalHfCredential','personalGradioKind',
   block+';return personalZeroGpuQuota;')(
   upstream,u=>{if(u!==owner)throw Error('unauthorized')},async()=>{},
   r=>r.protocol==='hf-space',async(_e,id,_p,_iv,key)=>{assert.equal(id,'owner');return key},
-  key=>new Headers({Authorization:'Bearer '+key}),async key=>({id:key.split(':')[0],name:key.split(':')[0]}),(_e,k)=>k
+  key=>new Headers({Authorization:'Bearer '+key}),async key=>({id:key.split(':')[0],name:key.split(':')[0]}),(_e,k)=>k,row=>row.protocol.startsWith('hf-gradio-')?row.protocol.slice(10):''
  ).bind(null,{DB:{prepare(sql){
-  assert.match(sql,/WHERE user_id=\? AND protocol='hf-space'/);
+  assert.match(sql,/WHERE user_id=\? AND protocol IN \('hf-space','hf-gradio-image','hf-gradio-edit','hf-gradio-video'\)/);
   return {bind(id){assert.equal(id,'owner');return {all:async()=>({results:bindings})}}};
  }}},owner);
 }
 const row=(provider,ciphertext)=>({provider,ciphertext,updated_at:1,protocol:'hf-space'});
 test('reads the official quota once per verified HF identity and retains independent accounts',async()=>{
  let n=0;
- const load=harness([row('p1','Alice:a'),row('p2','Alice:b'),row('p3','Bob:c')],async(url,options)=>{
+ const load=harness([row('p1','Alice:a'),{...row('p2',JSON.stringify({key:'Alice:b',args:['$prompt']})),protocol:'hf-gradio-edit'},row('p3','Bob:c')],async(url,options)=>{
   assert.equal(url,'https://huggingface.co/api/spaces/zero-gpu/quota');
   assert.equal(options.redirect,'manual');
   assert.equal(options.method,undefined);

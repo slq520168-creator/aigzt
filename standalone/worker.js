@@ -14,7 +14,7 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAAh+QQJEQAGACwAAAAAJAAwAILd2/prx/aSjN5NbMEkHmIAAAAAAAAAAAAI/wANCBxIsKDBgwgTHgwAoKHChw8DBBAAAKLFhQMGCLjIcaBEih1DDpgYEmLDhgIoOix58KTLlywJMkQ5gIBNjSpjGpgJgECBnzYJ4FwZ0qVPAgJq3gSQkujFAANQFiDANKXNqk0DcJSIlKnQAVPBCr0ZVetTqFEF3AyaUmlSAAO2SsSZsebUhmLpdpQ4sW3Qr2yZlmSIM6Vhwyc3xmzLlydKnQYQ81U6Mi7kuhQn3+Q7sClEqADmdm08cu7GjCnNJqx50m3NxlApJkVsUKNGqEJR2ky62a0A3DkP9s7oFalQlXC/esWJsGZl4ht5q4za83hSjQh5EzCt2ADq5ctTd6wvmHEtSYLQTVe8rRrh3IOH44+HmLH58YxoU0IWqNumaOz7JbabWl3tZ0BVcAnk3En7EQhgVcdBlphlCl5VUUwNSeSURqG111GGH3WHIGclodRXd4d1WGJVJ3pkmIYXcoRSfB6h1lSMFiGnEkgChYiSUw9ZZSOPBx6GGUdD1kRkf2nhaJJLSZG3G0wWvYQXetZR+VBpfKWmWoi2TWYRbGiR1xaXEp2V5pgGxhQQACH5BAkZAAcALAAAAAAkADAAguHg+3PX+J2S4laB0i0wdgABmgAAAAAAAAj/AA8IHEiwoMGDCBMiDABAocOHASIKeEjxYIABAyZW3CjwYkaOIDFqLAigIciBDAGINEmw5MkDJWPKjDkQQACYLCHKFECgJ4GMLlEG1VlyAAEDBnz+HDD0ZsWdSTMqFQCAKsuUDiPGPCrgIoCeAgQwpaqRodOFAX5WTcozqVKfNjdGxFi1p9GeHsEyzZnVY1ijPPHa9Ml0AMe5YsX6jDpV7OEAYjOGnZw4pmOOGA/8HcDQquXLDsMOXEp5LuGRAunyTY2R84ACVAHbvIiUwIGIrMOuFmh3LlCef31HhHyAgO7dvAnkJVDU+M/hflX2HDowslHXKwETxvgcMljUqZVi2Yxo/OvPn2R5jg8LFmFkuyIVg60a+/tk5NzPi9Zst+R0AWxNRpxCmRUkW1deXRfWRQ/ZZhBluk12QEYMvqRga/EJBB5I7PWWlnEvkbQVekcxh9xGMgF2l1Uh1mTXSJP91KKGisGo4IwlaUWQbNRxlKNXBOkm0UslIbgfTALidlJREtkomY4gVeUaaF09yVCURVJWXXwy+RhZeltKltiGCW224kj0KUiVjymCuKUBe/Wo0ExZDnSXZF0+FJxwhrGWEYZzUQSdR2dNeFFk0PUJEXRkajhehTOeFBAAIfkECREABgAsAAAAACQAMACC3tv6ccf2cnzOGBpUDwBbAQAAAAAAAAAACP8ADQgcSLCgwYMIEyYEoLChQwMAIj6cWDCARQEUMxq4iFEjxQACOnpsGABASJEjDVqMaDIkS4YpBa58SVNiypUlI550yXIkgJwmBwwoQJTATpsfXwogUEAoAaEDjsKcCJLl0AEXhQrQuXWqQ44/hbYMoDVk1Z9UQW4lG5Wo0wFPXYL8qFZAVLtNBZDNe1Ijx5NMjeKNi/Kj2Z2ISxbWaHZmzZgD9Wa9C3ngS4sgoWL2mrFuRMxqQacMCVVvVNA8ferUqjUz1gCqrd4FulNgX4WYT3KNqrOk1pZ6ORckTXoATN667W49LLxgVNYY5a5VvFx3w8YWDexEfTJzV4XEMWuPZ4357knkCYsrh7gauVDFP0OCNy//ZdnfMmE/lF/fpUjeJlVml1iReQeZUiKRhpRHn61EEE8lqZabV1U5yOBPHFkWmoUZxVfXQHVJ1pxCn0kmn0yI9URRTXqBqNtLFCFmnUDxyRgjT8p5pZ6KD9XU0oO/wdhjVzUmmGKJDkmWW4sFbifaV6DNNZyT2VXmUUAAOw==";
 const IMAI_ROBOT_ATLAS="iVBORw0KGgoAAAANSUhEUgAAASAAAACACAMAAACcNkToAAAAYFBMVEUAAALk5fqhpOUUI1tkbeNnmumm2vcVofIS3/rYrPIeY+FdYqUmUaJk5PoeNZKaZOYNFfBUKpoVT3aYmLTZbfdmaXphNttkkrOTN96Ubbgck7T/AP9EKXX/AAn/f38AAABTb1BTAAAAIHRSTlP/////////////////////////////////////////AFxcG+0AAB3NSURBVHja7V1rc+ssrzUYsDHYbpI23e08M/3///JoSWBj52anzYd35vhDd3ebCrR0QUgCVz/7Huec+nnh4149wN6n2jf9vu+d8y/jAPR7p/3L2FWu3ymAXQC51inntPYv4sC1vZIBXimAXusXAdS3GaDXqFDfE0Cut1or/zoBACD/MoBaEoDV42tUqJcBrH0RfUcCcCQAu0cAOwBqMf+2ofmP7++vYIAHIPqGBnitAMaXANS0DR5jzIsAkgE68zKAkoDBgH8FQDR5PK8DSAbYNf+nBLCHgWoXA91LGehfDVCmf96hodVuBmAB42tW4ZZZIPr6JeRtBujf+2sAYh16ezu/aP7sJbq37jy+KgyyEADNfw8D1c4h3kjA7z+ve7o3WsReRr3vSQBvuwSwF6Cus+a1AHXd+Lqtxo+5Q79HoP1bgAYy4tdJ+Mexk3jhAGa4Td8p2ug8CxBvU5USgDxRUn+t/CCv9BtJmJzcn9PPm9XuAUDPaZDjJATm3w1kw2cDBv4QJIr/nRDU0SDQ/WP6swDcAAkbfVUCblKgfhdA0/SJ6mfQeNT0/FUK6Nbzd0kmfmin7YSTK9RdVqC+UKRqi3EJdfcSDmbteRVCmwXgkgL1rjC1ahs8d4b4HQsT/K+C6JEAVAlQn/GZEaq2zP+eCH7HAdG/qZt/gtAGBuZV3k2+WrltALm+fYzPLzhwkoKb6OtTCB+1PCF8af9bhJIACg40xuDntCYvQVC/wOc+QK5tFvMvyWP++pcIuSbRlyUy1JU8DNCBn9+FFCQANQ9AI3zUyxEuybPCbVzFnG3sVfIzB9X4C4QIHzuJd0JHiBP187/xffz3b/wjAVzgfz7/o4chKvFxrt8aB9HebsZ/SV7ojzT/f/pZgJztJvp6gqeA/zy+ez8yC8/hY7MAaICQSJf0/xH996UEetdvDhR11034hzUDMn9hgAZ4ZvekbZcV9JSmvkaINt40yPgc/VkAigVwoaJM/318/3dPArcB0tp0if6C/HL+RP/931M6JGYr9DP5WmCqLxFSzwjAZgHoQneW9MnMRtC/Enn39wGS2DDjU1+YgNAn8kR/3I9Q3lpoyLeuEi4xMgsywH9DZ6xGgvqffwKhWQBOywBE81gXz4HI65FFsCIvscFdgHJkLuQnXEqE/jucjTHkhYQBtd8/CwcqyPSPn5jV58TDYGRxO4uj3odQjq3AgAoyaRrAORsngKKswkDIL+MhYf4eQK7Rk4RDRuV4PNb1jNBg6JeaIBpFhfbkGZu+79IITon6xLxdikmHbIohLCHkd9J3fRIAENJJPacNcRKATjEqLTXvC4DUY4DaXhACQAmTSKwI/oLQkGaAMhavldpsTz4TPt2QdsAy/4gpWQslOtbMD/7f4QdGlsp9ArBdl0SMJWA9ACsQzT3GjgdYLPbcgODcPYDamX6af/2Z5PmZ/ajNWzRC6ODVtVzK7eSDawggEQELuK41pgszwBD4CX0Th3ogBvT58MXc7RRAUlG2sLqmqcJ8I9G1DNAnK+sQeQAwYFZe+i5ATZ6/+pzhAPwyfRaIiywAZygixWfbfvv8AVDIANVMzopgvxNA0TEfQ6fccAADbrsAWhZAnABK+lKzan4mI47JHUWlDwd9S8DVjfQSAWRk/mGCg+Qbec3JApb5K3OomddmM0C0hyEGBjGBBBBPm1mZ1jFxFSEeapZwuxOgLGIGiPQl6/5iKcOAQSTc91sBYgmLADSHoFCgDLc6Jp8qPxisDv/VAQw07WYNaicGnNYCSywXgMVzSAA1+zS0EDEWeNKXajHAcSJPD2y4b7cDxAxkgGroy3ctAj4eZz74yzD8VycN2gdQZIB0Aqieoohjb/H0tph/UF75HfS5xplsWDiY6dcRDQyWNhWJ/r9/BBBJwO4FSMNBaMaf4a7m7UwRM2L+NTPQNTsASgPgwfQZBiEdnTw9C+RAQcr7IXivdLOdvjDQTTYs80w29j0NwD/3tF8igLyyzR4Tg5eWZ1b6QkMngAIt8qE+eWJ2O0CuZRVi8oa22fVBj370wsESIIKGACL6Xjc/+wCivaRmGWDCiJjHOrn/S4A0fd0O0A8PQN5FBExmVAiYPDVFjDEtZiDvq5o+5vdJGBwwPoZGGALBM46D0EyBrGVuyAJGWoWJvt0BkGMV7YQBBQl40sRRJHssBgBC43g4KJKA2QdQ09lJwMG/Z/wxf8b/iA0CqBP9oEattzNAcVCLARJAxMAhSaAuQq5Y58RBDfo7ABIVTRIYWcZhPIc0QJVj9FhnJzF8QdG67QCJDQAgywJm/czkZf62nn1Qrf3XLoBaBxVq6G80NowKrn4Ypr22lelPy31QYHM7+ayiImF8nejLrs8JB9MT1E0Trm7qaMv0TSA3TSZWkCcnNwVd8pzUSB/bHugmhCwSEjx/GMEiMrGf854y0GL3ZfbgnyXAAAUSsdMFcSDUWPud/kcL0Ildud0BEA/Q0PwJIHsxfXih4n8UA3nMYlehE92gwIcAIpyIgxCXY6Tl4ONE8HiFeuUe+m2rwABRtgFezqlTWBLO/4YHA1S3rZgZMCA/bYAvn0Doe6+D3tkz1At52xlAhMZTjliK53TSOWekwm76LYm4ZwnTY6UYzAWHjyOyEuUIHgzeHKC6yUDLDEQ4IVA4hYXaHD/C5ylt+LWKZndPlSww5q2Dl2CI9LXikgwe9+Lzo3u2YG0Hw7TxXC1eSSW9vsnA7ZSrw58SfV3M/qJAlpbR+FTPGa9hbyQAmxC6/ihNAcdO0hOxt4Hprymu/h9va+i9qobCItZZXc4+twDMD5J0z1f2tEFLFklZzghceZyOdi9V8gvW/PAizL0cvHXpnbshAbLgJ5L2OfNtxAJuTF8797vaOQ3QyHMVI/cUfYNe36n00ImGWqTBQHE9ggl3SFWPGeg6zJ5lvJ4+fvo7eJgK0ceiLKO4iQPm6imy3RBjZ5KngJe2TSau0z5DzAC2cTmhXQBJAVFETE8i7341/7ky4DMWDR8SoOg3xsgp1/gb6pHCwsgA6WkEGmDydadPWsTsJQNkLtEsjWJrC94EES2UH1jOwi/BEfU3JrkB1+AcxVRBqQ42yaZ1m1VxnlAHhGA4XrYa7DiZvo05LXQpAcIuxhRybATI8fEGCDdVrHOFtQ4Zt9apJ72QMdy431nx/DwQl2ikt0PMm5jqXcEC4kp3yy3PDEcOx9kB0dPIECyCzySBK36ZQrIOFkjB00aAnGO9EYiweznGaXtUWzDQ8K7nuUOUBFDE00mFxoko1EmGqCiEJ5PjAzpu4kAPsbu6LnTRcEgoLgWB7YCEIjQmHmOUIUoRsASgobktiDx7rDsOZ2yYVai6q7UdO+gmqRFaGDhAHxCohxAFHux5/E7bEoAInPgd8/Rtk5UoySDylpA2tcmR0ooNE0Bof8XrMNa85MKQBikoIFTj+LazWQY9ktO8syQFS0MKDfohbF5po7YA5GkLPVrbzAhh8iTgvKcZml4OGDU05z0IWVkoDNAHiUjWAE7yQLST75CiJtkK/bTRG5ABR62yNIEZIZRwIimSRbqPdTMZb99+pzKqyMChdsUiEA6ahqdvrFC3wRWF3JsAaT+aEd7TzviIGmmMPWD+4qEA0B6EeP+FMM52DS1c3017rBghmxFyilTg6Fy/JG/JBLCM6hiuFKJ5ToxRy3oHsEKQwLZpjjX0KY1ATBhIwPaTBDybmLGO2Fu0PFU39ccDHzFJTt4UENH06w9IJjEAtd9eOzcAeExJvaajBfm7rjrtlURcMoYOJX3tvSIJU3hDLp0iu+tnKiN7ngEANdAhMjipJhDTDWeZdB6ARDDUThUSUIgN0KUd1SaASIHGcdpapEBodkYQTQKMAdJI2m8FiCYSTd7MkV8Zvr+rI4FAAHWxmYxZvkH4yAkJckFIAtPOwZhbDUOGV69GSUYaPqsWDmz8riLFRHCqiQetMj44RUkOBTk1UsOwDSBeE+YmxBwrTjaQFp1WoiPmYKsKWYhqyKRpdY51c6wEoIE8WytKJPQjOuM1F+bJVZEJ0ModkWG5MW1yjV2jUBaLAlDil1UIANVDFoHLEqCtiEJRgzx77vmYD3bf1CAyhKZJAQQ9HE7wj5IEGJw2Vh3NxUpa5R4odorhyf65NWTCnlbXGCkuQe6DVsdhWjgbeCecrfBcl9c1TEBjDb4ASKfcFa+MjeuTBoG0jBIoQGGA0gBZvG3AAJqTWtoMZKI1b5CnAarbrrRr2PdYz1kNHo52ALMe0T/Hqu6Evmvs/ZiHYzzkn0m85E2jmQ58pKYpAYh3GZO6Ml7d6BGlaoX5Gzhotb7awGLfbmaAXJvOFpo62RiFDqSkI6koDdVNAzQxSYA0+UdpXv9PHNo/BAgx1PcxfhMRzp/AQQzVYvoNBxgdnHnfdncBSiEh4pSeFhhej9PUOeypGKDzUHMpY0gbG/qO5s8ZKRIqeQkwAHtbrZkMvwwB8+1aEgIf7jRmmACqCCDTSQwXlxIwKBpa7mQkDUL2VX09BogQ4jaC43f85OQfAcSijt2ED32gg6siMO/vzHji8mCN4SAlu8MM0Hg+o0QfKQINvPsOYSCAiHtytZqMXfMixbbqV9Q7hkYCwCE2WJ8aXp2gQdivBtFRkoDBtIeMD9ovSMLIP0qRmrw0f9xv2WqkdqmaQWV9jYjRI2dwNH3DseeoI4nk0f4aDJCJxKFxEsZNK0yoWe9Hcz7UA5ejoSPwfijJ1eeRvvIWTNH4ApD3F/AndCBAUiHaIEp5GyUjLQBFDQ6GGCTDSDpDLMAbkop+c/zNrURE4QOFoC0A6bSrqOFCR5CvQX2aP9yH+ac/pr3r3WdAP1RdN44bF6IEKV4noIM5G64glWldEukwQqycGVeabI7r1eNqxQyinPwNWRvpOHdhwsV8MkBgnCR8qLjPIndWcTveQBI+1hQCsIMMUgkKfgtA5BVjKt8RQiMJmOVRpqRZwDRtsy0IImowMQII/gjTYHYNuwuaPgThisNX3taHUXIrOvMZQvjv1u0qNjtquIGePBE2XKl8HmAC1QUHpLoj/Ri1J3HO9AWdDFtMTLMdgOjA+LMipex96lEd6lGEs2mrYQb4+LTEAKC09rN64pds/7K0HXsxvzNLPSfFQ2o3uBVMWEaHF0lDWvRdyRBhOBxCsoBc3aB4UkTMKhqnzL6ELH7Lbj6kLrXIBSvo5zR/2okJQAPgH1CcexwgGtpWAKB8QYEAlNahwO51sDJ9iyYPHoCTE2auGnyNN68vsljrO3bW2O7FtpURLONvDuyfQuLgsxIW6mEkBoawLH34LQAFnjHhw3EY+7PaZOpVZPIxCGMx5VfuhYpIXpE77XolrRddXeR/A/dTwsPwAEeCpcU3X0w/rOo2t2Itw+464Dte9QPDQ/MfGZ6a1ygxAXKtKKGr4+FQJd+arEz3TWEPtxvJnSOt4aSAqBO5szx/hx83coSGRc+SudfrLYEcZwF4EeYF5qNklXSIfpvwsWhkYxF4llPQUh4VfdC3Yy0EE0hcwFMHU4BpZK8/5BFgGWzF+pAaACZ8nHsMUHaSnxkfqECIM3VSmWPLW8ifwCMHfe9cFEe6aTEmhOA+GwQ3JasjBSkhOehjxO8b50nVyTlRtJfwsc5afyfWGmKOG82q2j4Gg71WlsARrurboXGNlyHRtYRPOUR1PddRLFN6qv9wnwWNYKN1ztbfPZqneAtdhbunD1GmgnURjhwKdggW1+0CWA8wfYdKLbd7RxmAtoXJ12o00N+NtebA2lzZXtbSbIqOXXjo5tg69BXUKXpIAPWdflDVUL6MRGaXXUvR1qEZ2LlYgzxtUek3oVg6b200WLq83yA/1Np1sRfz/BR8LNos+z4eRYWw+slqjebLLVWxjiRy6RKxX5UmBgftJE2hcdAXBKnVUx2RPNADgJSeAfL5w0hHJzHq78ZOFSYwEEJ5lN7fqlPx1Dt2RJe1akjyQ+cqVqq9Oe7sY+1iE7DbeiRyzWc1Aocp2LRrJ/W9HuEz9Jj2NOwQk4E9KBwSKIvmhKlOXxRriwo9bAC1J3cfoZxkIlc0hOt9AMUAU18EkfZzDWF73TBeY4unu+jzyAPYkHTUXtjwFYC0ugToSkvBFDL8SPuEuotQiuOsuR4OXFTkJ27+6jaqVUfHLIOR89FBjIwE+Kg279ftLcmAQ26InAGCieFCOWlVfXxfBetPuBV0HQmPca7J29Se91cAjWHUudI9DZA5gITCYK8paXVlhVelC0p/YuvqK2ET5wdXKiIOkwry3I90y3l2Md5qkah5I4Y8OBkIPshfMMD4JwAhXDslfHLmBVvm8cGdgdUlPijun/KeJJsYLZEV+zFJxUo2DpsQHdSPljY0h/UAOzN/cxmOdxIrR2RsRlNTrM0J6Z724lF78zcXgmmk4pgDCkibntOifYe9/P0b2S4BkvPldf0RdOGCBs4FEfq08bUOl4o6S9uk4DlzIhsZBBTx8/RR775CSvG0eQDsrNEJ0NMigwDuq/6Tm115mxshgpAGQNWftnxhDHoPQN58cEohisongKBWn5Hof+HH3MNDS2XNh0SC0j/sjwLSl7zLP+1ug4HTJNuSw7cU9oODfAhCqz9x0Z8sgipMA9AIgTdodyVQXSBNesjnK6NkN2YGOPFdc+6Es8Qhz99LuyGnROIz9wwk+jIAp6d5AES4Q31UfwMQp8dS80UaIHVP37279wKg+pRqDbTk5N7PnIOTrgLC7USP5uwBmtTTKlAhd9mFJ66qUDkwSW0L5ARpKxXknLhWv78bWKUsmYtD2pryGYLEwS6A4Hh4m97xBlMX+CcRH2XF50NMqEN6pk9eCvUHkyqCTykQ55nqTD8p6En9we3MKseGOjfvn04WqeIaEr57OfCFBiVt0eROdNrxTQxobiUhRTnpJGuU5SQ9ieUNHTbDfhUqADoRQNLDm3tg1B8ApOY064kTuCyBD+7kiczwnlXM5ZMexLBdA0QSSJrGunpUE0C0ine2S4WrXQC5Wb7A5accIMgAvwXI6alrP9RxWtago+qBBK4s8zxdXrKzBjk97VzCkKLiIGFFsbeABmEF5NzZU/LlIKXsQ5Aswe8BynE+OMhbQalfMP3dAHERkxbtKEmDdG7PCUJzZDpt4gUgKQ3Ct3/ovQB9JM+pi/RKTFkC/aX+ysI40k0jILT7yBzsAChtJ6zlXHNIA3DseCrTwVp8qaK4MJVpkS1H+Saiertv/qzsVZmjRn8qb/bQshh+D1BIEjhNI6AQIcoQgt8JUKAIHGXblDVgBnLkOOfnOOeLlaA2U/9S2uPs4kingEf2MkUCEDu8E0JR82uAPuTmHVq9pqgwb+8/qrsSqK6k14VRY4a0dQpBGEBCrpAwAOKBQ9ElyE1IO/H55MNEEgCVPwdAvNb/crsqEogp9VxkWE5JwuFrD0Ch5hp6kfeTKFSUtFh8cJwVkUTIHgd1j6Heic+cOgj/rQCSYCv8+mJXewynTzmwVyZ6ScQnibbueYTqWnGAC85Zf+ZEz1ddHnuCDVc57p4yeQTQPo+Rl0j4+qGcKJo85mrArxQop9eXULCPoxFOd9vjruSkQ0qVLLYxyww+J6CgsuskYoj7/YNCo4Xlb8IqgVOdpMXgN++CKaJEv0hnhoA2jrQO7wFIICrDXO7WWSHkiYEPjkKR6/BPz54odE2P+5AIhbFcLcKRT9ty/7RVv8HHYYpQVV8ChBQXzrjLqU+1B6BVZK25jiV9fMt4iWavLNh7UsKil02vVIMST/lGFiVlKh7A0QDqeYC4fxyH0Gn+40ICSFw4bgW/KeJqg4QtrmuECvnZxZXzJ/aelDBmx+QVa9BYTNOlRLf2tqVfP5sUYu1AuxCuMfClqfqJg6Z1t0X8CCDN9NF5KSWl4hcmVR641v6UG5WNcdOCPB/S9wuArORxAWD73AAiYFbRVhjwqzBCAIIEngJIDAkEcAi97A1ESi1VN2h495QJiO3n6SMfvTSx3K7AtXz/rAS0asQCVs2NiQHYQMsarPYDJGe+LSOAIqSZFT0DpLMAnrpqciIvABUXPhaFNwzgnhoAMQRhg5bFdg2QnhhINuCfBch1/Pdy0YkqXURqWoMAWuvVc/gk8rkBbqLv8mFEmIgjLfC/k4BcdFIQKaqIrAF6P0BCH2uYSBh1vYkB2yUO1F0BbCKfDbgIc53j89y/szGpjs8SKFU0LQI6+5BbNlY9op8tTC05IIA6szCBvQykzJOQ71JvVAFQsx7gmVoAnCQk0F9IQM8M0DrpYAN+J0ApNZQEwN32MwfceZ9USBb6vaFQAqgTD+rFhGeAbDMN4HkAs18CIuCOfZy6BlDWIbDYXc+bVRtMgFbhJOElQAsbM96r3fiAvJ3Ij6acfwHQPQa2SkCtJCAMJM8NLe6u72eqRxxAAKqRmZoSoKagj9sm/T4VmgDCQUAByKwBShLwHtdZds8OIAJmCzD2Z8lAVlHwOO4FyLEADC71NqO6ClCij8+YfRvK3OYwGr7s1K/Ig/4kAc+TMOMvJGDW82cbnhjQlidxTUWrRxwY4yhi8ElDrwLEXI7jLgnn4gB3vBDvF/PvbWPSAB4T8M8MAAGbScDjbYBwgvy6DTwEiK8vG7nPo9RQJ+fXZP4ed1Z7tWf+OpFX7+/vuEz4AiAZIGmQIvrvSu0HCPOnheys9aUGTQyQ7uMw+LgLIGmRcsLBe7pko6Sv7aRAXDnx/GV7EsvNWRqfm71KE2MG0jKcP7QDIJ0B8iJgvbaABUD0KZGw3wGQ4OP93Ep1AZAu34SEll21AyC5kuvrXUbwq1UYVz8bWw6Avf72ZYwl4NQkvHUPegJoEkDmYTtARnE/VH04fMEELhhITVPsB78Oh+pwGA7b+4Jwr1u+5/FwCKM0VzpdWkhxPgOXLA7D7VMstyxAhy95tYhax4l8mngWAKQ7fl2TwG2AdGKAS8D/jRcATQ/qAoPcU6i3A2SDlMblPgCpGvq1C8ln4fgYRwj1Qe8BKOSb7g5fei1gP1+j5XGdsbAZ9phYyLVOHYbcTVWma/L0+Xp1mxoUt5tAkPZ/9LNO9Mtb2SeAjhVfn68enqxeV6+IKN92l8sZ41jObwZIBMD34v037tCgOhS9rot+s5IBKZu43e9Bskhoz8UAoe8vljmwOR8E2TEA2iymewYhgdroJUBZAtzGo292MN8EaIZH4UBAqKvl4YoCH/3Em6LM/Ed4Pzt6AczyWv95+uGJV1HpcFJLCdRm2eWrJgMYPu+Qr24vk4t+YNx7vug35dMBl/hsZWBF3vuhXl2WGOqr+GwcoJyU47Oo1aD9su6WHcTnPfLVJgZg/fWygj0OlTjxT/cEQlcufBwGs7LxdAX6xQ2RTwzg0Ry3bCg29UcI6Uj3HfLVw2pbFnE4LDzYCK094PUdq09u6ii8wMf7uGyvNuigMkFO5S4+qLbRL1HFddpxKQAcIarqxSnWNH+1AaDUD1Qoqaf9SgmQxTE3k8+d6p0MrPEn+mr1BmbQD7iq2i8H8Jvi9aKrT6XS7Hhe/B0YGMZ80MqV8/cPAZKGqSUD3iwAMt3bMJzN+WyWA3jvH6/FXEtYKZA2izNwFsfKhnG6Js/NH9xw7EctBex4w7sUAK6aCUQ/+PUASwlfB4iv35zPPnGuplvctwz6YOB8Puc9JZ8OwWHU8SFAcrtnJu/k4oumW9InEWC3lAZIp09wJ8fDwwl6tYOQq12WhxD5vRIQwJhP5+QDQEtVvg5Q102XQTXpNfb4QfERfnPF2zjS7N/w8O/l848ZsDP5tiBf0nd8PYkBB2chP0+oewiQ6fL1oenYEF9J2KznMPD8WQI4Zy8XgjbLVx1XtxlopyumhIPFi0tAre9Gsmxm4K34g6bRj/YZMz4z+Wb53g98oIn+fcz0u/nSnycFUM5frh0z7/P8Zwk35hFAq4vdMAZJo19eYAIJ8GX3STxNuo+SvjxgwF3Q7zqzJg/6HZ/FGSf6bY9LS/r+wc2Wzi7lKwitBmAIO/LdSwHwOSP36NQzX2wr7350zDJuQTXdlU++QT/HEfdNy5/gfQr2UU/hTD+T19eOKeNJ+q/5quBEv3lEn2n2SVx80SMc3vqCGiwzSQBG7vKVd9b2vX4cBxUmkERwZz7d5ESaZuO7NRYmBvp3Py0W0G2mjxs880vCwLB4oRt7HpOu8LT9NJ/tzQv/w0/hg5ruZ6vUdtbm///5+fk/VJ7/ybLKlNUAAAAASUVORK5CYII=";
-const VERSION="aigzt-cf-5.431-drawer-swipe";
+const VERSION="aigzt-cf-5.432-personal-media";
 /* BUILD VIDEO EVIDENCE */
 const ASSET_VERSION="852-drawer-swipe";
 const FREE_MODELS=[
@@ -1794,11 +1794,12 @@ async function readZeroGpuAccount(cacheKey,keys,refresh){
 async function personalZeroGpuQuota(env,user,refreshProvider){
  requireUser(user);
  await ensureCustomModelSchema(env.DB);
- const data=await env.DB.prepare("SELECT provider,protocol,base_url,model_id,iv,ciphertext,updated_at FROM personal_custom_models WHERE user_id=? AND protocol='hf-space' ORDER BY updated_at DESC,provider").bind(user.id).all();
+ const data=await env.DB.prepare("SELECT provider,protocol,base_url,model_id,iv,ciphertext,updated_at FROM personal_custom_models WHERE user_id=? AND protocol IN ('hf-space','hf-gradio-image','hf-gradio-edit','hf-gradio-video') ORDER BY updated_at DESC,provider").bind(user.id).all();
  const groups=new Map(),unknown=[];
- const accounts=await Promise.all((data.results||[]).filter(hfPersonalImage).map(async row=>{
+ const accounts=await Promise.all((data.results||[]).filter(row=>hfPersonalImage(row)||personalGradioKind(row)).map(async row=>{
   try{
-   const key=requireIndependentModelKey(env,await revealKey(env,user.id,row.provider,row.iv,row.ciphertext));
+   const stored=await revealKey(env,user.id,row.provider,row.iv,row.ciphertext);
+   const key=requirePersonalHfCredential(env,personalGradioKind(row)?JSON.parse(stored)?.key:stored);
    if([env.HF_TOKEN,env.HUGGINGFACE_TOKEN,env.HF_IMAGE_EDIT_TOKEN].some(t=>typeof t==="string"&&t.trim()===key))return {provider:row.provider};
    const identity=await zeroGpuBindingIdentity(key,JSON.stringify([user.id,row.provider,row.updated_at]));
    return identity?{...identity,key,provider:row.provider}:{provider:row.provider};
@@ -1898,6 +1899,173 @@ async function callPersonalHfImage(row,key,prompt,timeout,ratio="3:4"){
 }
 const customModelId=id=>typeof id==="string"&&/^custom-[a-f0-9]{28}$/.test(id);
 const customModelError=(message,status=400,code)=>Object.assign(Error(message),{status,code});
+const PERSONAL_GRADIO_PROTOCOLS=Object.freeze({"hf-gradio-image":"image","hf-gradio-edit":"edit","hf-gradio-video":"video"});
+const personalGradioKind=row=>Object.hasOwn(PERSONAL_GRADIO_PROTOCOLS,row?.protocol||"")?PERSONAL_GRADIO_PROTOCOLS[row.protocol]:"";
+function personalGradioEndpoint(value){
+ let u;try{u=new URL(String(value||"").trim())}catch{}
+ if(!u||u.protocol!=="https:"||u.port||u.username||u.password||u.search||u.hash||!/^([a-z0-9]+-)+[a-z0-9]+\.hf\.space$/i.test(u.hostname)||!/^\/gradio_api\/call\/[A-Za-z0-9_-]{1,96}\/?$/.test(u.pathname))
+  throw customModelError("请输入 Hugging Face Space 的官方 Gradio 调用地址");
+ return u.origin+u.pathname.replace(/\/$/,"");
+}
+function requirePersonalHfCredential(env,key){
+ const token=requireIndependentModelKey(env,key);
+ validatePersonalHfImageToken(token);
+ if([env.HF_TOKEN,env.HUGGINGFACE_TOKEN,env.HF_IMAGE_EDIT_TOKEN].some(t=>typeof t==="string"&&t.trim()===token))
+  throw customModelError("请绑定你自己的密钥，不能使用平台公共密钥",403,"MODEL_RESOURCE_ISOLATION");
+ return token;
+}
+function personalGradioArgs(value,kind,fileCount=null){
+ if(!Array.isArray(value))throw customModelError("API 参数必须是 JSON 数组");
+ let prompt=false,refs=false,single=false,multi=false;
+ const walk=(x,depth)=>{
+  if(depth>8)throw customModelError("API 参数嵌套过深");
+  if(x==="$prompt")prompt=true;
+  if(x==="$reference")single=refs=true;
+  if(x==="$references"||x==="$gallery")multi=refs=true;
+  if(Array.isArray(x))x.forEach(y=>walk(y,depth+1));
+  else if(x&&typeof x==="object")Object.values(x).forEach(y=>walk(y,depth+1));
+ };
+ walk(value,0);
+ if(!prompt||kind==="edit"&&!refs||kind==="image"&&refs)throw customModelError("请配置 $prompt；改图还需要参考图参数");
+ if(fileCount>0&&!refs||fileCount>1&&single&&!multi)throw customModelError("该模型配置不接受本次参考图数量，未发送请求");
+ return value;
+}
+function personalGradioData(template,prompt,files,ratio){
+ const walk=x=>{
+  if(x==="$prompt")return prompt;
+  if(x==="$ratio")return ratio;
+  if(x==="$reference")return files[0]||null;
+  if(x==="$references")return files;
+  if(x==="$gallery")return files.map(image=>({image,caption:null}));
+  if(Array.isArray(x))return x.map(walk);
+  if(x&&typeof x==="object")return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,walk(v)]));
+  return x;
+ };
+ return walk(template);
+}
+async function bindPersonalGradio(env,user,b,old,provider){
+ if(b.action!=="save")throw customModelError("请按 Space 的 API 文档填写模型参数");
+ const base=personalGradioEndpoint(b.baseUrl),kind=personalGradioKind({protocol:b.protocol});
+ if(old&&(old.protocol!==b.protocol||old.base_url!==base)&&!String(b.apiKey||"").trim())throw customModelError("更换 API 地址或协议时请重新输入密钥");
+ const previous=old&&personalGradioKind(old)?JSON.parse(await revealKey(env,user.id,provider,old.iv,old.ciphertext)):null;
+ const token=requirePersonalHfCredential(env,String(b.apiKey||"").trim()||previous?.key||"");
+ const args=personalGradioArgs(b.mediaArgs??previous?.args,kind),model=String(b.model||"").trim(),name=String(b.name||"").trim();
+ if(!validModelIdentifier(model)||!name||name.length>64||/[\u0000-\u001f\u007f]/.test(name))throw customModelError("请填写服务商名称和模型 ID");
+ await checkPersonalHfImageIdentity(token);
+ const endpoint=new URL(base),headers={"X-HF-Authorization":"Bearer "+token,accept:"application/json"};
+ let info;
+ try{
+  const r=await fetch(endpoint.origin+"/gradio_api/info",{headers,redirect:"manual",signal:AbortSignal.timeout(8000)});
+  if(r.ok)info=await r.json();
+ }catch{}
+ const apiName="/"+endpoint.pathname.split("/").at(-1),api=info?.named_endpoints?.[apiName];
+ if(!api||!Array.isArray(api.parameters)||args.length!==api.parameters.length)throw customModelError("Gradio API 地址或参数数量与 Space 公布的接口不符",400,"MEDIA_PROTOCOL");
+ const id=provider||"custom-"+crypto.randomUUID().replaceAll("-","").slice(0,28),now=Math.max(Date.now(),(old?.updated_at||0)+1);
+ const sealed=await protectKey(env,user.id,id,JSON.stringify({key:token,args}));
+ await ensureCustomModelSchema(env.DB);
+ const sql=old?"UPDATE personal_custom_models SET name=?,base_url=?,protocol=?,model_id=?,iv=?,ciphertext=?,updated_at=? WHERE user_id=? AND provider=? AND updated_at=?":"INSERT INTO personal_custom_models(name,base_url,protocol,model_id,iv,ciphertext,updated_at,user_id,provider) SELECT ?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM personal_custom_models WHERE user_id=? AND model_id<>'')<30";
+ const saved=await dbRun(env.DB,sql,name,base,b.protocol,model,sealed.iv,sealed.ciphertext,now,user.id,id,old?b.revision:user.id);
+ if(!saved.meta?.changes)throw customModelError(old?"模型已在其他页面更新，请刷新":"自定义模型已达账号上限",409);
+ return {ok:true,connection:exposeCustomModel({provider:id,name,base_url:base,protocol:b.protocol,model_id:model,updated_at:now})};
+}
+function personalGradioOutput(value,origin,video){
+ const ext=video?/\.mp4$/i:/\.(png|jpe?g|webp)$/i;
+ const file=x=>{
+  if(typeof x!=="string")return null;
+  const prefix="/gradio_api/file=";
+  if(validGradioEditPath(x)&&ext.test(x))return origin+prefix+x;
+  let u;try{u=new URL(x,origin)}catch{return null}
+  return u.origin===origin&&!u.username&&!u.password&&!u.hash&&!u.search&&u.pathname.startsWith(prefix)&&validGradioEditPath(u.pathname.slice(prefix.length))&&ext.test(u.pathname)?u.href:null;
+ };
+ const walk=(x,n)=>{
+  if(n>8)return null;
+  if(typeof x==="string")return file(x);
+  if(Array.isArray(x)){for(const y of x){const found=walk(y,n+1);if(found)return found}}
+  else if(x&&typeof x==="object"){
+   return file(x.url)||file(x.path)||walk(x.video,n+1)||walk(x.image,n+1);
+  }
+  return null;
+ };
+ return walk(value,0);
+}
+async function readPersonalGradioResult(r){
+ if(!r.ok||!r.body)throw personalHfImageError(r.status||502,"run");
+ const reader=r.body.getReader(),decoder=new TextDecoder();let buffer="";
+ const frame=chunk=>{
+  const lines=chunk.split("\n"),event=lines.find(s=>s.startsWith("event:"))?.slice(6).trim();
+  if(event==="error")throw customModelError("服务商未完成生成，没有换线路或重新提交",502,"MEDIA_UPSTREAM");
+  if(event!=="complete")return;
+  try{return JSON.parse(lines.filter(s=>s.startsWith("data:")).map(s=>s.slice(5).trim()).join("\n"))}
+  catch{throw customModelError("服务商结果格式无效",502,"MEDIA_PROTOCOL")}
+ };
+ try{
+  for(;;){
+   const {value,done}=await reader.read();
+   if(done)break;
+   buffer=(buffer+decoder.decode(value,{stream:true})).replace(/\r\n/g,"\n");
+   if(buffer.length>250000)throw customModelError("服务商结果消息超出安全上限",502,"MEDIA_PROTOCOL");
+   let index;while((index=buffer.indexOf("\n\n"))>=0){
+    const result=frame(buffer.slice(0,index));buffer=buffer.slice(index+2);
+    if(result!==undefined)return result;
+   }
+  }
+  const result=frame(buffer+decoder.decode());if(result!==undefined)return result;
+ }finally{void reader.cancel().catch(()=>{})}
+ throw customModelError("没有收到生成结果，未重复提交",502,"MEDIA_UNCERTAIN");
+}
+async function callPersonalGradio(env,user,row,sealed,prompt,attachments,timeout,ratio){
+ const credential=JSON.parse(sealed),key=requirePersonalHfCredential(env,credential.key),kind=personalGradioKind(row);
+ const base=personalGradioEndpoint(row.base_url),origin=new URL(base).origin,signal=AbortSignal.timeout(timeout);
+ const headers={"X-HF-Authorization":"Bearer "+key};
+ const template=personalGradioArgs(credential.args,kind,attachments.length);
+ await checkPersonalHfImageIdentity(key);
+ let files=[];
+ if(attachments.length){
+  const form=new FormData(),names=[];let bytes=0;
+  for(const id of attachments){
+   const obj=await env.MEDIA?.get(attachmentObjectKey(user.id,id)),mime=obj?.httpMetadata?.contentType;
+   if(!obj||!nativeAttachmentImage(mime)){await obj?.body?.cancel().catch(()=>{});throw customModelError("参考图不存在或格式不受支持") }
+   if((bytes+=obj.size)>24000000){await obj.body?.cancel().catch(()=>{});throw customModelError("参考图总大小超过 24 MB",413)}
+   const name="reference-"+(names.length+1)+"."+mime.split("/")[1];names.push({name,mime});
+   form.append("files",new Blob([await obj.arrayBuffer()],{type:mime}),name);
+  }
+  const upload=await fetch(origin+"/gradio_api/upload",{method:"POST",headers,body:form,redirect:"manual",signal});
+  if(!upload.ok)throw personalHfImageError(upload.status,"upload");
+  const paths=await upload.json().catch(()=>null);
+  if(!Array.isArray(paths)||paths.length!==names.length||paths.some(path=>!validGradioEditPath(path)))throw customModelError("服务商没有接收完整参考图",502,"MEDIA_PROTOCOL");
+  files=paths.map((path,i)=>({path,orig_name:names[i].name,mime_type:names[i].mime,meta:{_type:"gradio.FileData"}}));
+ }
+ const data=personalGradioData(template,prompt,files,ratio);
+ let submitted;
+ try{submitted=await fetch(base,{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({data}),redirect:"manual",signal})}
+ catch{throw customModelError("生成提交结果未确认，未重复提交",504,"MEDIA_UNCERTAIN")}
+ if(!submitted.ok)throw personalHfImageError(submitted.status,"submit");
+ const id=(await submitted.json().catch(()=>null))?.event_id;
+ if(typeof id!=="string"||!/^[a-z0-9_-]{8,128}$/i.test(id))throw customModelError("服务商未返回任务编号，未重复提交",502,"MEDIA_UNCERTAIN");
+ const result=await readPersonalGradioResult(await fetch(base+"/"+id,{headers:{...headers,accept:"text/event-stream"},redirect:"manual",signal}));
+ const video=kind==="video",file=personalGradioOutput(result,origin,video);
+ if(!file)throw customModelError("服务商没有返回可读取的生成文件",502,"MEDIA_PROTOCOL");
+ const download=await fetch(file,{headers:{...headers,accept:video?"video/mp4":"image/*"},redirect:"manual",signal});
+ if(!video){
+  const image=await downloadImage(download);
+  if(!imageDimensions(image.a,image.mime))throw customModelError("服务商返回的图片无效",502,"MEDIA_PROTOCOL");
+  return {content:"",actualModel:row.model_id,images:[transientImageUrl(image.a,image.mime)],usage:null,incomplete:false};
+ }
+ const reader=download.ok&&download.body?.getReader();
+ if(!reader)throw customModelError("视频下载失败",502,"MEDIA_DOWNLOAD");
+ const chunks=[];let total=0;
+ try{for(;;){
+  const {value,done}=await reader.read();if(done)break;
+  if((total+=value.length)>24000000)throw customModelError("视频超过 24 MB",413,"MEDIA_DOWNLOAD");
+  chunks.push(value);
+ }}finally{void reader.cancel().catch(()=>{})}
+ const blob=new Blob(chunks,{type:"video/mp4"}),signature=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+ if(total<32||String.fromCharCode(...signature.slice(4,8))!=="ftyp")throw customModelError("服务商未返回有效 MP4",502,"MEDIA_PROTOCOL");
+ const resultId=crypto.randomUUID();
+ await env.MEDIA.put(user.id+"/"+resultId,blob.stream(),{httpMetadata:{contentType:"video/mp4"}});
+ return {content:"[[aigzt:video:"+resultId+"]]",actualModel:row.model_id,images:[],usage:null,incomplete:false};
+}
+
 function customModelEndpoint(value,protocol){
  if(protocol==="hf-space"){
   if(String(value||"").trim().replace(/\/$/,"")!==HF_PERSONAL_IMAGE_BASE)throw customModelError("仅支持 AIGZT 登记的 Hugging Face 作图 Space");
@@ -2014,7 +2182,7 @@ function fixedConnectionModel(row,model){
  const kind=fixedProviderDraftKind(row.base_url||"");
  return kind==="cloudflare"?model.startsWith("@cf/")&&!/-batch$/i.test(model):kind==="you";
 }
-const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(cfPersonalImage(r)?{outputImages:true}:hfPersonalImage(r)?{outputImages:true,personalHfImage:true,free:true}:{})});
+const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(personalGradioKind(r)?{mediaKind:personalGradioKind(r),outputImages:personalGradioKind(r)!=="video"}:cfPersonalImage(r)?{outputImages:true}:hfPersonalImage(r)?{outputImages:true,personalHfImage:true,free:true}:{})});
 // Older deployed Workers reject redirect:"error" before attempting the request.
 const personalProviderCooldown=new Map();
 async function personalModelFetch(url,init){
@@ -2255,6 +2423,11 @@ async function customModelAction(req,env,user){
   if(!status.meta?.changes)throw customModelError("模型已在其他页面更新，请刷新后重试",409);
   return {ok:true};
  }
+ if(personalGradioKind({protocol:b.protocol})){
+  if(old&&!personalGradioKind(old))throw customModelError("请单独添加媒体模型，不替换原有绑定");
+  return bindPersonalGradio(env,user,b,old,provider);
+ }
+ if(old&&personalGradioKind(old))throw customModelError("不能把媒体绑定换成聊天绑定");
  const protocol=b.protocol,base=customModelEndpoint(b.baseUrl,protocol),key=customCredentialInput(base,b.apiKey);
  if(protocol==="hf-space"){
   if(key||!old)validatePersonalHfImageToken(key);
@@ -4743,11 +4916,14 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   throw customModelError("个人视频分析只使用已核实的免费视觉模型，未调用其他模型",400,"MODEL_PAID_PLAN");
  if(customRoute&&!customConnection)throw customModelError("自定义模型已修改或删除，请重新选择",409);
  const customCloudImage=cfPersonalImage(customConnection),customHfImage=hfPersonalImage(customConnection);
+ const personalMedia=personalGradioKind(customConnection);
+ if(body.personalMedia!==undefined&&!personalMedia||personalMedia&&(resourceMode!=="personal"||body.personalMedia!==personalMedia||body.freeFallback===true||body.apiKey||body.continueFrom||body.repositoryId||body.agent||body.deepWork||video||!typed||attachments.length!==imageIds.size||personalMedia==="edit"&&!attachments.length||personalMedia==="image"&&attachments.length||!HF_PERSONAL_RATIOS.has(body.hfImageRatio||"3:4")))
+  throw customModelError("请在个人模式用已绑定的模型发送对应的文字或参考图",400,"MEDIA_MODE");
  const cloudReplyDraw=body.cloudReplyDraw===true;
  if(cloudReplyDraw&&(!customCloudImage||resourceMode!=="personal"||body.cloudImageFreeOnly!==true||body.allowPaid===true||body.freeFallback===true||body.agent||body.deepWork||body.videoEvidence||!body.chatId))throw customModelError("只使用已绑定且核实免费的个人作图额度",403,"MODEL_RESOURCE_ISOLATION");
  if(body.hfReplyDraw===true&&!customHfImage)throw customModelError("个人回复作图需要使用已绑定的 Hugging Face 授权",403,"HF_IMAGE_MODE");
  if(customHfImage&&(body.hfReplyDraw!==true||resourceMode!=="personal"||!body.outputImages||!body.imageOnly||body.continueFrom||attachments.length||body.repositoryId||body.agent||body.deepWork||body.freeFallback===true||body.allowPaid===true||!body.chatId||!typed||body.hfImageRatio!==undefined&&!HF_PERSONAL_RATIOS.has(body.hfImageRatio)))throw customModelError("此模型只接收个人模式的文字作图提示，不使用公共线路",403,"HF_IMAGE_MODE");
- if(customRoute&&(body.outputImages||body.imageOnly)&&!customCloudImage&&!customHfImage)throw customModelError("这个模型不支持生图",400);
+ if(customRoute&&(body.outputImages||body.imageOnly)&&!customCloudImage&&!customHfImage&&!personalMedia)throw customModelError("这个模型不支持生图",400);
  if(customCloudImage&&(!body.imageOnly||!body.outputImages||body.cloudImageFreeOnly!==true&&(body.allowPaid!==true||model!==CF_PERSONAL_FLUX&&body.cloudImageConsent!==cloudflareImageConsent(model,body.cloudImageSize))||body.continueFrom||attachments.length||body.repositoryId||!typed))throw customModelError("Cloudflare 文生图需要个人额度授权和纯文字提示，不接收附件或续写",400);
  let freeCloudImageKey=null;
  if(customCloudImage&&body.cloudImageSize==="max"&&["@cf/black-forest-labs/flux-2-dev","@cf/leonardo/lucid-origin"].includes(model))throw customModelError("该最高分辨率的单张预计消耗超过 Cloudflare 免费日额度，请选择标准分辨率",400,"CLOUDFLARE_FREE_IMAGE_SIZE");
@@ -4757,7 +4933,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   freeCloudImageKey=key;
  }
  const personalCustomVision=resourceMode==="personal"&&personalCustomVisionModel(customConnection)&&nativeFiles.every(f=>f.type.startsWith("image/"));
- if(customRoute&&nativeFiles.length&&!personalCustomVision)throw customModelError("自定义模型暂不接收图片或 PDF，请选择已有识图或文件分析模型",400,"ATTACHMENT_UNSUPPORTED");
+ if(customRoute&&nativeFiles.length&&!personalCustomVision&&!personalMedia)throw customModelError("自定义模型暂不接收图片或 PDF，请选择已有识图或文件分析模型",400,"ATTACHMENT_UNSUPPORTED");
  const deepCtx=await deepContext(env,user,body,provider,model),handoff=!!(deepCtx?.manualHandoff||deepCtx?.connectedHandoff);
  const workTrace=new Map(),emitWorkActivity=deepCtx?event=>{
   if(event.stage==="work-step"){workTrace.set(event.id,event);if(workTrace.size>120)workTrace.delete(workTrace.keys().next().value)}
@@ -4767,7 +4943,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(deepApproval&&(!deepCtx||!body.chatId||attachments.length||body.continueFrom))throw workError("请在原聊天选择原授权资源后确认执行",403);
  if(deepCtx&&nativeFiles.some(f=>f.type==="application/pdf"))throw Object.assign(Error("DeepSeek 工作任务不支持原生 PDF，请选择其他支持 PDF 的模型"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
  let nativePlan,autoAttachmentUnavailable=null;
- try{nativePlan=await planNativeChatAttachments(env,provider,model,nativeFiles,ctx,personalCustomVision)}
+ try{nativePlan=personalMedia?null:await planNativeChatAttachments(env,provider,model,nativeFiles,ctx,personalCustomVision)}
  catch(e){if(resourceMode!=="auto"||e?.code!=="FREE_FALLBACK_FAILED")throw e;autoAttachmentUnavailable=e}
  // Preserve native image order without repeating the recognition instruction.
  onActivity?.({stage:"save-input"});
@@ -4917,7 +5093,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const customInstruction=scopedDirective&&!handoff?"用户保存的自定义回复要求：\n"+scopedDirective:"";
  const selectedMessages=customInstruction?[{role:"system",body:customInstruction},...messages]:messages;
  let result,freeFallback=false,primaryFailure=null,primarySucceeded=false;
- const requestStarted=Date.now(),generationBudget=customHfImage?100000:customCloudImage&&model!==CF_PERSONAL_FLUX?78000:provider==="free"&&nativePlan?(replyLevel==="long"?100000:72000):longPersonal&&(inputBytes>LONG_PROMPT_INLINE_BYTES||largePrompt||messages.some(m=>m.fullContext&&utf(m.body).byteLength>LONG_PROMPT_INLINE_BYTES))?165000:replyLevel==="long"?(provider==="free"?90000:165000):50000,remaining=()=>generationBudget-(Date.now()-requestStarted);
+ const requestStarted=Date.now(),generationBudget=personalMedia||customHfImage?100000:customCloudImage&&model!==CF_PERSONAL_FLUX?78000:provider==="free"&&nativePlan?(replyLevel==="long"?100000:72000):longPersonal&&(inputBytes>LONG_PROMPT_INLINE_BYTES||largePrompt||messages.some(m=>m.fullContext&&utf(m.body).byteLength>LONG_PROMPT_INLINE_BYTES))?165000:replyLevel==="long"?(provider==="free"?90000:165000):50000,remaining=()=>generationBudget-(Date.now()-requestStarted);
  let emitted=false;
  const quotaWrites=[],attemptUsage=[],untrackedUsage=[];let untrackedRequests=0;
  const features=[];
@@ -5012,9 +5188,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
     freeFallback=true;
    }
   }else if(customConnection){
-   const key=freeCloudImageKey||requireIndependentModelKey(env,await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext)),started=Date.now();
+   const sealed=await revealKey(env,user.id,provider,customConnection.iv,customConnection.ciphertext);
+   const key=personalMedia?null:freeCloudImageKey||requireIndependentModelKey(env,sealed),started=Date.now();
    if(customHfImage&&[env.HF_TOKEN,env.HUGGINGFACE_TOKEN,env.HF_IMAGE_EDIT_TOKEN].some(t=>typeof t==="string"&&t.trim()===key))throw customModelError("不能使用平台公共密钥",403,"MODEL_RESOURCE_ISOLATION");
-   try{result=customHfImage?await callPersonalHfImage(customConnection,key,personalReplyImagePrompt(typed,body.hfImageStyle),Math.max(1,remaining()),body.hfImageRatio):customCloudImage?await callCloudflarePersonalImage(customConnection,key,cloudReplyDraw?personalReplyImagePrompt(typed,body.hfImageStyle):typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativeParts,recognitionImages,forward)}
+   try{result=personalMedia?await callPersonalGradio(env,user,customConnection,sealed,personalReplyImagePrompt(typed,body.hfImageStyle),attachments,Math.max(1,remaining()),body.hfImageRatio||"3:4"):customHfImage?await callPersonalHfImage(customConnection,key,personalReplyImagePrompt(typed,body.hfImageStyle),Math.max(1,remaining()),body.hfImageRatio):customCloudImage?await callCloudflarePersonalImage(customConnection,key,cloudReplyDraw?personalReplyImagePrompt(typed,body.hfImageStyle):typed,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativeParts,recognitionImages,forward)}
    catch(e){if(!["MODEL_COOLDOWN","UPSTREAM_COOLDOWN"].includes(e.code))await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage||e.observedUsage?.usage});throw e}
    await recordAttempt(provider,model,started,result);
    primarySucceeded=true;
@@ -5107,10 +5284,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   if(messageId)await dbRun(env.DB,"DELETE FROM imai_deep_checkpoints WHERE user_id=? AND chat_id=? AND message_id=?",user.id,chatId,messageId).catch(()=>{});
  }
  if(!atomicallyPublish){
-  if(customHfImage||cloudReplyDraw)await dbRun(env.DB,"UPDATE chats SET updated_at=? WHERE id=? AND user_id=?",Date.now(),chatId,user.id);
+  if(customHfImage||cloudReplyDraw||personalMedia)await dbRun(env.DB,"UPDATE chats SET updated_at=? WHERE id=? AND user_id=?",Date.now(),chatId,user.id);
   else await dbRun(env.DB,"UPDATE chats SET provider=?,model=?,updated_at=? WHERE id=? AND user_id=?",provider,model,Date.now(),chatId,user.id);
  }
- if(!customHfImage&&!handoff&&!result.incomplete&&!cloudReplyDraw&&(provider==="free"||primarySucceeded))await rememberSuccessfulModel(env,user.id,provider,provider==="free"&&nativePlan?"free:auto":model).catch(()=>{});
+ if(!customHfImage&&!handoff&&!personalMedia&&!result.incomplete&&!cloudReplyDraw&&(provider==="free"||primarySucceeded))await rememberSuccessfulModel(env,user.id,provider,provider==="free"&&nativePlan?"free:auto":model).catch(()=>{});
  return chatResult();
 }
 
