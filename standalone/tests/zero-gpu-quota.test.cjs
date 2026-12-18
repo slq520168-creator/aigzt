@@ -100,3 +100,55 @@ test('a failed personal generation refreshes its own quota and leaves the websit
  assert.match(client,/if\(Object\.hasOwn\(data,"site"\)\)state\.site=data\.site/);
  assert.match(client,/account\.stale\?"上次记录 · ":"查询时间 · "/);
 });
+
+test('reproduces the 89-second discrepancy and refreshes the used account immediately',async()=>{
+ const reads=[];
+ const remaining={Alice:222,Bob:265};
+ const load=harness([row('p1','Alice:a'),row('p2','Bob:b')],async(_url,options)=>{
+  assert.equal(options.cache,'no-store');
+  const id=options.headers.get('Authorization').match(/(Alice|Bob)/)[0];
+  reads.push(id);
+  return Response.json({base:300,current:remaining[id]});
+ });
+ const first=await load('');
+ assert.equal(first.accounts[0].quota.remaining,222);
+ remaining.Alice=133;
+ assert.equal((await load('')).accounts[0].quota.remaining,222);
+ const fresh=await load('p1');
+ assert.equal(fresh.accounts[0].quota.remaining,133);
+ assert.equal(fresh.accounts[0].quota.used,167);
+ assert.equal(fresh.accounts[1].quota.remaining,265);
+ assert.deepEqual(reads,['Alice','Bob','Alice']);
+ remaining.Bob=176;
+ const reopened=await load('personal');
+ assert.equal(reopened.accounts[1].quota.remaining,176);
+ assert.deepEqual(reads,['Alice','Bob','Alice','Alice','Bob']);
+});
+
+test('refresh does not reuse an older in-flight response from before the deduction',async()=>{
+ let started,release,n=0;
+ const waiting=new Promise(resolve=>{started=resolve});
+ const old=new Promise(resolve=>{release=resolve});
+ const load=harness([row('p1','Alice:a')],async()=>{
+  if(++n===1){started();await old;return Response.json({base:300,current:222})}
+  return Response.json({base:300,current:133});
+ });
+ const previous=load('');
+ await waiting;
+ const a=load('p1'),b=load('p1');
+ release();
+ assert.equal((await previous).accounts[0].quota.remaining,222);
+ assert.equal((await a).accounts[0].quota.remaining,133);
+ assert.equal((await b).accounts[0].quota.remaining,133);
+ assert.equal(n,2);
+});
+
+test('both legacy and newer Hugging Face media bindings show the same account quota',()=>{
+ const helper=client.match(/function usesPersonalZeroGpu\(row\)\{[^\n]*\}/)?.[0];
+ assert.ok(helper);
+ const canDraw=new Function(helper+';return usesPersonalZeroGpu;')();
+ assert.equal(canDraw({personalHfImage:true}),true);
+ for(const kind of ['image','edit','video'])assert.equal(canDraw({mediaKind:kind,protocol:'hf-gradio-'+kind}),true);
+ assert.equal(canDraw({mediaKind:'image',protocol:'openai'}),false);
+ assert.match(client,/settingsUsage.*addEventListener\("toggle".*loadZeroGpuQuota\("personal"\)/);
+});

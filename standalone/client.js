@@ -729,7 +729,7 @@ function renderProviderDirectory(){
   if(!hasSaved&&url){const get=taskPlatformLink(url,"获取");get.prepend(iconSlot("compass"));renderIcons(get);actions.append(get)}
   if(hasSaved){const manage=button("管理",()=>expand(true));manage.dataset.action="manage"}
   row.append(header,actions);
-  if(S.savedProviders[id]?.personalHfImage){const gpu=node("div","zero-gpu-quota","读取 ZeroGPU 额度…");gpu.dataset.zeroGpuProvider=id;row.append(gpu)}
+  if(usesPersonalZeroGpu(S.savedProviders[id])){const gpu=node("div","zero-gpu-quota","读取 ZeroGPU 额度…");gpu.dataset.zeroGpuProvider=id;row.append(gpu)}
   if(!groupNodes.has(vendor.key)){const group={vendor,rows:[]};groupNodes.set(vendor.key,group);allSections.push(group)}
   groupNodes.get(vendor.key).rows.push(row);
  }
@@ -771,7 +771,7 @@ function renderProviderDirectory(){
   }
   directory.append(group);
  }
- if(accounts.some(a=>a.personalHfImage))void loadZeroGpuQuota();
+ if(accounts.some(usesPersonalZeroGpu))void loadZeroGpuQuota();
 }
 function connected(p){if(p==="site-ovh")return Boolean(S.siteOvhModels?.length);if(p==="site-aion")return Boolean(S.siteAionModels?.length);return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
 function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"验证并保存";b.classList.toggle("connected-button",ok)}
@@ -1576,6 +1576,7 @@ function renderUsageOverview(d){
 }
 /* BEGIN PERSONAL ZERO GPU QUOTA */
 let zeroGpuView={owner:null,accounts:null,site:null,at:0,flight:null,error:false};
+function usesPersonalZeroGpu(row){return Boolean(row?.personalHfImage||row?.mediaKind&&row.protocol?.startsWith("hf-gradio-"))}
 function gpuQuotaSeconds(n){
  if(n===null||!Number.isFinite(n))return "未提供";
  if(n>0&&n<0.01)return "不到 0.01 秒";
@@ -1616,10 +1617,11 @@ function showZeroGpuQuota(root,account){
 function renderZeroGpuQuota(state){
  if(state.owner!==S.user?.id)return;
  for(const target of els("[data-zero-gpu-provider]")){
-  if(!S.savedProviders[target.dataset.zeroGpuProvider]?.personalHfImage){target.replaceChildren();continue}
+  if(!usesPersonalZeroGpu(S.savedProviders[target.dataset.zeroGpuProvider])){target.replaceChildren();continue}
   const a=state.accounts?.find(a=>a.providers.includes(target.dataset.zeroGpuProvider));
   if(!a){target.textContent=state.error?"ZeroGPU 额度暂不可查":"读取 ZeroGPU 额度…";continue}
-  if(a.providers[0]!==target.dataset.zeroGpuProvider){target.textContent=(a.name?"@"+a.name+" · ":"")+"同一账号共享额度";continue}
+  const first=a.providers.find(p=>els("[data-zero-gpu-provider]").some(el=>el.dataset.zeroGpuProvider===p));
+  if(first&&first!==target.dataset.zeroGpuProvider){target.textContent=(a.name?"@"+a.name+" · ":"")+"同一账号共享额度";continue}
   target.dataset.mode="personal";target.classList.add("usage-mode");showZeroGpuQuota(target,a);
  }
  const box=$("settingsZeroGpu");
@@ -7981,7 +7983,7 @@ function wire(){
  for(const radio of els('input[name="chatTextSize"]'))radio.addEventListener("change",()=>{if(!radio.checked||!Object.hasOwn(CHAT_TEXT_SIZES,radio.value))return;try{localStorage.setItem(accountChatTextSizeKey(),radio.value);localStorage.setItem(CHAT_TEXT_SIZE_KEY,radio.value);applyChatTextSize(radio.value);previewChatTextSize(radio.value);$("chatTextSizeStatus").textContent=""}catch{$("chatTextSizeStatus").textContent="保存失败，请重试"}});
  for(const b of els("[data-usage-range]"))b.addEventListener("click",()=>{usageRange=b.dataset.usageRange;for(const x of els("[data-usage-range]"))x.setAttribute("aria-pressed",String(x===b));void loadUsageOverview()});
  initYouCreditForm();
- $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open){void loadUsageOverview();void loadZeroGpuQuota()}});
+ $("settingsUsage").addEventListener("toggle",()=>{if($("settingsUsage").open){void loadUsageOverview();void loadZeroGpuQuota("personal")}});
  $("settingsUsageRefresh").addEventListener("click",()=>{void loadUsageOverview(true);void loadZeroGpuQuota("all")});
  const usageCounting=$("usageCounting"),usageExplain=$("settingsUsageExplain");
  usageExplain.addEventListener("click",()=>usageCounting.scrollIntoView({block:"start"}));
