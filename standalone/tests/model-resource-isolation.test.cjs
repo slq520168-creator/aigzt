@@ -62,3 +62,18 @@ test("legacy work review is rejected before allocation and private work history 
  const path="/api/work/task",r=await fn(new Request("https://test.invalid"+path+"?id=11111111-1111-4111-8111-111111111111"),environment,{id:"u"},path);
  assert.equal(r.task.id,"kept");
 });
+
+test("site Gemini is Free-only, even for clients still sending the old auto opt-in",()=>{
+ const {checkChatResourceMode:admit}=boundary();
+ assert.throws(()=>admit({chatMode:"auto",model:"gemini-3.5-flash-lite",geminiFreeConsent:"18plus-media-v2"},"site-gemini"),{code:"MODEL_RESOURCE_ISOLATION"});
+ assert.equal(admit({chatMode:"free",model:"gemini-3.5-flash-lite",geminiFreeConsent:"18plus-media-v2"},"site-gemini"),"free");
+ assert.equal(admit({chatMode:"personal",model:"gemini-3.5-flash-lite"},"gemini"),"personal");
+ assert.equal(admit({chatMode:"auto",model:"free:auto",geminiFreeConsent:"18plus-media-v2"},"free"),"auto");
+ const readers=src.split("\n").filter(line=>line.includes("siteGeminiKey("));
+ assert.equal(readers.length,3);
+ assert.match(readers[1],/const key=await siteGeminiKey/);
+ assert.match(readers[2],/const google=siteGeminiFreeRegion/);
+ assert.match(src,/if\(body\.outputImages\|\|body\.imageOnly\|\|body\.chatMode!=="free"/);
+ assert.match(src,/siteGeminiAuto:false/);
+ assert.doesNotMatch(src,/\bautoGemini\b/);
+});
