@@ -7309,7 +7309,7 @@ function arrangeModelHall(scope,models,favoriteRank){
  for(const [source,label] of [["recent","历史 "+recent],["connected","已连接 "+linked]]){
   const chip=$("sourceChips").querySelector('[data-source="'+source+'"]');if(chip.textContent!==label)chip.textContent=label;
  }
- return {total:keys.size,favorites:favorites.size};
+ return {favorites:favorites.size};
 }
 function renderModels(){
  if((composerCatalogMode||selectedChatMode)!=="personal"&&providerAuthorizationOpen())closeProviderAuthorization();
@@ -7339,9 +7339,6 @@ function renderModels(){
  const owner=String(S.user?.id||""),pins=readQuickModelPins(scope,owner);
  visible=rankPinnedModels(visible,pins,m=>modelRoute(m)+"\0"+m.id);
  const count=visible.length,shown=visible.slice(0,(S.modelPage+1)*60);
- const countEl=$("modelCount"),countLabel="总数 "+layout.total;
- if(countEl.textContent!==countLabel)countEl.textContent=countLabel;
- countEl.title=chatModeLabel()+" · "+("模式目录总数，当前筛选 "+count+" 个");
  const retry=$("modelCatalogRetry");retry.hidden=!catalogError||$("modelList").hidden;retry.title=catalogError;retry.textContent=S.loadedCatalog?"更新目录":"重试目录";
  $("moreModels").dataset.available=count>shown.length?"1":"0";syncModelHallView();
  const list=$("modelList"),viewKey=[scope,S.source,S.filter,S.query].join("|");

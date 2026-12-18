@@ -11,15 +11,15 @@ function load(){
  const code=c.slice(c.indexOf("const MODEL_PROVIDER_DASHBOARDS="),c.indexOf("function renderModels(){"));
  return {page,toolbar,chips,count,select,filter,...new Function(...Object.keys(deps),code+";return {arrangeModelHall,modelProviderDashboard}")( ...Object.values(deps))};
 }
-test("personal and free reuse existing controls and count unique, mode-scoped catalog entries",()=>{
+test("personal and free reuse existing controls and keep mode-scoped filter counts",()=>{
  const x=load(),models=[{provider:"deepseek",id:"recent"},{provider:"deepseek",id:"recent"},{provider:"openrouter",id:"xxx"}],fav=new Map([["recent",0],["other-scope",1]]);
- assert.deepEqual(x.arrangeModelHall("personal",models,fav),{total:2,favorites:1});
+ assert.deepEqual(x.arrangeModelHall("personal",models,fav),{favorites:1});
  assert.equal(x.toolbar.children.at(-1),x.count);assert.equal(x.chips.children.at(-1),x.select);
  assert.equal(x.chips.querySelector("recent").textContent,"历史 1");assert.equal(x.chips.querySelector("connected").textContent,"已连接 1");
  x.arrangeModelHall("free",[],fav);assert.equal(x.toolbar.children.at(-1),x.count);assert.equal(x.chips.querySelector("recent").textContent,"历史 0");
  x.arrangeModelHall("auto",[],fav);assert.equal(x.toolbar.children[2],x.count);assert.equal(x.chips.children.at(-1),x.select);
  assert.equal(x.chips.querySelector("recent").textContent,"历史 0");
- for(const id of ["modelSearch","modelFilter","modelSourceSelect","sourceChips","modelCount"])assert.equal(HTML.split('id="'+id+'"').length,2);
+ for(const id of ["modelSearch","modelFilter","modelSourceSelect","sourceChips"])assert.equal(HTML.split('id="'+id+'"').length,2);
 });
 test("links use the known API route and never derive a billing URL from custom model text",()=>{
  const x=load(),out=x.modelProviderDashboard("openrouter").children;
@@ -61,6 +61,10 @@ test("only personal mode shows the management controls without reserving an empt
  const hall=HTML.slice(HTML.indexOf('id="modelDialog"'),HTML.indexOf('id="modelScroll"'));
  assert.match(hall,/class="page-heading"[\s\S]+id="chatModeMenu"[\s\S]+id="modelHallActions"[\s\S]+id="modelSearchToggle"/);
  assert.match(hall,/class="model-hall-filter-row"[\s\S]+id="sourceChips"[\s\S]+id="modelHallSelects"[\s\S]+id="modelSearchPanel"/);
- assert.match(css,/#modelDialog \.model-hall-filter-row\{display:flex[^}]*\}/);
- assert.match(css,/#modelDialog \.source-chips\{display:flex;flex-wrap:nowrap/);
+ assert.doesNotMatch(hall,/id="modelCount"|总数/);
+ assert.match(css,/#modelDialog \.model-hall-filter-row\{[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+ assert.match(css,/#modelDialog \.source-chips\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(css,/#modelDialog \.model-catalog-head>\.hall-icon-action\{[^}]*border:0;[^}]*background:transparent/);
+ assert.match(hall,/id="addModelTop" class="hall-icon-action"[^>]*><span[^>]*data-icon="plus"/);
+ assert.match(hall,/id="bindProviderQuick" class="hall-icon-action"[^>]*><span[^>]*data-icon="settings"/);
 });
