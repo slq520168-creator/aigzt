@@ -4544,10 +4544,9 @@ function positionQuickModels(){
  const bottom=Math.min(lastY,triggerY>firstY?triggerY:lastY);
  const panelHeight=Math.max(1,Math.min(Math.round(height*2/3),bottom-firstY));
  const wide=window.matchMedia?.("(min-width:768px) and (min-height:560px), (min-width:901px) and (pointer:fine), (orientation:landscape) and (min-width:568px)").matches===true;
- const prompt=wide?$("prompt")?.getBoundingClientRect():null,anchor=wide?$("composerModelLine")?.getBoundingClientRect():null;
+ const prompt=wide?$("prompt")?.getBoundingClientRect():null;
  const panelWidth=prompt?.width||Math.min(36*parseFloat(getComputedStyle(document.documentElement).fontSize),width-2*margin);
- if(prompt&&anchor)menu.style.setProperty("--quick-model-anchor-x",(prompt.left-anchor.left)+"px");
- menu.style.setProperty("--quick-model-x",Math.round(left+(width-panelWidth)/2)+"px");
+ menu.style.setProperty("--quick-model-x",(prompt?prompt.left:Math.round(left+(width-panelWidth)/2))+"px");
  menu.style.setProperty("--quick-model-y",Math.max(firstY,bottom-panelHeight)+"px");
  menu.style.setProperty("--quick-model-height",panelHeight+"px");
  menu.style.setProperty("--quick-model-width",Math.max(1,prompt?panelWidth:Math.round(panelWidth))+"px");

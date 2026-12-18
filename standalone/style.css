@@ -386,7 +386,6 @@ a{color:inherit}
 .composer-inner{display:flex;flex-direction:column;gap:3px;width:100%;min-width:0;max-width:100%}
 @media (min-width:768px) and (min-height:560px), (min-width:901px) and (pointer:fine), (orientation:landscape) and (min-width:568px){
  .composer-inner>.composer-actions{order:-1}
- .composer-model-line>.composer-quick-models{position:absolute;inset:auto auto calc(100% + 6px) var(--quick-model-anchor-x,0px)}
 }
 .composer textarea{--prompt-line-height:24px;--prompt-padding-block:7px;display:block;background:transparent;outline:0;border:0;resize:none;min-width:0;width:100%;max-width:100%;height:40px;min-height:40px;max-height:min(calc(6 * var(--prompt-line-height) + 2 * var(--prompt-padding-block)),max(40px,calc(var(--aigzt-visible-height,100dvh) - 120px)));padding:var(--prompt-padding-block) 4px;line-height:var(--prompt-line-height);font-size:1rem;overflow-y:auto;overscroll-behavior-y:contain;overflow-x:hidden;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word}
 .composer textarea::placeholder{color:var(--appearance-muted,#9ba5a9)}
