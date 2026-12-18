@@ -9,7 +9,7 @@ const js=readFileSync(join(__dirname,'../client.js'),'utf8');
 test('all modes share one model hall and searches start collapsed',()=>{
  const hall=html.match(/<dialog id="modelDialog"[\s\S]*?<\/dialog>/)[0];
  let prev=-1;
- for(const id of ['modelSearchToggle','chatModeMenu','sourceChips','modelHallSelects','modelSearchPanel','modelScroll','modelList']){
+ for(const id of ['chatModeMenu','modelSearchToggle','sourceChips','modelHallSelects','modelSearchPanel','modelScroll','modelList']){
   assert.equal(hall.split('id="'+id+'"').length,2);
   const at=hall.indexOf('id="'+id+'"');
   assert.ok(at>prev,id);prev=at;

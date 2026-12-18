@@ -58,5 +58,9 @@ test("only personal mode shows the management controls without reserving an empt
  }
  assert.match(HTML,/id="modelHallActions" hidden/);
  const css=fs.readFileSync("standalone/style.css","utf8");
- assert.match(css,/#modelDialog \.model-tools\{[^}]*grid-template-columns:minmax\(0,1fr\) auto/);
+ const hall=HTML.slice(HTML.indexOf('id="modelDialog"'),HTML.indexOf('id="modelScroll"'));
+ assert.match(hall,/class="page-heading"[\s\S]+id="chatModeMenu"[\s\S]+id="modelHallActions"[\s\S]+id="modelSearchToggle"/);
+ assert.match(hall,/class="model-hall-filter-row"[\s\S]+id="sourceChips"[\s\S]+id="modelHallSelects"[\s\S]+id="modelSearchPanel"/);
+ assert.match(css,/#modelDialog \.model-hall-filter-row\{display:flex[^}]*\}/);
+ assert.match(css,/#modelDialog \.source-chips\{display:flex;flex-wrap:nowrap/);
 });

@@ -359,16 +359,16 @@
   </div>
  </dialog>
  <dialog id="modelDialog" class="modal wide-modal workspace-view" aria-label="模型大厅">
-  <div class="page-heading"><button class="close-modal page-back" data-close="modelDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>模型大厅</h2><button type="button" class="icon-btn catalog-search-toggle" id="modelSearchToggle" aria-label="搜索模型" aria-expanded="false" aria-controls="modelSearchPanel"><span class="ui-icon" data-icon="search" aria-hidden="true"></span></button></div>
+  <div class="page-heading"><button class="close-modal page-back" data-close="modelDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>模型大厅</h2><div id="chatModeMenu" class="model-mode-tabs" role="group" aria-label="切换聊天模式"><button type="button" id="chatAutoChoice" class="model-mode-button" aria-pressed="true">自动模式<span id="chatAutoMark" hidden></span></button><button type="button" id="chatBoundChoice" class="model-mode-button" aria-pressed="false">自由模式<span id="chatBoundMark" hidden></span></button><button type="button" id="chatPersonalChoice" class="model-mode-button" aria-pressed="false">个人模式<span id="chatPersonalMark" hidden></span></button><span id="chatModeCurrent" hidden></span></div><div class="model-catalog-head" id="modelHallActions" hidden>
+    <button type="button" id="addModelTop" class="outline" aria-expanded="false" aria-controls="customModelEditor"><span class="ui-icon" data-icon="plus" aria-hidden="true"></span><span id="addModelTopLabel">添加模型</span></button>
+    <button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization"><span class="ui-icon" data-icon="settings" aria-hidden="true"></span><span id="bindProviderQuickLabel">管理</span></button>
+   </div><button type="button" class="icon-btn catalog-search-toggle" id="modelSearchToggle" aria-label="搜索模型" aria-expanded="false" aria-controls="modelSearchPanel"><span class="ui-icon" data-icon="search" aria-hidden="true"></span></button></div>
   <div class="model-hall-controls">
-   <div id="chatModeMenu" class="model-mode-tabs" role="group" aria-label="切换聊天模式"><button type="button" id="chatAutoChoice" class="model-mode-button" aria-pressed="true">自动模式<span id="chatAutoMark" hidden></span></button><button type="button" id="chatBoundChoice" class="model-mode-button" aria-pressed="false">自由模式<span id="chatBoundMark" hidden></span></button><button type="button" id="chatPersonalChoice" class="model-mode-button" aria-pressed="false">个人模式<span id="chatPersonalMark" hidden></span></button><span id="chatModeCurrent" hidden></span></div>
+   <div class="model-hall-filter-row">
    <div id="modelHallFilters">
     <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏</button><button class="chip" data-source="recent" aria-label="使用历史：曾成功使用的模型">历史</button><button class="chip" data-source="connected">已连接</button><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
    </div>
    <div class="model-tools"><div id="modelHallSelects"><select id="modelFilter" aria-label="模型能力"><option value="all">模型分类</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option></select></div>
-    <div class="model-catalog-head" id="modelHallActions" hidden>
-    <button type="button" id="addModelTop" class="outline" aria-expanded="false" aria-controls="customModelEditor">添加模型</button>
-    <button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization">管理</button>
    </div>
    </div>
    <div id="modelSearchPanel" class="catalog-search-panel" hidden><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"></div>

@@ -7277,9 +7277,9 @@ function syncModelHallView(){
  $("moreModels").hidden=auth||editing||$("moreModels").dataset.available!=="1";
  $("modelHallActions").hidden=!personal;
  $("bindProviderQuick").hidden=!personal;
- $("bindProviderQuick").textContent=auth?"返回模型":"管理";
+ $("bindProviderQuickLabel").textContent=auth?"返回模型":"管理";
  $("addModelTop").hidden=!personal;
- $("addModelTop").textContent=editing?"返回模型":"添加模型";
+ $("addModelTopLabel").textContent=editing?"返回模型":"添加模型";
  $("addModelTop").setAttribute("aria-expanded",String(editing));
 }
 function renderHallProviders(models){
