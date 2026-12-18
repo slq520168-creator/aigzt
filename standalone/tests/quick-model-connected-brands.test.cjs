@@ -9,10 +9,10 @@ function fixture(scope, models){
  const ctx={S,selectedChatMode:scope,$:()=>menu,ensureModelHistory(){},allModels:()=>models,dedicatedFreeAvailableModels:()=>models.filter(m=>m.connected&&!m.blocked),modelCatalogScope:()=>scope,modelRoute:m=>m.provider,modelsWithUsageHistory:(_,c)=>c,readFavorites:()=>[],modelFavoriteKey:m=>m.id,
   unavailableChatModel:(_,id)=>models.find(m=>m.id===id)?.blocked?{code:"GEMINI_BILLING_BLOCK"}:null,modelListStatus:m=>({linked:!!m.connected,usedAt:m.used||0}),
   connected:p=>available.has(p),quickModelRouteSelectable:()=>true,modelAcceptsNativeImage:()=>false,modelHealth:()=>({}),quickModelRank:()=>0,modelCapability:()=>({score:0}),modelIsSelected:()=>false,
-  node:mk,positionQuickModels(){},modelStatusMatches:(status,key)=>key==="connected"?status.linked:key==="recent"?status.usedAt>0:true,modelLogo:()=>mk("logo"),providerLabel:p=>p,quickModelBadge:()=>mk("badge")};
+  node:mk,iconSlot:()=>mk("icon"),renderIcons(){},positionQuickModels(){},modelStatusMatches:(status,key)=>key==="connected"?status.linked:key==="recent"?status.usedAt>0:true,modelLogo:()=>mk("logo"),providerLabel:p=>p,quickModelBadge:()=>mk("badge")};
  vm.runInNewContext(picker+";renderQuickModels()",ctx);
  const [header,list]=menu.children,[filters,categories]=header.children;
- return {tabs:()=>categories.children.map(x=>x.textContent),filters,categories,rows:()=>list.children.map(x=>x.children[1]?.children[0].textContent).filter(Boolean)};
+ return {tabs:()=>categories.children.map(x=>x.textContent),filters,categories,rows:()=>list.children.map(x=>x.children[0]?.children[1].children[0].textContent).filter(Boolean)};
 }
 for(const scope of ["auto","free"]) test(scope+" shows only connected and selectable model families and providers",()=>{
  const f=fixture(scope,[

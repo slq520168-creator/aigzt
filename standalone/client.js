@@ -4585,6 +4585,14 @@ function currentQuickModelGroup(current,m){
  const author=String(current.id).split("/")[0];
  return current.id.includes("/")?String(m.id).startsWith(author+"/"):m.id===current.id;
 }
+// Display preferences only: keep actual routes and selection untouched.
+function quickModelPinsKey(scope,owner){return "aigzt:quick-model-pins:v1:"+JSON.stringify([owner,scope])}
+function readQuickModelPins(scope,owner){
+ try{
+  const keys=JSON.parse(localStorage.getItem(quickModelPinsKey(scope,owner))||"[]");
+  return new Set(Array.isArray(keys)?keys.filter(key=>typeof key==="string"):[]);
+ }catch{return new Set()}
+}
 function renderQuickModels(){
  const menu=$("composerQuickModels");if(!menu||menu.hidden)return;
  const scope=selectedChatMode,owner=String(S.user?.id||"");
@@ -4612,21 +4620,25 @@ function renderQuickModels(){
  ranked.sort((a,b)=>(scope==="personal"?(Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))||b.status.usedAt-a.status.usedAt||Number(b.favorite)-Number(a.favorite)):0)||a.group-b.group||b.score-a.score||(a.key<b.key?-1:a.key>b.key?1:0));
  return ranked;
  }
- let ranked=collectRanked();
+ let ranked=collectRanked(),pins=readQuickModelPins(scope,owner);
  positionQuickModels();
  const header=node("div","quick-model-header"),categories=node("div","quick-model-categories");categories.setAttribute("role","group");categories.setAttribute("aria-label","模型系列与服务商分类");
  const filters=node("div","quick-model-filters");filters.setAttribute("role","group");filters.setAttribute("aria-label","模型筛选");
  const list=node("div","quick-model-list");
- const view=[["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
+ const view=[["pinned","置顶"],["current","当前模型"],["favorites","收藏模型"],["recent","使用历史"],["connected","已连接模型"],["all","全部模型"]],tabs=new Map(),providerTabs=new Map();
  let activeProvider="",activeSource="all",categoryNotice="";
  const current=()=>ranked.find(x=>modelRoute(x.m)===S.provider&&x.m.id===S.model)?.m||{provider:S.provider,id:S.model,name:S.modelTitle};
- function showRows(source){
-  activeSource=source;categories.hidden=source==="current"||providerTabs.size===0;
+ function showRows(source,focusKey){
+  const previousScroll=menu.scrollTop;
+  activeSource=source;categories.hidden=source==="current"||source==="pinned"||providerTabs.size===0;
   for(const [key,tab] of tabs)tab.setAttribute("aria-pressed",String(key===source));
   for(const [key,tab] of providerTabs)tab.setAttribute("aria-pressed",String(key===activeProvider));
   const options=[];
-  const ordered=scope!=="personal"&&source==="current"?[...ranked].sort((a,b)=>Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))):ranked;
-  for(const {m,vision,favorite,status,selectable,category} of ordered){
+  let ordered=scope!=="personal"&&source==="current"?[...ranked].sort((a,b)=>Number(modelIsSelected(b.m))-Number(modelIsSelected(a.m))):ranked;
+  if(source==="all"||source==="connected")ordered=[...ordered.filter(row=>pins.has(row.key)),...ordered.filter(row=>!pins.has(row.key))];
+  for(const {m,vision,favorite,status,selectable,category,key} of ordered){
+   const pinned=pins.has(key);
+   if(source==="pinned"&&!pinned)continue;
    if(activeProvider&&(activeProvider.startsWith("family:")?!quickModelFamily(m,activeProvider.slice(7)):activeProvider!==category.key))continue;
    if(source==="current"&&!currentQuickModelGroup(current(),m)||source==="favorites"&&!favorite||!modelStatusMatches(status,source))continue;
    const button=node("button","quick-model-option");button.type="button";button.disabled=!selectable;
@@ -4643,12 +4655,30 @@ function renderQuickModels(){
    if(vision)badges.append(quickModelBadge("scan","支持识图"));
    if(scope==="personal"&&m.custom&&m.outputImages)badges.append(quickModelBadge("image","文生图"));
    if(badges.children.length)button.append(badges);
-   button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});options.push(button);
+   button.addEventListener("click",()=>{if(S.busy||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;closeQuickModels();composerCatalogMode=scope;setModel(m)});
+   const row=node("div","quick-model-row"),pin=node("button","quick-model-pin");
+   pin.type="button";pin.disabled=!selectable;pin.setAttribute("aria-pressed",String(pinned));
+   pin.title=pinned?"取消置顶":"置顶";pin.setAttribute("aria-label",pin.title+" "+display);
+   const icon=iconSlot("pin");pin.append(icon);renderIcons(pin);
+   pin.addEventListener("click",e=>{
+    e.stopPropagation();
+    if(selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
+    const next=readQuickModelPins(scope,owner);
+    if(next.has(key))next.delete(key);else next.add(key);
+    try{localStorage.setItem(quickModelPinsKey(scope,owner),JSON.stringify([...next]))}
+    catch{window.alert("置顶未保存，请检查浏览器存储权限。");return}
+    pins=next;showRows(source,key);
+   });
+   row.dataset.modelKey=key;row.append(button,pin);options.push(row);
   }
   if(categoryNotice&&scope!=="personal")options.unshift(node("p","quick-model-empty",categoryNotice));
   if(scope==="personal"){list.title=categoryNotice;list.setAttribute("aria-description",categoryNotice)}
-  list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?(scope==="personal"?"暂无可用的已绑定模型":"本模式暂无已连接模型"):source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
-  menu.scrollTop=0;
+  list.replaceChildren(...(options.length?options:[node("p","quick-model-empty",source==="pinned"?"暂无可用的置顶模型":source==="current"?"暂无当前模型":source==="favorites"?"暂无收藏模型":activeProvider?"该分类暂无符合条件的模型":source==="connected"?(scope==="personal"?"暂无可用的已绑定模型":"本模式暂无已连接模型"):source==="recent"?"暂无成功使用记录":"暂无可选模型")]));
+  if(focusKey){
+   const target=options.find(row=>row.dataset.modelKey===focusKey)?.lastElementChild||tabs.get(source);
+   target?.focus({preventScroll:true});
+   menu.scrollTop=previousScroll;
+  }else menu.scrollTop=0;
  }
  function refreshQuickDirectory(route,source,categoryKey,loadPublic=false){
   if(scope!=="auto"||typeof refreshConnectedModelCatalog!=="function")return;
@@ -4691,7 +4721,8 @@ function renderQuickModels(){
  }
  }
  renderProviderTabs();
- header.append(filters,categories);menu.replaceChildren(header,list);selectSource(scope==="personal"?"connected":scope==="free"?"all":S.provider&&S.model?"current":"all");
+ header.append(filters,categories);menu.replaceChildren(header,list);
+ selectSource(ranked.some(row=>pins.has(row.key))?"pinned":scope==="personal"?"connected":scope==="free"?"all":S.provider&&S.model?"current":"all");
  if(scope==="personal"&&!S.connectionsLoaded&&owner)void fetchConnections().then(ok=>{
   if(!ok||!header.isConnected||menu.hidden||selectedChatMode!==scope||String(S.user?.id||"")!==owner)return;
   delete menu.dataset.quickScope;renderQuickModels();
