@@ -13,12 +13,12 @@ function load(){
 }
 test("personal and free reuse existing controls and count unique, mode-scoped catalog entries",()=>{
  const x=load(),models=[{provider:"deepseek",id:"recent"},{provider:"deepseek",id:"recent"},{provider:"openrouter",id:"xxx"}],fav=new Map([["recent",0],["other-scope",1]]);
- assert.deepEqual(x.arrangeModelHall("personal",models,fav),{compact:true,total:2,favorites:1});
- assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.children.at(-1),x.count);
+ assert.deepEqual(x.arrangeModelHall("personal",models,fav),{total:2,favorites:1});
+ assert.equal(x.toolbar.children.at(-1),x.count);assert.equal(x.chips.children.at(-1),x.select);
  assert.equal(x.chips.querySelector("recent").textContent,"历史 1");assert.equal(x.chips.querySelector("connected").textContent,"已连接 1");
- x.arrangeModelHall("free",[],fav);assert.equal(x.toolbar.children[2],x.select);assert.equal(x.chips.querySelector("recent").textContent,"历史 0");
+ x.arrangeModelHall("free",[],fav);assert.equal(x.toolbar.children.at(-1),x.count);assert.equal(x.chips.querySelector("recent").textContent,"历史 0");
  x.arrangeModelHall("auto",[],fav);assert.equal(x.toolbar.children[2],x.count);assert.equal(x.chips.children.at(-1),x.select);
- assert.equal(x.chips.querySelector("recent").textContent,"常用");
+ assert.equal(x.chips.querySelector("recent").textContent,"历史 0");
  for(const id of ["modelSearch","modelFilter","modelSourceSelect","sourceChips","modelCount"])assert.equal(HTML.split('id="'+id+'"').length,2);
 });
 test("links use the known API route and never derive a billing URL from custom model text",()=>{
@@ -44,4 +44,19 @@ test("saved provider rows do not offer binding again or expose key input by defa
  assert.match(directory,/\$\("providerReplaceKey"\)\.hidden=!existingManagement/);
  const editor=c.slice(c.indexOf("function openCustomModelEditor("),c.indexOf("const MODEL_PROVIDER_DASHBOARDS="));
  assert.match(editor,/if\(item&&inProviderPanel\)\{[\s\S]+key\.parentElement\.hidden=true/);
+});
+
+test("only personal mode shows the management controls without reserving an empty column",()=>{
+ const start=c.indexOf("function syncModelHallView(){"), end=c.indexOf("\nfunction renderHallProviders(",start);
+ const elements=new Map();
+ const get=id=>{if(!elements.has(id))elements.set(id,{hidden:true,dataset:{},setAttribute(){},getAttribute(){}});return elements.get(id)};
+ const run=new Function("$","composerCatalogMode","selectedChatMode","providerAuthorizationOpen",c.slice(start,end)+";syncModelHallView();");
+ for(const mode of ["auto","free","personal"]){
+  run(get,null,mode,()=>false);
+  assert.equal(get("modelHallActions").hidden,mode!=="personal");
+  assert.equal(get("modelHallSelects").hidden,false);
+ }
+ assert.match(HTML,/id="modelHallActions" hidden/);
+ const css=fs.readFileSync("standalone/style.css","utf8");
+ assert.match(css,/#modelDialog \.model-tools\{[^}]*grid-template-columns:minmax\(0,1fr\) auto/);
 });

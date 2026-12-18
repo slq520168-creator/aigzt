@@ -366,9 +366,9 @@
     <div class="source-chips" id="sourceChips"><button class="chip active" data-source="all">全部</button><button class="chip" data-source="favorites">收藏</button><button class="chip" data-source="recent" aria-label="使用历史：曾成功使用的模型">历史</button><button class="chip" data-source="connected">已连接</button><div class="model-count" id="modelCount" aria-live="polite">—</div></div>
    </div>
    <div class="model-tools"><div id="modelHallSelects"><select id="modelFilter" aria-label="模型能力"><option value="all">模型分类</option><option value="text">对话</option><option value="reasoning">推理</option><option value="code">编程</option><option value="image">作图</option><option value="audio">语音</option></select><select id="modelSourceSelect" aria-label="服务商筛选"><option value="">服务商</option></select></div>
-    <div class="model-catalog-head">
+    <div class="model-catalog-head" id="modelHallActions" hidden>
     <button type="button" id="addModelTop" class="outline" aria-expanded="false" aria-controls="customModelEditor">添加模型</button>
-    <button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization">服务商</button>
+    <button type="button" id="bindProviderQuick" class="outline" aria-expanded="false" aria-controls="providerAuthorization">管理</button>
    </div>
    </div>
    <div id="modelSearchPanel" class="catalog-search-panel" hidden><input id="modelSearch" type="search" placeholder="搜索" aria-label="搜索模型"></div>

@@ -7275,8 +7275,9 @@ function syncModelHallView(){
  $("modelSearchPanel").hidden=auth||editing||$("modelSearchToggle").getAttribute("aria-expanded")!=="true";
  $("modelList").hidden=auth||editing;
  $("moreModels").hidden=auth||editing||$("moreModels").dataset.available!=="1";
+ $("modelHallActions").hidden=!personal;
  $("bindProviderQuick").hidden=!personal;
- $("bindProviderQuick").textContent=auth?"返回模型":"服务商";
+ $("bindProviderQuick").textContent=auth?"返回模型":"管理";
  $("addModelTop").hidden=!personal;
  $("addModelTop").textContent=editing?"返回模型":"添加模型";
  $("addModelTop").setAttribute("aria-expanded",String(editing));
