@@ -6433,7 +6433,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  const prompt=$("prompt").value.trim();if(!prompt&&S.attachments.length===0)return;
  const mediaAttachments=retryContext?.attachments||S.attachments,mediaImages=mediaAttachments.filter(a=>a.type?.startsWith("image/"));
- if(personalDrawTurn&&(!prompt||continueFrom||voiceTurn!==null||(!personalMedia&&mediaAttachments.length)||(!personalMedia&&!(retryContext?.originalChatId||S.chatId))||personalMedia&&mediaImages.length!==mediaAttachments.length||personalMedia==="image"&&mediaImages.length||personalMedia==="edit"&&!mediaImages.length||personalMediaIntent&&!retryContext&&isDirectVideoRequest(input)&&personalMedia!=="video"||personalMediaIntent&&mediaImages.length&&personalMedia==="video"&&!isDirectVideoRequest(input)&&S.composerMode!=="image")){
+ if(personalDrawTurn&&(!prompt||continueFrom||voiceTurn!==null||(!personalMedia&&mediaAttachments.length)||(personalReplyDraw===true&&!(retryContext?.originalChatId||S.chatId))||personalMedia&&mediaImages.length!==mediaAttachments.length||personalMedia==="image"&&mediaImages.length||personalMedia==="edit"&&!mediaImages.length||personalMediaIntent&&!retryContext&&isDirectVideoRequest(input)&&personalMedia!=="video"||personalMediaIntent&&mediaImages.length&&personalMedia==="video"&&!isDirectVideoRequest(input)&&S.composerMode!=="image")){
   flashError(personalMedia==="edit"?"请添加参考图和改图要求":"请选择适合这次请求的个人作图、改图或视频模型，原内容已保留");return
  }
  const approvalCommand=/^确认执行\s+[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(prompt);
