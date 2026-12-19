@@ -3097,10 +3097,13 @@ function voiceNativeError(code){
  if(code==="service-not-allowed")return "系统语音识别不可用";
  if(code==="no-speech")return "未识别到语音，请重试";
  if(code==="audio-capture")return "系统未能读取麦克风";
- return "语音识别中断，请重试";
+ if(code==="network")return "系统语音连接失败，请检查网络";
+ if(code==="language-not-supported")return "系统不支持当前识别语言";
+ if(code==="timeout")return "语音识别超时，请重试";
+ return "未收到语音，请重新说话";
 }
 function ensureVoiceAudioForNative(){
- if(document.documentElement.classList.contains("aigzt-ios-pwa"))voiceNativeCaptureSession();
+ voiceNativeCaptureSession();
 }
 function voiceNormalizedGain(buffer,boost=1.5){
  let peak=0,sum=0,n=0;for(let ch=0;ch<buffer.numberOfChannels;ch++){const data=buffer.getChannelData(ch);for(let i=0;i<data.length;i++){const a=Math.abs(data[i]);if(!Number.isFinite(a))continue;peak=Math.max(peak,a);sum+=a*a;n++}}
@@ -3206,20 +3209,69 @@ function startDictation(){
  if(useRecordedVoice()){void startRecordedDictation();return}
  if(!Speech&&voiceRecordSupported()){flashError("站点语音识别尚未配置，请使用系统键盘听写");return}
  if(!Speech){flashError("当前浏览器不支持录音，请使用键盘听写");return}
+ startNativeDictation(Speech,voiceCaptureScope());
+}
+// Safari can end with only interim results. Keep the latest non-empty
+// snapshot, and replace revised segments rather than appending them twice.
+function nativeSpeechText(event){
+ const rows=Array.from(event.results||[]);
+ return rows.map(row=>row[0]?.transcript||"").join("").trim();
+}
+function retryNativeStart(code,retried,stopping,text){
+ return !retried&&!stopping&&!text&&!document.hidden&&["aborted","audio-capture","network"].includes(code);
+}
+function startNativeDictation(Speech,scope,retried=false){
  let rec;try{ensureVoiceAudioForNative();rec=new Speech()}catch{flashError("无法开启系统语音识别");return}
- dictationRecognition=rec;const chosen=settingsDictationLanguage();
- rec.lang=chosen==="auto"?(navigator.language||"zh-CN"):chosen;rec.interimResults=false;rec.continuous=false;
- let last=0;
- rec.onresult=event=>{if(dictationRecognition!==rec)return;for(let i=event.resultIndex||0;i<event.results.length;i++){const r=event.results[i];if(r.isFinal&&i>=last){insertDictation(r[0]?.transcript);last=i+1}}};
- rec.onerror=event=>{if(dictationRecognition!==rec)return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;finishDictation(rec);if(event.error!=="aborted")flashError(voiceNativeError(event.error))};
- rec.onend=()=>finishDictation(rec);
- try{rec.start();if(dictationRecognition!==rec)return;dictationButton(true);rec._timer=setTimeout(()=>stopDictation(),30000)}catch{finishDictation(rec);flashError("无法开始语音识别，请检查麦克风权限")}
+ dictationRecognition=rec;
+ const chosen=settingsDictationLanguage();
+ rec.lang=chosen==="auto"?(navigator.language||"zh-CN"):chosen;
+ rec.interimResults=true;rec.continuous=false;
+ let text="",written="",draft="";
+ const current=()=>dictationRecognition===rec&&sameVoiceCapture(scope);
+ rec.onresult=event=>{
+  if(!current())return;
+  const value=nativeSpeechText(event);
+  if(!value||value===text)return;
+  const input=$("prompt");
+  // Do not replace edits made by the user during recognition.
+  if(written&&input.value!==written){stopDictation(true);return}
+  if(!written)draft=input.value;
+  text=value;
+  written=draft+(draft&&!/\s$/.test(draft)?" ":"")+value;
+  input.value=written;input.dispatchEvent(new Event("input",{bubbles:true}));
+  if(!rec._stopping&&Array.from(event.results).every(row=>row.isFinal)){
+   clearTimeout(rec._timer);
+   rec._timer=setTimeout(()=>{if(dictationRecognition===rec)stopDictation()},800);
+  }
+ };
+ const done=code=>{
+  if(dictationRecognition!==rec)return;
+  const valid=current();
+  if(valid&&retryNativeStart(code,retried,rec._stopping,text)){
+   rec.onresult=rec.onend=rec.onerror=null;clearTimeout(rec._timer);
+   rec._timer=setTimeout(()=>{
+    if(!current()||rec._stopping||document.hidden){finishDictation(rec);return}
+    finishDictation(rec);startNativeDictation(Speech,scope,true);
+   },300);
+   return;
+  }
+  finishDictation(rec);
+  if(!valid||text)return;
+  if(code&&selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;
+  flashError(voiceNativeError(code||"no-speech"));
+ };
+ rec.onerror=e=>done(e.error);
+ rec.onend=()=>done("");
+ try{
+  dictationButton(true);rec._timer=setTimeout(()=>{if(dictationRecognition===rec)stopDictation()},30000);
+  rec.start();
+ }catch{finishDictation(rec);flashError("无法开始语音识别，请检查麦克风权限")}
 }
 function wireDictation(){
  $("voiceInput").addEventListener("click",startDictation);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopDictation(true)});
 }
-const voiceSession={active:false,opening:false,pending:false,listening:false,reading:false,resumePending:false,recognition:null,token:0,turn:0,button:null,voice:"",mimoVoice:"mimo_default",lang:"zh-CN",rate:1,volume:1.5,lastReply:"",utterance:null,primer:null,primed:false,watchdog:null,recorder:null,stream:null,recordTimer:null,request:null,context:null,analyser:null,source:null,frame:null,sessionChat:null};
+const voiceSession={active:false,opening:false,pending:false,listening:false,reading:false,resumePending:false,recognition:null,token:0,turn:0,button:null,voice:"",mimoVoice:"mimo_default",lang:"zh-CN",rate:1,volume:1.5,lastReply:"",utterance:null,watchdog:null,recorder:null,stream:null,recordTimer:null,request:null,context:null,analyser:null,source:null,frame:null,sessionChat:null};
 function sayStatus(t){$("voiceStatus").textContent=t;const phase=voiceSession.reading?(/^正在播报/.test(t)?"speaking":"thinking"):voiceSession.listening?"listening":voiceSession.pending||voiceSession.request?"thinking":"idle";$("voiceDialog").dataset.voicePhase=phase}
 function voiceTranscript(role,text){
  const entry=node("div","voice-transcript-entry"),body=node("div","voice-transcript-body");if(role==="user")body.append(node("p","",text));else renderAssistantText(body,text);entry.append(node("strong","",role==="user"?"你":"IMAI"),body);$("voiceTranscript").append(entry);$("voiceTranscript").scrollTop=$("voiceTranscript").scrollHeight;
@@ -3280,22 +3332,10 @@ function voiceReady(label="继续说话"){
 }
 function voiceCancel(){
  voiceSession.cloudAbort?.abort();voiceSession.cloudAbort=null;try{voiceSession.cloudSource?.stop()}catch{}voiceSession.cloudSource=null;
- voiceSession.token++;voiceSession.reading=false;voiceSession.primer=null;
+ voiceSession.token++;voiceSession.reading=false;
  clearTimeout(voiceSession.watchdog);voiceSession.watchdog=null;
  voicePlaybackButton(voiceSession.button,false);voiceSession.button=null;voiceSession.utterance=null;
  try{const synth=window.speechSynthesis;if(synth?.speaking||synth?.pending||synth?.paused)synth.cancel()}catch{}
-}
-function voicePrime(){
- const synth=window.speechSynthesis;
- if(!synth||typeof window.SpeechSynthesisUtterance!=="function"||voiceSession.primed||voiceSession.reading)return;
- try{
-  const u=new window.SpeechSynthesisUtterance("。");u.volume=0;u.lang=voiceSession.lang;
-  voiceSession.primer=u;
-  u.onstart=()=>{voiceSession.primed=true};
-  u.onend=()=>{voiceSession.primed=true;voiceSession.primer=null};
-  u.onerror=()=>{voiceSession.primer=null};
-  synth.speak(u);
- }catch{}
 }
 /* BUILD_SPEECH_NORMALIZER */
 function speechContent(v){return String(v||"").replace(/\x60{3}[\s\S]*?\x60{3}/g,"代码已省略").replace(/!\[[^\]]*\]\([^)]+\)/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/https?:\/\/\S+/g,"链接").replace(/[*_#|~]+/g," ").trim()}
@@ -3360,11 +3400,16 @@ function voiceSpeak(value,button=null,continueAfter=false,onComplete=null){
   voiceSession.utterance=u;
   u.onstart=()=>{
    if(token!==voiceSession.token||voiceSession.utterance!==u)return;
-   began=true;voiceSession.primed=true;sayStatus("正在播报…");clearTimeout(voiceSession.watchdog);
+   began=true;sayStatus("正在播报…");clearTimeout(voiceSession.watchdog);
    voiceSession.watchdog=setTimeout(fail,Math.max(25000,u.text.length*650));
   };
-  u.onend=()=>{if(token!==voiceSession.token||voiceSession.utterance!==u)return;if(!began){fail();return}index++;next()};
-  u.onerror=event=>{if(token!==voiceSession.token||voiceSession.utterance!==u)return;if(!defaultVoiceOnly&&deviceVoiceFallback(u,began,event)){defaultVoiceOnly=true;next()}else fail()};
+  const retryStart=()=>{
+   clearTimeout(voiceSession.watchdog);voiceSession.utterance=null;
+   defaultVoiceOnly=true;
+   voiceSession.watchdog=setTimeout(next,200);
+  };
+  u.onend=()=>{if(token!==voiceSession.token||voiceSession.utterance!==u)return;if(!began){if(!defaultVoiceOnly)retryStart();else fail();return}index++;next()};
+  u.onerror=event=>{if(token!==voiceSession.token||voiceSession.utterance!==u)return;if(!began&&!defaultVoiceOnly&&(deviceVoiceFallback(u,began,event)||["interrupted","canceled","audio-busy"].includes(event.error)))retryStart();else fail()};
   voiceSession.watchdog=setTimeout(fail,10000);
   try{if(synth.paused)synth.resume();synth.speak(u)}catch{fail()}
  };
@@ -3576,30 +3621,57 @@ async function voiceRecord(turn,scope=voiceSession.captureScope){
   sayStatus(voiceMicrophoneError(e));
  }
 }
-function voiceNativeListen(turn){
+function voiceNativeListen(turn,retried=false){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Speech){voiceReady();sayStatus("当前浏览器不支持录音或语音识别");return}
  let rec;try{ensureVoiceAudioForNative();rec=new Speech()}catch{voiceReady();sayStatus("无法开启系统语音识别");return}
  voiceSession.recognition=rec;voiceSession.listening=true;rec.lang=voiceSession.lang;rec.interimResults=true;rec.continuous=false;
- let text="";
+ let text="",final=false,stopping=false;
  const current=()=>turn===voiceSession.turn&&voiceSession.recognition===rec;
- const finish=(abort=false)=>{
-  if(!current())return false;
+ const finish=(code="")=>{
+  if(!current())return;
   voiceSession.recognition=null;voiceSession.listening=false;
   rec.onresult=rec.onerror=rec.onend=null;
   clearTimeout(voiceSession.recordTimer);voiceSession.recordTimer=null;
-  if(abort)try{rec.abort()}catch{}
-  voicePlaybackSession();voiceReady();
-  return true;
+  if(code)try{rec.abort()}catch{}
+  if(!voiceSession.active||!sameVoiceCapture(voiceSession.captureScope)){voiceReady();return}
+  if(retryNativeStart(code,retried,stopping,text)){
+   voiceSession.opening=true;
+   voiceSession.recordTimer=setTimeout(()=>{
+    if(turn!==voiceSession.turn)return;
+    voiceSession.opening=false;
+    if(!voiceSession.active||document.hidden||!sameVoiceCapture(voiceSession.captureScope)){voiceReady();return}
+    voiceNativeListen(turn,true);
+   },300);
+   return;
+  }
+  voiceReady();
+  if(code&&selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;
+  if(text&&(!code||final||stopping)){voiceSendTranscript(text,turn);return}
+  if(text){$("voiceHeard").hidden=false;sayStatus("语音未发送，请重新说话");return}
+  sayStatus(voiceNativeError(code||"no-speech"));
  };
- rec.onresult=e=>{if(!current())return;let partial="";text="";for(const item of Array.from(e.results)){const v=item[0]?.transcript||"";if(item.isFinal)text+=v;else partial+=v}$("voiceHeard").textContent=text+partial};
- rec.onerror=e=>{if(!finish(true))return;if(selectedChatMode==="auto"&&voiceRoutes.asr==="auto")preferNativeVoice=0;sayStatus(voiceNativeError(e.error))};
- rec.onend=()=>{if(finish())voiceSendTranscript(text,turn)};
+ rec.onresult=e=>{
+  if(!current())return;
+  const value=nativeSpeechText(e);if(!value)return;
+  text=value;final=Array.from(e.results).every(row=>row.isFinal);
+  $("voiceHeard").hidden=false;$("voiceHeard").textContent=text;
+  if(final&&!stopping){clearTimeout(voiceSession.recordTimer);voiceSession.recordTimer=setTimeout(rec._endSentence,800)}
+ };
+ rec.onerror=e=>finish(e.error);
+ rec.onend=()=>finish();
+ rec._endSentence=()=>{
+  if(!current()||stopping)return;
+  stopping=true;
+  clearTimeout(voiceSession.recordTimer);
+  voiceSession.recordTimer=setTimeout(()=>finish("timeout"),4000);
+  try{rec.stop()}catch{finish("aborted")}
+ };
  try{
-  rec.start();if(!current())return;
-  $("voiceStart").disabled=false;$("voiceStart").textContent="结束并发送";sayStatus("正在收听…");
-  voiceSession.recordTimer=setTimeout(()=>{if(finish(true))sayStatus("识别未响应，请重新说话")},30000);
- }catch{if(finish(true))sayStatus("无法开启语音识别")}
+  $("voiceHeard").textContent="";$("voiceStart").disabled=false;$("voiceStart").textContent="结束并发送";sayStatus("正在收听…");
+  voiceSession.recordTimer=setTimeout(rec._endSentence,30000);
+  rec.start();
+ }catch{finish("audio-capture")}
 }
 function voiceChatModelIssue(){
  // Voice turns use the same automatic route as typed messages, regardless of a saved personal selection.
@@ -3616,7 +3688,7 @@ function voiceListen(auto=false){
  if(voiceSession.listening){
   const recorder=voiceSession.recorder,rec=voiceSession.recognition;
   $("voiceStart").disabled=true;$("voiceStart").textContent="识别中…";
-  try{if(recorder?.state==="recording")recorder.stop();else if(rec)rec.stop()}catch{voiceStop()}
+  try{if(recorder?.state==="recording")recorder.stop();else if(rec)rec._endSentence()}catch{voiceStop()}
   return;
  }
  if(!S.user){sayStatus("请先登录");return}
@@ -3630,8 +3702,7 @@ function voiceListen(auto=false){
  const recording=useRecordedVoice();
  if(!auto){
   voiceStreamReset();
-  // Starting iOS Home Screen system recognition must not compete with a playback primer.
-  if(voicePlaybackRoute()==="device"&&(recording||!document.documentElement.classList.contains("aigzt-ios-pwa"))){voicePlaybackSession();voicePrime()}
+  // Do not start a synthesis utterance while the microphone is opening.
   if(recording){voiceCaptureSession();voiceAudioContext()}
  }
  const turn=++voiceSession.turn;voiceSession.captureScope=voiceCaptureScope();

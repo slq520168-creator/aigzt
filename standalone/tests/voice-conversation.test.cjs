@@ -37,7 +37,7 @@ test("recorder keeps real audio and pins owner, chat, mode and independently aut
  assert.match(c,/voiceSession\.utterance=u/);assert.match(c,/u\.onstart=/);assert.match(c,/setTimeout\(fail,10000\)/);
 });
 test("voice text is split without losing Chinese characters",()=>{
- const chunks=new Function(c.slice(c.indexOf("function voiceChunks("),c.indexOf("function voiceLanguage("))+";return voiceChunks")();
+ const chunks=new Function(c.slice(c.indexOf("const speechContextWords="),c.indexOf("function voiceLanguage("))+";return voiceChunks")();
  const text="这是一段中文语音。".repeat(100);assert.equal(chunks(text).join(""),text);assert.ok(chunks(text).every(x=>x.length<=131));
 });
 test("voice handler authenticates and enforces recording bounds, MIME and private/public routes",async()=>{
@@ -64,4 +64,66 @@ test("voice silence detector sends only after actual speech and avoids silent re
 });
 test("voice session reuses chat persistence and resumes without a click",()=>{
  assert.match(c,/sendMessage\(null,false,turn\)/);assert.match(c,/voiceTurn===voiceSession.turn/);assert.match(c,/voiceAutoNext\(\)/);assert.match(c,/voiceTranscript\("assistant",result.reply\)/);assert.match(h,/id="voiceTranscript"/);assert.match(w,/INSERT INTO messages/);
+});
+
+function nativeFixture(){
+ const elements={},errors=[],sent=[],engines=[],timers=new Map();
+ const $=id=>elements[id]??={value:"",classList:{toggle(){}},setAttribute(){},dispatchEvent(){this.edits=(this.edits||0)+1}};
+ const S={user:{id:"owner"},chatId:"chat"};
+ const voiceSession={turn:1,active:true,captureScope:{owner:"owner",chat:"chat",mode:"free"}};
+ class Speech{
+  constructor(){engines.push(this)}
+  start(){} abort(){}
+  stop(){this.onend?.()}
+  result(text,final=false){this.onresult?.({results:[Object.assign([{transcript:text}],{isFinal:final})]})}
+ }
+ const extract=(first,last)=>c.slice(c.indexOf(first),c.indexOf(last,c.indexOf(first)+1));
+ const code=[
+  'let dictationRecognition=null,dictationCapture=null,preferNativeVoice=0,selectedChatMode="free";const voiceRoutes={asr:"device"};',
+  extract("function voiceNativeError(","function voiceNormalizedGain("),
+  extract("function sameVoiceCapture(","function voiceWav16("),
+  extract("function dictationButton(","function insertDictation("),
+  extract("function settingsDictationLanguage(","function wireDictation("),
+  extract("function voiceReady(","function voiceCancel("),
+  extract("function voiceNativeListen(","function voiceChatModelIssue("),
+  'return {dictate:()=>startNativeDictation(window.SpeechRecognition,voiceSession.captureScope),stop:stopDictation,talk:()=>voiceNativeListen(1)}'
+ ].join("\n");
+ const api=new Function("window","navigator","document","$","S","voiceSession","voiceNativeCaptureSession","flashError","sayStatus","voiceSendTranscript","setTimeout","clearTimeout",code)(
+  {SpeechRecognition:Speech},{language:"zh-CN"},{hidden:false},$,S,voiceSession,()=>{},v=>errors.push(v),v=>$("voiceStatus").textContent=v,
+  value=>sent.push(value),(fn,ms)=>{timers.set(fn,ms);return fn},fn=>timers.delete(fn));
+ return {...api,engines,errors,sent,$,S,voiceSession,run(ms){for(const [fn,n] of [...timers])if(ms===n){timers.delete(fn);fn()}}};
+}
+test("dictation updates one draft, preserves typing, and ignores stale results",()=>{
+ const f=nativeFixture(),input=f.$("prompt");input.value="草稿";
+ f.dictate();const r=f.engines[0];r.result("语");r.result("语音");r.result("语音",true);
+ assert.equal(input.value,"草稿 语音");assert.equal(input.edits,2);f.stop();r.result("过期");
+ f.dictate();const r2=f.engines[1];r2.result("输入");input.value+="修改";r2.result("覆盖");
+ assert.equal(input.value,"草稿 语音 输入修改");assert.deepEqual(f.sent,[]);
+ f.dictate();f.S.chatId="other";f.engines[2].result("其他");assert.equal(input.value,"草稿 语音 输入修改");
+});
+test("interim-only dictation survives interruption and retries only an empty capture once",()=>{
+ const f=nativeFixture();f.dictate();f.engines[0].result("保留");f.engines[0].onerror({error:"network"});
+ assert.equal(f.$("prompt").value,"保留");f.dictate();f.engines[1].onerror({error:"aborted"});f.run(300);
+ assert.equal(f.engines.length,3);f.engines[2].onerror({error:"network"});f.run(300);assert.equal(f.engines.length,3);
+});
+test("voice end and manual stop send recognized text once, never send aborted partial speech",()=>{
+ for(const manual of [true,false]){
+  const f=nativeFixture();f.talk();const rec=f.engines[0],end=rec.onend;
+  rec.result("我在");rec.result("我在这里");if(manual)rec._endSentence();else end();end();
+  assert.deepEqual(f.sent,["我在这里"]);
+ }
+ const f=nativeFixture();f.talk();f.engines[0].result("未说完");f.engines[0].onerror({error:"aborted"});
+ assert.equal(f.$("voiceHeard").textContent,"未说完");assert.deepEqual(f.sent,[]);
+});
+test("a stopped voice session cannot retry, permission denial never reopens the mic",()=>{
+ for(const error of ["aborted","not-allowed"]){
+  const f=nativeFixture();f.talk();f.engines[0].onerror({error});
+  if(error==="aborted")f.voiceSession.turn++;
+  f.run(300);assert.equal(f.engines.length,1);assert.deepEqual(f.sent,[]);
+ }
+});
+
+test("final recognition without an end event still releases the mic and completes once",()=>{
+ const f=nativeFixture();f.talk();f.engines[0].result("完整句子",true);f.run(800);f.run(4000);
+ assert.deepEqual(f.sent,["完整句子"]);assert.equal(f.voiceSession.listening,false);
 });
