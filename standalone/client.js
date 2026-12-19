@@ -1568,7 +1568,10 @@ function compactQuotaTable(items,rows){
  }table.append(body);wrap.append(table);return wrap
 }
 function usageProviderGroups(d,kind){
- const modes=kind==="shared"?["auto","shared"]:["free","personal"],rows=(d.rows||[]).filter(r=>modes.includes(r.mode)),map=new Map((d.quotas||[]).filter(q=>q.kind===kind).map(q=>[q.provider,{...q}]));
+ const rows=(d.rows||[]).filter(r=>{
+  const site=["site-zai","site-aion","site-ovh","site-gemini"].includes(r.provider);
+  return kind==="shared"?site||["auto","shared"].includes(r.mode):!site&&["free","personal"].includes(r.mode);
+ }),map=new Map((d.quotas||[]).filter(q=>q.kind===kind).map(q=>[q.provider,{...q}]));
  for(const r of rows){const p=r.actual_provider||r.provider;if(!map.has(p))map.set(p,{provider:p,kind,snapshots:[],historical:true})}
  const all=[...map.values()].map(q=>({...q,used:usageSum(rows.filter(r=>(r.actual_provider||r.provider)===q.provider))})).sort((a,b)=>b.used.requests-a.used.requests);
  return {rows,used:all.filter(q=>q.used.requests>0),unused:all.filter(q=>!q.used.requests&&!q.historical)}
@@ -1601,6 +1604,10 @@ function renderUsageOverview(d){
  const providers=[],list=usageModelRows(d,providers);if(list.length)fragment.append(usageHeading("已使用模型 · "+list.length,"layers"),usageTable(["模型","调用","成功","失败","Tokens"],list,providers.map(p=>p?providerLogo(p):usageIcon("layers")),providers.map(usageProviderName)));
  for(const [kind,title,icon] of [["shared","平台使用量","layers"],["personal","个人 API 使用量","key"]]){
   const groups=usageProviderGroups(d,kind);fragment.append(usageHeading(title,icon));
+  if(kind==="personal"&&d.personalUsage?.length){
+   const labels={chat:"聊天","image-generation":"作图","image-edit":"改图"};
+   fragment.append(usageTable(["个人模式","调用","成功","失败","Tokens"],d.personalUsage.map(r=>[labels[r.feature]||r.feature,usageNum(r.requests),usageNum(r.succeeded),usageNum(r.failed),usageToken(r.total_tokens,r.reported,r.requests)])));
+  }
   if(groups.used.length)fragment.append(compactQuotaTable(groups.used,groups.rows));else fragment.append(node("p","small-note","本期暂无已记录调用"));
   if(groups.unused.length)fragment.append(usageHeading("其他已连接线路 · "+groups.unused.length,"link","h4"),compactQuotaTable(groups.unused,groups.rows));
  }
