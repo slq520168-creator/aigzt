@@ -6383,6 +6383,9 @@ function resolveChatTurn({mode,provider,code,continueFrom,prompt,attachments}){
  if(isDirectImageRequest(prompt)||(provider==="free"&&automaticImagePrompt(prompt)))return {mode:"image"};
  return {mode:"text"};
 }
+function selectedPersonalRouterImage({intent,replyDraw,personalReplyDraw,videoIntent,provider,model,models}){
+ return Boolean(intent&&!replyDraw&&!personalReplyDraw&&!videoIntent&&provider==="openrouter"&&Array.isArray(models)&&models.some(row=>row.id===model&&row.outputText===true&&row.outputImages===true));
+}
 async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false,personalReplyDraw=false){
  const videoFile=S.attachments.find(x=>x.videoInput),subtitleFile=S.attachments.find(x=>x.videoCaption);
  if(!videoFile&&subtitleFile&&!retryContext?.payload){flashError("请为字幕选择对应的视频");return}
@@ -6403,7 +6406,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   forceText=true;
  }
  const personalMediaIntent=selectedChatMode==="personal"&&!forceText&&!S.code&&!continueFrom&&!videoTurn&&!retryContext&&selectedImageProvider!=="replicate"&&(S.composerMode==="image"||!S.attachments.length&&isDirectImageRequest(input)||S.attachments.length>0&&S.attachments.every(a=>a.type?.startsWith("image/"))&&automaticReferenceEdit(input)||isDirectVideoRequest(input));
- const hfRequested=personalReplyDraw===true||personalMediaIntent||retryContext?.payload?.personalMedia!==undefined||retryContext?.payload?.hfReplyDraw===true||retryContext?.payload?.cloudReplyDraw===true;
+ // Do not redirect an explicitly selected OpenRouter image model to another personal account.
+ const selectedRouterImage=selectedPersonalRouterImage({intent:personalMediaIntent,replyDraw,personalReplyDraw,videoIntent:isDirectVideoRequest(input),provider:S.provider,model:S.model,models:S.remoteModels});
+ const hfRequested=personalReplyDraw===true||personalMediaIntent&&!selectedRouterImage||retryContext?.payload?.personalMedia!==undefined||retryContext?.payload?.hfReplyDraw===true||retryContext?.payload?.cloudReplyDraw===true;
  const hfProvider=personalReplyDrawProvider(selectedChatMode,hfRequested&&!forceFreeOnce,retryContext?.payload?.provider||"");
  if(retryContext?.payload?.cloudReplyDraw&&S.savedProviders?.[hfProvider]?.model!==retryContext.payload.model){flashError("原作图模型已变更，未调用其他模型");return}
  const personalDrawTurn=Boolean(hfProvider),mediaBinding=S.savedProviders?.[hfProvider],personalMedia=mediaBinding?.mediaKind||"";
@@ -6422,8 +6427,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.busy||chatOpenLoading)return;
  if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")&&!replyDraw){flashError("自由模式只使用已验证的独立免费线路；原内容已保留");return}
  syncChatToolsOwner();
- const agentTurn=!personalDrawTurn&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
- const repoTurn=!personalDrawTurn&&selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
+ const agentTurn=!personalDrawTurn&&!selectedRouterImage&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
+ const repoTurn=!personalDrawTurn&&!selectedRouterImage&&selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
  if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode!=="personal"){flashError("请切回个人模式，再继续原授权任务");return}
  if(!S.model&&!personalDrawTurn&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){
   if(selectedChatMode==="free")flashError("自由模式暂无可用线路，草稿已保留");
@@ -6460,7 +6465,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(!autoMedia&&!forceText&&voiceTurn===null&&originalMode==="image"&&(retryContext.payload.imageIds?.length||S.attachments.length)){flashError("请在作图模式重新发送参考图，原附件已保留");return}
  const turn=autoMedia?{mode:autoMedia}:retryContext?.payload?{mode:originalMode==="image"?"image":"text"}:forceText||voiceTurn!==null?{mode:"text"}:resolveChatTurn({mode:S.composerMode,provider:forceFreeOnce?"free":S.provider,code:submittedCode,continueFrom,prompt,attachments:S.attachments});
  if(approvalCommand&&!deepTurn&&!retryContext?.payload?.deepWork){flashError("请使用已授权的 DeepSeek 个人模型确认原任务");return}
- const submittedMode=personalDrawTurn||agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
+ const submittedMode=personalDrawTurn||selectedRouterImage||agentTurn||deepTurn||retryContext?.payload?.agent||retryContext?.payload?.deepWork?"text":turn.mode;
  if(replyDraw&&(submittedMode!=="image"||S.attachments.length)){flashError("请先处理未发送附件，再使用回复作图");return}
  if(selectedChatMode==="free"&&submittedMode!=="text"&&!replyDraw){flashError("请点击作图工具后发送；原内容已保留");return}
  const deepNative=submittedMode==="text"&&!agentTurn&&!forceFreeOnce&&(retryContext?.payload?.provider||S.provider)==="deepseek";
@@ -6522,6 +6527,11 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
    if(S.busy||chatOpenLoading||viewEpoch!==chatOpenEpoch||owner!==S.user?.id||S.provider!==selectedProvider||S.model!==selectedModel||$("prompt").value.trim()!==prompt)return;
   }
   if(S.provider!=="site-gemini"&&S.provider!=="site-zai"&&(!connected(S.provider)||(!cloudImageFreeOnly&&!isFreeModel(S.provider,S.model)&&!S.allowPaid))){openKeyPanel(S.provider);return}
+ }
+ if(selectedRouterImage){
+  if(requestModel==="openrouter/free"||requestModel.endsWith(":free")){flashError("该免费线路只支持对话和识图，不能作图。");return}
+  if(!S.allowPaid||S.savedProviders.openrouter?.verified!==true||S.savedProviders.openrouter?.consent!==true){openKeyPanel("openrouter");return}
+  if(!window.confirm("使用已选的 OpenRouter 个人模型作图？服务商可能收费。"))return;
  }
  if(siteFreeTurn&&requestProvider==="site-zai"&&!S.siteZaiModels?.some(m=>m.id===requestModel)){flashError("该免费线路暂不可选，原内容已保留");openModels(false,"free");return}
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
