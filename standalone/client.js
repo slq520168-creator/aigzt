@@ -4925,15 +4925,15 @@ function renderQuickModels(){
  });
 }
 const personalDrawSettingFields={model:"composerPersonalDrawModel",ratio:"composerPersonalHfRatio",style:"composerPersonalHfStyle"};
-function personalDrawSettingsLabel(ratio,style){
- return ratio&&!ratio.hidden&&ratio.value?ratio.value:style?.selectedOptions[0]?.textContent.trim()||"原风格";
+function personalDrawSettingsLabel(ratio){
+ return ratio&&!ratio.hidden&&ratio.value?ratio.value:"";
 }
 function syncPersonalDrawMenu(){
  const controls=$("composerPersonalDrawControls"),panel=$("personalDrawSettingsPanel");
  if(controls.hidden){closePersonalDrawSettings();return}
- const label=(selectedChatMode==="personal"&&S.savedProviders[personalReplyDrawProvider("personal",true)]?.personalHfImage?"图/视频 · ":"")+personalDrawSettingsLabel($("composerPersonalHfRatio"),$("composerPersonalHfStyle"));
+ const label=personalDrawSettingsLabel($("composerPersonalHfRatio"));
  $("personalDrawSettingsLabel").textContent=label;
- $("personalDrawSettingsToggle").setAttribute("aria-label","创作设置，当前："+label);
+ $("personalDrawSettingsToggle").setAttribute("aria-label",label?"图片设置，当前比例："+label:"图片设置");
  for(const button of panel.querySelectorAll("[data-draw-setting]")){
   const select=$(personalDrawSettingFields[button.dataset.drawSetting]);
   const allowed=!!select&&!select.hidden;
