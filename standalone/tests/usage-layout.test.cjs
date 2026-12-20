@@ -10,7 +10,7 @@ test("all modes have pictograms; mode shares and quota fields retain the origina
  const mode=c.slice(c.indexOf("function usageModeBar("),c.indexOf("function usageModelRows("));
  for(const key of ["auto","free","personal","work"])assert.match(mode,new RegExp('\\b'+key+':"[^"]+"'));
  assert.match(mode,/100\*total.requests\/all.requests/);
- assert.match(c,/\["服务商","调用","Tokens","额度剩余"\]/);
+ assert.match(c,/\["服务商","本站调用","Tokens","官方额度快照"\]/);
  assert.match(c,/valid\?usageNum\(quota.remaining\):q.sharesSitePool\?"共用":"未提供"/);
 });
 test("tables share number alignment and distinguish missing measurements from zero",()=>{
@@ -20,12 +20,15 @@ test("tables share number alignment and distinguish missing measurements from ze
  assert.match(css,/\.usage-table th,\.usage-table td\{[^}]*text-align:right/);
  assert.match(css,/\.usage-table[^\n]*usage-unreported[^{}]*\{[^}]*appearance-muted/);
 });
-test("quota totals show only fresh verified request pools, separately from period calls",()=>{
- const totals=new Function(c.slice(c.indexOf("function usageQuotaCurrent("),c.indexOf("function usageNum("))+c.slice(c.indexOf("function usageQuotaTotals("),c.indexOf("function renderUsageOverview("))+";return usageQuotaTotals")();
- const now=2000,entry={total:100,remaining:0,at:1000,validUntil:3000};
- assert.deepEqual(totals({entries:[entry],unknown:1},now),{used:100,remaining:0,partial:true});
- assert.equal(totals({entries:[entry]},3000),null);
- assert.equal(totals({entries:[{...entry,remaining:101}]},now),null);
+test("quota stays per service and rejects expired, invalid, or shared personal totals",()=>{
+ const current=new Function(c.slice(c.indexOf("function usageQuotaCurrent("),c.indexOf("function usageLoadingPlaceholder("))+";return usageQuotaCurrent")();
+ const now=2000,dailyQuota={total:100,remaining:0,at:1000,validUntil:3000};
+ assert.equal(current({dailyQuota},now),true);
+ assert.equal(current({dailyQuota},3000),false);
+ assert.equal(current({dailyQuota:{...dailyQuota,remaining:101}},now),false);
+ assert.equal(current({dailyQuota,sharesSitePool:true},now),false);
+ assert.doesNotMatch(c,/usageQuotaTotals|d\.pools/);
+ assert.match(c,/quota\.total.*所选模型/);
 });
 test("usage content has no internal disclosures or hidden provider details",()=>{
  const usage=h.slice(h.indexOf('class="settings-entry-body usage-body"'),h.indexOf('id="settingsOpenFiles"'));

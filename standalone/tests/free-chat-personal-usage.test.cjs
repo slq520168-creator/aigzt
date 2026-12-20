@@ -23,7 +23,7 @@ test('empty response switches once, output uses remaining budget, visible output
 });
 test('site resources do not consume personal request counts',()=>{
  const mode=new Function(code(w,'function modelUsageMode(','function utcUsageDay(')+';return modelUsageMode')();
- const group=new Function(code(c,'function usageSum(','function usageToken(')+code(c,'function usageProviderGroups(','function usageQuotaTotals(')+';return usageProviderGroups')();
+ const group=new Function(code(c,'function usageSum(','function usageToken(')+code(c,'function usageProviderGroups(','function renderUsageOverview(')+';return usageProviderGroups')();
  const rows=['site-aion','site-ovh','site-zai','site-gemini','claude'].map(provider=>({provider,mode:mode(provider,'m',provider==='claude'?'personal':'free'),requests:1}));
  assert.deepEqual(rows.map(r=>r.mode),['free','free','free','free','personal']);
  assert.equal(group({rows},'personal').rows.length,1);assert.equal(group({rows},'shared').rows.length,4);

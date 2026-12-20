@@ -1278,8 +1278,8 @@ async function modelUsageOverview(env,user,range="today",verifyOpenRouter=false)
    // Same exact key must not become a second independent quota pool.
    if(kind==="personal"&&sharedKeys.get(provider)===key)return {...base,sharesSitePool:true};
    const scope=quotaKeyScope(kind==="personal"?user.id:null,await sha(key));
-   // Explicit manual refresh only; use the same shared quota refresh lease and the exact user's key.
-   const checked=verifyOpenRouter&&kind==="personal"&&provider==="openrouter"?await openRouterQuota(env,scope,key,true).catch(()=>null):null;
+   // Explicit refresh only: reuse the existing lease and the exact key for each separate scope.
+   const checked=verifyOpenRouter&&provider==="openrouter"?await openRouterQuota(env,scope,key,true).catch(()=>null):null;
    const snapshots=checked?[{model:"account",...checked}]:await readQuotaSnapshots(env,scope,provider);
    return {...base,snapshots};
   }catch{return {...base,unavailable:true}}

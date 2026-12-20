@@ -23,7 +23,7 @@ test('no implicit Google, paid route, PDF or history replay',async()=>{
 test('terminal status contains no upstream diagnostic or retry prompt',()=>{
  const code=c.slice(c.indexOf('  const exhausted=submittedMode'),c.indexOf('  const routerBilling=',c.indexOf('  const exhausted=submittedMode')));
  for(const mode of ['free','auto']){
- const status={};new Function('requestChatMode','automaticTurn','status','const e={code:"FREE_FALLBACK_FAILED",savedTurn:{userMessageId:"id"}},submittedMode="text",workTurn=false,isImageMessage=false,bubble={append(){}},flashError=()=>{};'+code)(mode,mode==='auto',status);
+ const status={};new Function('requestChatMode','automaticTurn','status','const e={code:"FREE_FALLBACK_FAILED",savedTurn:{userMessageId:"id"}},submittedMode="text",workTurn=false,isImageMessage=false,videoTurn=false,chatRetryState=()=>null,bubble={append(){}},flashError=()=>{};'+code)(mode,mode==='auto',status);
  assert.equal(status.textContent,'原消息已保留。');
  }
 });
