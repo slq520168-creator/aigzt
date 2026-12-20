@@ -5,14 +5,14 @@ const row={protocol:'hf-space',base_url:'https://slq520-aigzt-image.hf.space',mo
 const body={chatMode:'personal',personalMedia:'edit',hfEditConsent:'qwen-2511-v1',hfEditRevision:712};
 const model='Qwen-Image-Edit-2511';
 function runtime(fetch){
- const deps={fetch,requireUser:()=>{},ensureCustomModelSchema:async()=>{},revealKey:async(_,uid,provider)=>provider,requireIndependentModelKey:(_,key)=>key,attachmentObjectKey:(u,id)=>u+'/'+id,nativeAttachmentImage:m=>m==='image/png',
+ const deps={fetch,requireUser:()=>{},ensureCustomModelSchema:async()=>{},revealKey:async(_,uid,provider)=>provider,requireIndependentModelKey:(_,key)=>key,attachmentObjectKey:(u,id)=>u+'/'+id,nativeAttachmentImage:m=>['image/png','image/jpeg'].includes(m),
  downloadImage:async r=>({a:await r.text(),mime:'image/png'}),imageDimensions:()=>true,transientImageUrl:a=>a};
  return new Function(...Object.keys(deps),[
  part(w,'const HF_PERSONAL_IMAGE_BASE=','const customModelId='),
  part(w,'const customModelError=','async function bindPersonalGradio'),
  part(w,'function personalGradioOutput','function customModelEndpoint'),
  part(w,'function validGradioEditPath','\n'),
- 'return {callPersonalHfImage,personalHfEditConnection,callPersonalGradio,readZeroGpuAccount,personalZeroGpuQuota,officialZeroGpuQuota}'].join('\n'))(...Object.values(deps));
+ 'return {personalHfVideoConnection,callPersonalHfImage,personalHfEditConnection,callPersonalGradio,readZeroGpuAccount,personalZeroGpuQuota,officialZeroGpuQuota}'].join('\n'))(...Object.values(deps));
 }
 test('only a personal edit intent with reference or matching retry can opt in',()=>{
  const use=new Function('PERSONAL_HF_IMAGE_MODEL',part(c,'function usePersonalHfEdit','function personalReplyDrawProvider')+'return usePersonalHfEdit')(row.model_id);
@@ -98,4 +98,58 @@ test('one HF account linked to both operations has one balance and no website lo
  const data=await r.personalZeroGpuQuota(env,{id:'user'},'text');
  assert.equal(data.accounts.length,1);assert.equal(data.accounts[0].providers.length,2);
  assert.equal(data.accounts[0].quota.remaining,82.02);assert.equal(reads,1);
+});
+const videoBody={chatMode:'personal',personalMedia:'video',hfVideoConsent:'personal-hf-video-v1',hfBindingRevision:712};
+const ltx='LTX-Video-Distilled',wan='Wan2.2-FirstLast';
+test('personal task picker distinguishes video creation, analysis and invalid inputs',()=>{
+ const task=new Function(part(c,'function isDirectVideoRequest','// Distinguish a pasted')+part(c,'function personalHfVideoTask','function usePersonalHfEdit')+'return personalHfVideoTask')();
+ const pic={type:'image/jpeg'},file={videoInput:true};
+ for(const [text,refs,kind] of [['文生视频：海浪',[],'text'],['生成一个视频',[],'text'],['图生视频：日出',[pic],'image'],['首尾帧视频：日出到日落',[pic,pic],'frames'],['视频转视频：油画',[file],'clip'],['解释这段视频',[file],''],['写视频脚本',[],''],['不要做视频',[],''],['图生视频',[],'invalid'],['首尾帧视频',[pic],'invalid'],['视频转视频',[],'invalid']])assert.equal(task(text,refs),kind,text);
+});
+test('personal video cannot borrow a different binding, mode, endpoint or credentials',()=>{
+ const f=runtime().personalHfVideoConnection,b={...videoBody,hfVideoTask:'text'};
+ for(const diff of [{chatMode:'auto'},{chatMode:'free'},{chatMode:'work'},{allowPaid:true},{agent:'manus'},{hfBindingRevision:0},{apiKey:'another'},{hfVideoConsent:null},{hfVideoTask:'image'},{hfVideoTask:'clip'},{hfVideoTask:'frames'},{freeFallback:true}]){
+  assert.throws(()=>f(row,{...b,...diff},ltx,[],new Set(),new Set()),{code:'HF_VIDEO_MODE'});
+ }
+ assert.throws(()=>f(row,b,wan,[],new Set(),new Set()),{code:'HF_VIDEO_MODE'});
+ assert.equal(f(row,{...b,base_url:'https://invalid.test'},ltx,[],new Set(),new Set()).base_url,'https://lightricks-ltx-video-distilled.hf.space/gradio_api/call/text_to_video');
+});
+for(const [task,refs,endpoint] of [['text',[],'text_to_video'],['image',['start'],'image_to_video'],['frames',['start','end'],'generate_video'],['clip',['clip'],'video_to_video']]){
+ test('one personal HF video submission and private MP4 delivery: '+task,async()=>{
+  let submits=0,attempts=0,saved='',uploads=0;
+  const env={MEDIA:{get:async key=>({size:5,httpMetadata:{contentType:key==='me/clip'?'video/mp4':'image/jpeg'},arrayBuffer:async()=>new TextEncoder().encode(key)}),
+   put:async(key,stream,meta)=>{saved=key;assert.equal(meta.httpMetadata.contentType,'video/mp4');assert.equal((await new Response(stream).arrayBuffer()).byteLength,40)}}};
+  const r=runtime(async(url,opt)=>{
+   if(url.endsWith('whoami-v2'))return Response.json({isPro:false});
+   assert.equal(opt.headers['X-HF-Authorization'],'Bearer own');
+   assert.equal(opt.redirect,'manual');
+   if(url.endsWith('/upload')){
+    uploads++;const files=opt.body.getAll('files');
+    assert.deepEqual(await Promise.all(files.map(f=>f.text())),refs.map(x=>'me/'+x));
+    return Response.json(refs.map(x=>'/tmp/gradio/a/'+x));
+   }
+   if(url.endsWith('/'+endpoint)){
+    submits++;const {data}=JSON.parse(opt.body);
+    if(task==='frames'){assert.equal(data.length,10);assert.equal(data[0].path,'/tmp/gradio/a/start');assert.equal(data[1].path,'/tmp/gradio/a/end');assert.equal(data[2],'test')}
+    else{assert.equal(data.length,13);assert.equal(data[0],'test');assert.equal(data[6],endpoint.replaceAll('_','-'));if(refs.length)assert.equal(data[task==='clip'?3:2].path,'/tmp/gradio/a/'+refs[0])}
+    return Response.json({event_id:'12345678'});
+   }
+   if(url.endsWith('/12345678'))return new Response('event: complete\ndata: [{"video":{"path":"/tmp/gradio/a/result.mp4"}},42]\n\n');
+   assert.ok(url.endsWith('result.mp4'));return new Response('0000ftyp'+'0'.repeat(32));
+  });
+  const video=r.personalHfVideoConnection(row,{...videoBody,hfVideoTask:task},task==='frames'?wan:ltx,refs,new Set(refs.filter(x=>x!=='clip')),new Set(refs.filter(x=>x==='clip')));
+  const out=await r.callPersonalGradio(env,{id:'me'},video,'own','test',refs,10000,'3:4',false,()=>attempts++);
+  assert.equal(submits,1);assert.equal(attempts,1);assert.equal(uploads,refs.length?1:0);
+  assert.ok(saved.startsWith('me/'));assert.equal(out.content,'[[aigzt:video:'+saved.slice(3)+']]');
+ });
+}
+test('video receipts count once under personal video, excluding site and work',()=>{
+ const {DatabaseSync}=require('node:sqlite'),db=new DatabaseSync(':memory:');
+ db.exec('CREATE TABLE model_usage_receipts(user_id,day,mode,provider,features,succeeded,total_tokens)');
+ const put=db.prepare("INSERT INTO model_usage_receipts VALUES(1,'today',?,?,'[\"vision\",\"video-generation\"]',?,null)");
+ put.run('personal','custom-hf',1);put.run('personal','custom-hf',0);put.run('auto','free',1);put.run('work','other',1);
+ const split=new Function(part(w,'function splitUsageFeatures(','async function modelUsageOverview(')+'return splitUsageFeatures')();
+ const data=split(db.prepare(part(w,'SELECT f.value AS feature,','`).bind(user.id,win.first')).all(1,'today','today'));
+ db.close();
+ assert.deepEqual(data.personalUsage.map(x=>[x.feature,x.requests,x.succeeded,x.failed]),[['video-generation',2,1,1]]);
 });
