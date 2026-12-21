@@ -5201,6 +5201,55 @@ function setComposerMode(mode){
  $("prompt").placeholder=mode==="image"?"描述想画的内容…":S.code?"描述编程任务…":"向 AI 提问…";
  updateComposerModel();
 }
+const PRODUCT_IMAGE_TEMPLATES=Object.freeze({
+ white:"背景改成纯白，商品居中，四周留出空白。使用均匀柔光，仅保留淡淡的自然接触阴影。",
+ studio:"背景改成暖米色和磨砂石面，使用斜侧窗光和柔和阴影；构图简洁，突出商品质地。",
+ cover:"背景改成雾蓝到深蓝灰的渐变，使用柔和轮廓光；商品略靠右，左侧留出干净空间，不添加标题。"
+});
+function productImageTemplatePrompt(key){
+ if(!Object.hasOwn(PRODUCT_IMAGE_TEMPLATES,key))return "";
+ return "编辑这一张商品照片："+PRODUCT_IMAGE_TEMPLATES[key]+"保留商品原有外形、颜色、材质、比例和可见标签，不添加文字、标志、人物、人体或额外商品。";
+}
+function wireProductImageTemplates(closeAttachmentActions){
+ const id="imageTemplatesDialog",picker=$("imageTemplatePhoto"),draft=$("prompt"),list=$("imageTemplateList"),modeButton=$("imageTemplateSwitch");
+ let selection=null;
+ const sync=()=>{const auto=selectedChatMode==="auto";modeButton.hidden=auto;for(const button of list.querySelectorAll("button"))button.disabled=!auto};
+ const canUse=()=>selectedChatMode==="auto"&&!S.busy&&!S.uploading&&!chatOpenLoading&&!draft.value.trim();
+ const oneImage=()=>S.attachments.length===1&&S.attachments[0].type?.startsWith("image/");
+ const generate=key=>{
+  const prompt=productImageTemplatePrompt(key);
+  if(!prompt||!canUse()||!oneImage())return;
+  setComposerMode("image");
+  draft.value=prompt;draft.dispatchEvent(new Event("input",{bubbles:true}));
+  void sendMessage();
+ };
+ $("imageTemplates").addEventListener("click",()=>{
+  closeAttachmentActions();
+  if(!S.user){show("authDialog");return}
+  if(S.busy||S.uploading||chatOpenLoading)return;
+  if(draft.value.trim()||S.attachments.length&&!oneImage()){flashError("请先处理当前草稿，再做同款");return}
+  sync();show(id);
+ });
+ modeButton.addEventListener("click",()=>{if(!S.busy){switchChatMode("auto");sync();list.querySelector("button")?.focus()}});
+ for(const b of list.querySelectorAll("[data-image-template]"))b.addEventListener("click",()=>{
+  if(!canUse()||!S.user)return;
+  const key=b.dataset.imageTemplate;
+  if(oneImage()){hide(id);generate(key);return}
+  if(S.attachments.length)return;
+  selection={key,owner:S.user.id,epoch:chatOpenEpoch};
+  hide(id);picker.click();
+ });
+ picker.addEventListener("cancel",()=>{selection=null});
+ picker.addEventListener("change",async()=>{
+  const file=picker.files?.[0],chosen=selection;
+  picker.value="";selection=null;
+  const current=()=>chosen&&S.user?.id===chosen.owner&&chatOpenEpoch===chosen.epoch;
+  if(!file||!current()||!canUse()||S.attachments.length)return;
+  if(chatVideoFile(file)||chatVideoCaption(file)||file.type&&!file.type.startsWith("image/")){flashError("请选择一张商品照片");return}
+  await uploadSelected([file]);
+  if(current())generate(chosen.key);
+ });
+}
 function renderAttachments(){
  const el=$("attachmentPreview");if(!el)return;el.replaceChildren();
  for(const item of S.attachments){
@@ -8377,6 +8426,7 @@ function wire(){
  $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
  const attachmentActions=$("attachmentActions"),attachmentToggle=$("attachmentToggle");
  const closeAttachmentActions=()=>{attachmentActions.hidden=true;attachmentToggle.setAttribute("aria-expanded","false")};
+ wireProductImageTemplates(closeAttachmentActions);
  attachmentToggle.addEventListener("click",()=>{
   if(!attachmentActions.hidden){closeAttachmentActions();return}
   closeComposerMode();closeQuickModels();closeReplyLevel();closePersonalDrawSettings();

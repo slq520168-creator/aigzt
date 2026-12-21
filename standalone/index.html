@@ -123,6 +123,7 @@
       <button type="button" data-picker="cameraAttachment"><span class="ui-icon" data-icon="camera" aria-hidden="true"></span><span>拍照</span></button>
       <button type="button" data-picker="attachmentInput"><span class="ui-icon" data-icon="folder" aria-hidden="true"></span><span>选取文件</span></button>
       <button type="button" id="imageMode" aria-pressed="false"><span class="ui-icon" data-icon="palette" aria-hidden="true"></span><span>作图</span></button>
+      <button type="button" id="imageTemplates" aria-haspopup="dialog" aria-controls="imageTemplatesDialog"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>做同款</span></button>
      </div>
      <input type="file" id="photoAttachment" accept="image/*" multiple hidden>
      <input type="file" id="cameraAttachment" accept="image/*" capture="environment" hidden>
@@ -145,6 +146,18 @@
   </main>
  </div>
 
+
+ <dialog id="imageTemplatesDialog" class="modal image-templates-dialog" aria-labelledby="imageTemplatesTitle">
+  <div class="image-templates-heading"><h2 id="imageTemplatesTitle">做同款</h2><button type="button" class="icon-btn" data-close="imageTemplatesDialog" aria-label="关闭"><span class="ui-icon" data-icon="x" aria-hidden="true"></span></button></div>
+  <p>选款式，再用一张商品照生成。</p>
+  <button type="button" class="image-template-switch" id="imageTemplateSwitch" hidden>切换到自动模式</button>
+  <div class="image-template-list" id="imageTemplateList">
+   <button type="button" data-image-template="white"><span class="image-template-swatch white" aria-hidden="true"></span><span><strong>白底主图</strong><small>白底、居中，适合商品上架</small></span></button>
+   <button type="button" data-image-template="studio"><span class="image-template-swatch studio" aria-hidden="true"></span><span><strong>暖色静物</strong><small>暖米色背景，柔和的窗边光</small></span></button>
+   <button type="button" data-image-template="cover"><span class="image-template-swatch cover" aria-hidden="true"></span><span><strong>新品封面</strong><small>蓝灰背景，留出标题位置</small></span></button>
+  </div>
+ </dialog>
+ <input id="imageTemplatePhoto" type="file" accept="image/*" hidden>
 
  <dialog id="chatToolsPanel" class="modal workspace-view chat-tools-panel" aria-labelledby="chatToolsTitle">
   <div class="page-heading chat-tools-heading"><button type="button" class="page-back close-modal" id="chatToolsClose" aria-label="返回聊天"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2 id="chatToolsTitle">仓库</h2></div>
