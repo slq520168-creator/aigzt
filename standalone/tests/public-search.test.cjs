@@ -27,8 +27,8 @@ test("failed upstream is not retried, private query is not transmitted",async()=
  a.equal(count,1);
 });
 test("separate composer search entry and exact CSP hosts",()=>{
- a.match(h,/id="attachmentToggle".*\n\s*<button[^>]+id="publicSearchButton"/);
- a.match(h,/id="publicSearchDialog"/);a.match(h,/data-public-search="web"/);a.match(h,/data-public-search="images"/);
+ a.match(h,/id="attachmentActions"[\s\S]*?data-public-search="web"[\s\S]*?搜索网页[\s\S]*?data-public-search="images"[\s\S]*?搜索图片[\s\S]*?<\/div>/);a.doesNotMatch(h,/id="publicSearchButton"/);
+ a.match(h,/id="publicSearchOptions"/);a.match(h,/data-public-search="web"/);a.match(h,/data-public-search="images"/);
  a.match(w,/connect-src 'self' https:\/\/api\.firecrawl\.dev https:\/\/api\.openverse\.org;/);
 });
 
@@ -39,4 +39,17 @@ test("Wikimedia thumbnails use the direct standard-sized source and broken previ
  a.equal(x.publicSearchRows("images",{results:[{...base,width:500}]} )[0].image,original);
  a.equal(x.publicSearchRows("images",{results:[{...base,width:1024}]} )[0].image,"https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Andy_Lau.jpg/500px-Andy_Lau.jpg");
  a.match(c,/img.addEventListener\("error",[\s\S]{0,300}card.remove\(\)/);
+});
+test("public search lives in the composer and results are appended into the conversation",()=>{
+ a.doesNotMatch(h,/<dialog id="publicSearchDialog"/);
+ a.match(h,/id="publicSearchOptions"[^>]*hidden/);
+ a.match(h,/id="publicSearchCancel"/);
+ a.match(c,/function sendPublicSearch\([\s\S]*?\$\("messageList"\)\.append\(turn\)/);
+ a.match(c,/function submitComposerInput\(\)\{[\s\S]{0,180}publicSearchMode[\s\S]{0,100}sendPublicSearch\([\s\S]{0,100}sendMessage\(/);
+ a.match(c,/\$\("chatForm"\)\.addEventListener\("submit",e=>\{e\.preventDefault\(\);void submitComposerInput\(\)\}\)/);
+ a.match(c,/e\.keyCode!==229\)\{e\.preventDefault\(\);void submitComposerInput\(\)\}/);
+});
+test("controls stay above the input on all devices; the add menu spans two compact rows",()=>{
+ const css=fs.readFileSync("standalone/style.css","utf8");
+ a.match(css,/\.composer-inner>\.composer-actions\{order:-1\}/);a.match(css,/\.attachment-actions\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);a.match(css,/\.attachment-actions:has\(\#cloudinaryImage:not\(\[hidden\]\)\):has\(\#lightcanvasImage:not\(\[hidden\]\)\)\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
 });

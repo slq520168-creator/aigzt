@@ -126,15 +126,20 @@
       <button type="button" id="cloudinaryImage" aria-pressed="false" hidden><span class="ui-icon" data-icon="palette" aria-hidden="true"></span><span>Cloudinary 作图</span></button>
       <button type="button" id="lightcanvasImage" aria-pressed="false" hidden><span class="ui-icon" data-icon="palette" aria-hidden="true"></span><span>轻画 AI 作图</span></button>
       <button type="button" id="imageTemplates" aria-haspopup="dialog" aria-controls="imageTemplatesDialog"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>做同款</span></button>
+      <button type="button" data-public-search="web" aria-pressed="false"><span class="ui-icon" data-icon="search" aria-hidden="true"></span><span>搜索网页</span></button>
+      <button type="button" data-public-search="images" aria-pressed="false"><span class="ui-icon" data-icon="image" aria-hidden="true"></span><span>搜索图片</span></button>
      </div>
      <input type="file" id="photoAttachment" accept="image/*" multiple hidden>
      <input type="file" id="cameraAttachment" accept="image/*" capture="environment" hidden>
      <input id="attachmentInput" type="file" multiple hidden>
      <div class="composer-inner">
+      <div id="publicSearchOptions" class="public-search-selection" aria-label="联网搜索方式" hidden>
+       <span class="ui-icon" data-icon="search" aria-hidden="true"></span><span id="publicSearchTip">搜索网页</span>
+       <button type="button" id="publicSearchCancel" aria-label="退出联网搜索"><span class="ui-icon" data-icon="x" aria-hidden="true"></span></button>
+      </div>
       <textarea id="prompt" rows="1" placeholder="向 AI 提问…" aria-label="输入消息"></textarea>
       <div class="composer-actions">
        <button type="button" class="plus-tool icon-btn" id="attachmentToggle" aria-label="添加" aria-expanded="false" aria-controls="attachmentActions"><span class="ui-icon" data-icon="plus" aria-hidden="true"></span></button>
-       <button type="button" class="icon-btn" id="publicSearchButton" aria-label="联网搜索" title="联网搜索" aria-haspopup="dialog" aria-controls="publicSearchDialog"><span class="ui-icon" data-icon="search" aria-hidden="true"></span></button>
        <button type="button" class="icon-btn composer-connection" id="chatRepoButton" aria-label="仓库" title="仓库" aria-controls="chatToolsPanel" aria-expanded="false" hidden><span class="ui-icon" data-icon="folder-plus" aria-hidden="true"></span><small id="chatRepoCount" hidden></small></button>
        <button type="button" class="icon-btn composer-connection" id="chatConnectorButton" aria-label="连接器" title="连接器" aria-controls="chatToolsPanel" aria-expanded="false" hidden><span class="ui-icon" data-icon="plug" aria-hidden="true"></span><small id="chatConnectorCount" hidden></small></button>
        <span class="composer-action-spacer" aria-hidden="true"></span>
@@ -176,16 +181,6 @@
   <div class="page-content">
     <form id="searchForm" class="search-form"><input id="chatSearchInput" type="search" maxlength="60" placeholder="搜索标题与消息" required><button class="primary" type="submit">搜索</button></form>
   <div id="searchResults" class="result-list"></div>
-  </div>
- </dialog>
- <dialog id="publicSearchDialog" class="modal workspace-view" aria-label="联网搜索">
-  <div class="page-heading"><button type="button" class="close-modal page-back" data-close="publicSearchDialog" aria-label="返回上一页"><span class="ui-icon" data-icon="arrow-left" aria-hidden="true"></span></button><h2>联网搜索</h2></div>
-  <div class="page-content public-search-content">
-   <div class="public-search-tabs" role="group" aria-label="搜索类型"><button type="button" data-public-search="web" aria-pressed="true">网页</button><button type="button" data-public-search="images" aria-pressed="false">图片</button></div>
-   <form id="publicSearchForm"><input id="publicSearchInput" type="search" maxlength="160" placeholder="搜索公开网页" aria-label="搜索关键词" required autocomplete="off"><button class="primary" type="submit" id="publicSearchRun">搜索</button></form>
-   <p class="small-note" id="publicSearchSource">Firecrawl · 免费搜索，请勿输入私密信息</p>
-   <p class="small-note" id="publicSearchStatus" role="status" hidden></p>
-   <div id="publicSearchResults" class="public-search-results"></div>
   </div>
  </dialog>
  <dialog id="filesDialog" class="modal workspace-view" aria-label="已上传文件">

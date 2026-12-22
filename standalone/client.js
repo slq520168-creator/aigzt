@@ -4395,6 +4395,7 @@ function olderChatMessagesButton(id,owner,epoch,cursor){
  return button;
 }
 function newChat(keepDrawer=false){
+ resetPublicSearchSelection();
  stopWorkAnimation();closeChatToolsPanel();chatTools.taskId="";chatTools.taskChatId=null;
  cancelOpenedChatAnchor?.();++chatOpenEpoch;chatOpenLoading=false;
  stopDictation(true);
@@ -4453,6 +4454,7 @@ function placeOpenedChatAtBottom(id,owner,epoch){
 }
 async function loadChat(id,{messageId=null}={}){
  if(S.busy)return;
+ resetPublicSearchSelection();
  stopWorkAnimation();closeChatToolsPanel();
  
  cancelOpenedChatAnchor?.();
@@ -4565,6 +4567,7 @@ function syncTextRouteFailures(mode){
   status.hidden=status.dataset.textRouteFailureMode!==mode;
 }
 function switchChatMode(mode){
+ resetPublicSearchSelection();
  if(mode!=="auto"&&["cloudinary","lightcanvas"].includes(selectedImageProvider))setComposerMode("text");
  if(mode!==selectedChatMode){stopDictation(true);stopMessageReader();if(voiceSession.active||voiceSession.opening||voiceSession.reading||voiceSession.request)voiceStop()}
  closeChatToolsPanel();chatTools.repositoryConsent=false;
@@ -5193,6 +5196,7 @@ function chooseReplicateImage(){
  setComposerMode("image");selectedImageProvider="replicate";$("prompt").focus({preventScroll:true});
 }
 function setComposerMode(mode){
+ resetPublicSearchSelection();
  selectedImageProvider="free";
  $("cloudinaryImage")?.setAttribute("aria-pressed","false");$("lightcanvasImage")?.setAttribute("aria-pressed","false");
  mode=mode==="image"?"image":"text";S.composerMode=mode;
@@ -5963,6 +5967,7 @@ function setComposerDraft(value){$("prompt").value=value;sizeComposerPrompt()}
 function syncNormalDraftOwner(){const owner=S.user?.id||null;if(owner===normalDraftOwner)return;normalDraftOwner=owner;const draft=owner?readModelPref("aigzt:chat-draft:v1:"+owner):null;setComposerDraft(typeof draft==="string"?draft:"");}
 function saveNormalDraft(){if(S.user?.id)writeModelPref("aigzt:chat-draft:v1:"+S.user.id,$("prompt").value)}
 function setFreeToolsMode(enabled){
+ if(enabled)resetPublicSearchSelection();
  
  if(enabled){closeQuickModels();++chatOpenEpoch;chatOpenLoading=false;stopMessageReader()}
  S.freeToolsMode=!!enabled;$("shell").classList.toggle("free-tools-active",S.freeToolsMode);
@@ -8329,9 +8334,13 @@ function publicSearchRows(mode,data){
  }
  return results;
 }
-async function publicSearchRequest(mode,query,signal){
+function validatePublicSearchQuery(query){
  query=String(query||"").trim();
  if(!query||query.length>160||/[\x00-\x1f\x7f]/.test(query)||/(?:api[ _-]?key|password|token|secret|密码|密钥)\s*[:=]|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|[a-z0-9+/_=-]{48,}/i.test(query))throw Error("请输入简短公开关键词，不要填写账号、密码或密钥");
+ return query;
+}
+async function publicSearchRequest(mode,query,signal){
+ query=validatePublicSearchQuery(query);
  if(mode!=="web"&&mode!=="images")throw Error("搜索类型无效");
  const options={credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store",signal};
  let url;
@@ -8345,28 +8354,33 @@ async function publicSearchRequest(mode,query,signal){
  const data=await resp.json();if(mode==="web"&&data?.success!==true)throw Error("网页搜索未成功返回");
  return publicSearchRows(mode,data);
 }
-let publicSearchMode="web",publicSearchRun=null;
-function cancelPublicSearch(){
- const active=publicSearchRun;publicSearchRun=null;if(active)active.abort();
- $("publicSearchRun").disabled=false;
+let publicSearchMode=null,publicSearchPreviousPlaceholder="";
+function resetPublicSearchSelection(){
+ if(!publicSearchMode)return;
+ publicSearchMode=null;
+ $("publicSearchOptions").hidden=true;
+ for(const button of els("[data-public-search]"))button.setAttribute("aria-pressed","false");
+ $("prompt").placeholder=publicSearchPreviousPlaceholder||"向 AI 提问…";
+ publicSearchPreviousPlaceholder="";
 }
 function choosePublicSearch(mode){
- cancelPublicSearch();publicSearchMode=mode;
+ if(!publicSearchMode)publicSearchPreviousPlaceholder=$("prompt").placeholder;
+ publicSearchMode=mode;
+ $("publicSearchOptions").hidden=false;
  for(const button of els("[data-public-search]"))button.setAttribute("aria-pressed",String(button.dataset.publicSearch===mode));
- $("publicSearchInput").placeholder=mode==="web"?"搜索公开网页":"搜索图片";
- $("publicSearchSource").textContent=mode==="web"?"Firecrawl · 免费搜索，请勿输入私密信息":"Openverse · 开放许可图片，请勿输入私密信息";
- $("publicSearchStatus").hidden=true;$("publicSearchResults").replaceChildren();
+ $("prompt").placeholder=mode==="web"?"搜索公开网页…":"搜索图片…";
+ $("publicSearchTip").textContent=mode==="web"?"搜索网页":"搜索图片";
 }
 function publicSearchLink(label,url,cls=""){
  const link=node("a",cls,label);link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";return link;
 }
-function renderPublicSearch(rows,mode){
- const root=$("publicSearchResults");root.replaceChildren();root.classList.toggle("public-search-images",mode==="images");let failed=0;
+function renderPublicSearch(rows,mode,root,status){
+ root.replaceChildren();root.classList.toggle("public-search-images",mode==="images");let failed=0;
  for(const row of rows){
   const card=node("article","public-search-card"),title=publicSearchLink(row.title,row.url,"public-search-title");
   if(mode==="images"){
    const img=node("img");img.alt=row.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
-   img.addEventListener("error",()=>{if(!card.isConnected)return;card.remove();failed++;$("publicSearchStatus").textContent=rows.length===failed?"图片来源暂不可预览，请更换关键词":"找到 "+(rows.length-failed)+" 张可预览图片（"+failed+" 张来源不可用）"},{once:true});img.src=row.image;
+   img.addEventListener("error",()=>{if(!card.isConnected)return;card.remove();failed++;status.textContent=rows.length===failed?"图片来源暂不可预览，请更换关键词":"找到 "+(rows.length-failed)+" 张可预览图片（"+failed+" 张来源不可用）"},{once:true});img.src=row.image;
    const picture=publicSearchLink("",row.url,"public-search-picture");picture.setAttribute("aria-label",row.title);picture.append(img);card.append(picture,title);
    const attribution=node("small","public-search-meta");attribution.append(document.createTextNode((row.creator?row.creator+" · ":"")),publicSearchLink(row.license,row.licenseUrl));card.append(attribution);
   }else{
@@ -8375,34 +8389,45 @@ function renderPublicSearch(rows,mode){
   root.append(card);
  }
 }
-function wirePublicSearch(){
- $("publicSearchButton").addEventListener("click",()=>{
-  const value=$("prompt").value.trim(),image=/(?:图片|照片|图像)\s*$/.test(value);
-  choosePublicSearch(image?"images":"web");
-  $("publicSearchInput").value=value.length<=160?(image?value.replace(/(?:图片|照片|图像)\s*$/,"").trim():value):"";
-  show("publicSearchDialog");
+async function sendPublicSearch(){
+ if(!publicSearchMode||S.busy||chatOpenLoading)return;
+ if(S.attachments.length){flashError("联网搜索只需要文字，请先移除附件");return}
+ const mode=publicSearchMode,typed=$("prompt").value.trim();
+ let query;
+ try{query=validatePublicSearchQuery(mode==="images"?typed.replace(/(?:图片|照片|图像)\s*$/,"").trim()||typed:typed)}catch(err){flashError(humanError(err));return}
+ const owner=S.user?.id,epoch=chatOpenEpoch,viewport=$("conversation");
+ cancelOpenedChatAnchor?.();hideWelcome();
+ const sent=node("div","message user public-search-query"),sentBubble=node("div","bubble",typed);
+ sent.append(sentBubble);$("messageList").append(sent);
+ const turn=node("div","message assistant public-search-turn"),head=node("div","public-search-heading"),label=node("strong","",mode==="web"?"网页搜索":"图片搜索"),src=node("small","public-search-meta",mode==="web"?"Firecrawl":"Openverse");
+ head.append(label,src);
+ const status=node("p","small-note public-search-status","搜索中…"),root=node("div","public-search-results");
+ status.setAttribute("role","status");turn.append(head,status,root);$("messageList").append(turn);
+ viewport.scrollTop=viewport.scrollHeight;
+ resetPublicSearchSelection();setComposerDraft("");saveNormalDraft();flashError("");
+ const run=beginComposerRun(owner),controller=run.controller;
+ const current=()=>turn.isConnected&&chatOpenEpoch===epoch&&S.user?.id===owner;
+ const timer=setTimeout(()=>controller.abort(),20000);
+ try{
+  const rows=await publicSearchRequest(mode,query,controller.signal);
+  if(!current())return;
+  status.textContent=rows.length?"找到 "+rows.length+" 条结果":"没有找到结果，换个关键词试试";
+  renderPublicSearch(rows,mode,root,status);
+ }catch(err){
+  if(current())status.textContent=controller.signal.aborted?(run.controller.signal.aborted&&$("sendBtn").disabled?"已停止搜索":"搜索超时，请稍后再试"):err?.message||"搜索失败";
+ }finally{clearTimeout(timer);finishComposerRun(run)}
+}
+function submitComposerInput(){
+ return publicSearchMode?sendPublicSearch():sendMessage();
+}
+function wirePublicSearch(closeAttachmentActions){
+ for(const b of els("[data-public-search]"))b.addEventListener("click",()=>{
+  if(S.busy||chatOpenLoading)return;
+  choosePublicSearch(b.dataset.publicSearch);closeAttachmentActions();$("prompt").focus({preventScroll:true});
  });
- for(const b of els("[data-public-search]"))b.addEventListener("click",()=>{if(b.dataset.publicSearch!==publicSearchMode)choosePublicSearch(b.dataset.publicSearch)});
- $("publicSearchDialog").addEventListener("close",()=>{cancelPublicSearch();$("publicSearchInput").value="";$("publicSearchStatus").hidden=true;$("publicSearchResults").replaceChildren()});
- $("publicSearchForm").addEventListener("submit",async e=>{
-  e.preventDefault();if(publicSearchRun)return;
-  const query=$("publicSearchInput").value.trim(),mode=publicSearchMode,status=$("publicSearchStatus"),controller=new AbortController();
-  publicSearchRun=controller;$("publicSearchRun").disabled=true;$("publicSearchResults").replaceChildren();status.hidden=false;status.textContent="搜索中…";
-  const timer=setTimeout(()=>controller.abort(),20000);
-  try{
-   const rows=await publicSearchRequest(mode,query,controller.signal);
-   if(publicSearchRun!==controller)return;
-   renderPublicSearch(rows,mode);
-   status.textContent=rows.length?"找到 "+rows.length+" 条结果":"没有找到结果，换个关键词试试";
-  }catch(err){
-   if(publicSearchRun===controller)status.textContent=controller.signal.aborted?"搜索超时，请稍后再试":err?.message||"搜索失败";
-  }finally{
-   clearTimeout(timer);if(publicSearchRun===controller){publicSearchRun=null;$("publicSearchRun").disabled=false}
-  }
- });
+ $("publicSearchCancel").addEventListener("click",resetPublicSearchSelection);
 }
 function wire(){
- wirePublicSearch();
  wireCatalogSearch("modelSearchToggle","modelSearchPanel","modelSearch");
  wireCatalogSearch("freeToolsSearchToggle","freeToolsSearchPanel","freeToolsSearch");
  syncInstalledPwaLayout();wireImEmbeddedViewport();
@@ -8539,10 +8564,12 @@ function wire(){
  $("chatToolsPanel").addEventListener("close",()=>{if(!$("chatToolsPanel").open){clearRepoDiscovery();chatTools.panel="";for(const id of ["chatRepoButton","chatConnectorButton"])$(id)?.setAttribute("aria-expanded","false")}});
  const attachmentActions=$("attachmentActions"),attachmentToggle=$("attachmentToggle");
  const closeAttachmentActions=()=>{attachmentActions.hidden=true;attachmentToggle.setAttribute("aria-expanded","false")};
+ wirePublicSearch(closeAttachmentActions);
  wireProductImageTemplates(closeAttachmentActions);
  $("cloudinaryImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="auto"||!S.user?.cloudinaryImage)return;setComposerMode("image");selectedImageProvider="cloudinary";$("cloudinaryImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Cloudinary：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("lightcanvasImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="auto"||!S.user?.lightcanvasImage)return;setComposerMode("image");selectedImageProvider="lightcanvas";$("lightcanvasImage").setAttribute("aria-pressed","true");$("prompt").placeholder="轻画 AI：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  attachmentToggle.addEventListener("click",()=>{
+  resetPublicSearchSelection();
   if(!attachmentActions.hidden){closeAttachmentActions();return}
   closeComposerMode();closeQuickModels();closeReplyLevel();closePersonalDrawSettings();
   $("cloudinaryImage").hidden=!(S.user&&selectedChatMode==="auto"&&S.user?.cloudinaryImage);
@@ -8607,8 +8634,8 @@ function wire(){
  document.addEventListener("click",e=>{if(!$("composerQuickModels").hidden&&!$("composerQuickModels").contains(e.target)&&!$("composerModelName").contains(e.target))closeQuickModels()});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposerMode();closeQuickModels()}});
  $("sendBtn").addEventListener("click",e=>{if(activeComposerRun){e.preventDefault();stopComposerRun()}});
- $("chatForm").addEventListener("submit",e=>{e.preventDefault();void sendMessage()});
- $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void sendMessage()}});
+ $("chatForm").addEventListener("submit",e=>{e.preventDefault();void submitComposerInput()});
+ $("prompt").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();void submitComposerInput()}});
  $("prompt").addEventListener("focus",syncMobileHeight);
  $("prompt").addEventListener("blur",syncMobileHeight);
  // WebKit may allow native page pinch gestures even with a locked viewport.
