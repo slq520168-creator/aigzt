@@ -8297,6 +8297,19 @@ function publicSearchUrl(value){
  if(typeof value!=="string"||value.length>2048)return "";
  try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
 }
+function publicSearchThumbnail(item){
+ const raw=publicSearchUrl(item?.url);
+ // Openverse's generated previews currently fail for some Commons files.
+ // Use the licensed original's official standard-size Wikimedia thumbnail.
+ if(raw){
+  const u=new URL(raw),m=u.pathname.match(/^\/wikipedia\/commons\/([a-f0-9]\/[a-f0-9]{2}\/([^/]+\.(?:jpe?g|png|webp)))$/i);
+  if(u.hostname==="upload.wikimedia.org"&&m&&Number(item.width)>0){
+   if(Number(item.width)<=500)return u.origin+u.pathname;
+   return u.origin+"/wikipedia/commons/thumb/"+m[1]+"/500px-"+m[2];
+  }
+ }
+ return publicSearchUrl(item?.thumbnail);
+}
 function publicSearchRows(mode,data){
  const rows=mode==="web"?data?.data?.web:data?.results;
  if(!Array.isArray(rows))throw Error("搜索服务未返回有效结果");
@@ -8310,7 +8323,7 @@ function publicSearchRows(mode,data){
   }else{
    const image=publicSearchUrl(item.thumbnail),license=text(item.license,20).toLowerCase(),licenseUrl=publicSearchUrl(item.license_url);
    if(!/^https:\/\/api\.openverse\.org\/v1\/images\/[a-f0-9-]{36}\/thumb\/$/i.test(image)||!["by","by-sa","cc0","pdm"].includes(license)||!licenseUrl)continue;
-   results.push({title,url,image,creator:text(item.creator,120),license:license.toUpperCase()+(item.license_version?" "+text(item.license_version,10):""),licenseUrl});
+   results.push({title,url,image:publicSearchThumbnail(item),creator:text(item.creator,120),license:license.toUpperCase()+(item.license_version?" "+text(item.license_version,10):""),licenseUrl});
   }
   seen.add(url);if(results.length===(mode==="web"?8:12))break;
  }
@@ -8348,11 +8361,12 @@ function publicSearchLink(label,url,cls=""){
  const link=node("a",cls,label);link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";return link;
 }
 function renderPublicSearch(rows,mode){
- const root=$("publicSearchResults");root.replaceChildren();root.classList.toggle("public-search-images",mode==="images");
+ const root=$("publicSearchResults");root.replaceChildren();root.classList.toggle("public-search-images",mode==="images");let failed=0;
  for(const row of rows){
   const card=node("article","public-search-card"),title=publicSearchLink(row.title,row.url,"public-search-title");
   if(mode==="images"){
-   const img=node("img");img.src=row.image;img.alt=row.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+   const img=node("img");img.alt=row.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+   img.addEventListener("error",()=>{if(!card.isConnected)return;card.remove();failed++;$("publicSearchStatus").textContent=rows.length===failed?"图片来源暂不可预览，请更换关键词":"找到 "+(rows.length-failed)+" 张可预览图片（"+failed+" 张来源不可用）"},{once:true});img.src=row.image;
    const picture=publicSearchLink("",row.url,"public-search-picture");picture.setAttribute("aria-label",row.title);picture.append(img);card.append(picture,title);
    const attribution=node("small","public-search-meta");attribution.append(document.createTextNode((row.creator?row.creator+" · ":"")),publicSearchLink(row.license,row.licenseUrl));card.append(attribution);
   }else{

@@ -31,3 +31,12 @@ test("separate composer search entry and exact CSP hosts",()=>{
  a.match(h,/id="publicSearchDialog"/);a.match(h,/data-public-search="web"/);a.match(h,/data-public-search="images"/);
  a.match(w,/connect-src 'self' https:\/\/api\.firecrawl\.dev https:\/\/api\.openverse\.org;/);
 });
+
+test("Wikimedia thumbnails use the direct standard-sized source and broken previews are removed",()=>{
+ const x=helpers(()=>{throw Error("no request expected")}),id="500100aa-0bd7-426e-8fdc-1f048c4c3950";
+ const original="https://upload.wikimedia.org/wikipedia/commons/b/bb/Andy_Lau.jpg";
+ const base={title:"刘德华",id,thumbnail:"https://api.openverse.org/v1/images/"+id+"/thumb/",foreign_landing_url:"https://commons.wikimedia.org/wiki/File:Andy_Lau.jpg",license:"by",license_url:"https://creativecommons.org/licenses/by/4.0/",url:original};
+ a.equal(x.publicSearchRows("images",{results:[{...base,width:500}]} )[0].image,original);
+ a.equal(x.publicSearchRows("images",{results:[{...base,width:1024}]} )[0].image,"https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Andy_Lau.jpg/500px-Andy_Lau.jpg");
+ a.match(c,/img.addEventListener\("error",[\s\S]{0,300}card.remove\(\)/);
+});
