@@ -49,7 +49,13 @@ test("public search lives in the composer and results are appended into the conv
  a.match(c,/\$\("chatForm"\)\.addEventListener\("submit",e=>\{e\.preventDefault\(\);void submitComposerInput\(\)\}\)/);
  a.match(c,/e\.keyCode!==229\)\{e\.preventDefault\(\);void submitComposerInput\(\)\}/);
 });
-test("controls stay above the input on all devices; the add menu spans two compact rows",()=>{
+
+test("original responsive input layout and full-width two-row tool menu",()=>{
  const css=fs.readFileSync("standalone/style.css","utf8");
- a.match(css,/\.composer-inner>\.composer-actions\{order:-1\}/);a.match(css,/\.attachment-actions\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);a.match(css,/\.attachment-actions:has\(\#cloudinaryImage:not\(\[hidden\]\)\):has\(\#lightcanvasImage:not\(\[hidden\]\)\)\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+ const original='@media (min-width:768px) and (min-height:560px), (min-width:901px) and (pointer:fine), (orientation:landscape) and (min-width:568px){\n .composer-inner>.composer-actions{order:-1}\n}';
+ a.ok(css.includes(original),"restore the original desktop/mobile input arrangement");
+ a.doesNotMatch(css,/^\.composer-inner>\.composer-actions\{order:-1\}/m);
+ a.match(css,/\.attachment-actions\{[^}]*inset:auto -1px calc\(100% \+ 6px\) -1px;[^}]*display:flex;flex-wrap:wrap;[^}]*width:auto/);
+ a.match(css,/\.attachment-actions button\{[^}]*flex:1 1 calc\(25% - 3px\)/);
+ a.match(css,/\.attachment-actions:has\(\#cloudinaryImage:not\(\[hidden\]\)\):has\(\#lightcanvasImage:not\(\[hidden\]\)\) button\{flex-basis:calc\(20% - 3px\)/);
 });
