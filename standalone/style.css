@@ -653,6 +653,26 @@ html.image-viewing,body.image-viewing{overflow:hidden}
 .small-dialog{width:min(80vw,305px)}
 #searchForm{display:flex;flex-direction:row;gap:8px}
 #searchForm input{flex:1;min-width:0;margin:0}
+.composer-actions>#publicSearchButton{color:var(--appearance-muted,#536873);background:linear-gradient(152deg,var(--glass-sheen),transparent 75%),var(--glass-control)}
+.public-search-content{width:100%;max-width:900px;margin:0 auto}
+.public-search-tabs{display:flex;gap:8px}
+.public-search-tabs button{border:0;border-radius:8px;background:var(--appearance-soft,#f1f4f6);color:var(--appearance-muted,#536873);font:inherit;padding:8px 22px}
+.public-search-tabs button[aria-pressed=true]{color:var(--appearance-blue,#2875a6);font-weight:650;background:var(--panel,#fff);box-shadow:0 0 0 1px var(--appearance-line,#dae4ef)}
+#publicSearchForm{display:flex;gap:8px;align-items:center}
+#publicSearchForm input{flex:1;min-width:0;margin:0}
+#publicSearchForm button{flex:none}
+#publicSearchSource,#publicSearchStatus{margin:0}
+.public-search-results{display:grid;gap:12px;min-width:0}
+.public-search-images{grid-template-columns:repeat(auto-fill,minmax(min(136px,45%),1fr));align-items:start}
+.public-search-card{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere;padding:8px 0;border-bottom:1px solid var(--appearance-line,#dae4ef)}
+.public-search-title{font-size:.94rem;font-weight:600;color:var(--appearance-blue,#2875a6);text-decoration:none}
+.public-search-meta{color:var(--appearance-muted,#536873);font-size:.75rem}
+.public-search-meta a{color:inherit;text-decoration:underline}
+.public-search-description{font-size:.86rem;line-height:1.5;margin:0;color:inherit;white-space:pre-line}
+.public-search-picture{display:block;aspect-ratio:4/3;overflow:hidden;border-radius:10px;background:var(--appearance-soft,#f1f4f6)}
+.public-search-picture img{display:block;width:100%;height:100%;object-fit:cover}
+.public-search-images .public-search-card{padding:0;border:0}
+
 .file-link{margin:3px 0;font-size:0.8125rem}
 .uploaded-file{display:flex;width:100%;text-align:left;align-items:center;min-height:4.25rem;padding:.5625rem .625rem;gap:12px}
 .uploaded-file-media{position:relative;display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border-radius:9px;background:var(--appearance-soft,#f0f4fa);color:var(--appearance-blue,#406da8);overflow:hidden}

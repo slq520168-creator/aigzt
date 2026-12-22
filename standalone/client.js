@@ -8293,7 +8293,102 @@ function wireCatalogSearch(toggleId,panelId,inputId){
   event.preventDefault();event.stopPropagation();set(false);toggle.focus({preventScroll:true});
  });
 }
+function publicSearchUrl(value){
+ if(typeof value!=="string"||value.length>2048)return "";
+ try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}
+}
+function publicSearchRows(mode,data){
+ const rows=mode==="web"?data?.data?.web:data?.results;
+ if(!Array.isArray(rows))throw Error("搜索服务未返回有效结果");
+ const results=[],seen=new Set(),text=(s,n)=>typeof s==="string"?s.trim().slice(0,n):"";
+ for(const item of rows.slice(0,24)){
+  const url=publicSearchUrl(mode==="web"?item?.url:item?.foreign_landing_url);
+  if(!url||seen.has(url))continue;
+  const title=text(item?.title,140)||"查看原网页";
+  if(mode==="web"){
+   results.push({title,url,description:text(item.description,240)});
+  }else{
+   const image=publicSearchUrl(item.thumbnail),license=text(item.license,20).toLowerCase(),licenseUrl=publicSearchUrl(item.license_url);
+   if(!/^https:\/\/api\.openverse\.org\/v1\/images\/[a-f0-9-]{36}\/thumb\/$/i.test(image)||!["by","by-sa","cc0","pdm"].includes(license)||!licenseUrl)continue;
+   results.push({title,url,image,creator:text(item.creator,120),license:license.toUpperCase()+(item.license_version?" "+text(item.license_version,10):""),licenseUrl});
+  }
+  seen.add(url);if(results.length===(mode==="web"?8:12))break;
+ }
+ return results;
+}
+async function publicSearchRequest(mode,query,signal){
+ query=String(query||"").trim();
+ if(!query||query.length>160||/[\x00-\x1f\x7f]/.test(query)||/(?:api[ _-]?key|password|token|secret|密码|密钥)\s*[:=]|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|[a-z0-9+/_=-]{48,}/i.test(query))throw Error("请输入简短公开关键词，不要填写账号、密码或密钥");
+ if(mode!=="web"&&mode!=="images")throw Error("搜索类型无效");
+ const options={credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",cache:"no-store",signal};
+ let url;
+ if(mode==="web"){
+  url="https://api.firecrawl.dev/v2/search";Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query,limit:8,safe:true,highlights:false})});
+ }else{
+  url="https://api.openverse.org/v1/images/?"+new URLSearchParams({q:query,page_size:"12",license_type:"commercial",mature:"false"});
+ }
+ const resp=await fetch(url,options);
+ if(!resp.ok)throw Error(resp.status===429?"免费搜索暂达上限（429），稍后再试":"搜索服务暂不可用（"+resp.status+"）");
+ const data=await resp.json();if(mode==="web"&&data?.success!==true)throw Error("网页搜索未成功返回");
+ return publicSearchRows(mode,data);
+}
+let publicSearchMode="web",publicSearchRun=null;
+function cancelPublicSearch(){
+ const active=publicSearchRun;publicSearchRun=null;if(active)active.abort();
+ $("publicSearchRun").disabled=false;
+}
+function choosePublicSearch(mode){
+ cancelPublicSearch();publicSearchMode=mode;
+ for(const button of els("[data-public-search]"))button.setAttribute("aria-pressed",String(button.dataset.publicSearch===mode));
+ $("publicSearchInput").placeholder=mode==="web"?"搜索公开网页":"搜索图片";
+ $("publicSearchSource").textContent=mode==="web"?"Firecrawl · 免费搜索，请勿输入私密信息":"Openverse · 开放许可图片，请勿输入私密信息";
+ $("publicSearchStatus").hidden=true;$("publicSearchResults").replaceChildren();
+}
+function publicSearchLink(label,url,cls=""){
+ const link=node("a",cls,label);link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";return link;
+}
+function renderPublicSearch(rows,mode){
+ const root=$("publicSearchResults");root.replaceChildren();root.classList.toggle("public-search-images",mode==="images");
+ for(const row of rows){
+  const card=node("article","public-search-card"),title=publicSearchLink(row.title,row.url,"public-search-title");
+  if(mode==="images"){
+   const img=node("img");img.src=row.image;img.alt=row.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+   const picture=publicSearchLink("",row.url,"public-search-picture");picture.setAttribute("aria-label",row.title);picture.append(img);card.append(picture,title);
+   const attribution=node("small","public-search-meta");attribution.append(document.createTextNode((row.creator?row.creator+" · ":"")),publicSearchLink(row.license,row.licenseUrl));card.append(attribution);
+  }else{
+   card.append(title,node("small","public-search-meta",new URL(row.url).hostname),node("p","public-search-description",row.description));
+  }
+  root.append(card);
+ }
+}
+function wirePublicSearch(){
+ $("publicSearchButton").addEventListener("click",()=>{
+  const value=$("prompt").value.trim(),image=/(?:图片|照片|图像)\s*$/.test(value);
+  choosePublicSearch(image?"images":"web");
+  $("publicSearchInput").value=value.length<=160?(image?value.replace(/(?:图片|照片|图像)\s*$/,"").trim():value):"";
+  show("publicSearchDialog");
+ });
+ for(const b of els("[data-public-search]"))b.addEventListener("click",()=>{if(b.dataset.publicSearch!==publicSearchMode)choosePublicSearch(b.dataset.publicSearch)});
+ $("publicSearchDialog").addEventListener("close",()=>{cancelPublicSearch();$("publicSearchInput").value="";$("publicSearchStatus").hidden=true;$("publicSearchResults").replaceChildren()});
+ $("publicSearchForm").addEventListener("submit",async e=>{
+  e.preventDefault();if(publicSearchRun)return;
+  const query=$("publicSearchInput").value.trim(),mode=publicSearchMode,status=$("publicSearchStatus"),controller=new AbortController();
+  publicSearchRun=controller;$("publicSearchRun").disabled=true;$("publicSearchResults").replaceChildren();status.hidden=false;status.textContent="搜索中…";
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try{
+   const rows=await publicSearchRequest(mode,query,controller.signal);
+   if(publicSearchRun!==controller)return;
+   renderPublicSearch(rows,mode);
+   status.textContent=rows.length?"找到 "+rows.length+" 条结果":"没有找到结果，换个关键词试试";
+  }catch(err){
+   if(publicSearchRun===controller)status.textContent=controller.signal.aborted?"搜索超时，请稍后再试":err?.message||"搜索失败";
+  }finally{
+   clearTimeout(timer);if(publicSearchRun===controller){publicSearchRun=null;$("publicSearchRun").disabled=false}
+  }
+ });
+}
 function wire(){
+ wirePublicSearch();
  wireCatalogSearch("modelSearchToggle","modelSearchPanel","modelSearch");
  wireCatalogSearch("freeToolsSearchToggle","freeToolsSearchPanel","freeToolsSearch");
  syncInstalledPwaLayout();wireImEmbeddedViewport();
