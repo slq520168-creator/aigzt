@@ -6094,7 +6094,7 @@ function freeTextReplyExpected(payload){
  return payload?.chatMode==="free"&&["general","code"].includes(payload.mode)&&!payload.outputImages&&!payload.imageOnly;
 }
 function freeReceiptQuery(payload,error){
- return freeTextReplyExpected(payload)&&!!payload.requestId&&["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(error?.code);
+ return freeTextReplyExpected(payload)&&!!payload.requestId&&(["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(error?.code)||payload.provider==="site-aether"&&error?.code==="UPSTREAM_NETWORK"&&!chatRetryState(error));
 }
 /* Recover the original request without issuing another model invocation. */
 async function recoverChatReceipt(payload,owner,deadline=Date.now()+45000,stopSignal=null,maxAttempts=6){
@@ -6897,7 +6897,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   }
   const exhausted=submittedMode==="text"&&!workTurn&&!isImageMessage&&(automaticTurn||requestChatMode==="free")&&
    ["SAVED_RETRYABLE","UPSTREAM_ROUTE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN","UPSTREAM_COOLDOWN","AUTH","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY","ACCESS","CAPACITY","MODEL_RETIRED","MODEL_UNAVAILABLE","MODEL_PAID_PLAN","GEMINI_PRECONDITION","GEMINI_INVALID_REQUEST"].includes(e?.code);
-  if(exhausted&&!(requestChatMode==="free"&&!videoTurn&&chatRetryState(e))){
+  if(exhausted&&requestProvider!=="site-aether"&&!(requestChatMode==="free"&&!videoTurn&&chatRetryState(e))){
    if((videoTurn||!e.savedTurn?.userMessageId)&&!$("prompt").value.trim()&&!S.attachments.length){
     setComposerDraft(prompt);S.attachments=sourceAttachments.slice();renderAttachments();saveNormalDraft();
    }
@@ -6973,7 +6973,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
   const transient=!!chatRetryState(e)||["REQUEST_PENDING","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","RATE_LIMIT","UPSTREAM_RATE_LIMIT","MODEL_COOLDOWN","SITE_RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","CAPACITY"].includes(e?.code);
   const cloudflareQuota=e?.code==="QUOTA"&&requestModel?.startsWith("@cf/")&&fixedPersonalCatalogKind(S.savedProviders[requestProvider])==="cloudflare";
-   const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?(requestProvider==="site-gemini"&&e?.code==="GEMINI_PRECONDITION"?humanError(e):"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
+   const cause=cloudflareQuota?"Cloudflare 免费额度暂不可用。原消息已保留":submittedMode==="text"&&requestChatMode!=="auto"?(requestProvider==="site-aether"||requestProvider==="site-gemini"&&e?.code==="GEMINI_PRECONDITION"?humanError(e):"原请求："+providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e)):humanError(e);const retained=nativeAnalysis||attached.length?"原图及消息已保留":"消息已保留";
  const autoReplyUnavailable=automaticTurn&&!isImageMessage&&!workTurn&&["SAVED_RETRYABLE","UPSTREAM_NETWORK","UPSTREAM_EMPTY","UPSTREAM_ERROR","FREE_FALLBACK_FAILED","MODEL_COOLDOWN","AUTH","BILLING","BILLING_LIMIT","QUOTA","RATE_LIMIT","LIMIT_UNKNOWN","SHARED_QUOTA","UPSTREAM_CONCURRENCY","ACCESS","CAPACITY","MODEL_RETIRED","MODEL_UNAVAILABLE"].includes(e?.code);
  const detail=e?.code==="REQUEST_UNCERTAIN"?"原请求结果未确认，请核对聊天记录":e?.code==="REQUEST_PENDING"?"原请求尚未确认，点击继续查询":autoReplyUnavailable?(nativeAnalysis||attached.length?"这次没收到回复，原消息和附件已保留。":"这次没收到回复，原消息已保留。"):cloudflareQuota?cause:(automaticTurn||transient)?chatRetainedError(cause,retained):cause;
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
