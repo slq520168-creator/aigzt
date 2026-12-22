@@ -540,7 +540,7 @@ const providerRoute=p=>p==="free"||["freetext","freewan","freeloop"].includes(p)
 const providerRouteLabel=p=>({official:"官方直连",third:"第三方",free:"免费线路",unknown:"其他线路"})[providerRoute(p)];
 const modelRoute=m=>m.availableWith==="openrouter-key"?"openrouter":m.provider;
 const CHAT_PROVIDER_LABELS=Object.freeze({free:"免费自动",freetext:"LTX",freewan:"Wan",freeloop:"Wan",openrouter:"OpenRouter",groq:"Groq",openai:"OpenAI",claude:"Claude",gemini:"Gemini",grok:"Grok",qwen:"千问",cerebras:"Cerebras",deepseek:"DeepSeek",yandex:"Yandex",gigachat:"GigaChat",runway:"Runway",luma:"Luma",vidu:"Vidu"});
-function providerLabel(p){if(p==="site-ovh")return "OVHcloud";if(p==="site-aion")return "Aion Labs";if(p==="site-zai")return "Z.ai（智谱）";if(p==="site-gemini")return "Google Gemini";if(customProviderId(p))return S.savedProviders[p]?.name||"自定义模型";return Object.hasOwn(CHAT_PROVIDER_LABELS,p)?CHAT_PROVIDER_LABELS[p]:$("keyProvider")?.querySelector('option[value="'+p+'"]')?.textContent||p}
+function providerLabel(p){if(p==="site-aether")return "AetherComputee";if(p==="site-ovh")return "OVHcloud";if(p==="site-aion")return "Aion Labs";if(p==="site-zai")return "Z.ai（智谱）";if(p==="site-gemini")return "Google Gemini";if(customProviderId(p))return S.savedProviders[p]?.name||"自定义模型";return Object.hasOwn(CHAT_PROVIDER_LABELS,p)?CHAT_PROVIDER_LABELS[p]:$("keyProvider")?.querySelector('option[value="'+p+'"]')?.textContent||p}
 const SITE_BRAND_ICON="/app-icon-192.png?v=58";
 function brandMark(src,name,site=false){
  const mark=node("span","provider-brand-mark"+(site?" site-brand-mark":""));mark.setAttribute("aria-hidden","true");
@@ -825,7 +825,7 @@ function renderProviderDirectory(){
  }
  if(accounts.some(usesPersonalZeroGpu))void loadZeroGpuQuota();
 }
-function connected(p){if(p==="site-ovh")return Boolean(S.siteOvhModels?.length);if(p==="site-aion")return Boolean(S.siteAionModels?.length);return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
+function connected(p){if(p==="site-aether")return Boolean(S.siteAetherModels?.length);if(p==="site-ovh")return Boolean(S.siteOvhModels?.length);if(p==="site-aion")return Boolean(S.siteAionModels?.length);return p==="site-zai"?Boolean(S.siteZaiModels?.length):p==="site-gemini"?S.siteModel?.provider===p:!!(S.savedProviders[p]||S.keys[p])}
 function syncChatConnectButton(){const b=$("keySaveLabel"),rec=S.savedProviders[$("keyProvider").value],ok=!!rec?.verified&&!$("personalKey").value.trim();b.textContent=ok?"已连接":"验证并保存";b.classList.toggle("connected-button",ok)}
 function refreshKeyPanel(){
  const provider=$("keyProvider").value,rec=S.savedProviders[provider];
@@ -905,6 +905,7 @@ async function fetchConnections(){
 }
 function groqModerationModel(provider,id){return provider==="openrouter"?["meta-llama/llama-guard-4-12b","meta-llama/llama-guard-4-12b:free"].includes(id):provider==="groq"&&["openai/gpt-oss-safeguard-20b","meta-llama/llama-prompt-guard-2-86m","meta-llama/llama-prompt-guard-2-22m","meta-llama/llama-guard-4-12b"].includes(id)}
 function isFreeModel(provider,model){
+ if(provider==="site-aether")return model==="deepseek-v4.1-flash";
  if(provider==="site-ovh")return model==="Olala-v1.0-mini-7A1B";
  if(provider==="site-aion")return model==="aion-labs/aion-2.0";
  if(provider==="site-zai")return model==="glm-4.6v-flash";
@@ -923,9 +924,9 @@ let restoredChatModelOwner=null,chatModelPreferenceReady=false,freeModeChoosing=
 let selectedChatMode="auto",modeSwitchSerial=0,composerCatalogMode=null;
 function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId)}
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
-function dedicatedFreeChoice(provider,model){return provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-helium","gemini-3-flash-preview"].includes(model)||provider==="site-zai"&&model==="glm-4.6v-flash"}
+function dedicatedFreeChoice(provider,model){return provider==="site-aether"&&model==="deepseek-v4.1-flash"||provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-helium","gemini-3-flash-preview"].includes(model)||provider==="site-zai"&&model==="glm-4.6v-flash"}
 function dedicatedFreeAvailableModels(){
- return [...(S.siteGeminiModels||[]),...(S.siteAionModels||[]),...(S.siteZaiModels||[]),...(S.siteOvhModels||[])].filter(row=>
+ return [...(S.siteGeminiModels||[]),...(S.siteAionModels||[]),...(S.siteZaiModels||[]),...(S.siteOvhModels||[]),...(S.siteAetherModels||[])].filter(row=>
   row?.type==="text"&&!row.unlisted&&dedicatedFreeChoice(row.provider,row.id)&&connected(row.provider)&&
   quickModelRouteSelectable(row.provider)&&!unavailableChatModel(row.provider,row.id));
 }
@@ -938,7 +939,7 @@ function pinDedicatedFreeModel(pref=null){
  const selected=dedicatedFreeCandidate(pref);
  selectedChatMode="free";S.provider=selected?.provider||"";S.model=selected?.model||"";S.modelTitle=selected?.title||S.model;S.allowPaid=false;S.selectedFree=Boolean(selected);
 }
-function personalFreeChoice(provider,model){return provider!=="site-gemini"&&provider!=="site-aion"&&provider!=="site-ovh"&&provider!=="free"&&!!provider&&!!model&&(isFreeModel(provider,model)||PERSONAL_FREE_CHOICES.has(provider+"\0"+model))}
+function personalFreeChoice(provider,model){return provider!=="site-aether"&&provider!=="site-gemini"&&provider!=="site-aion"&&provider!=="site-ovh"&&provider!=="free"&&!!provider&&!!model&&(isFreeModel(provider,model)||PERSONAL_FREE_CHOICES.has(provider+"\0"+model))}
 function modeStorageKey(owner){return chatModelStorageKey(owner)+":mode"}
 function saveModeIdentity(){if(S.user?.id){writeModelPref(modeStorageKey(S.user.id),{mode:selectedChatMode,provider:S.provider,model:S.model});if(S.provider&&S.model&&selectedChatMode!=="auto")writeModelPref(modeStorageKey(S.user.id)+":"+selectedChatMode,{provider:S.provider,model:S.model,title:S.modelTitle})}}
 
@@ -1583,7 +1584,7 @@ function compactQuotaTable(items,rows){
 }
 function usageProviderGroups(d,kind){
  const rows=(d.rows||[]).filter(r=>{
-  const site=["site-zai","site-aion","site-ovh","site-gemini"].includes(r.provider);
+  const site=["site-zai","site-aion","site-ovh","site-gemini","site-aether"].includes(r.provider);
   return kind==="shared"?site||["auto","shared"].includes(r.mode):!site&&["free","personal"].includes(r.mode);
  }),map=new Map((d.quotas||[]).filter(q=>q.kind===kind).map(q=>[q.provider,{...q}]));
  for(const r of rows){const p=r.actual_provider||r.provider;if(!map.has(p))map.set(p,{provider:p,kind,snapshots:[],historical:true})}
@@ -4693,7 +4694,7 @@ function modelsWithUsageHistory(scope,models){
  }
  return rows;
 }
-function quickModelRouteSelectable(provider){if(provider==="site-aion"||provider==="site-ovh")return connected(provider);return provider==="site-zai"?Boolean(S.siteZaiModels?.length):provider!=="site-gemini"||S.siteModel?.provider===provider&&geminiRouteAccepted()}
+function quickModelRouteSelectable(provider){if(provider==="site-aether"||provider==="site-aion"||provider==="site-ovh")return connected(provider);return provider==="site-zai"?Boolean(S.siteZaiModels?.length):provider!=="site-gemini"||S.siteModel?.provider===provider&&geminiRouteAccepted()}
 function quickModelRank({vision,favorite,last}){return vision?(favorite?0:1):last>0?2:3}
 function personalQuickModelEligible({m,route,saved,status,blocked,health,boundModels}){
  if(saved?.verified!==true||!status.linked||blocked||health.recentFailure||m.siteProvided||route==="free"||route==="replicate"||saved.personalHfImage)return false;
@@ -6641,6 +6642,14 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  if(siteFreeTurn&&requestProvider==="site-zai"&&!S.siteZaiModels?.some(m=>m.id===requestModel)){flashError("该免费线路暂不可选，原内容已保留");openModels(false,"free");return}
  if(submittedMode==="text"&&requestChatMode==="auto"&&!retryContext?.payload){requestProvider="free";requestModel="free:auto"}
+ let aetherFreeConsent;
+ if(requestProvider==="site-aether"){
+  if(!connected("site-aether")||!siteFreeTurn||S.attachments.length||videoTurn||submittedMode!=="text"||S.activeProjectId){flashError("Aether 仅支持独立文字聊天");return}
+  const key="aigzt-aether-free-text-v1:"+S.user.id;let accepted=false;
+  try{accepted=sessionStorage.getItem(key)==="1"}catch{}
+  if(!accepted){if(!window.confirm("文字与本会话内容将交给 AetherComputee，服务商可能保留30天。是否继续？"))return;try{sessionStorage.setItem(key,"1")}catch{}}
+  aetherFreeConsent="aether-free-text-v1";
+ }
  let ovhFreeConsent;
  if(requestProvider==="site-ovh"){
   if(!connected("site-ovh")||!siteFreeTurn||S.attachments.length||videoTurn||continueFrom||submittedMode!=="text"){flashError("Olala Mini 仅支持文字消息");return}
@@ -6790,7 +6799,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:question,...(videoEvidence?{videoEvidence}:{}),continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(ovhFreeConsent?{ovhFreeConsent}:{}),...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent}:{}),freeFallback:false,outputImages:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages)),imageOnly:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText)),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalMedia?{personalMedia,hfImageRatio,...(hfVideo?{hfVideoTask:hfVideo,hfVideoConsent:"personal-hf-video-v1",hfBindingRevision:mediaBinding.updatedAt}:{}),...(hfEdit?{hfEditConsent:"qwen-2511-v1",hfEditRevision:mediaBinding.updatedAt}:{}),hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalHfImage?{hfReplyDraw:true,hfBindingRevision:mediaBinding.updatedAt,hfImageRatio,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalCfTurn?{cloudReplyDraw:true,cloudImageFreeOnly:true,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!siteFreeTurn&&!videoTurn&&!personalDrawTurn&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(ovhFreeConsent?{ovhFreeConsent}:{}),...(aetherFreeConsent?{aetherFreeConsent}:{}),...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent}:{}),freeFallback:false,outputImages:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages)),imageOnly:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText)),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalMedia?{personalMedia,hfImageRatio,...(hfVideo?{hfVideoTask:hfVideo,hfVideoConsent:"personal-hf-video-v1",hfBindingRevision:mediaBinding.updatedAt}:{}),...(hfEdit?{hfEditConsent:"qwen-2511-v1",hfEditRevision:mediaBinding.updatedAt}:{}),hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalHfImage?{hfReplyDraw:true,hfBindingRevision:mediaBinding.updatedAt,hfImageRatio,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalCfTurn?{cloudReplyDraw:true,cloudImageFreeOnly:true,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!siteFreeTurn&&!videoTurn&&!personalDrawTurn&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
@@ -7096,6 +7105,7 @@ function applyPublicCatalog(d){
  S.siteGeminiModels=(Array.isArray(d.siteGeminiModels)?d.siteGeminiModels:[d.siteModel]).filter(row=>row?.provider==="site-gemini"&&typeof row.id==="string"&&row.siteProvided===true&&row.free===true);
  S.siteModel=S.siteGeminiModels[0]||null;S.siteGeminiAuto=d.siteGeminiAuto===true;
  S.siteOvhModels=validCatalogRows(d.siteOvhModels).filter(m=>m.provider==="site-ovh"&&dedicatedFreeChoice(m.provider,m.id)&&m.siteProvided===true&&m.free===true);
+ S.siteAetherModels=validCatalogRows(d.siteAetherModels).filter(m=>m.provider==="site-aether"&&dedicatedFreeChoice(m.provider,m.id)&&m.siteProvided===true&&m.free===true);
  S.siteAionModels=validCatalogRows(d.siteAionModels).filter(m=>m.provider==="site-aion"&&dedicatedFreeChoice(m.provider,m.id)&&m.siteProvided===true&&m.free===true);
  S.siteZaiModels=validCatalogRows(d.siteZaiModels).filter(m=>m.provider==="site-zai"&&dedicatedFreeChoice(m.provider,m.id)&&m.siteProvided===true&&m.free===true);
  const routes=validCatalogRows(d.freeModels).filter(m=>m.type!=="image"&&!m.id.startsWith("free:image/"));if(routes.length){S.freeModels=routes.map(m=>({...m,provider:"free"}));if(routes.some(m=>m.autoRoute))S.sharedFreeModels=validCatalogRows(d.sharedFreeModels).filter(m=>m.shared&&m.free&&m.provider==="free");}
@@ -7173,7 +7183,7 @@ function allModels(){
  const index=new Map(),key=m=>m.provider+"\0"+m.id;
  const shared=S.sharedFreeModels||[],sharedIds=new Set(shared.map(m=>m.sharedModel));
  const remote=S.remoteModels.filter(m=>!sharedIds.has(m.id)||Boolean(S.savedProviders?.openrouter));
- for(const m of [...S.freeModels,...(S.siteGeminiModels||[]),...(S.siteZaiModels||[]),...(S.siteAionModels||[]),...(S.siteOvhModels||[]),...shared,...remote,...S.freeTierModels,{provider:"replicate",id:"comfyui/any-comfyui-workflow",name:"ComfyUI · Replicate",type:"image",free:false,ownKey:true,requiresPersonalKey:true}])if(!index.has(key(m)))index.set(key(m),m);
+ for(const m of [...S.freeModels,...(S.siteGeminiModels||[]),...(S.siteZaiModels||[]),...(S.siteAionModels||[]),...(S.siteOvhModels||[]),...(S.siteAetherModels||[]),...shared,...remote,...S.freeTierModels,{provider:"replicate",id:"comfyui/any-comfyui-workflow",name:"ComfyUI · Replicate",type:"image",free:false,ownKey:true,requiresPersonalKey:true}])if(!index.has(key(m)))index.set(key(m),m);
  for(const [provider,stored] of Object.entries(S.savedProviders)){
   const id=stored.model,k=provider+"\0"+id;
   if(stored.personalHfImage||!id||index.has(k)||S.connected[provider]?.some(m=>m.id===id))continue;
