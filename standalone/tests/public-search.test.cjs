@@ -5,25 +5,38 @@ function helpers(fetch){
  a.ok(start>=0&&end>start,"public search implementation is missing");
  return new Function("fetch",c.slice(start,end)+";return {publicSearchRequest,publicSearchRows};")(fetch);
 }
-test("explicit web search makes one keyless request, no chat or model keys",async()=>{
- const calls=[];const x=helpers(async(u,o)=>{calls.push([u,o]);return Response.json({success:true,data:{web:[{title:"刘德华",url:"https://example.com/andy",description:"演员"}]}})});
+function workerHelpers(fetch){
+ const start=w.indexOf("function publicSearchServerQuery("),end=w.indexOf("async function main(",start);
+ a.ok(start>=0&&end>start,"server-side search implementation missing");
+ return new Function("fetch","requireUser","parseJSON","response","fail",w.slice(start,end)+";return {publicSearchRoute};")(fetch,(user)=>{if(!user)throw Error("login required")},req=>req.json(),(d,status=200)=>Response.json(d,{status}),(e,status=400)=>Response.json({ok:false,error:e},{status}));
+}
+const queryRequest=(mode,query)=>new Request("https://aigzt.example/api/public-search",{method:"POST",body:JSON.stringify({mode,query})});
+test("explicit web search uses one authenticated same-origin request; no browser secret",async()=>{
+ const calls=[];const x=helpers(async(u,o)=>{calls.push([u,o]);return Response.json({ok:true,source:"Tavily",results:[{title:"刘德华",url:"https://example.com/andy",description:"演员"}]})});
  const r=await x.publicSearchRequest("web","刘德华",new AbortController().signal);
- a.equal(calls.length,1);a.equal(calls[0][0],"https://api.firecrawl.dev/v2/search");
- a.equal(calls[0][1].credentials,"omit");a.equal(calls[0][1].referrerPolicy,"no-referrer");
- a.deepEqual(JSON.parse(calls[0][1].body),{query:"刘德华",limit:8,safe:true,highlights:false});
- a.equal(r[0].title,"刘德华");a.equal(r[0].url,"https://example.com/andy");
+ a.equal(calls.length,1);a.equal(calls[0][0],"/api/public-search");
+ a.equal(calls[0][1].credentials,"same-origin");a.deepEqual(JSON.parse(calls[0][1].body),{mode:"web",query:"刘德华"});
+ a.equal(r[0].title,"刘德华");a.equal(r.source,"Tavily");
 });
-test("image search only presents licensed images and safe source urls",async()=>{
- const id="500100aa-0bd7-426e-8fdc-1f048c4c3950";
- const calls=[];const x=helpers(async(u,o)=>{calls.push([u,o]);return Response.json({results:[{title:"演唱会",id,thumbnail:"https://api.openverse.org/v1/images/"+id+"/thumb/",foreign_landing_url:"https://commons.wikimedia.org/wiki/File:Andy.jpg",creator:"Photographer",license:"by",license_version:"4.0",license_url:"https://creativecommons.org/licenses/by/4.0/"},{title:"bad",thumbnail:"https://other.example/a",foreign_landing_url:"javascript:alert(1)",license:"by"},{title:"NC",id,thumbnail:"https://api.openverse.org/v1/images/"+id+"/thumb/",foreign_landing_url:"https://example.com",license:"by-nc"}]})});
- const r=await x.publicSearchRequest("images","刘德华",new AbortController().signal);
- a.equal(calls.length,1);const u=new URL(calls[0][0]);a.equal(u.origin,"https://api.openverse.org");a.equal(u.searchParams.get("q"),"刘德华");a.equal(u.searchParams.get("license_type"),"commercial");
- a.equal(r.length,1);a.equal(r[0].creator,"Photographer");a.equal(r[0].license,"BY 4.0");a.equal(r[0].image,"https://api.openverse.org/v1/images/"+id+"/thumb/");
+test("server uses Tavily basic search only, keeps key server-side and caches repeated searches",async()=>{
+ const calls=[];const route=workerHelpers(async(u,o)=>{calls.push([u,o]);return Response.json({results:[{title:"刘德华",url:"https://example.com/andy",content:"演员",raw_content:"not returned"}]})}).publicSearchRoute;
+ const env={AIGZT_TAVILY_SEARCH_KEY:"fixture-key"};
+ const a1=await route(queryRequest("web","刘德华"),env,{id:"test"});const d=await a1.json();
+ a.equal(d.source,"Tavily");a.deepEqual(d.results,[{title:"刘德华",url:"https://example.com/andy",description:"演员"}]);
+ a.equal(calls[0][0],"https://api.tavily.com/search");a.equal(calls[0][1].headers.Authorization,"Bearer fixture-key");a.equal(JSON.parse(calls[0][1].body).search_depth,"basic");
+ await route(queryRequest("web","刘德华"),env,{id:"test"});a.equal(calls.length,1);
 });
-test("failed upstream is not retried, private query is not transmitted",async()=>{
- let count=0;const x=helpers(async()=>{count++;return new Response("",{status:429})});
- await a.rejects(x.publicSearchRequest("web","test",new AbortController().signal),/429/);
- await a.rejects(x.publicSearchRequest("images","api_key: secret123",new AbortController().signal),/公开/);
+test("Wikimedia image search returns attributed licensed photos, rejects incompatible images and unsafe links",async()=>{
+ const calls=[];const route=workerHelpers(async(u,o)=>{calls.push([u,o]);if(new URL(u).hostname==="www.wikidata.org")return Response.json({search:[{label:"Andy Lau",match:{text:"刘德华"}}]});return Response.json({query:{pages:{a:{title:"File:Andy.jpg",imageinfo:[{mime:"image/jpeg",thumburl:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Andy.jpg/500px-Andy.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:Andy.jpg",extmetadata:{Artist:{value:"<a>Photographer</a>"},LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"}}}]},b:{title:"File:NC.jpg",imageinfo:[{mime:"image/jpeg",thumburl:"https://upload.wikimedia.org/a.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:NC.jpg",extmetadata:{LicenseShortName:{value:"CC BY-NC 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-nc/4.0/"}}}]}}}})}).publicSearchRoute;
+ const d=await (await route(queryRequest("images","刘德华"),{},{id:"test"})).json();
+ a.equal(d.source,"Wikimedia Commons");a.equal(d.results.length,1);a.equal(d.results[0].creator,"Photographer");a.equal(d.results[0].license,"CC BY-SA 4.0");
+ const r=await helpers(async()=>Response.json(d)).publicSearchRequest("images","刘德华",new AbortController().signal);
+ a.equal(r[0].image,d.results[0].image);a.equal(r.source,"Wikimedia Commons");a.equal(calls.length,2);a.equal(new URL(calls[0][0]).hostname,"www.wikidata.org");a.equal(new URL(calls[1][0]).hostname,"commons.wikimedia.org");a.equal(new URL(calls[1][0]).searchParams.get("gsrsearch"),"Andy Lau");
+});
+test("failed upstream is not retried, private query is not transmitted, and paid fallback is forbidden",async()=>{
+ let count=0;const route=workerHelpers(async()=>{count++;return new Response("",{status:429})}).publicSearchRoute;
+ const r=await route(queryRequest("web","test"),{AIGZT_TAVILY_SEARCH_KEY:"fixture-key"},{id:"test"});a.equal(r.status,429);
+ const bad=await route(queryRequest("images","api_key: secret123"),{},{id:"test"});a.equal(bad.status,400);
  a.equal(count,1);
 });
 test("separate composer search entry and exact CSP hosts",()=>{
@@ -32,12 +45,11 @@ test("separate composer search entry and exact CSP hosts",()=>{
  a.match(w,/connect-src 'self' https:\/\/api\.firecrawl\.dev https:\/\/api\.openverse\.org;/);
 });
 
-test("Wikimedia thumbnails use the direct standard-sized source and broken previews are removed",()=>{
- const x=helpers(()=>{throw Error("no request expected")}),id="500100aa-0bd7-426e-8fdc-1f048c4c3950";
- const original="https://upload.wikimedia.org/wikipedia/commons/b/bb/Andy_Lau.jpg";
- const base={title:"刘德华",id,thumbnail:"https://api.openverse.org/v1/images/"+id+"/thumb/",foreign_landing_url:"https://commons.wikimedia.org/wiki/File:Andy_Lau.jpg",license:"by",license_url:"https://creativecommons.org/licenses/by/4.0/",url:original};
- a.equal(x.publicSearchRows("images",{results:[{...base,width:500}]} )[0].image,original);
- a.equal(x.publicSearchRows("images",{results:[{...base,width:1024}]} )[0].image,"https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/Andy_Lau.jpg/500px-Andy_Lau.jpg");
+test("Wikimedia previews preserve only trusted HTTPS source and license URLs",()=>{
+ const x=helpers(()=>{throw Error("no request expected")});
+ const base={title:"刘德华",image:"https://upload.wikimedia.org/wikipedia/commons/a/ab/Andy.jpg",url:"https://commons.wikimedia.org/wiki/File:Andy.jpg",license:"CC BY-SA 4.0",licenseUrl:"https://creativecommons.org/licenses/by-sa/4.0/"};
+ const rows=x.publicSearchRows("images",{source:"Wikimedia Commons",results:[base,{...base,url:"https://evil.example/"},{...base,url:"https://commons.wikimedia.org/wiki/File:Bad.jpg",image:"https://evil.example/track"}]});
+ a.equal(rows.length,1);a.equal(rows[0].image,base.image);
  a.match(c,/img.addEventListener\("error",[\s\S]{0,300}card.remove\(\)/);
 });
 test("public search lives in the composer and results are appended into the conversation",()=>{
