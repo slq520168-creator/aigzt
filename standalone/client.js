@@ -905,7 +905,7 @@ async function fetchConnections(){
 }
 function groqModerationModel(provider,id){return provider==="openrouter"?["meta-llama/llama-guard-4-12b","meta-llama/llama-guard-4-12b:free"].includes(id):provider==="groq"&&["openai/gpt-oss-safeguard-20b","meta-llama/llama-prompt-guard-2-86m","meta-llama/llama-prompt-guard-2-22m","meta-llama/llama-guard-4-12b"].includes(id)}
 function isFreeModel(provider,model){
- if(provider==="site-aether")return model==="deepseek-v4.1-flash";
+ if(provider==="site-aether")return model==="glm-5.3-flash";
  if(provider==="site-ovh")return model==="Olala-v1.0-mini-7A1B";
  if(provider==="site-aion")return model==="aion-labs/aion-2.0";
  if(provider==="site-zai")return model==="glm-4.6v-flash";
@@ -924,7 +924,7 @@ let restoredChatModelOwner=null,chatModelPreferenceReady=false,freeModeChoosing=
 let selectedChatMode="auto",modeSwitchSerial=0,composerCatalogMode=null;
 function chatModelStorageKey(userId){return "aigzt:chat-model:v1:"+String(userId)}
 const PERSONAL_FREE_CHOICES=new Set([["groq","openai/gpt-oss-20b","GPT-OSS 20B"],["groq","openai/gpt-oss-120b","GPT-OSS 120B"],["groq","qwen/qwen3.8-27b","Qwen 3.8 27B"],["gemini","gemini-3.8-flash","Gemini 3.8 Flash"],["gemini","gemini-3.5-flash-lite","Gemini 3.5 Flash-Lite"],["gemini","gemini-3.6-flash","Gemini 3.6 Flash"],["gemini","gemini-3.5-flash","Gemini 3.5 Flash"],["gemini","gemma-4-26b-a4b-it","Gemma 4 26B A4B"],["gemini","gemma-4-31b-it","Gemma 4 31B"],["gemini","gemini-3.1-flash-lite","Gemini 3.1 Flash-Lite"],["gemini","gemini-2.5-flash","Gemini 2.5 Flash"],["gemini","gemini-2.5-flash-lite","Gemini 2.5 Flash-Lite"]].map(([provider,model])=>provider+"\0"+model));
-function dedicatedFreeChoice(provider,model){return provider==="site-aether"&&model==="deepseek-v4.1-flash"||provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-helium","gemini-3-flash-preview"].includes(model)||provider==="site-zai"&&model==="glm-4.6v-flash"}
+function dedicatedFreeChoice(provider,model){return provider==="site-aether"&&model==="glm-5.3-flash"||provider==="site-ovh"&&model==="Olala-v1.0-mini-7A1B"||provider==="site-aion"&&model==="aion-labs/aion-2.0"||provider==="site-gemini"&&["gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-helium","gemini-3-flash-preview"].includes(model)||provider==="site-zai"&&model==="glm-4.6v-flash"}
 function dedicatedFreeAvailableModels(){
  return [...(S.siteGeminiModels||[]),...(S.siteAionModels||[]),...(S.siteZaiModels||[]),...(S.siteOvhModels||[]),...(S.siteAetherModels||[])].filter(row=>
   row?.type==="text"&&!row.unlisted&&dedicatedFreeChoice(row.provider,row.id)&&connected(row.provider)&&
