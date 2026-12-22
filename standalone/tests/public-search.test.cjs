@@ -23,15 +23,19 @@ test("server uses Tavily basic search only, keeps key server-side and caches rep
  const env={AIGZT_TAVILY_SEARCH_KEY:"fixture-key"};
  const a1=await route(queryRequest("web","刘德华"),env,{id:"test"});const d=await a1.json();
  a.equal(d.source,"Tavily");a.deepEqual(d.results,[{title:"刘德华",url:"https://example.com/andy",description:"演员"}]);
- a.equal(calls[0][0],"https://api.tavily.com/search");a.equal(calls[0][1].headers.Authorization,"Bearer fixture-key");a.equal(JSON.parse(calls[0][1].body).search_depth,"basic");
+ a.equal(calls[0][0],"https://api.tavily.com/search");a.equal(calls[0][1].headers.authorization,"Bearer fixture-key");a.equal(JSON.parse(calls[0][1].body).search_depth,"basic");
  await route(queryRequest("web","刘德华"),env,{id:"test"});a.equal(calls.length,1);
 });
-test("Wikimedia image search returns attributed licensed photos, rejects incompatible images and unsafe links",async()=>{
- const calls=[];const route=workerHelpers(async(u,o)=>{calls.push([u,o]);if(new URL(u).hostname==="www.wikidata.org")return Response.json({search:[{label:"Andy Lau",match:{text:"刘德华"}}]});return Response.json({query:{pages:{a:{title:"File:Andy.jpg",imageinfo:[{mime:"image/jpeg",thumburl:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Andy.jpg/500px-Andy.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:Andy.jpg",extmetadata:{Artist:{value:"<a>Photographer</a>"},LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"}}}]},b:{title:"File:NC.jpg",imageinfo:[{mime:"image/jpeg",thumburl:"https://upload.wikimedia.org/a.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:NC.jpg",extmetadata:{LicenseShortName:{value:"CC BY-NC 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-nc/4.0/"}}}]}}}})}).publicSearchRoute;
- const d=await (await route(queryRequest("images","刘德华"),{},{id:"test"})).json();
- a.equal(d.source,"Wikimedia Commons");a.equal(d.results.length,1);a.equal(d.results[0].creator,"Photographer");a.equal(d.results[0].license,"CC BY-SA 4.0");
- const r=await helpers(async()=>Response.json(d)).publicSearchRequest("images","刘德华",new AbortController().signal);
- a.equal(r[0].image,d.results[0].image);a.equal(r.source,"Wikimedia Commons");a.equal(calls.length,2);a.equal(new URL(calls[0][0]).hostname,"www.wikidata.org");a.equal(new URL(calls[1][0]).hostname,"commons.wikimedia.org");a.equal(new URL(calls[1][0]).searchParams.get("gsrsearch"),"Andy Lau");
+test("Wikimedia images are searched directly in the browser, not through a failing Worker egress",async()=>{
+ const calls=[];const x=helpers(async(u,o)=>{calls.push([u,o]);if(new URL(u).hostname==="www.wikidata.org")return Response.json({search:[{label:"Andy Lau",match:{text:"刘德华"}}]});return Response.json({query:{pages:{a:{title:"File:Andy.jpg",imageinfo:[{mime:"image/jpeg",thumburl:"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Andy.jpg/500px-Andy.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:Andy.jpg",extmetadata:{Artist:{value:"<a>Photographer</a>"},LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"}}}]},b:{title:"File:NC.jpg",imageinfo:[{mime:"image/jpeg",thumburl:"https://upload.wikimedia.org/a.jpg",descriptionurl:"https://commons.wikimedia.org/wiki/File:NC.jpg",extmetadata:{LicenseShortName:{value:"CC BY-NC 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-nc/4.0/"}}}]}}}})});
+ const rows=await x.publicSearchRequest("images","刘德华",new AbortController().signal);
+ a.equal(rows.source,"Wikimedia Commons");a.equal(rows.length,1);a.equal(rows[0].creator,"Photographer");a.equal(rows[0].license,"CC BY-SA 4.0");
+ a.equal(calls.length,2);a.equal(new URL(calls[0][0]).hostname,"www.wikidata.org");a.equal(new URL(calls[1][0]).hostname,"commons.wikimedia.org");a.equal(new URL(calls[1][0]).searchParams.get("gsrsearch"),"Andy Lau");a.equal(new URL(calls[1][0]).searchParams.get("origin"),"*");a.equal(calls[1][1].credentials,"omit");
+});
+test("web network failure uses the existing independent keyless fallback exactly once",async()=>{
+ const calls=[];const x=helpers(async(u,o)=>{calls.push([u,o]);if(u==="/api/public-search")return Response.json({ok:false,error:"Tavily 暂无法连接"},{status:502});return Response.json({success:true,data:{web:[{title:"Actual result",url:"https://example.com",description:"Result"}]}})});
+ const d=await x.publicSearchRequest("web","public query",new AbortController().signal);
+ a.equal(d.source,"Firecrawl");a.equal(d.length,1);a.equal(calls.length,2);a.equal(calls[1][0],"https://api.firecrawl.dev/v2/search");a.equal(calls[1][1].credentials,"omit");
 });
 test("failed upstream is not retried, private query is not transmitted, and paid fallback is forbidden",async()=>{
  let count=0;const route=workerHelpers(async()=>{count++;return new Response("",{status:429})}).publicSearchRoute;
@@ -42,7 +46,7 @@ test("failed upstream is not retried, private query is not transmitted, and paid
 test("separate composer search entry and exact CSP hosts",()=>{
  a.match(h,/id="attachmentActions"[\s\S]*?data-public-search="web"[\s\S]*?搜索网页[\s\S]*?data-public-search="images"[\s\S]*?搜索图片[\s\S]*?<\/div>/);a.doesNotMatch(h,/id="publicSearchButton"/);
  a.match(h,/id="publicSearchOptions"/);a.match(h,/data-public-search="web"/);a.match(h,/data-public-search="images"/);
- a.match(w,/connect-src 'self' https:\/\/api\.firecrawl\.dev https:\/\/api\.openverse\.org;/);
+ a.match(w,/connect-src 'self'[^;]*https:\/\/commons\.wikimedia\.org[^;]*https:\/\/www\.wikidata\.org;/);
 });
 
 test("Wikimedia previews preserve only trusted HTTPS source and license URLs",()=>{
