@@ -4565,7 +4565,7 @@ function syncTextRouteFailures(mode){
   status.hidden=status.dataset.textRouteFailureMode!==mode;
 }
 function switchChatMode(mode){
- if(mode!=="auto"&&selectedImageProvider==="cloudinary")setComposerMode("text");
+ if(mode!=="auto"&&["cloudinary","lightcanvas"].includes(selectedImageProvider))setComposerMode("text");
  if(mode!==selectedChatMode){stopDictation(true);stopMessageReader();if(voiceSession.active||voiceSession.opening||voiceSession.reading||voiceSession.request)voiceStop()}
  closeChatToolsPanel();chatTools.repositoryConsent=false;
  if(mode!=="personal"){chatTools.agent="";chatTools.ids=[];}
@@ -4580,7 +4580,7 @@ function switchChatMode(mode){
  })();
 }
 function chatModeLabel(){return selectedChatMode==="auto"?"自动模式":selectedChatMode==="free"?"自由模式":"个人模式"}
-function composerDisplayMode(){return S.composerMode==="image"?selectedImageProvider==="cloudinary"?"Cloudinary 作图":"作图":chatModeLabel()}
+function composerDisplayMode(){return S.composerMode==="image"?selectedImageProvider==="cloudinary"?"Cloudinary 作图":selectedImageProvider==="lightcanvas"?"轻画 AI 作图":"作图":chatModeLabel()}
 function refreshChatModeUI(){
  syncTextRouteFailures(selectedChatMode);
  const current=$("chatModeCurrent"),auto=$("chatAutoChoice"),mark=$("chatAutoMark"),manual=$("chatBoundChoice"),manualMark=$("chatBoundMark"),personal=$("chatPersonalChoice"),personalMark=$("chatPersonalMark");
@@ -5194,7 +5194,7 @@ function chooseReplicateImage(){
 }
 function setComposerMode(mode){
  selectedImageProvider="free";
- $("cloudinaryImage")?.setAttribute("aria-pressed","false");
+ $("cloudinaryImage")?.setAttribute("aria-pressed","false");$("lightcanvasImage")?.setAttribute("aria-pressed","false");
  mode=mode==="image"?"image":"text";S.composerMode=mode;
  
  if(mode!=="text"&&S.code){S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false")}
@@ -6578,6 +6578,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  const imageProvider=replyDraw?"free":retryContext?.payload?.imageProvider||selectedImageProvider;
  if(imageProvider==="cloudinary"&&(selectedChatMode!=="auto"||!S.user?.cloudinaryImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>4||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("Cloudinary 只在自动模式生成或编辑图片，请选择有效参考图");return}
+ if(imageProvider==="lightcanvas"&&(selectedChatMode!=="auto"||!S.user?.lightcanvasImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>1||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("轻画仅在自动模式生成或编辑一张图片");return}
  const pendingCloudImage=!personalDrawTurn&&submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&cloudflareCatalogImage(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
  if(pendingCloudImage&&(S.attachments.length||useRepo||continueFrom)){flashError("Cloudflare 文生图只接受文字提示，不发送附件、仓库或续写");return}
  const cloudImageSize=pendingCloudImage?(retryContext?.payload?retryContext.payload.cloudImageSize:$("composerCloudImageSize")?.value==="max"?"max":undefined):undefined;
@@ -6788,7 +6789,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
@@ -8431,10 +8432,12 @@ function wire(){
  const closeAttachmentActions=()=>{attachmentActions.hidden=true;attachmentToggle.setAttribute("aria-expanded","false")};
  wireProductImageTemplates(closeAttachmentActions);
  $("cloudinaryImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="auto"||!S.user?.cloudinaryImage)return;setComposerMode("image");selectedImageProvider="cloudinary";$("cloudinaryImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Cloudinary：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
+ $("lightcanvasImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="auto"||!S.user?.lightcanvasImage)return;setComposerMode("image");selectedImageProvider="lightcanvas";$("lightcanvasImage").setAttribute("aria-pressed","true");$("prompt").placeholder="轻画 AI：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  attachmentToggle.addEventListener("click",()=>{
   if(!attachmentActions.hidden){closeAttachmentActions();return}
   closeComposerMode();closeQuickModels();closeReplyLevel();closePersonalDrawSettings();
   $("cloudinaryImage").hidden=!(S.user&&selectedChatMode==="auto"&&S.user?.cloudinaryImage);
+  $("lightcanvasImage").hidden=!(S.user&&selectedChatMode==="auto"&&S.user?.lightcanvasImage);
   attachmentActions.hidden=false;attachmentToggle.setAttribute("aria-expanded","true");
  });
  document.addEventListener("pointerdown",e=>{if(!attachmentActions.hidden&&!attachmentActions.contains(e.target)&&!attachmentToggle.contains(e.target))closeAttachmentActions()});
