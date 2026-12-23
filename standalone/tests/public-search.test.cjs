@@ -113,3 +113,11 @@ test("image result cards have no visible per-image text; source stays below resu
  a.match(c,/picture\.title=attribution;picture\.append\(img\);card\.append\(picture\)/);
  a.match(c,/turn\.append\(head,status,root,src\)/);a.match(c,/src\.textContent=rows\.length\?"来源："\+rows\.source/);
 });
+
+test("Scrappa uses real verified one-credit web and image API schemas",async()=>{
+ const calls=[];const route=workerHelpers(async(u,o)=>{calls.push([String(u),o]);return String(u).includes("/images?")?Response.json([{title:"真实图",link:"https://example.com/page",thumbnail:"https://encrypted-tbn0.gstatic.com/image"},{title:"bad",link:"https://example.org/",thumbnail:"https://evil.example/track"}]):Response.json({organic_results:[{title:"真实网页",link:"https://example.com/a",snippet:"测试"}]})}).publicSearchRoute;
+ const env={AIGZT_SCRAPPA_FREE_KEY:"fixture-only"};
+ const web=await (await route(queryRequest("web","刘德华"),env,{id:"test"})).json(),images=await (await route(queryRequest("images","刘德华"),env,{id:"test"})).json();
+ a.equal(web.source,"Scrappa");a.equal(web.results[0].title,"真实网页");a.equal(images.source,"Scrappa");a.equal(images.results.length,1);a.equal(images.results[0].url,"https://example.com/page");
+ a.equal(new URL(calls[0][0]).pathname,"/api/search-light");a.equal(new URL(calls[0][0]).searchParams.get("num"),"8");a.equal(new URL(calls[1][0]).searchParams.get("q"),"刘德华");a.equal(new URL(calls[1][0]).searchParams.get("safe"),"active");a.equal(calls[0][1].headers["x-api-key"],"fixture-only");
+});
