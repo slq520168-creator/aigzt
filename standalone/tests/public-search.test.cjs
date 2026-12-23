@@ -37,11 +37,11 @@ test("web network failure uses the existing independent keyless fallback exactly
  const d=await x.publicSearchRequest("web","public query",new AbortController().signal);
  a.equal(d.source,"Firecrawl");a.equal(d.length,1);a.equal(calls.length,2);a.equal(calls[1][0],"https://api.firecrawl.dev/v2/search");a.equal(calls[1][1].credentials,"omit");
 });
-test("failed upstream is not retried, private query is not transmitted, and paid fallback is forbidden",async()=>{
+test("failed upstream is not retried, keyless fallback stays free, and private query is not transmitted",async()=>{
  let count=0;const route=workerHelpers(async()=>{count++;return new Response("",{status:429})}).publicSearchRoute;
  const r=await route(queryRequest("web","test"),{AIGZT_TAVILY_SEARCH_KEY:"fixture-key"},{id:"test"});a.equal(r.status,429);
  const bad=await route(queryRequest("images","api_key: secret123"),{},{id:"test"});a.equal(bad.status,400);
- a.equal(count,1);
+ a.equal(count,2);
 });
 test("separate composer search entry and exact CSP hosts",()=>{
  a.match(h,/id="attachmentActions"[\s\S]*?data-public-search="web"[\s\S]*?搜索网页[\s\S]*?data-public-search="images"[\s\S]*?搜索图片[\s\S]*?<\/div>/);a.doesNotMatch(h,/id="publicSearchButton"/);
@@ -120,4 +120,14 @@ test("Scrappa uses real verified one-credit web and image API schemas",async()=>
  const web=await (await route(queryRequest("web","刘德华"),env,{id:"test"})).json(),images=await (await route(queryRequest("images","刘德华"),env,{id:"test"})).json();
  a.equal(web.source,"Scrappa");a.equal(web.results[0].title,"真实网页");a.equal(images.source,"Scrappa");a.equal(images.results.length,1);a.equal(images.results[0].url,"https://example.com/page");
  a.equal(new URL(calls[0][0]).pathname,"/api/search-light");a.equal(new URL(calls[0][0]).searchParams.get("num"),"8");a.equal(new URL(calls[1][0]).searchParams.get("q"),"刘德华");a.equal(new URL(calls[1][0]).searchParams.get("safe"),"active");a.equal(calls[0][1].headers["x-api-key"],"fixture-only");
+});
+
+test("FreeSerp provides a keyless web-only fallback without repeating exhausted providers",async()=>{
+ const calls=[];const route=workerHelpers(async(u,o)=>{calls.push([String(u),o]);if(String(u).includes("tavily"))return new Response("",{status:429});return Response.json({ok:true,index:"web",results:[{title:"中文网页",url:"https://example.com/article",snippet:"真实摘要"},{title:"unsafe",url:"javascript:alert(1)"}]})}).publicSearchRoute;
+ const env={AIGZT_TAVILY_SEARCH_KEY:"fixture-only"};
+ const data=await (await route(queryRequest("web","中文测试"),env,{id:"test"})).json();
+ a.equal(data.source,"FreeSerp");a.deepEqual(data.results,[{title:"中文网页",url:"https://example.com/article",description:"真实摘要"}]);
+ a.equal(calls.length,2);const url=new URL(calls[1][0]);a.equal(url.origin,"https://freeserp.ai");a.equal(url.pathname,"/api.php");a.equal(url.searchParams.get("index"),"web");a.equal(url.searchParams.get("q"),"中文测试");a.equal(calls[1][1].headers.authorization,undefined);
+ await route(queryRequest("web","中文测试"),env,{id:"test"});a.equal(calls.length,2);
+ const img=await route(queryRequest("images","中文测试"),{}, {id:"test"});a.equal(img.status,503);a.equal(calls.length,2);
 });
