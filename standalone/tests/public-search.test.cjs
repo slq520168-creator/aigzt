@@ -75,3 +75,41 @@ test("original responsive input layout and full-width two-row tool menu",()=>{
  a.match(css,/\.attachment-actions button\{[^}]*flex:1 1 calc\(25% - 3px\)/);
  a.match(css,/\.attachment-actions:has\(\#cloudinaryImage:not\(\[hidden\]\)\):has\(\#lightcanvasImage:not\(\[hidden\]\)\) button\{flex-basis:calc\(20% - 3px\)/);
 });
+
+test("server relay skips unavailable routes, stops on first usable response and caches result",async()=>{
+ const calls=[];const route=workerHelpers(async(u,o)=>{calls.push([String(u),o]);if(String(u).includes("tavily"))return new Response("",{status:429,headers:{"retry-after":"60"}});if(String(u).includes("tinyfish"))return Response.json({results:[]});return Response.json({results:[{title:"Real result",url:"https://example.com/a",description:"found"}]})}).publicSearchRoute;
+ const env={AIGZT_TAVILY_SEARCH_KEY:"test-tavily",AIGZT_TINYSEARCH_FREE_KEY:"test-tiny",AIGZT_CONTEXT_FREE_KEY:"test-context",AIGZT_EXA_FREE_KEY:"must-not-call"};
+ const d=await (await route(queryRequest("web","测试接力"),env,{id:"test"})).json();
+ a.equal(d.source,"Context.dev");a.equal(d.results.length,1);a.equal(calls.length,3);
+ a.equal(calls[1][1].headers["x-api-key"],"test-tiny");a.equal(calls[2][1].headers.authorization,"Bearer test-context");
+ await route(queryRequest("web","测试接力"),env,{id:"test"});a.equal(calls.length,3);
+ await route(queryRequest("web","另一关键词"),env,{id:"test"});a.equal(calls.length,5);a.ok(!calls[3][0].includes("tavily"));
+});
+test("server image pool is independent, preserves source pages and uses safe thumbnail previews",async()=>{
+ const calls=[];const route=workerHelpers(async(u,o)=>{calls.push(String(u));return Response.json({images_results:[{title:"真实图",link:"https://example.com/page",thumbnail:"https://encrypted-tbn0.gstatic.com/image"},{title:"unsafe",link:"https://example.org/",thumbnail:"https://evil.example/track"}]})}).publicSearchRoute;
+ const d=await (await route(queryRequest("images","刘德华"),{AIGZT_TINYSEARCH_FREE_KEY:"web-only",AIGZT_SERPAPI_FREE_KEY:"image-key"},{id:"test"})).json();
+ a.equal(d.source,"SerpApi");a.equal(d.results.length,1);a.equal(d.results[0].license,undefined);a.equal(d.results[0].url,"https://example.com/page");a.equal(calls.length,1);a.match(calls[0],/engine=google_images/);
+ const x=helpers(()=>{throw Error("no request expected")});a.equal(x.publicSearchRows("images",d).length,1);
+});
+test("Wikimedia empty or failed image search falls back to independent server image routes",async()=>{
+ const calls=[];const x=helpers(async(u,o)=>{calls.push(String(u));if(u==="/api/public-search")return Response.json({ok:true,source:"SerpApi",results:[{title:"real",url:"https://example.com/page",image:"https://encrypted-tbn1.gstatic.com/photo"}]});return Response.json({query:{pages:{}}})});
+ const d=await x.publicSearchRequest("images","mountains",new AbortController().signal);a.equal(d.source,"SerpApi");a.equal(d.length,1);a.equal(calls.length,2);
+});
+test("empty web result triggers browser fallback; cancelled search does not",async()=>{
+ const calls=[];const x=helpers(async(u,o)=>{calls.push(String(u));if(u==="/api/public-search")return Response.json({ok:true,source:"Tavily",results:[]});return Response.json({success:true,data:{web:[{title:"result",url:"https://example.com"}]}})});
+ a.equal((await x.publicSearchRequest("web","empty",new AbortController().signal)).source,"Firecrawl");a.equal(calls.length,2);
+});
+
+test("simultaneous identical public searches share one upstream call",async()=>{
+ let release,calls=0;const wait=new Promise(r=>release=r);
+ const route=workerHelpers(async()=>{calls++;await wait;return Response.json({results:[{title:"real",url:"https://example.com/a"}]})}).publicSearchRoute;
+ const env={AIGZT_TAVILY_SEARCH_KEY:"fixture-key"};
+ const a1=route(queryRequest("web","same"),env,{id:"one"});
+ const a2=route(queryRequest("web","same"),env,{id:"two"});
+ await new Promise(r=>setTimeout(r,10));release();
+ const [x,y]=await Promise.all([a1,a2]);a.equal((await x.json()).source,"Tavily");a.equal((await y.json()).source,"Tavily");a.equal(calls,1);
+});
+test("image result cards have no visible per-image text; source stays below result grid",()=>{
+ a.match(c,/picture\.title=attribution;picture\.append\(img\);card\.append\(picture\)/);
+ a.match(c,/turn\.append\(head,status,root,src\)/);a.match(c,/src\.textContent=rows\.length\?"来源："\+rows\.source/);
+});

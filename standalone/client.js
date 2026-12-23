@@ -8332,22 +8332,29 @@ function publicSearchWikiRows(data){
  }
  return results;
 }
+function publicSearchPreview(value){
+ const url=publicSearchUrl(value);if(!url)return "";
+ const host=new URL(url).hostname;
+ return /^encrypted-tbn\d*\.gstatic\.com$/i.test(host)||/(^|\.)bdimg\.com$|(^|\.)bdstatic\.com$/i.test(host)?url:"";
+}
 function publicSearchRows(mode,data){
  if(!Array.isArray(data?.results))throw Error("搜索服务未返回有效结果");
  const expected=data.source;
- if(!(mode==="web"?["Tavily","Firecrawl"].includes(expected):expected==="Wikimedia Commons"))throw Error("搜索服务未返回有效来源");
+ if(!(mode==="web"?["Tavily","Firecrawl","TinySearch","Context.dev","Exa","SerpWiz","百度","Bright Data","Scrappa","SerpApi"].includes(expected):["Wikimedia Commons","百度","Bright Data","Scrappa","SerpApi"].includes(expected)))throw Error("搜索服务未返回有效来源");
  const results=[],seen=new Set(),text=(s,n)=>typeof s==="string"?s.trim().slice(0,n):"";
  for(const item of data.results){
-  const url=publicSearchUrl(item?.url);
-  if(!url||seen.has(url))continue;
+  const url=publicSearchUrl(item?.url);if(!url)continue;
   const title=text(item.title,140)||"查看原网页";
-  if(mode==="web")results.push({title,url,description:text(item.description,240)});
-  else{
+  if(mode==="web"){if(seen.has(url))continue;seen.add(url);results.push({title,url,description:text(item.description,240)})}
+  else if(expected==="Wikimedia Commons"){
    const image=publicSearchUrl(item.image),licenseUrl=publicSearchUrl(item.licenseUrl);
-   if(!image||!licenseUrl||new URL(url).hostname!=="commons.wikimedia.org"||new URL(image).hostname!=="upload.wikimedia.org"||new URL(licenseUrl).hostname!=="creativecommons.org"||!text(item.license,40))continue;
-   results.push({title,url,image,creator:text(item.creator,120),license:text(item.license,40),licenseUrl});
+   if(!image||!licenseUrl||new URL(url).hostname!=="commons.wikimedia.org"||new URL(image).hostname!=="upload.wikimedia.org"||new URL(licenseUrl).hostname!=="creativecommons.org"||!text(item.license,40)||seen.has(url))continue;
+   seen.add(url);results.push({title,url,image,creator:text(item.creator,120),license:text(item.license,40),licenseUrl});
+  }else{
+   const image=publicSearchPreview(item.image);if(!image||seen.has(image))continue;
+   seen.add(image);results.push({title,url,image});
   }
-  seen.add(url);if(results.length===(mode==="web"?8:12))break;
+  if(results.length===(mode==="web"?8:12))break;
  }
  results.source=expected;return results;
 }
@@ -8370,7 +8377,7 @@ async function publicSearchRequest(mode,query,signal){
    resp=await fetch("/api/public-search",{...opts,method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,query})});
    data=await resp.json().catch(()=>null);
   }catch(e){if(signal?.aborted)throw e}
-  if(!resp||[429,502,503,504].includes(resp.status)){
+  if(!resp||[429,502,503,504].includes(resp.status)||resp.ok&&(!data?.ok||!Array.isArray(data.results)||!data.results.length)){
    const backup=await fetch("https://api.firecrawl.dev/v2/search",{...opts,method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query,limit:8,safe:true,highlights:false})});
    if(!backup.ok)throw Error(backup.status===429?"免费网页搜索额度已达上限（429）":"网页搜索暂不可用（"+backup.status+"）");
    const result=await backup.json();
@@ -8378,18 +8385,26 @@ async function publicSearchRequest(mode,query,signal){
    data={ok:true,source:"Firecrawl",results:result.data.web};
   }else if(!resp.ok||!data?.ok)throw Error(data?.error||"搜索服务暂不可用（"+resp.status+"）");
  }else{
+  try{
   let wikiQuery=query;
   if(/[\u3400-\u9fff]/.test(query))try{
    const u="https://www.wikidata.org/w/api.php?"+new URLSearchParams({action:"wbsearchentities",search:query,language:"zh",uselang:"en",type:"item",limit:"3",format:"json",origin:"*"});
-   const lookup=await fetch(u,opts);
+   const lookup=await fetch(u,{...opts,signal:signal?AbortSignal.any([signal,AbortSignal.timeout(3000)]):AbortSignal.timeout(3000)});
    if(lookup.ok){const item=(await lookup.json()).search?.find(x=>x.match?.text===query&&typeof x.label==="string"&&x.label.length<=160&&/[A-Za-z]/.test(x.label));if(item)wikiQuery=item.label}
   }catch(e){if(signal?.aborted)throw e}
   const u="https://commons.wikimedia.org/w/api.php?"+new URLSearchParams({action:"query",generator:"search",gsrsearch:wikiQuery,gsrnamespace:"6",gsrlimit:"12",prop:"imageinfo",iiprop:"url|extmetadata|mime",iiurlwidth:"500",iiextmetadatafilter:"Artist|LicenseShortName|LicenseUrl",format:"json",origin:"*"});
-  const resp=await fetch(u,opts);
+  const resp=await fetch(u,{...opts,signal:signal?AbortSignal.any([signal,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000)});
   if(!resp.ok)throw Error("图片搜索暂不可用（"+resp.status+"）");
   const result=await resp.json();
   if(result.error)throw Error("图片搜索暂未返回有效结果");
   data={ok:true,source:"Wikimedia Commons",results:publicSearchWikiRows(result)};
+  }catch(e){if(signal?.aborted)throw e}
+  if(!data?.results?.length){
+   const resp=await fetch("/api/public-search",{...opts,method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode,query})});
+   const backup=await resp.json().catch(()=>null);
+   if(resp.ok&&backup?.ok)data=backup;
+   else if(!data)throw Error(backup?.error||"图片搜索暂不可用");
+  }
  }
  const rows=publicSearchRows(mode,data);
  if(rows.length){if(browserSearchCache.size>=30)browserSearchCache.delete(browserSearchCache.keys().next().value);browserSearchCache.set(key,{expires:now+300000,rows})}
@@ -8422,8 +8437,8 @@ function renderPublicSearch(rows,mode,root,status){
   if(mode==="images"){
    const img=node("img");img.alt=row.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
    img.addEventListener("error",()=>{if(!card.isConnected)return;card.remove();failed++;status.textContent=rows.length===failed?"图片来源暂不可预览，请更换关键词":"找到 "+(rows.length-failed)+" 张可预览图片（"+failed+" 张来源不可用）"},{once:true});img.src=row.image;
-   const picture=publicSearchLink("",row.url,"public-search-picture");picture.setAttribute("aria-label",row.title);picture.append(img);card.append(picture,title);
-   const attribution=node("small","public-search-meta");attribution.append(document.createTextNode((row.creator?row.creator+" · ":"")),publicSearchLink(row.license,row.licenseUrl));card.append(attribution);
+   const picture=publicSearchLink("",row.url,"public-search-picture");const attribution=[row.title,row.creator,row.license].filter(Boolean).join(" · ");
+   picture.setAttribute("aria-label",attribution);picture.title=attribution;picture.append(img);card.append(picture);
   }else{
    card.append(title,node("small","public-search-meta",new URL(row.url).hostname),node("p","public-search-description",row.description));
   }
@@ -8440,10 +8455,10 @@ async function sendPublicSearch(){
  cancelOpenedChatAnchor?.();hideWelcome();
  const sent=node("div","message user public-search-query"),sentBubble=node("div","bubble",typed);
  sent.append(sentBubble);$("messageList").append(sent);
- const turn=node("div","message assistant public-search-turn"),head=node("div","public-search-heading"),label=node("strong","",mode==="web"?"网页搜索":"图片搜索"),src=node("small","public-search-meta",mode==="web"?"":"Wikimedia Commons");
- head.append(label,src);
+ const turn=node("div","message assistant public-search-turn"),head=node("div","public-search-heading"),label=node("strong","",mode==="web"?"网页搜索":"图片搜索"),src=node("small","public-search-meta","");
+ head.append(label);
  const status=node("p","small-note public-search-status","搜索中…"),root=node("div","public-search-results");
- status.setAttribute("role","status");turn.append(head,status,root);$("messageList").append(turn);
+ status.setAttribute("role","status");turn.append(head,status,root,src);$("messageList").append(turn);
  viewport.scrollTop=viewport.scrollHeight;
  resetPublicSearchSelection();setComposerDraft("");saveNormalDraft();flashError("");
  const run=beginComposerRun(owner),controller=run.controller;
@@ -8452,7 +8467,7 @@ async function sendPublicSearch(){
  try{
   const rows=await publicSearchRequest(mode,query,controller.signal);
   if(!current())return;
-  src.textContent=rows.source;
+  src.textContent=rows.length?"来源："+rows.source:"";
   status.textContent=rows.length?"找到 "+rows.length+" 条结果":"没有找到结果，换个关键词试试";
   renderPublicSearch(rows,mode,root,status);
  }catch(err){
