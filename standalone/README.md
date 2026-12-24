@@ -17,7 +17,7 @@ Cloudflare Worker：aigzt-standalone；独立 D1 与 R2，禁止复用 IM、YOUX
 - 访客统计继续使用本站既有 D1 口径及 DNT/GPC 规则。Cloudflare 自动 RUM 注入仅对 `aigzt.youxuansi.online` 禁用，原有记录、其他域名和 CSP 均不改变。
 
 ## 安全与缓存
-- 自动聊天只使用已配置合法密钥的 Groq / OpenRouter，不向未授权公共聊天中转发送消息。未配置时不能承诺自动聊天可用。
+- 自动聊天使用已配置的 Groq、OpenRouter 及经实测的 SleepyAI 零费用 Key（自动和 DeepSeek 共享同一账户额度）。APIsFreeLLM 仅在启用线路、用户明确授权非隐私文字且不含附件、项目、明显敏感资料时作为可选接力；不向未经授权的匿名线路发送聊天。个人模式、工作、识图及作图不借用新文字线路。未配置时不能承诺自动聊天可用。
 - 个人 API Key 按账户 AES-GCM 加密存储，Worker 持有服务端主密钥，调用时可以解密；不是仅用户可解密。不得将密钥写入代码或日志。
 - 图片下载限制固定来源主机，不跟随重定向；图片提交复用 RATE 绑定，未新增每日收费或每日次数限制。
 - HTML 保持 no-store；JS/CSS 使用版本化 URL 缓存。每次静态内容变化必须同步更新 ASSET_VERSION 与 HTML 引用。
