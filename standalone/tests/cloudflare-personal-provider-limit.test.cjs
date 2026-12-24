@@ -18,13 +18,13 @@ test("Cloudflare personal 429 does not block next manual send or another model",
  assert.equal(calls.length,3);
  assert.ok(calls.every(x=>x.options.redirect==="manual"));
 });
-test("Cloudflare personal network errors reevaluate on the next manual send; You.com keeps prior throttle",async()=>{
- const {send,calls}=fetchHarness([Error("network"),200,429]);
+test("Provider network errors and 429 without Retry-After allow another manual request",async()=>{
+ const {send,calls}=fetchHarness([Error("network"),200,429,200]);
  await assert.rejects(send(base+"/v1/chat/completions",init),/network/);
  assert.equal((await send(base+"/v1/chat/completions",init)).status,200);
  assert.equal((await send("https://api.you.com/v1/chat/completions",init)).status,429);
- await assert.rejects(send("https://api.you.com/v1/chat/completions",init),{code:"UPSTREAM_COOLDOWN"});
- assert.equal(calls.length,3);
+ assert.equal((await send("https://api.you.com/v1/chat/completions",init)).status,200);
+ assert.equal(calls.length,4);
 });
 test("daily free quota explanation does not create a local block and max resolution goes to provider",()=>{
  assert.match(w,/status===429&&code===3036/);

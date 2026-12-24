@@ -15,7 +15,7 @@ test("pinned keyless endpoint sends conversation and only the free model",async(
  let wire=[];scope.fetch=async(url,opts)=>{wire.push([url,opts]);return Response.json({model,choices:[{message:{content:"330"},finish_reason:"stop"}]})};
  const messages=[{role:"user",body:"323加7"},{role:"assistant",body:"330"},{role:"user",body:"重复上个答案"}];
  const call=(m,k)=>scope.callExternal(provider,m,k,messages,true,15000,1024,null,false,false,[],30000,false,{siteGrexFree:true});
- assert.equal((await call(model,null)).content,"330");assert.equal(wire[0][0],"https://www.grexlabs.in/api/v1/chat/completions");assert.equal(wire[0][1].headers.authorization,undefined);assert.equal(wire[0][1].redirect,"manual");assert.equal(JSON.parse(wire[0][1].body).model,model);assert.equal(JSON.parse(wire[0][1].body).messages.length,3);
+ assert.equal((await call(model,null)).content,"330");assert.equal(wire[0][0],"https://www.grexlabs.in/api/v1/chat/completions");assert.equal(wire[0][1].headers.authorization,undefined);assert.equal(wire[0][1].redirect,"manual");assert.ok(!("max_tokens" in JSON.parse(wire[0][1].body)));assert.equal(JSON.parse(wire[0][1].body).model,model);assert.equal(JSON.parse(wire[0][1].body).messages.length,3);
  await assert.rejects(call("paid",null));await assert.rejects(call(model,"private-credential"));assert.equal(wire.length,1);
  assert.doesNotMatch(cut("function freeSources(","\n}"),/site-grex/);
  assert.match(client,/grexFreeConsent\?\{grexFreeConsent\}/);

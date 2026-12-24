@@ -44,10 +44,10 @@ test("personal xKiro image sends the same images, model and history and exposes 
   assert.equal(result.content,"第一张图是蓝色");assert.equal(result.incomplete,false);assert.deepEqual(result.usage,usage);
  }finally{if(!finished)try{end.close()}catch{}}
 });
-test("personal xKiro text keeps the existing request options and JSON compatibility with no second request",async()=>{
+test("personal xKiro text uses provider output default and JSON compatibility with no second request",async()=>{
  let calls=0;
  const call=load(async(url,init)=>{
-  calls++;const body=JSON.parse(init.body);assert.equal(body.stream,true);assert.equal(body.max_tokens,750);
+  calls++;const body=JSON.parse(init.body);assert.equal(body.stream,true);assert.equal(body.max_tokens,undefined);
   return Response.json({model,choices:[{message:{content:"完整回复"},finish_reason:"stop"}],usage});
  });
  const result=await call(row,"personal-test-key",history,750,5000,true,[],0,()=>{});

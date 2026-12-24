@@ -21,5 +21,5 @@ test('concurrent status claims cannot submit duplicate generation',async()=>{
  const env={AIGZT_ADMIN_OWNER_ID:'owner'},user={id:'owner'},job={id:'x',status:'pending',created_at:Date.now(),checked_at:0};
  a.equal((await x.grexStatus(env,user,job,{p:'test'})).pending,true);
  a.equal((await x.grexStatus(env,user,{...job,status:'recovering',checked_at:Date.now()},{p:'test'})).pending,true);a.equal(called,0);
- a.match(w,/charged_day='image-grex-free' AND NOT EXISTS/);a.match(w,/job\.charged_day!==GREX_IMAGE_KIND/);a.match(w,/if\(ref\.v===19\)return grexStatus/);a.match(c,/selectedImageProvider="grex"/);a.match(h,/id="grexImage"/);
+ a.match(w,/charged_day='image-grex-free'"/);a.doesNotMatch(w,/charged_day='image-grex-free' AND NOT EXISTS/);a.match(w,/job\.charged_day!==GREX_IMAGE_KIND/);a.match(w,/if\(ref\.v===19\)return grexStatus/);a.match(c,/selectedImageProvider="grex"/);a.match(h,/id="grexImage"/);
 });

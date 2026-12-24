@@ -27,6 +27,14 @@ test('provider throttling prevents a second real fetch during Retry-After',async
  await assert.rejects(fetch('https://api.you.com/v1/chat/completions',init),{code:'UPSTREAM_COOLDOWN'});assert.equal(calls,1);
  await fetch('https://api.you.com/v1/models',{headers:{authorization:'Bearer different-key'}});assert.equal(calls,2);
 });
+test('a provider 429 without Retry-After does not impose a local cooldown',async()=>{
+ const fn=new Function('fetch','customModelError',snippet('const personalProviderCooldown=','async function callCloudflarePersonalImage')+';return personalModelFetch');
+ let calls=0;const fetch=fn(async()=>{calls++;return new Response('',{status:429})},(message,status,code)=>Object.assign(Error(message),{status,code}));
+ const init={headers:{authorization:'Bearer isolated-test-no-delay'}};
+ assert.equal((await fetch('https://api.you.com/v1/models',init)).status,429);
+ assert.equal((await fetch('https://api.you.com/v1/chat/completions',init)).status,429);
+ assert.equal(calls,2);
+});
 test('Cloudflare capacity, paid-plan and quota errors remain distinct',()=>{
  const classify=new Function(snippet('function classifyModelFailure','async function externalModelFailure')+';return classifyModelFailure')();
  const classifyCode=(status,code)=>classify(status,{errors:[{code}]},'cloudflare-workers-ai');

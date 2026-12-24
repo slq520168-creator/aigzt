@@ -28,7 +28,7 @@ test("only the pinned anonymous API is called, once; return visible text, not re
  const result=await chat(model,null);
  assert.equal(result.content,"你好");assert.equal(result.actualModel,model);
  assert.equal(wire[0][0],"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions");
- assert.equal(wire[0][1].headers.authorization,undefined);assert.equal(wire[0][1].redirect,"manual");
+ assert.equal(wire[0][1].headers.authorization,undefined);assert.equal(wire[0][1].redirect,"manual");assert.ok(!("max_tokens" in JSON.parse(wire[0][1].body)));
  assert.deepEqual(JSON.parse(wire[0][1].body).messages,[{role:"user",content:"你好"}]);
  await assert.rejects(chat("other-model",null));await assert.rejects(chat(model,"private-credential"));
  assert.equal(wire.length,1);

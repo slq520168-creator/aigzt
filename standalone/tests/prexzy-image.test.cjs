@@ -28,7 +28,7 @@ test('duplicate poll or unavailable claim cannot submit another provider generat
  a.equal(called,0);
 });
 test('separate job protocol, original routes unchanged, no automatic relay',()=>{
- a.match(w,/if\(ref\.v===18\)return prexzyStatus/);a.match(w,/charged_day='image-prexzy-free' AND NOT EXISTS/);
+ a.match(w,/if\(ref\.v===18\)return prexzyStatus/);a.match(w,/charged_day='image-prexzy-free'"/);a.doesNotMatch(w,/charged_day='image-prexzy-free' AND NOT EXISTS/);
  a.match(w,/job\.charged_day!==PREXZY_IMAGE_KIND/);a.match(w,/ref\.v===18&&ref\.phase==="delivered"&&prexzyAllowed/);
  for(const id of ['prexzyImage','anomanImage','lightcanvasImage','cloudinaryImage'])a.match(h,new RegExp('id="'+id+'"'));
  a.match(c,/selectedImageProvider="prexzy"/);a.match(c,/prexzy\?140000:pollTimeout/);
