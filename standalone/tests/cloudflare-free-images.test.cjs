@@ -15,13 +15,16 @@ test('only authoritative current free subscription can suppress confirmation',()
  assert.equal(plan(result(paid)),'paid');
  assert.equal(plan(result(free,paid)),'paid');
  assert.equal(plan(result(free,{state:'Paid',rate_plan:{id:'PARTNERS_WORKERS_ENT'}})),'paid');
- for(const value of [result(),null,{success:false,result:[free]},result({...free,state:'Expired'}),result({...free,price:5}),{...result(free),result_info:{total_pages:2}}])assert.equal(plan(value),'unknown');
+ for(const value of [null,{success:false,result:[free]},result({...free,state:'Expired'}),result({...free,price:5}),{...result(free),result_info:{total_pages:2}}])assert.equal(plan(value),'unknown');
 });
 test('the official default free subscription can be recognized without assuming incomplete lists are free',()=>{
  const {cloudflareImagePlanFromSubscriptions:plan}=helpers();
  assert.equal(plan(result({state:'Active',price:'0.00',rate_plan:{id:'workers_free'}})),'free');
  assert.equal(plan(result({state:'Provisioned',rate_plan:{id:'WORKERS_FREE'}})),'free');
  assert.equal(plan({success:true,result:[],result_info:{page:1,count:0,total_count:0,total_pages:0}}),'free');
+ assert.equal(plan({success:true,errors:[],messages:[],result:[]}),'free');
+ assert.equal(plan({success:true,result:[],result_info:{page:2,count:0,total_count:0,total_pages:1}}),'unknown');
+ assert.equal(plan({success:true,errors:[{code:1000}],result:[]}),'unknown');
  assert.equal(plan({success:true,result:[],result_info:{page:1,count:0,total_count:1,total_pages:1}}),'unknown');
  assert.equal(plan(result({state:'Active',price:5,rate_plan:{id:'WORKERS_FREE'}})),'unknown');
  assert.equal(plan(result(free,{state:'Active',rate_plan:{id:'workers_paid'}})),'paid');
