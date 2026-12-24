@@ -10,7 +10,7 @@
  <meta name="description" content="IMAI 独立 AI 聚合工作台：真实免费模型、数百个模型目录、用户自带密钥、聊天记录和 AI 创作。">
  <title>IMAI · AI 聚合工作台</title>
  <script>(function(){var r=document.documentElement,mode="light";try{mode=localStorage.getItem("aigzt:appearance")||"light"}catch(e){}if(!["light","dark","system"].includes(mode))mode="light";var dark=mode==="dark"||(mode==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);r.dataset.appearance=mode;r.dataset.theme=dark?"dark":"light";document.querySelector('meta[name="theme-color"]').setAttribute("content",dark?"#151a21":"#ffffff");var theme="rainbow";try{theme=localStorage.getItem("aigzt:background-theme")||(localStorage.getItem("aigzt:rainbow")==="0"?"plain":"rainbow")}catch(e){}if(!["plain","rainbow","breathing"].includes(theme))theme="rainbow";r.dataset.backgroundTheme=theme;var fs="normal";try{fs=localStorage.getItem("aigzt:chat-text-size")||"normal"}catch(e){}r.dataset.chatTextSize=({small:"xs",large:"xl"})[fs]||(["xs","sm","normal","lg","xl"].includes(fs)?fs:"normal");document.querySelector('meta[name="theme-color"]').setAttribute("content",theme==="rainbow"?(dark?"#22253a":"#f2ecff"):(dark?"#151a21":"#ffffff"));if(window.parent!==window&&new URLSearchParams(location.search).get("embed")==="im"){r.classList.add("aigzt-im-embedded");return}if(!/iPhone|iPad|iPod/i.test(navigator.userAgent)||!(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches))return;r.classList.add("aigzt-ios-pwa");var h=Math.round(Math.max(innerHeight,visualViewport?visualViewport.height:0)),sh=screen.height;if(sh>=h&&sh-h<=96)h=sh;if(h>0)r.style.setProperty("--aigzt-pwa-height",h+"px")})();</script>
- <link rel="stylesheet" href="/style.css?v=853-personal-image-picker"><script src="/app.js?v=853-personal-image-picker" defer></script>
+ <link rel="stylesheet" href="/style.css?v=854-personal-image-columns"><script src="/app.js?v=854-personal-image-columns" defer></script>
 </head>
 <body>
  <div class="shell" id="shell">
@@ -108,12 +108,11 @@
       <div id="composerPersonalDrawControls" class="composer-personal-draw-controls" hidden>
        <button type="button" id="personalDrawSettingsToggle" class="composer-model-switch" aria-controls="personalDrawSettingsPanel" aria-expanded="false" aria-label="图片设置"><span>作图</span><span id="personalDrawSettingsLabel">3:4</span><span class="model-switch-chevron ui-icon" data-icon="chevron-down" aria-hidden="true"></span></button>
        <div id="personalDrawSettingsPanel" class="composer-mode-menu personal-draw-settings-panel" role="group" aria-label="图片设置" hidden>
-        <div class="personal-draw-settings-tabs">
-         <button type="button" data-draw-setting="model" aria-pressed="false"><span>作图模型</span><strong></strong></button>
-         <button type="button" data-draw-setting="ratio" aria-pressed="false"><span>作图比例</span><strong></strong></button>
-         <button type="button" data-draw-setting="style" aria-pressed="false"><span>作图风格</span><strong></strong></button>
+        <div id="personalDrawSettingsOptions" class="personal-draw-settings-options">
+         <section class="personal-draw-settings-column" data-draw-setting="model" aria-label="模型"><h3>模型</h3><div class="personal-draw-settings-list" data-draw-list></div></section>
+         <section class="personal-draw-settings-column" data-draw-setting="ratio" aria-label="比例"><h3>比例</h3><div class="personal-draw-settings-list" data-draw-list></div></section>
+         <section class="personal-draw-settings-column" data-draw-setting="style" aria-label="风格"><h3>风格</h3><div class="personal-draw-settings-list" data-draw-list></div></section>
         </div>
-        <div id="personalDrawSettingsOptions" class="personal-draw-settings-options"></div>
        </div>
        <div id="personalDrawSettingsInputs" hidden></div>
       </div>

@@ -4952,64 +4952,62 @@ function syncPersonalDrawMenu(){
  const label=personalDrawSettingsLabel($("composerPersonalHfRatio"));
  $("personalDrawSettingsLabel").textContent=label;
  $("personalDrawSettingsToggle").setAttribute("aria-label",label?"图片设置，当前比例："+label:"图片设置");
- for(const button of panel.querySelectorAll("[data-draw-setting]")){
-  const select=$(personalDrawSettingFields[button.dataset.drawSetting]);
-  const allowed=!!select&&!select.hidden;
-  button.hidden=!allowed;
-  button.setAttribute("aria-pressed",String(allowed&&panel.dataset.setting===button.dataset.drawSetting));
-  button.querySelector("strong").textContent=select?.selectedOptions[0]?.textContent.trim()||"未选";
-  if(!allowed&&panel.dataset.setting===button.dataset.drawSetting)delete panel.dataset.setting;
- }
+
  if(!panel.hidden)renderPersonalDrawOptions();
 }
 function renderPersonalDrawOptions(){
- const panel=$("personalDrawSettingsPanel"),options=$("personalDrawSettingsOptions");
- const select=$(personalDrawSettingFields[panel.dataset.setting]);
- options.replaceChildren();
- if(!panel.dataset.setting&&selectedChatMode==="personal"&&S.savedProviders[personalReplyDrawProvider("personal",true)]?.personalHfImage){
-  for(const task of ["文生图","图生图","文生视频","图生视频","首尾帧视频","视频转视频"]){
-   const button=node("button","",task);button.type="button";
-   button.onclick=()=>{
-    if(selectedChatMode!=="personal"||S.busy||S.uploading)return;
-    closePersonalDrawSettings();
-    const input=$("prompt"),value=input.value.replace(/^(?:文生图|图生图|文生视频|图生视频|首尾帧视频|视频转视频)[：:]\s*/,"");
-    if(S.composerMode==="image")restoreChatInputMode();
-    input.value=task+"："+value;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();
-   };
-   options.append(button);
+ const panel=$("personalDrawSettingsPanel");
+ for(const column of panel.querySelectorAll("[data-draw-setting]")){
+  const setting=column.dataset.drawSetting,options=column.querySelector("[data-draw-list]"),select=$(personalDrawSettingFields[setting]);
+  const items=select&&!select.hidden?Array.from(select.options).filter(item=>!item.disabled):[];
+  const hfTasks=setting==="model"&&selectedChatMode==="personal"&&S.savedProviders[personalReplyDrawProvider("personal",true)]?.personalHfImage;
+  const signature=JSON.stringify([items.map(item=>[item.value,item.textContent]),Boolean(hfTasks)]);
+  if(options.dataset.signature!==signature){
+   const top=options.scrollTop;options.replaceChildren();options.dataset.signature=signature;
+   if(!items.length)options.append(node("p","personal-draw-unavailable",setting==="ratio"?"模型默认":"暂无选项"));
+   for(const item of items){
+    const button=node("button","",item.textContent);button.type="button";button.dataset.value=item.value;
+    const check=node("span","","✓");check.setAttribute("aria-hidden","true");button.append(check);
+    button.addEventListener("click",()=>{
+     const current=$(personalDrawSettingFields[setting]);
+     if(!current||current.hidden||!Array.from(current.options).some(o=>!o.disabled&&o.value===item.value))return;
+     current.value=item.value;current.dispatchEvent(new Event("change",{bubbles:true}));syncPersonalDrawMenu();
+    });
+    options.append(button);
+   }
+   if(hfTasks){
+    options.append(node("p","personal-draw-task-label","用途"));
+    for(const task of ["文生图","图生图","文生视频","图生视频","首尾帧视频","视频转视频"]){
+     const button=node("button","",task);button.type="button";
+     button.onclick=()=>{
+      if(selectedChatMode!=="personal"||S.busy||S.uploading)return;
+      closePersonalDrawSettings();
+      const input=$("prompt"),value=input.value.replace(/^(?:文生图|图生图|文生视频|图生视频|首尾帧视频|视频转视频)[：:]\s*/,"");
+      if(S.composerMode==="image")restoreChatInputMode();
+      input.value=task+"："+value;input.dispatchEvent(new Event("input",{bubbles:true}));input.focus();
+     };
+     options.append(button);
+    }
+   }
+   options.scrollTop=top;
   }
- }
- if(!select||select.hidden)return;
- for(const item of select.options){
-  if(item.disabled)continue;
-  const button=node("button","",item.textContent);
-  button.type="button";button.dataset.value=item.value;
-  button.setAttribute("aria-pressed",String(item.value===select.value));
-  if(item.value===select.value){const check=node("span","","✓");check.setAttribute("aria-hidden","true");button.append(check)}
-  button.addEventListener("click",()=>{
-   select.value=item.value;select.dispatchEvent(new Event("change",{bubbles:true}));syncPersonalDrawMenu();
-   if(!panel.hidden)Array.from(options.children).find(b=>b.dataset.value===item.value)?.focus({preventScroll:true});
-  });
-  options.append(button);
+  for(const button of options.querySelectorAll("button[data-value]")){
+   const selected=Boolean(select&&!select.hidden&&button.dataset.value===select.value);
+   button.setAttribute("aria-pressed",String(selected));button.querySelector("span").style.visibility=selected?"visible":"hidden";
+  }
  }
 }
 function closePersonalDrawSettings(returnFocus=false){
  const panel=$("personalDrawSettingsPanel"),toggle=$("personalDrawSettingsToggle");
  if(!panel||panel.hidden)return;
- panel.hidden=true;delete panel.dataset.setting;$("personalDrawSettingsOptions").replaceChildren();toggle.setAttribute("aria-expanded","false");
+ panel.hidden=true;toggle.setAttribute("aria-expanded","false");
  if(returnFocus)toggle.focus({preventScroll:true});
 }
 function wirePersonalDrawSettings(){
  const controls=$("composerPersonalDrawControls"),panel=$("personalDrawSettingsPanel"),toggle=$("personalDrawSettingsToggle");
  toggle.addEventListener("click",()=>{
   if(!panel.hidden){closePersonalDrawSettings();return}
-  closeQuickModels();panel.hidden=false;panel.dataset.setting="model";toggle.setAttribute("aria-expanded","true");syncPersonalDrawMenu();
- });
- panel.addEventListener("click",event=>{
-  const tab=event.target.closest("[data-draw-setting]");if(!tab)return;
-  const setting=tab.dataset.drawSetting;
-  if(panel.dataset.setting===setting)delete panel.dataset.setting;else panel.dataset.setting=setting;
-  syncPersonalDrawMenu();
+  closeQuickModels();panel.hidden=false;toggle.setAttribute("aria-expanded","true");syncPersonalDrawMenu();
  });
  document.addEventListener("pointerdown",event=>{if(!controls.contains(event.target))closePersonalDrawSettings()});
  controls.addEventListener("keydown",event=>{if(event.key==="Escape"&&!panel.hidden){event.preventDefault();event.stopPropagation();closePersonalDrawSettings(true)}});
