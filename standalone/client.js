@@ -5029,6 +5029,14 @@ function wirePersonalDrawSettings(){
  document.addEventListener("pointerdown",event=>{if(!controls.contains(event.target))closePersonalDrawSettings()});
  controls.addEventListener("keydown",event=>{if(event.key==="Escape"&&!panel.hidden){event.preventDefault();event.stopPropagation();closePersonalDrawSettings(true)}});
 }
+function selectPersonalDrawAccount(id,owner){
+ if(S.user?.id!==owner||!personalDrawAccounts().some(([key])=>key===id))return;
+ writeModelPref("aigzt:personal-draw-model:"+owner,id);selectedImageProvider="free";
+ if(personalSiteDrawChoice(id)||cloudflareCatalogImage(id,S.savedProviders?.[id]?.model)){
+  setComposerMode("image");return;
+ }
+ updateComposerModel();
+}
 function updateComposerModel(){
  syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel"),drawControls=$("composerPersonalDrawControls");
@@ -5063,7 +5071,7 @@ function updateComposerModel(){
  if(showDrawControls&&!drawPicker){
   drawPicker=node("select","composer-model-switch");drawPicker.id="composerPersonalDrawModel";drawPicker.dataset.owner=drawOwner;
   drawPicker.setAttribute("aria-label","个人作图模型");
-  drawPicker.addEventListener("change",()=>{if(S.user?.id===drawOwner&&personalDrawAccounts().some(([id])=>id===drawPicker.value)){writeModelPref("aigzt:personal-draw-model:"+drawOwner,drawPicker.value);selectedImageProvider="free";if(personalSiteDrawChoice(drawPicker.value)){S.composerMode="image";$("imageMode").classList.add("active");$("imageMode").setAttribute("aria-pressed","true");$("prompt").placeholder="描述想画的内容…"}updateComposerModel()}});
+  drawPicker.addEventListener("change",()=>selectPersonalDrawAccount(drawPicker.value,drawOwner));
   $("personalDrawSettingsInputs").append(drawPicker);
  }
  const chosenDraw=personalReplyDrawProvider(selectedChatMode,true);
