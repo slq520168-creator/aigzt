@@ -12,7 +12,8 @@ test('English route scoped to owner, no attachments and no paid fallback',()=>{
 test('single real protocol call, accepts truthful 512 result, rejects malformed or multiple',async()=>{
  let calls=[];const raw=Buffer.alloc(2000,82).toString('base64');
  const x=helpers(async(u,o)=>{calls.push([u,o]);return new Response(JSON.stringify({data:[{b64_json:raw}],provider:'a0'}))});
- const r=await x.grexFetchImage({p:'red apple'});a.equal(r.mime,'image/webp');a.equal(r.bytes.length,2000);a.equal(calls.length,1);a.equal(calls[0][0],'https://www.grexlabs.in/api/v1/images/generations');a.equal(calls[0][1].redirect,'manual');a.deepEqual(JSON.parse(calls[0][1].body),{prompt:'red apple',model:'flux',n:1,size:'1024x1024',response_format:'b64_json'});a.ok(!calls[0][1].headers.Authorization);
+ const r=await x.grexFetchImage({p:'red apple'});a.equal(r.mime,'image/webp');a.equal(r.bytes.length,2000);a.equal(calls.length,1);a.equal(calls[0][0],'https://www.grexlabs.in/api/v1/images/generations');a.equal(calls[0][1].redirect,'manual');a.deepEqual(JSON.parse(calls[0][1].body),{prompt:'red apple',model:'quality',n:1,size:'1536x1536',response_format:'b64_json'});a.ok(!calls[0][1].headers.Authorization);
+ const wide=await x.grexFetchImage({p:'wide product photo',s:'landscape169'});a.equal(wide.mime,'image/webp');a.equal(JSON.parse(calls[1][1].body).size,'1536x864');
  for(const bad of [{data:[]},{data:[{b64_json:raw},{b64_json:raw}]},{data:[{b64_json:'AA=='}]}])await a.rejects(()=>helpers(async()=>new Response(JSON.stringify(bad))).grexFetchImage({p:'red apple'}));
 });
 test('concurrent status claims cannot submit duplicate generation',async()=>{
