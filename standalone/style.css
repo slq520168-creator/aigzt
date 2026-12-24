@@ -355,7 +355,7 @@ a{color:inherit}
 .composer-mode-menu{position:absolute;bottom:calc(100% + 5px);left:0;z-index:40;min-width:152px;padding:4px;background:var(--panel,var(--appearance-surface,#fff));border:1px solid var(--appearance-line,#dce4ea);border-radius:12px;box-shadow:0 6px 24px #1728391a}
 .composer-mode-menu[hidden]{display:none}
 .composer-mode-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;gap:16px;border:0;background:transparent;border-radius:8px;padding:10px 12px;color:inherit;text-align:left;font-size:0.8125rem;min-height:38px;cursor:pointer;white-space:nowrap}
-.composer-mode-menu button.selected,.composer-mode-menu button:hover:not(.quick-model-option),.composer-mode-menu button:focus-visible{background:var(--appearance-soft,#edf3f8);color:var(--appearance-blue,#3d6b9b)}
+.composer-mode-menu button.selected,.composer-mode-menu button:hover:not(.quick-model-option):not(.personal-draw-settings-list button),.composer-mode-menu button:focus-visible{background:var(--appearance-soft,#edf3f8);color:var(--appearance-blue,#3d6b9b)}
 .composer-mode-mark{min-width:14px;text-align:center}
 .composer-model-catalog{flex:none;min-width:0}
 .composer-model-catalog .composer-model-symbol{flex:none}
@@ -366,17 +366,16 @@ a{color:inherit}
 #personalDrawSettingsToggle{padding-inline:4px;font-size:.72rem;gap:3px;white-space:nowrap}
 #personalDrawSettingsLabel{overflow:hidden;text-overflow:ellipsis;max-width:4.5rem}
 /* Reuse the original composer popup, spanning the full input-frame width. */
-.personal-draw-settings-panel{inset:auto calc(-1 * (var(--composer-pad-x) + 1px)) calc(100% + 5px) calc(-1 * (var(--composer-pad-x) + 1px));width:auto;min-width:0;max-height:min(30rem,55dvh);overflow:hidden;box-sizing:border-box;padding:3px}
-.personal-draw-settings-options{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.8fr) minmax(0,1fr);gap:2px;min-width:0;max-height:calc(min(30rem,55dvh) - 8px)}
-.personal-draw-settings-column{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-inline-end:1px solid var(--appearance-line,#dce4ea)}
-.personal-draw-settings-column:last-child{border-inline-end:0}
+.personal-draw-settings-panel{inset:auto calc(-1 * (var(--composer-pad-x) + 1px)) calc(100% + 5px) calc(-1 * (var(--composer-pad-x) + 1px));width:auto;min-width:0;height:min(30rem,55dvh);max-height:min(30rem,55dvh);overflow:hidden;box-sizing:border-box;padding:3px}
+.personal-draw-settings-options{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,.8fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:2px;min-width:0;min-height:0;height:100%;max-height:100%}
+.personal-draw-settings-column{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .personal-draw-settings-column h3{flex:none;margin:0;padding:5px 3px;font-size:.74rem;font-weight:600;text-align:center}
-.personal-draw-settings-list{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.personal-draw-settings-list button{display:flex;justify-content:space-between;align-items:center;gap:3px;white-space:normal;overflow-wrap:anywhere;min-height:25px;padding:4px 5px;font-size:.72rem;line-height:1.18;text-align:left;border-radius:5px}
-.personal-draw-settings-list button span{flex:none;font-size:.68rem}
+.personal-draw-settings-list{flex:1 1 0;min-height:0;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+.personal-draw-settings-list button{position:relative;display:flex;justify-content:center;align-items:center;white-space:normal;overflow-wrap:anywhere;min-height:25px;padding:4px 12px;font-size:.72rem;line-height:1.18;text-align:center;border-radius:5px;touch-action:pan-y}
+.personal-draw-settings-list button span{position:absolute;inset-inline-end:3px;top:50%;transform:translateY(-50%);font-size:.68rem;pointer-events:none}
 .personal-draw-settings-list button[aria-pressed="true"]{background:var(--appearance-soft,#edf3f8);color:var(--appearance-blue,#3d6b9b)}
 .personal-draw-settings-list .personal-draw-unavailable{margin:4px;font-size:.68rem;color:var(--appearance-muted,#67758a);white-space:normal;text-align:center}
-.personal-draw-settings-list .personal-draw-task-label{margin:5px 4px 2px;font-size:.66rem;color:var(--appearance-muted,#67758a);border-top:1px solid var(--appearance-line,#dce4ea);padding-top:4px}
+.personal-draw-settings-list .personal-draw-task-label{margin:5px 4px 2px;font-size:.66rem;color:var(--appearance-muted,#67758a);text-align:center;padding-top:4px}
 .provider-directory-actions .ui-icon{display:inline-flex;width:14px;height:14px;margin-inline-end:4px;vertical-align:middle}
 .composer-model-switch{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;height:23px;padding:0 3px 0 0;border:0;background:transparent;border-radius:7px;color:var(--appearance-purple,#7460b7);cursor:pointer;text-align:left}.composer-model-symbol{display:grid;place-items:center;width:22px;height:22px;border:0;background:transparent;border-radius:5px}.composer-model-switch .model-switch-chevron{color:var(--appearance-muted,#81909b);width:12px;height:12px}.composer-model-switch .model-switch-chevron svg{width:12px;height:12px}
 .composer-model-switch .ui-icon,.composer-model-switch .ui-icon svg{display:block;width:16px;height:16px}

@@ -39,7 +39,7 @@ test("three independent columns remain visible, select directly and preserve scr
  const css=read("style.css");
  assert.match(css,/\.personal-draw-settings-panel\{inset:auto calc\(-1 \* \(var\(--composer-pad-x\) \+ 1px\)\).*?width:auto/);
  assert.match(css,/\.personal-draw-settings-options\{display:grid;grid-template-columns:minmax\(0,1\.45fr\) minmax\(0,\.8fr\) minmax\(0,1fr\)/);
- assert.match(css,/\.personal-draw-settings-list\{[^}]*overflow:auto/);
+ assert.match(css,/\.personal-draw-settings-list\{[^}]*overflow-y:auto[^}]*touch-action:pan-y/);
  function elem(tag="",text=""){return {tag,textContent:text,dataset:{},style:{},children:[],scrollTop:0,attributes:{},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},addEventListener(n,fn){this[n]=fn},setAttribute(k,v){this.attributes[k]=v},querySelector(q){return q==="span"?this.children.find(x=>x.tag==="span"):this.list},querySelectorAll(q){return q==="button[data-value]"?this.children.filter(x=>x.tag==="button"&&x.dataset.value!==undefined):[]}}}
  const pairs={model:["HF","Prexzy"],ratio:["1:1","9:16"],style:["原风格","动漫"]},fields={model:"composerPersonalDrawModel",ratio:"composerPersonalHfRatio",style:"composerPersonalHfStyle"};
  const dom={},columns=[];
@@ -57,4 +57,15 @@ test("three independent columns remain visible, select directly and preserve scr
  assert.equal(columns[0].list.children[0],saved);assert.equal(columns[0].list.scrollTop,23);
  dom.composerPersonalHfRatio.hidden=true;render();
  assert.equal(columns[1].list.children[0].textContent,"模型默认");assert.equal(columns[0].list.children.length,2);assert.equal(columns[2].list.children.length,2);
+});
+
+test("centered options have no dividers and touch scroll is bounded independently of drawer gestures",()=>{
+ const css=read("style.css"),rule=selector=>css.slice(css.indexOf(selector+"{"),css.indexOf("}",css.indexOf(selector+"{"))+1);
+ assert.match(rule(".personal-draw-settings-panel"),/height:min\(30rem,55dvh\)/);
+ assert.match(rule(".personal-draw-settings-options"),/grid-template-rows:minmax\(0,1fr\).*height:100%/);
+ assert.match(rule(".personal-draw-settings-list"),/flex:1 1 0.*overflow-y:auto.*touch-action:pan-y/);
+ assert.match(rule(".personal-draw-settings-list button"),/justify-content:center.*text-align:center/);
+ assert.doesNotMatch(rule(".personal-draw-settings-column"),/border/);
+ assert.doesNotMatch(rule(".personal-draw-settings-list .personal-draw-task-label"),/border/);
+ assert.match(c,/const excluded="[^"]*#personalDrawSettingsPanel/);
 });

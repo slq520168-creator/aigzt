@@ -296,7 +296,7 @@ function wireDrawerGestures(){
  let gesture=null;
  const isMobile=()=>window.matchMedia("(max-width:900px)").matches;
  const edgeWidth=24,minDistance=75,drawerEdgeWidth=52,drawerOpenDistance=28,drawerAxisRatio=1.35;
- const excluded="input,textarea,select,[contenteditable='true'],[role='slider'],.chat-table-scroll,table,pre,code,img,video,canvas,.iv-stage,.iv-thumbs,.source-chips,.model-region-links,.work-progress,.free-tool-filters,.tool-tray,.attachment-preview,#composerQuickModels";
+ const excluded="input,textarea,select,[contenteditable='true'],[role='slider'],.chat-table-scroll,table,pre,code,img,video,canvas,.iv-stage,.iv-thumbs,.source-chips,.model-region-links,.work-progress,.free-tool-filters,.tool-tray,.attachment-preview,#composerQuickModels,#personalDrawSettingsPanel";
  function blockedTarget(target,replyEdge=false){
   if(!(target instanceof Element))return false;
   // A full-width reply can cover the whole left edge; only non-interactive text can start there.
