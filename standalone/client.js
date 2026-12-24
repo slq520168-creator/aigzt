@@ -2467,7 +2467,7 @@ async function pollImageJob(bubble,id,manual){
     bubble.classList.remove("chat-image-task");renderDeviceMedia(bubble,blob,"video");
     if(!cached)mediaCacheWarning(bubble);setPortraitState(bubble.closest(".message"),"finished");return;
    }
-   if(r.failed){showImageRetry(bubble);if(r.error&&["Qwen-Image-Edit-2511","Qwen Image Edit 2511","ComfyUI · Replicate","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English"].includes(bubble.closest(".message")?.dataset.usedModel))bubble.prepend(node("p","",String(r.error)));return}
+   if(r.failed){showImageRetry(bubble);if(r.error&&(personalSiteRetryModel(bubble.closest(".message")?.dataset.usedModel)||["Qwen-Image-Edit-2511","Qwen Image Edit 2511","ComfyUI · Replicate","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English"].includes(bubble.closest(".message")?.dataset.usedModel)))bubble.prepend(node("p","",String(r.error)));return}
    const img=blob instanceof Blob?localImageElement(blob):node("img","chat-generated-image");
    img.alt="生成图片";img.loading="eager";bubble.dataset.imageFinalizing=id;
    img.onload=()=>{
@@ -3904,7 +3904,11 @@ function messageDraft(content,send=false,mode="text",continueFrom=null,personalR
  if(send)void sendMessage(continueFrom,false,null,null,false,mode==="image",personalReplyDraw);else input.focus();
  return true;
 }
+function personalSiteRetryModel(model){
+ return ({ "ming-image-0.2-design":"lightcanvas", "z-image-turbo":"lightcanvas", "nano-banana-2-lite":"cloudinary", "nano-banana-2-lite-edit":"cloudinary" })[model]||"";
+}
 function retiredImageMessage(row){
+ if(personalSiteRetryModel(row?.dataset.usedModel))return false;
  if(row?.dataset.usedModel==="Qwen Image Edit 2511")return false;
  if(/^(?:Qwen-Image-Edit-2511|FLUX\.2 Klein 4B$|agnes-image-2\.5-flash$)/.test(row?.dataset.usedModel||""))return true;
  return Boolean(row?.dataset.mediaFormat)||row?.dataset.messageKind==="video"||/图生图/.test(String(row?.dataset.usedModel||""))||/^(?:图生图失败|图生图排队超时|图生图已下线)/.test(String(row?.textContent||"").trim())||/\[文件：参考图\]\(\/api\/files\//.test(messageQuestion(row));
@@ -3912,6 +3916,19 @@ function retiredImageMessage(row){
 function retryImageMessage(row){
  if(S.busy||S.freeToolsMode||!row?.isConnected||retiredImageMessage(row))return;
  const original=messageQuestion(row);
+ const siteProvider=personalSiteRetryModel(row.dataset.usedModel);
+ if(siteProvider){
+  const edit=["z-image-turbo","nano-banana-2-lite-edit"].includes(row.dataset.usedModel),flag=siteProvider==="lightcanvas"?"lightcanvasImage":"cloudinaryImage";
+  if(selectedChatMode!=="personal"||!S.user?.[flag]){flashError("请在个人模式重试原作图模型");return}
+  const refs=[...original.matchAll(/\[文件：[^\]\n]+\]\(\/api\/files\/([0-9a-f-]{36})\)/gi)];
+  const prompt=original.replace(/\n\[文件：[^\]\n]+\]\(\/api\/files\/[0-9a-f-]{36}\)/gi,"").trim();
+  if(!prompt||edit&&!refs.length||!edit&&refs.length||refs.length>(siteProvider==="lightcanvas"?1:4)){flashError("请重新选择原参考图");return}
+  if(S.attachments.length&&(!edit||!confirm("用原参考图替换当前未发送的附件？"))){flashError("请先处理未发送附件");return}
+  if(!messageDraft(prompt,false,"image"))return;
+  if(edit){S.attachments=refs.map(m=>({id:m[1],url:"/api/files/"+m[1],type:"image/*",name:"参考图"}));renderAttachments()}
+  selectedImageProvider=siteProvider;writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:"+siteProvider);
+  $(siteProvider+"Image")?.setAttribute("aria-pressed","true");updateComposerModel();refreshChatModeUI();return sendMessage();
+ }
  if(row.dataset.usedModel==="Prexzy · GenImage"){
   if(selectedChatMode!=="personal"||!S.user?.prexzyImage||S.attachments.length){flashError("请在个人模式移除附件后重试 Prexzy 作图");return}
   if(!messageDraft(original,false,"image"))return;selectedImageProvider="prexzy";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:prexzy");$("prexzyImage")?.setAttribute("aria-pressed","true");updateComposerModel();refreshChatModeUI();return sendMessage();
@@ -3943,7 +3960,7 @@ function retryImageMessage(row){
 }
 function retryMessage(row){
  if(retiredImageMessage(row))return;
- if(["Qwen Image Edit 2511","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English"].includes(row?.dataset.usedModel))return retryImageMessage(row);
+ if(personalSiteRetryModel(row?.dataset.usedModel)||["Qwen Image Edit 2511","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English"].includes(row?.dataset.usedModel))return retryImageMessage(row);
  const text=messageQuestion(row);
  if(!text){flashError("找不到当前回复对应的问题");return}
  const image=row.dataset.messageKind==="image"||!!row.querySelector("img.chat-generated-image");
