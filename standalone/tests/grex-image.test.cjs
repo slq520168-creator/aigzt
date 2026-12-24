@@ -6,7 +6,7 @@ function helpers(fetch,dbRun,failKreaJob){
 }
 test('English route scoped to owner, no attachments and no paid fallback',()=>{
  const x=helpers();a.equal(x.grexAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'owner'}),true);a.equal(x.grexAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'other'}),false);a.equal(x.grexAllowed({},{id:'owner'}),false);
- a.match(w,/if\(grex&&\(b\.chatMode!=="auto"\|\|mode!=="image".*?b\.imageIds\?\.length\|\|b\.imageId\|\|b\.endImageId/);
+ a.match(w,/if\(grex&&\(b\.chatMode!=="personal"\|\|mode!=="image".*?b\.imageIds\?\.length\|\|b\.imageId\|\|b\.endImageId/);
  a.match(c,/imageProvider==="grex".*?S\.attachments\.length/);
 });
 test('single real protocol call, accepts truthful 512 result, rejects malformed or multiple',async()=>{

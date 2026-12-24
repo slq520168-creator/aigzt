@@ -12,7 +12,7 @@ test("Cloudinary is explicit, free-plan guarded and isolated from all other mode
  a.equal(cloudinaryImageAllowed({...config,CLOUDINARY_IMAGE_PUBLIC:"0"},{id:"other"}),false);
  a.equal(cloudinaryImageAllowed({...config,CLOUDINARY_IMAGE_PUBLIC:"0"},{id:"owner"}),true);
  a.equal(cloudinaryImageAllowed(config,null),false);
- a.match(w,/cloudinary&&\(b\.chatMode!=="auto"/);
+ a.match(w,/cloudinary&&\(b\.chatMode!=="personal"/);
  a.match(c,/imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"\?"cloudinary":undefined/);
 });
 test("Cloudinary submits one asynchronous temporary generation or edit, with pinned model",async()=>{

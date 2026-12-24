@@ -85,5 +85,5 @@ test('unsupported reference shape and untrusted destination fail before any requ
  assert.equal(h.seen.length+h.network.length,0);
  for(const base of ['https://127.0.0.1/gradio_api/call/foo','https://test-space.hf.space.invalid/gradio_api/call/foo','https://a:b@test-space.hf.space/gradio_api/call/foo','https://test-space.hf.space/gradio_api/call/foo?a=b'])assert.throws(()=>h.api.personalGradioEndpoint(base));
  assert.match(worker,/personalMedia&&\(resourceMode!=="personal"/);
- assert.match(client,/if\(hfRequested&&!personalDrawTurn\)/);
+ assert.match(client,/if\(hfRequested&&!personalDrawTurn&&!siteDraw\)/);
 });

@@ -7,11 +7,12 @@ const cut=(start,end,source=src)=>{
 };
 const selections=vm.runInNewContext(`${src.includes("function selectedPersonalRouterImage")?cut("function selectedPersonalRouterImage","async function sendMessage"):""}
 function choose({provider,model,models,inputMode="image",explicitEdit=false,video=false,retryContext=null,replyDraw=false,personalReplyDraw=false,hf=""}){
- const selectedChatMode="personal",forceText=false,continueFrom=null,videoTurn=false,forceFreeOnce=false;
+ const requestedHfVideo="",selectedChatMode="personal",forceText=false,continueFrom=null,videoTurn=false,forceFreeOnce=false;
  const input="fixture";const selectedImageProvider="free";
  const isDirectImageRequest=()=>inputMode==="prompt",automaticReferenceEdit=()=>explicitEdit,isDirectVideoRequest=()=>video;
  const S={provider,model,remoteModels:models,composerMode:inputMode==="prompt"?"text":inputMode,attachments:explicitEdit?[{type:"image/png"}]:[],code:false};
  const personalReplyDrawProvider=(_,requested,previous)=>requested?(previous||hf):"";
+ const personalSiteDrawChoice=()=>null;
  ${cut(" const personalMediaIntent="," if(retryContext?.payload?.cloudReplyDraw")}
  return {selectedRouterImage:typeof selectedRouterImage!=="undefined"&&selectedRouterImage,hfRequested,hfProvider};
 } choose`);

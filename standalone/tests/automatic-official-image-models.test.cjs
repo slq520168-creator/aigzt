@@ -16,8 +16,8 @@ test("edit routing only invokes the existing media API for explicitly requested 
  const fn=new Function("imagePromptDiscussion",snippet(c,"function automaticReferenceEdit(","// Resolve each turn")+";return automaticReferenceEdit")(()=>false);
  for(const x of ["把参考图的背景换成绿色","编辑这张图","Please edit this image", "图生图，把背景变白"])assert.equal(fn(x),true,x);
  for(const x of ["这张图有什么？","帮我识别内容","不要编辑参考图","Explain how to edit this image"])assert.equal(fn(x),false,x);
- assert.match(c,/autoMediaMode&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&\(S.composerMode==="image"\|\|automaticReferenceEdit\(prompt\)\)/);
- assert.match(w,/if\(edit&&\(b.chatMode!=="auto"/);
+ assert.match(c,/\(autoMediaMode\|\|siteDraw\?\.edit\)&&imageAttachments.length>0&&imageAttachments.length===S.attachments.length&&\(S.composerMode==="image"\|\|automaticReferenceEdit\(prompt\)\)/);
+ assert.match(w,/if\(edit&&\(\(dedicated\?b.chatMode!=="personal":b.chatMode!=="auto"\)/);
 });
 test("retired FLUX fallback cannot start another generation, including from an old receipt",async()=>{
  const section=snippet(w,"const IM_IMAGE_STAGES=Object.freeze","function imageStageRemaining(");

@@ -8,7 +8,7 @@ const url='https://prexzyapis.com/assets/generated/genimage/genimage-d430da7e-ed
 test('owner-only and one free text image request with no credential or attachments',()=>{
  const x=helpers();a.equal(x.prexzyAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'owner'}),true);a.equal(x.prexzyAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'other'}),false);a.equal(x.prexzyAllowed({},{id:'owner'}),false);
  a.deepEqual(x.prexzyBody({p:'商品',s:'portrait'}),{prompt:'商品',width:768,height:1024});
- a.match(w,/if\(prexzy&&\(b\.chatMode!=="auto"\|\|mode!=="image".*?b\.imageIds\?\.length\|\|b\.imageId\|\|b\.endImageId/);
+ a.match(w,/if\(prexzy&&\(b\.chatMode!=="personal"\|\|mode!=="image".*?b\.imageIds\?\.length\|\|b\.imageId\|\|b\.endImageId/);
  a.match(c,/imageProvider==="prexzy".*?S\.attachments\.length/);
 });
 test('reject arbitrary download destinations or redirect, no public arbitrary URL fetch',()=>{

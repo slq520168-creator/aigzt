@@ -14,5 +14,5 @@ test("LightCanvas allows only the owner and always uses standard",async()=>{
 });
 test("LightCanvas has isolated resumable task dispatch and owner entry",()=>{
  a.match(w,/if\(ref\.v===16\)return lightcanvasStatus/);a.match(w,/LIGHTCANVAS_SUBMISSION_UNKNOWN/);
- a.match(c,/selectedImageProvider="lightcanvas"/);a.match(w,/lightcanvas&&\(b\.chatMode!=="auto"/);
+ a.match(c,/selectedImageProvider="lightcanvas"/);a.match(w,/lightcanvas&&\(b\.chatMode!=="personal"/);
 });
