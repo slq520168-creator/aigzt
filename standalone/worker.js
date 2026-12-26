@@ -56,6 +56,7 @@ async function requireSiteGemini(req,env,body){
 const SITE_ZAI_MODELS=Object.freeze([
  {id:"glm-4.6v-flash",provider:"site-zai",author:"Z.ai",name:"GLM-4.6V-Flash",type:"text",free:true,siteProvided:true,inputImages:true},
 ]);
+const SITE_KADO=Object.freeze({id:"kado",provider:"site-kado",author:"Kado",name:"Kado · 免费（赞助）",type:"text",free:true,siteProvided:true,inputImages:false});
 const SITE_GREX=Object.freeze({id:"auto:free",provider:"site-grex",author:"GrexLabs",name:"GrexLabs 自动",type:"text",free:true,siteProvided:true,inputImages:false});
 const SITE_OVH=Object.freeze({id:"Olala-v1.0-mini-7A1B",provider:"site-ovh",author:"OVHcloud",name:"Olala Mini",type:"text",free:true,siteProvided:true,inputImages:false});
 const SITE_AETHER_MODELS=Object.freeze([
@@ -494,7 +495,7 @@ function normalizeModelPreference(input){
  if(mode!=="chat"||typeof provider!=="string"||typeof model!=="string"||typeof title!=="string"||title.length>240)return null;
  if(mode==="chat"&&provider==="free"){
   if(model!=="free:auto"&&(!sharedFreeModelId(model)||!model.endsWith(":free")||!validModelIdentifier(model)))return null;
- }else if(provider==="site-gemini"){if(!siteGeminiModel(model))return null;}else if(provider==="site-zai"){if(!siteZaiModel(model))return null;}else if(provider==="site-aether"){if(!siteAetherModel(model))return null;}else if(provider==="site-aion"){if(model!==SITE_AION.id)return null;}else if(provider==="site-grex"){if(model!==SITE_GREX.id)return null;}else if(provider==="site-ovh"){if(model!==SITE_OVH.id)return null;}else if(!(Object.hasOwn(HOSTS,provider)||customModelId(provider))||!validModelIdentifier(model))return null;
+ }else if(provider==="site-gemini"){if(!siteGeminiModel(model))return null;}else if(provider==="site-zai"){if(!siteZaiModel(model))return null;}else if(provider==="site-aether"){if(!siteAetherModel(model))return null;}else if(provider==="site-aion"){if(model!==SITE_AION.id)return null;}else if(provider==="site-kado"){if(model!==SITE_KADO.id)return null;}else if(provider==="site-grex"){if(model!==SITE_GREX.id)return null;}else if(provider==="site-ovh"){if(model!==SITE_OVH.id)return null;}else if(!(Object.hasOwn(HOSTS,provider)||customModelId(provider))||!validModelIdentifier(model))return null;
  return {mode,provider,model,title};
 }
 function requireModelId(model){if(!validModelIdentifier(model))throw Error("模型编号不合法")}
@@ -1168,7 +1169,7 @@ function queueUsageQuota(env,channel,usedModel,key,headers,userId=null,allowProb
   return saveQuotaSnapshot(env,scope,channel,usedModel,snap);
  }).catch(()=>console.warn("usage quota snapshot write failed",channel));
 }
-function modelUsageMode(provider,model,chatMode){if(provider==="site-gemini"||provider==="site-zai"||provider==="site-aion"||provider==="site-ovh"||provider==="site-aether"||provider==="site-grex")return "free";if(chatMode==="work")return "work";if(provider==="free")return model==="free:auto"?"auto":"shared";return chatMode==="free"&&isPersonalFreeChoice(provider,model)?"free":"personal"}
+function modelUsageMode(provider,model,chatMode){if(provider==="site-gemini"||provider==="site-zai"||provider==="site-aion"||provider==="site-ovh"||provider==="site-aether"||provider==="site-grex"||provider==="site-kado")return "free";if(chatMode==="work")return "work";if(provider==="free")return model==="free:auto"?"auto":"shared";return chatMode==="free"&&isPersonalFreeChoice(provider,model)?"free":"personal"}
 function utcUsageDay(at){return new Date(at).toISOString().slice(0,10)}
 function beijingUsageDay(at){return utcUsageDay(at+28800000)}
 function usageWindow(at,range){const today=Date.parse(beijingUsageDay(at)+"T00:00:00Z")-28800000;const days=range==="7"?7:range==="30"?30:1,end=range==="yesterday"?today:today+86400000,start=end-days*86400000;return {range,day:beijingUsageDay(at),start,end,first:"bj:"+beijingUsageDay(start),last:"bj:"+beijingUsageDay(end-1)}}
@@ -1284,7 +1285,7 @@ async function modelUsageOverview(env,user,range="today",verifyOpenRouter=false)
  requireUser(user);
  const now=Date.now();range=["today","yesterday","7","30"].includes(range)?range:"today";const win=usageWindow(now,range),day=win.day,dayStart=win.start;
  const [daily,meta,keys,historical,legacy,images,messageCount,billing,features]=await Promise.all([
-  env.DB.prepare("SELECT CASE WHEN provider IN ('site-gemini','site-zai','site-aion','site-ovh','site-aether','site-grex') THEN 'free' WHEN mode IN ('voice-asr','voice-tts') THEN CASE WHEN provider='free' OR provider='melo' THEN 'auto' ELSE 'personal' END ELSE mode END AS display_mode,mode,provider,model,actual_provider,actual_model,level,SUM(requests) AS requests,SUM(succeeded) AS succeeded,SUM(failed) AS failed,SUM(reported) AS reported,SUM(input_tokens) AS input_tokens,SUM(output_tokens) AS output_tokens,SUM(total_tokens) AS total_tokens FROM daily_model_usage WHERE user_id=? AND day BETWEEN ? AND ? GROUP BY mode,provider,model,actual_provider,actual_model,level ORDER BY requests DESC,provider,model").bind(user.id,win.first,win.last).all(),
+  env.DB.prepare("SELECT CASE WHEN provider IN ('site-gemini','site-zai','site-aion','site-ovh','site-aether','site-grex','site-kado') THEN 'free' WHEN mode IN ('voice-asr','voice-tts') THEN CASE WHEN provider='free' OR provider='melo' THEN 'auto' ELSE 'personal' END ELSE mode END AS display_mode,mode,provider,model,actual_provider,actual_model,level,SUM(requests) AS requests,SUM(succeeded) AS succeeded,SUM(failed) AS failed,SUM(reported) AS reported,SUM(input_tokens) AS input_tokens,SUM(output_tokens) AS output_tokens,SUM(total_tokens) AS total_tokens FROM daily_model_usage WHERE user_id=? AND day BETWEEN ? AND ? GROUP BY mode,provider,model,actual_provider,actual_model,level ORDER BY requests DESC,provider,model").bind(user.id,win.first,win.last).all(),
   dbGet(env.DB,"SELECT started_at FROM usage_tracking_meta WHERE id=1"),
   env.DB.prepare("SELECT provider,iv,ciphertext,model_id FROM user_api_keys WHERE user_id=? ORDER BY provider").bind(user.id).all(),
   dbGet(env.DB,"WITH usage_fallback AS (SELECT CASE WHEN json_valid(usage_json) THEN CASE WHEN json_extract(usage_json,'$.usageAccounting')=3 THEN json_extract(usage_json,'$.historical') WHEN json_extract(usage_json,'$.usageAccounting')=2 THEN json_extract(usage_json,'$.untracked') WHEN COALESCE(json_extract(usage_json,'$.dailyTracked'),0)<>1 THEN usage_json END END AS u FROM messages WHERE user_id=? AND role='assistant' AND created_at>=? AND created_at<?) SELECT COUNT(*) AS reported,COALESCE(SUM(json_extract(u,'$.input')),0) AS input_tokens,COALESCE(SUM(json_extract(u,'$.output')),0) AS output_tokens,COALESCE(SUM(json_extract(u,'$.total')),0) AS total_tokens FROM usage_fallback WHERE typeof(json_extract(u,'$.total'))='integer' AND json_extract(u,'$.total') BETWEEN 0 AND 9007199254740991    AND (json_type(u,'$.input') IS NULL OR json_type(u,'$.input')='null' OR (json_type(u,'$.input')='integer' AND json_extract(u,'$.input') BETWEEN 0 AND json_extract(u,'$.total')))    AND (json_type(u,'$.output') IS NULL OR json_type(u,'$.output')='null' OR (json_type(u,'$.output')='integer' AND json_extract(u,'$.output') BETWEEN 0 AND json_extract(u,'$.total')))    AND COALESCE(json_extract(u,'$.input'),0)+COALESCE(json_extract(u,'$.output'),0)<=json_extract(u,'$.total')",user.id,dayStart,win.end),
@@ -1294,7 +1295,7 @@ async function modelUsageOverview(env,user,range="today",verifyOpenRouter=false)
   dbGet(env.DB,"SELECT COUNT(cost_usd) AS reported,SUM(CASE WHEN cost_usd>0 THEN 1 ELSE 0 END) AS charged,SUM(cost_usd) AS usd FROM model_usage_receipts WHERE user_id=? AND day BETWEEN ? AND ?",user.id,win.first,win.last),
   // Attribute one primary activity per personal receipt, even when multiple feature tags apply.
   env.DB.prepare(`SELECT f.value AS feature,
-   CASE WHEN mode='personal' AND provider NOT IN ('site-zai','site-aion','site-ovh','site-gemini','site-aether','site-grex') THEN
+   CASE WHEN mode='personal' AND provider NOT IN ('site-zai','site-aion','site-ovh','site-gemini','site-aether','site-grex','site-kado') THEN
     CASE WHEN f.value IN ('image-generation','image-edit','video-generation') THEN f.value
          WHEN f.key=0 AND f.value IN ('chat','vision','file-analysis','video-understanding')
          AND instr(features,'"video-generation"')=0 AND instr(features,'"image-edit"')=0 AND instr(features,'"image-generation"')=0 THEN 'chat' END
@@ -1608,7 +1609,7 @@ async function revealKey(env,userId,provider,iv,ciphertext){
 function requireIndependentModelKey(env,key){
  const credential=typeof key==="string"?key.trim():key;
  if(credential&&[
-  env.GROQ_FREE_KEY,env.OPENROUTER_FREE_KEY,env.GEMINI_API_KEY,env.AIGZT_GEMINI_DEDICATED_API_KEY,env.AIGZT_ZAI_FREE_API_KEY,env.AION_API_KEY,
+  env.AIGZT_KADO_MANAGED_API_KEY,env.GROQ_FREE_KEY,env.OPENROUTER_FREE_KEY,env.GEMINI_API_KEY,env.AIGZT_GEMINI_DEDICATED_API_KEY,env.AIGZT_ZAI_FREE_API_KEY,env.AION_API_KEY,
   env.ANOMAN_IMAGE_API_KEY,env.AGNES_FREE_API_KEY,env.ANYAPI_API_KEY,env.CEREBRAS_API_KEY,env.SAMBANOVA_API_KEY,
   env.HF_TOKEN,env.HUGGINGFACE_TOKEN,env.HF_IMAGE_EDIT_TOKEN
  ].some(shared=>typeof shared==="string"&&shared.trim()===credential))
@@ -1623,6 +1624,11 @@ function checkChatResourceMode(body,provider){
  }
  if(provider==="site-zai"){
   if(mode!=="free"||!siteZaiModel(body.model)||work||body.apiKey||body.allowPaid===true)throw Object.assign(workError("Z.ai 网站免费额度仅供自由模式",403),{code:"MODEL_RESOURCE_ISOLATION"});
+  return "free";
+ }
+ if(provider==="site-kado"){
+  if(mode!=="free"||body.model!==SITE_KADO.id||work||body.apiKey||body.allowPaid===true||body.freeFallback===true||body.kadoFreeConsent!=="kado-free-text-v1")throw Object.assign(workError("Kado 仅供自由模式",403),{code:"MODEL_RESOURCE_ISOLATION"});
+  if(body.attachments?.length||body.videoEvidence!==undefined||body.outputImages||body.imageOnly||body.projectId||body.repositoryId||body.continueFrom||body.repositoryConsent||body.connectorRequest)throw Object.assign(Error("Kado 仅支持独立文字聊天"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
   return "free";
  }
  if(provider==="site-grex"){
@@ -5074,6 +5080,45 @@ function settleChatQuotaWrites(writes,ctx){
  const settled=Promise.allSettled(writes);
  try{ctx.waitUntil(settled)}catch{return settled}
 }
+function siteKadoKey(env){
+ const key=String(env.AIGZT_KADO_MANAGED_API_KEY||"").trim();
+ return /^kado_live_(?!byok_)[A-Za-z0-9_-]+$/.test(key)?key:null;
+}
+function kadoTextAllowed(text){
+ return typeof text==="string"&&!workSensitive(text)&&!/[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\+?\d[\s()-]*){8,}|\/api\/files\/|(?:身份证|护照号|银行卡号|收款账号|住址|家庭地址|手机号|验证码|私钥|密码)/i.test(text);
+}
+function kadoHistory(rows,currentId,typed){
+ // Only use Kado's own preceding contiguous turns, never inherited history.
+ const prior=[];
+ const current=rows.findIndex(m=>m.id===currentId&&m.role==="user"&&m.model===SITE_KADO.id);
+ if(current<0||!typed||!kadoTextAllowed(typed))throw workError("Kado 免费聊天请勿发送隐私或密钥；原文已保留。",400);
+ for(let i=current-1;i>=1;i-=2){
+  const answer=rows[i],question=rows[i-1];
+  let usage;try{usage=JSON.parse(answer.usage_json||"null")}catch{}
+  if(answer.role!=="assistant"||answer.model!==SITE_KADO.id||usage?.kadoFree!==true||usage?.resourceMode!=="free"||
+    question.role!=="user"||question.model!==SITE_KADO.id||!kadoTextAllowed(answer.body)||!kadoTextAllowed(question.body))break;
+  prior.unshift({role:"user",content:question.body},{role:"assistant",content:answer.body});
+ }
+ return [...prior,{role:"user",content:typed}];
+}
+async function callSiteKado(env,user,history,budget,recordAttempt){
+ const key=siteKadoKey(env);
+ if(!key)throw Object.assign(workError("Kado 暂未配置，原消息已保留。",503),{code:"MODEL_UNAVAILABLE"});
+ const started=Date.now();let result=null,usage=null;
+ try{
+  const safety_identifier="gzt_"+await sha("kado-user-v1:"+String(user.id));
+  let res;try{res=await fetch("https://api.kado.so/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+key,"content-type":"application/json","x-kado-web-search":"off"},body:JSON.stringify({model:SITE_KADO.id,messages:history,safety_identifier,stream:false}),redirect:"manual",signal:AbortSignal.timeout(Math.max(1,budget))})}
+  catch{throw Object.assign(workError("Kado 请求未完成，原消息已保留。",502),{code:"UPSTREAM_NETWORK"})}
+  let data;try{data=await res.json()}catch{}
+  if(!res.ok)throw Object.assign(workError(res.status===429?"Kado 免费额度或请求频率受限，请稍后再试。":res.status===401||res.status===403?"Kado 免费线路授权失败。":res.status===402?"Kado 未提供免费调用，未转付费。":"Kado 服务暂未完成请求（HTTP "+res.status+"）。",res.status>=400&&res.status<=599?res.status:502),{code:res.status===429?"RATE_LIMIT":res.status===401||res.status===403?"AUTH":res.status===402?"BILLING":"UPSTREAM_ERROR"});
+  usage=verifiedTokenUsage(data);
+  const choice=data?.choices?.[0],content=choice?.message?.content;
+  if(typeof content!=="string"||!content.trim()||content.length>CHAT_REPLY_CHARS||choice?.message?.tool_calls?.length)throw Object.assign(workError("Kado 未返回可完整展示的文字。",502),{code:"UPSTREAM_EMPTY"});
+  // Do not trim, rewrite, append or remove any disclosure or tracked link.
+  result={content,actualModel:SITE_KADO.id,usage,images:[],incomplete:replyWasLimited(choice.finish_reason)};
+  return result;
+ }finally{await recordAttempt("site-kado",SITE_KADO.id,started,result||{actualModel:SITE_KADO.id,usage,failed:true})}
+}
 async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,parsedBody=null,onActivity=null,reservation=null,ctx=null){
  requireUser(user);
  const body=parsedBody||await parseChatRequest(req),provider=body.provider==="free"?"free":String(body.provider||"free");
@@ -5085,7 +5130,8 @@ async function chat(req,env,user,onDelta=null,markMutation=()=>{},saved=null,par
  const credentialError=e=>{if(e?.code!=="MODEL_UNAVAILABLE")throw e;primaryUnavailable=e;return null};
  const siteGemini=provider==="site-gemini",siteGeminiCredential=siteGemini?await requireSiteGemini(req,env,body).catch(credentialError):null;
  const siteZai=provider==="site-zai",zaiCredential=siteZai?await requireSiteZai(env,body).catch(credentialError):null;
- const siteOvh=provider==="site-ovh",siteGrex=provider==="site-grex";
+ const siteOvh=provider==="site-ovh",siteGrex=provider==="site-grex",siteKado=provider==="site-kado";
+ if(siteKado&&!siteKadoKey(env))throw workError("Kado 免费线路未配置",503);
  if(siteGrex&&!grexAllowed(env,user))throw workError("GrexLabs 试用线路仅供管理员",403);
  const siteAion=provider==="site-aion",aionCredential=siteAion?await siteAionKey(env):null;
  const siteAether=provider==="site-aether",aetherCredential=siteAether?await siteAetherKey(env,body.model):null;
@@ -5156,7 +5202,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const sharedModel=provider==="free"&&sharedFreeModelId(model)?await verifiedSharedFreeModel(env,model):null;
  if(provider==="free"&&!sharedModel&&!FREE_MODELS.some(m=>m.id===model))throw Error("免费模型选择无效");
  if(sharedModel&&(body.outputImages||body.imageOnly))throw Object.assign(Error("该共享模型不支持图片生成"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
- if(provider!=="free"&&!siteGemini&&!siteZai&&!siteAion&&!siteAether&&!siteOvh&&!siteGrex&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
+ if(provider!=="free"&&!siteGemini&&!siteZai&&!siteAion&&!siteAether&&!siteOvh&&!siteGrex&&!siteKado&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
  const customStored=customRoute?await customModelRow(env,user,provider):null;
  if(customStored?.base_url?.startsWith("https://api.cloudflare.com/")&&CF_PAID_ONLY_MODELS.has(model))throw customModelError("此模型需要付费套餐，请选择其他 Cloudflare 免费模型",400,"MODEL_PAID_PLAN");
  const xkiroRow=customStored?.base_url==="https://api.xkiro.com/v1";
@@ -5214,6 +5260,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
   markMutation();chatId=crypto.randomUUID();
   await dbRun(env.DB,"INSERT INTO chats(id,user_id,title,provider,model,created_at,updated_at,project_id) VALUES(?,?,?,?,?,?,?,?)",chatId,user.id,message.slice(0,36),provider,model,Date.now(),Date.now(),projectId);
  }
+ if(siteKado&&activeProjectId)throw workError("Kado 不接收项目或其他私人资料",403);
  let continuation=null,deepOriginal=null,originalDeepTask=null;
  if(body.continueFrom!=null){
   if(!body.chatId||typeof body.continueFrom!=="string"||!/^[0-9a-f-]{36}$/i.test(body.continueFrom)||attachments.length)throw Object.assign(new Error("续写目标无效"),{status:400});
@@ -5266,10 +5313,11 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  // uploaded bytes only and leave all saved chat history unchanged.
  const freshImageTurn=isolateFreshImageTurn({messageId,imageCount:imageIds.size,attachmentCount:attachments.length,typed,continuation,work:deepCtx||resourceMode==="work"||body.repositoryId,video,outputImages:body.outputImages,imageOnly:body.imageOnly});
  const previous=deepCtx||freshImageTurn||siteOvh?null:continuation?await env.DB.prepare("SELECT id,role,body FROM messages WHERE chat_id=? AND user_id=? AND created_at<=? ORDER BY created_at DESC LIMIT 11").bind(chatId,user.id,continuation.created_at).all():await env.DB.prepare("SELECT id,role,body,model,CASE WHEN role='assistant' THEN usage_json END AS usage_json FROM messages WHERE chat_id=? AND user_id=? ORDER BY created_at DESC LIMIT 12").bind(chatId,user.id).all();
+ const kadoRows=siteKado?(previous.results||[]).slice().reverse():null;
  let messages=handoff?deepTaskHistory(deepCtx.sharedEvidence):deepCtx?deepTaskHistory(message,deepOriginal?(longPromptStored(deepOriginal)?await readLongChatPrompt(env,user,deepOriginal):deepOriginal.body):null,deepOriginal?String(continuation.body).slice(-24000):null):freshImageTurn||siteOvh?[{id:messageId,role:"user",body:modelMessage}]:(previous.results||[]).reverse();
  if(messageId&&!deepCtx){const current=messages.find(m=>m.id===messageId&&m.role==="user");if(!current)throw workError("当前消息未进入会话，原文已保留",409);current.body=message;current.fullContext=true;}
  if(imageIds.size&&!deepCtx&&messageId)messages.find(m=>m.id===messageId).body=modelMessage;
- if(!video&&!attachments.length&&!continuation&&!deepCtx&&!siteGemini&&!siteOvh&&!siteAether&&!siteGrex&&!body.outputImages&&!body.imageOnly&&body.chatId){
+ if(!video&&!attachments.length&&!continuation&&!deepCtx&&!siteGemini&&!siteOvh&&!siteAether&&!siteGrex&&!siteKado&&!body.outputImages&&!body.imageOnly&&body.chatId){
   try{
    const prior=await planChatImageFollowup(env,user,provider,model,resourceMode,messages,messageId,typed);
    if(prior){nativePlan=prior;const original=messages.find(m=>m.id===prior.turnId);if(original)original.body=prior.text||"[图片附件]";}
@@ -5300,8 +5348,8 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(!deepCtx&&!siteGemini)messages=ordinaryTaskHistory(messages,messageId,typed,visualTask,!!continuation);
  if(resourceMode==="auto"&&!visualTask&&!continuation)messages=automaticTextContext(messages,typed);
  // Explicit memory notes and project instructions remain available; other raw chats are only recalled on request.
- const preference=freshImageTurn||continuationFence?.imagePrompt||deepCtx||siteGemini||siteZai||siteOvh||siteGrex?null:await dbGet(env.DB,"SELECT memory_enabled FROM user_preferences WHERE user_id=?",user.id);
- if(!freshImageTurn&&!continuationFence?.imagePrompt&&!siteGemini&&!siteZai&&!siteOvh&&!siteAether&&!siteGrex&&!deepCtx&&preference?.memory_enabled!==0){
+ const preference=freshImageTurn||continuationFence?.imagePrompt||deepCtx||siteGemini||siteZai||siteOvh||siteGrex||siteKado?null:await dbGet(env.DB,"SELECT memory_enabled FROM user_preferences WHERE user_id=?",user.id);
+ if(!freshImageTurn&&!continuationFence?.imagePrompt&&!siteGemini&&!siteZai&&!siteOvh&&!siteAether&&!siteGrex&&!siteKado&&!deepCtx&&preference?.memory_enabled!==0){
   const notesQuery=env.DB.prepare("SELECT note FROM memory_notes WHERE user_id=? ORDER BY created_at DESC LIMIT 10").bind(user.id).all();
   const [notes,project,former]=await Promise.all([notesQuery,activeProjectId?dbGet(env.DB,"SELECT name,instructions FROM projects WHERE id=? AND user_id=?",activeProjectId,user.id):null,!recallOtherChatContext(typed)?{results:[]}:activeProjectId?
     env.DB.prepare("SELECT m.role,m.body,c.title FROM messages m JOIN chats c ON c.id=m.chat_id AND c.user_id=m.user_id WHERE m.user_id=? AND c.project_id=? AND c.id<>? AND m.role='user' ORDER BY m.created_at DESC LIMIT 8").bind(user.id,activeProjectId,chatId).all():
@@ -5342,7 +5390,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const levelInstruction={short:"简洁回答，保留用户要求的完整交付。",standard:"",long:"详尽回答，完整覆盖用户要求。"}[replyLevel];
  if(levelInstruction)messages.unshift({role:"system",body:levelInstruction});
  // Explicit user requests determine code output.
- const directive=siteOvh||siteGrex?null:resourceMode==="work"?(await dbGet(env.DB,"SELECT instruction FROM model_directives WHERE user_id=? AND provider=? AND model_id=?",user.id,provider,model))?.instruction:await readModeDirective(env.DB,user.id,resourceMode);
+ const directive=siteOvh||siteGrex||siteKado?null:resourceMode==="work"?(await dbGet(env.DB,"SELECT instruction FROM model_directives WHERE user_id=? AND provider=? AND model_id=?",user.id,provider,model))?.instruction:await readModeDirective(env.DB,user.id,resourceMode);
  const imagePreferenceTask=defaultImageRecognition||picturePrompt||(visualFollowup||!!continuation)&&imagePromptTaskIntent(earlierVisual?.body);
  const scopedDirective=resourceMode==="work"?directive:modeDirectiveForTurn(directive,imagePreferenceTask);
  const customInstruction=scopedDirective&&!handoff?"用户保存的自定义回复要求：\n"+scopedDirective:"";
@@ -5429,6 +5477,10 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
     result=await dedicatedBackup(req,env,body,selectedMessages,parts,replyLevel,remaining,recordAttempt,error,current,recognitionImages,forward,routes);
     freeFallback=true;
    }
+  }else if(siteKado){
+   const history=kadoHistory(kadoRows,messageId,typed);
+   result=await callSiteKado(env,user,history,remaining(),recordAttempt);
+   primarySucceeded=true;
   }else if(siteGrex){
    // Explicit owner opt-in: plain chat history only, no attachments, memory or project data.
    const history=selectedMessages.filter(m=>m.role==="user"||m.role==="assistant").map(m=>({role:m.role,body:String(m.body||"").replace(/\[文件:[^\]]*\]\(\/api\/files\/[^)]+\)/g,"[此前附件]")}));
@@ -5530,6 +5582,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const currentUsage=attemptUsage.length?mergeMeasuredUsage(...attemptUsage):result.usage;
  const savedUsage=messageUsageAccounting(continuation?.usage_json,currentUsage,dailyTracked,mergeMeasuredUsage(...untrackedUsage),untrackedRequests,result.incomplete);
  savedUsage.resourceMode=resourceMode;
+ if(siteKado)savedUsage.kadoFree=true;
  if(continuation&&!continuation.usage_json&&Number.isSafeInteger(savedUsage.total))savedUsage.partial=true;
  if(deepCtx&&!deepApproval)savedUsage.deepTask={scope:deepTaskScope(deepCtx,deepCtx.anchorModel||model),userMessageId:originalDeepTask?.userMessageId||messageId,head:deepCtx.repoHead||originalDeepTask?.head||null,...(deepCtx.modelGrant&&deepPublicReadScope(deepCtx)&&result.incomplete&&result.checkpoint?.length?{portableReadOnly:true}:{}),...(result.workRetryAt?{retryAt:result.workRetryAt,...(result.workRetrySource?{retrySource:result.workRetrySource}:{})}:{})};
  if(workTrace.size){let prior=[];
@@ -8933,7 +8986,7 @@ async function requireAdminRoute(env,kind,key){
  if(!await adminRoutingAllowed(env,kind,key))throw Object.assign(workError(kind==="model"?"该模型已由站点所有者停用":"该连接器已由站点所有者停用",409),{code:"ROUTE_DISABLED"});
 }
 function adminModelRouteKey(provider,model){
- if(typeof provider!=="string"||!(provider==="free"||provider==="site-zai"||provider==="site-aether"||Object.hasOwn(HOSTS,provider)))return null;
+ if(typeof provider!=="string"||!(provider==="free"||provider==="site-zai"||provider==="site-aether"||provider==="site-kado"||Object.hasOwn(HOSTS,provider)))return null;
  if(typeof model!=="string"||!(model==="*"||/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,175}$/.test(model)))return null;
  return provider+":"+model;
 }
@@ -8953,7 +9006,7 @@ async function adminRouting(env,params){
   env.DB.prepare("SELECT kind,key,enabled,revision,updated_at FROM aigzt_admin_route_controls WHERE kind='connector' ORDER BY key").bind().all()
  ]);
  const items=[...models.results.slice(0,20),...connectors.results].map(x=>({...x,enabled:x.enabled===1,effectiveEnabled:x.enabled===1&&!x.blockedBy}));
- return response({ok:true,active:true,items,modelSources:["free","site-zai","site-aion","site-gemini","site-ovh","site-aether",...Object.keys(HOSTS)],siteZaiProbes:siteZaiKey(env)?SITE_ZAI_MODELS.map(({id,name,inputImages})=>({id,name,inputImages})):[],connectorIds:[...ADMIN_CONNECTOR_IDS],page,more:models.results.length>20});
+ return response({ok:true,active:true,items,modelSources:["free","site-zai","site-aion","site-gemini","site-ovh","site-aether","site-kado",...Object.keys(HOSTS)],siteZaiProbes:siteZaiKey(env)?SITE_ZAI_MODELS.map(({id,name,inputImages})=>({id,name,inputImages})):[],connectorIds:[...ADMIN_CONNECTOR_IDS],page,more:models.results.length>20});
 }
 async function verifySiteZaiRoute(env,model){
  const entry=siteZaiModel(model),key=siteZaiKey(env);
@@ -9358,7 +9411,7 @@ async function main(req,env,ctx){
   const google=siteGeminiFreeRegion(req)&&await siteGeminiKey(env);
   const siteGeminiModels=google?SITE_GEMINI_CATALOG:[];
   const allowedGoogle=(await Promise.all(siteGeminiModels.map(async m=>await adminRoutingAllowed(env,"model","site-gemini:"+m.id)?m:null))).filter(Boolean);
-  return response({...catalog,freeModels:await freeRouteCatalog(env,catalog),siteModel:allowedGoogle[0]||null,siteGeminiModels:allowedGoogle,siteGeminiAuto:false,siteZaiModels:await verifiedSiteZaiModels(env),siteAetherModels:await verifiedSiteAetherModels(env),siteAionModels:await siteAionKey(env)&&await adminRoutingAllowed(env,"model","site-aion:"+SITE_AION.id)?[SITE_AION]:[],siteGrexModels:grexAllowed(env,user)&&await adminRoutingAllowed(env,"model","site-grex:"+SITE_GREX.id)?[SITE_GREX]:[],siteOvhModels:await adminRoutingAllowed(env,"model","site-ovh:"+SITE_OVH.id)?[SITE_OVH]:[]});
+  return response({...catalog,freeModels:await freeRouteCatalog(env,catalog),siteModel:allowedGoogle[0]||null,siteGeminiModels:allowedGoogle,siteGeminiAuto:false,siteZaiModels:await verifiedSiteZaiModels(env),siteAetherModels:await verifiedSiteAetherModels(env),siteAionModels:await siteAionKey(env)&&await adminRoutingAllowed(env,"model","site-aion:"+SITE_AION.id)?[SITE_AION]:[],siteKadoModels:siteKadoKey(env)&&await adminRoutingAllowed(env,"model","site-kado:"+SITE_KADO.id)?[SITE_KADO]:[],siteGrexModels:grexAllowed(env,user)&&await adminRoutingAllowed(env,"model","site-grex:"+SITE_GREX.id)?[SITE_GREX]:[],siteOvhModels:await adminRoutingAllowed(env,"model","site-ovh:"+SITE_OVH.id)?[SITE_OVH]:[]});
  }
  if(path==="/api/free/status"&&req.method==="GET")return response({ok:true,routes:await freeRouteCatalog(env)});
  if(path==="/api/me"&&req.method==="GET"){
