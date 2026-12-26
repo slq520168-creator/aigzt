@@ -2229,10 +2229,12 @@ function customModelEndpoint(value,protocol){
  return u.origin+base;
 }
 const CUSTOM_MODELS_SCHEMA="CREATE TABLE IF NOT EXISTS personal_custom_models (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, provider TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, model_id TEXT NOT NULL, iv TEXT NOT NULL, ciphertext TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(user_id,provider))";
-const customSchemaReady=new WeakMap();
-function ensureCustomModelSchema(db){
- if(!customSchemaReady.has(db))customSchemaReady.set(db,db.prepare(CUSTOM_MODELS_SCHEMA).run().catch(e=>{customSchemaReady.delete(db);throw e}));
- return customSchemaReady.get(db);
+// Only cache completed readiness, never a request-owned D1 promise.
+const customSchemaReady=new WeakSet();
+async function ensureCustomModelSchema(db){
+ if(customSchemaReady.has(db))return;
+ await db.prepare(CUSTOM_MODELS_SCHEMA).run();
+ customSchemaReady.add(db);
 }
 async function customModelRow(env,user,provider){
  await ensureCustomModelSchema(env.DB);
@@ -3654,13 +3656,15 @@ const FREE_CREATIVE_PROMPTS=Object.freeze({
 // Account-scoped submission reservation. Network retries reuse the original request id.
 // A pending/uncertain submission is never automatically executed twice.
 let stabilitySchema=null;
-function ensureStabilitySchema(env){
- if(!stabilitySchema)stabilitySchema=env.DB.batch([
+async function ensureStabilitySchema(env){
+ stabilitySchema??=new WeakSet();
+ if(stabilitySchema.has(env.DB))return;
+ await env.DB.batch([
   env.DB.prepare("CREATE TABLE IF NOT EXISTS imai_request_receipts(user_id TEXT NOT NULL,request_id TEXT NOT NULL,fingerprint TEXT NOT NULL,state TEXT NOT NULL,result_json TEXT,created_at INTEGER NOT NULL,PRIMARY KEY(user_id,request_id))"),
   env.DB.prepare("CREATE INDEX IF NOT EXISTS imai_auto_due ON imai_request_receipts(created_at) WHERE state IN ('auto_wait','auto_run')"),
   env.DB.prepare("CREATE TABLE IF NOT EXISTS imai_catalog_favorites(user_id TEXT NOT NULL,kind TEXT NOT NULL,items_json TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(user_id,kind))")
- ]).catch(e=>{stabilitySchema=null;throw e});
- return stabilitySchema;
+ ]);
+ stabilitySchema.add(env.DB);
 }
 function cleanCatalogFavorite(kind,entry){
  if(!entry||typeof entry.key!=="string"||!entry.key||entry.key.length>1000)return null;
