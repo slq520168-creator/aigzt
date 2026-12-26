@@ -564,6 +564,8 @@ const LOCAL_BRANDS={openai:"openai",claude:"claude-color",gemini:"gemini-color",
 // Directly sourced provider marks, stored locally to avoid slow or missing upstream icons.
 const HALL_BRAND_HOSTS=Object.freeze({"aionlabs.ai":"site-aion","api.aionlabs.ai":"site-aion","liquid.ai":"liquidai","www.liquid.ai":"liquidai","meta.ai":"meta","www.meta.ai":"meta","about.meta.com":"meta"});
 const OFFICIAL_MODEL_MARKS=Object.freeze({
+ // https://kado.so/icon.svg?icon.378y0n8qur4cl.svg (official favicon; local artwork)
+ "site-kado":"data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjI4IiBoZWlnaHQ9IjYyOCIgdmlld0JveD0iMCAwIDYyOCA2MjgiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgPHJlY3Qgd2lkdGg9IjYyOCIgaGVpZ2h0PSI2MjgiIHJ4PSIxMjQiIGZpbGw9IiNGQUY5RjYiLz4KICA8cGF0aCBkPSJNMTkwLjc3NiA0MTAuNDE4TDE5MC41OTggMzMyLjgyNUgyMDAuODk2TDI5OC45MDggMjIzLjI3M0gzNzQuMDE0TDI1My40NTMgMzU3LjUwNkgyNDAuMTM2TDE5MC43NzYgNDEwLjQxOFpNMTMyLjE4MiA0OTZWMTMyLjM2NEgxOTYuNDU3VjQ5NkgxMzIuMTgyWk0zMDMuMzQ3IDQ5NkwyMTQuNTY4IDM3MS44ODhMMjU3Ljg5MiAzMjYuNjExTDM4MC4yMjkgNDk2SDMwMy4zNDdaIiBmaWxsPSIjMTQxMzBGIi8+CiAgPHBhdGggZD0iTTQ1Ni40NDUgNDk5LjkwNkM0NDUuNjczIDQ5OS45MDYgNDM2LjQ0IDQ5Ni4xMTggNDI4Ljc0NiA0ODguNTQzQzQyMS4wNTIgNDgwLjk2NyA0MTcuMjY0IDQ3MS43MzQgNDE3LjM4MiA0NjAuODQ0QzQxNy4yNjQgNDUwLjE5IDQyMS4wNTIgNDQxLjA3NiA0MjguNzQ2IDQzMy41QzQzNi40NCA0MjUuOTI0IDQ0NS42NzMgNDIyLjEzNiA0NTYuNDQ1IDQyMi4xMzZDNDY2Ljg2MiA0MjIuMTM2IDQ3NS45MTcgNDI1LjkyNCA0ODMuNjExIDQzMy41QzQ5MS40MjQgNDQxLjA3NiA0OTUuMzg5IDQ1MC4xOSA0OTUuNTA3IDQ2MC44NDRDNDk1LjM4OSA0NjguMDY0IDQ5My40OTUgNDc0LjYzNCA0ODkuODI2IDQ4MC41NTNDNDg2LjI3NSA0ODYuNDcxIDQ4MS41NCA0OTEuMjA2IDQ3NS42MjEgNDk0Ljc1N0M0NjkuODIxIDQ5OC4xOSA0NjMuNDI5IDQ5OS45MDYgNDU2LjQ0NSA0OTkuOTA2WiIgZmlsbD0iIzVCM0RGNSIvPgo8L3N2Zz4K",
  // https://api.aionlabs.ai/static/images/favicons/favicon.899794a8a01e.ico
  "site-aion":"data:image/png;base64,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",
  // https://www.liquid.ai/icon1.png?icon1.1squsv16wkm-_.png
@@ -611,6 +613,7 @@ function providerLogo(p){
  const url=bundledBrandURL(p);return url?brandMark(url,providerLabel(p)):compactBrand(PROVIDER_BRAND_DOMAINS[p],providerLabel(p));
 }
 function modelBrand(m){
+ if(m.provider==="site-kado")return "site-kado";
  // For a verified Workers AI connection, show the billing/connection provider, not just the model author.
  const saved=customProviderId(m.provider)?S.savedProviders[m.provider]:null;
  if(saved?.custom&&saved.verified&&saved.baseUrl?.startsWith("https://api.cloudflare.com/"))return "cloudflare";
@@ -2800,10 +2803,11 @@ function isDirectImageRequest(value){
  /^(?:根据|按照|使用|用)(?:以下|下面|这[个段套])?提示词.{0,20}(?:生成|绘制|画|作图)/.test(s)||
  /^(?:please\s+)?(?:generate|create|draw|make|render|paint)\b.{0,40}\b(?:image|picture|photo|portrait|illustration|poster|artwork|wallpaper)\b/i.test(s);
 }
-function renderAssistantText(bubble,answer,imageContext=false){
- const vision=typeof selectedChatMode!=="undefined"&&(selectedChatMode==="free"||selectedChatMode==="auto")?freeVisionReplyParts(answer):null;
+function renderAssistantText(bubble,answer,imageContext=false,textOnly=false){
+ const vision=!textOnly&&typeof selectedChatMode!=="undefined"&&(selectedChatMode==="free"||selectedChatMode==="auto")?freeVisionReplyParts(answer):null;
  const rendered=vision?.prompt?vision.before+"\n\n"+vision.marker+"image-prompt\n"+vision.prompt+"\n"+vision.marker:answer;
- const lines=normalizePromptSections(normalizeAssistantMarkdown(rendered),imageContext);
+ const markdownLines=normalizeAssistantMarkdown(rendered);
+ const lines=textOnly?markdownLines:normalizePromptSections(markdownLines,imageContext);
  bubble.classList.remove("chat-revealing");bubble.replaceChildren();let paragraph=[],list=null,pre=null,code=null,activeFence=null;
  function inline(target,value){
   const pattern=/(!\[[^\]]*\]\((?:https:\/\/[^\s)]+|\/api\/files\/[0-9a-f-]{36})\)|\*\*[^*]+\*\*|(\x60+)[^\x60]+\2)/gi;
@@ -2811,7 +2815,7 @@ function renderAssistantText(bubble,answer,imageContext=false){
   while((match=pattern.exec(value))){
    if(match.index>index)appendChatLinks(target,value.slice(index,match.index));
    const raw=match[0],bold=raw.startsWith("**");
-   if(raw.startsWith("![")){const m=raw.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);if(!m||!appendReplyImage(target,m[2],m[1]))appendChatLinks(target,raw)}
+   if(raw.startsWith("![")){const m=raw.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);if(textOnly)appendChatLinks(target,raw.slice(1));else if(!m||!appendReplyImage(target,m[2],m[1]))appendChatLinks(target,raw)}
    else if(bold){const strong=node("strong");appendChatLinks(strong,raw.slice(2,-2));target.append(strong)}
    else{
     const fence=raw.match(/^\x60+/)[0],value=raw.slice(fence.length,-fence.length),candidate=value.trim();
@@ -2856,7 +2860,7 @@ function renderAssistantText(bubble,answer,imageContext=false){
    flush();list=null;
    if(pre){pre=null;code=null;activeFence=null}
    else{activeFence=fence[1];pre=node("pre","chat-code");code=node("code");
-    const promptBlock=/^(?:image-prompt|prompt-set)$/i.test(fence[2]||"");
+    const promptBlock=!textOnly&&/^(?:image-prompt|prompt-set)$/i.test(fence[2]||"");
     const button=node("button","chat-code-copy");button.type="button";button.title=promptBlock?"复制完整提示词":"复制内容";button.dataset.originalTitle=button.title;button.setAttribute("aria-label",button.title);
     button.append(iconSlot("copy"),node("span","","复制"));
     // Reconciliation can retain a button while replacing its code node. Always read the live DOM.
@@ -3027,11 +3031,12 @@ function updateAssistantText(bubble,answer,complete=false){
  wireAssistantDoubleCopy(bubble);
  const text=complete?String(answer||""):streamingMarkdownPrefix(answer);
  const row=bubble.closest(".message");
- const imageContext=!!row&&isImagePromptContext(messageQuestion(row));
- const renderKey=(imageContext?"image:":"text:")+(complete?"final:":"stream:")+text;
+ const textOnly=row?.dataset.usedModel==="kado";
+ const imageContext=!textOnly&&!!row&&isImagePromptContext(messageQuestion(row));
+ const renderKey=(textOnly?"sponsored:":imageContext?"image:":"text:")+(complete?"final:":"stream:")+text;
  if(assistantTextState.get(bubble)===renderKey)return;
  const staged=node("div");
- renderAssistantText(staged,text,imageContext);
+ renderAssistantText(staged,text,imageContext,textOnly);
  bubble.classList.remove("chat-revealing");
  syncAssistantChildren(bubble,staged);
  if(row)markImageMessage(row,row.dataset.messageKind==="image"||!!bubble.querySelector(".chat-image-prompt"));
@@ -4313,8 +4318,8 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
   if(model==="kado"){
    // Managed sponsored replies are text with clickable links only: never
    // auto-load image/link previews or interpret model text as a task marker.
-   bubble.replaceChildren();appendChatLinks(bubble,content);
    row.dataset.usedModel=model;row.dataset.incomplete=incomplete?"1":"0";
+   updateAssistantText(bubble,content,true);
    markImageMessage(row,false);appendMessageCopy(row,content);
    if(!existingRow&&!detachedMount)mount.append(row);
    return row;
@@ -4678,6 +4683,7 @@ function chatSelectedName(){
  return providerRouteLabel(S.provider)+" · "+providerLabel(S.provider)+" · "+(label||S.model);
 }
 function compactModelName(title,id,provider){
+ if(provider==="site-kado"&&id==="kado")return "Kado";
  const clean=v=>String(v||"").trim().replace(/^free:or\//,"").replace(/^[^/]+\//,"").replace(/^\[free\]\s*/i,"").replace(/:free$/i,"");
  let label=String(title||id||"").trim().replace(/^([^·]+)\s*·\s*/,"").replace(/^\[free\]\s*/i,"").replace(/^(?:Google|OpenAI|Anthropic|Meta|Alibaba|Microsoft|Mistral AI|DeepSeek|Qwen)\s*:\s*/i,"");
  if(label.includes("/"))label=clean(label);
