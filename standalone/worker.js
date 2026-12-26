@@ -1793,8 +1793,14 @@ const CUSTOM_MODEL_ORIGINS=Object.freeze({
  "api.x.ai":["/v1"],"api.together.xyz":["/v1"],"api.fireworks.ai":["/inference/v1"],
  "api.cerebras.ai":["/v1"],"dashscope.aliyuncs.com":["/compatible-mode/v1"],
  "api.xkiro.com":["/v1"],"api.sea-lion.ai":["/v1"],
- "dashscope-intl.aliyuncs.com":["/compatible-mode/v1"]
+ "dashscope-intl.aliyuncs.com":["/compatible-mode/v1"],"integrate.api.nvidia.com":["/v1"]
 });
+const NVIDIA_NIM_INTERNAL_BASE="https://integrate.api.nvidia.com/v1";
+const NVIDIA_NIM_INTERNAL_MODEL="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
+const nvidiaNimInternal=row=>row?.base_url===NVIDIA_NIM_INTERNAL_BASE&&row.protocol==="openai"&&row.model_id===NVIDIA_NIM_INTERNAL_MODEL;
+function requireNvidiaInternalOwner(env,user){
+ if(!adminAccountView(env,user)?.adminEntry)throw customModelError("NVIDIA NIM 开发测试仅限站点所有者",403,"MODEL_RESOURCE_ISOLATION");
+}
 const HF_PERSONAL_IMAGE_BASE="https://slq520-aigzt-image.hf.space";
 const HF_PERSONAL_IMAGE_MODEL="Tongyi-MAI/Z-Image-Turbo";
 const hfPersonalImage=row=>row?.protocol==="hf-space"&&row.base_url===HF_PERSONAL_IMAGE_BASE&&row.model_id===HF_PERSONAL_IMAGE_MODEL;
@@ -2349,7 +2355,7 @@ function fixedConnectionModel(row,model){
  const kind=fixedProviderDraftKind(row.base_url||"");
  return kind==="cloudflare"?model.startsWith("@cf/")&&!/-batch$/i.test(model):kind==="you";
 }
-const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(personalGradioKind(r)?{mediaKind:personalGradioKind(r),outputImages:personalGradioKind(r)!=="video"}:cfPersonalImage(r)?{outputImages:true}:hfPersonalImage(r)?{outputImages:true,personalHfImage:true,free:true}:{})});
+const exposeCustomModel=r=>({provider:r.provider,model:r.model_id,name:r.name,baseUrl:r.base_url,protocol:r.protocol,updatedAt:r.updated_at,consent:true,verified:true,custom:true,...(nvidiaNimInternal(r)?{inputImages:true,internalTest:true}:personalGradioKind(r)?{mediaKind:personalGradioKind(r),outputImages:personalGradioKind(r)!=="video"}:cfPersonalImage(r)?{outputImages:true}:hfPersonalImage(r)?{outputImages:true,personalHfImage:true,free:true}:{})});
 // Older deployed Workers reject redirect:"error" before attempting the request.
 const personalProviderCooldown=new Map();
 async function personalModelFetch(url,init){
@@ -2413,7 +2419,7 @@ async function callCloudflarePersonalImage(row,key,prompt,timeout,nativeSize){
 async function listCustomModels(env,user){
  await ensureCustomModelSchema(env.DB);
  const rows=(await env.DB.prepare("SELECT provider,name,base_url,protocol,model_id,updated_at,CASE WHEN base_url='https://api.sea-lion.ai/v1' THEN iv END AS iv,CASE WHEN base_url='https://api.sea-lion.ai/v1' THEN ciphertext END AS ciphertext FROM personal_custom_models WHERE user_id=? ORDER BY updated_at DESC LIMIT 32").bind(user.id).all()).results;
- const connected=await Promise.all(rows.filter(r=>customModelId(r.provider)&&r.model_id).map(async r=>{
+ const connected=await Promise.all(rows.filter(r=>customModelId(r.provider)&&r.model_id&&(r.base_url!==NVIDIA_NIM_INTERNAL_BASE||nvidiaNimInternal(r)&&adminAccountView(env,user)?.adminEntry)).map(async r=>{
   const connection=exposeCustomModel(r);
   if(r.protocol!=="openai")return connection;
   if(r.base_url==="https://api.xkiro.com/v1"){
@@ -2430,6 +2436,7 @@ async function listCustomModels(env,user){
 }
 async function customUpstream(row,key,body=null,timeout=12000,onDelta=null){
  const base=customModelEndpoint(row.base_url,row.protocol),anthropic=row.protocol==="anthropic";
+ if(base===NVIDIA_NIM_INTERNAL_BASE&&body&&(!nvidiaNimInternal(row)||body.model!==NVIDIA_NIM_INTERNAL_MODEL))throw customModelError("未登记的 NVIDIA NIM 测试模型",400,"MODEL_TASK_MISMATCH");
  // Only an independently bound personal route can reach these endpoints. Do not substitute another model.
  if(body&&base==="https://api.xkiro.com/v1"){
   const catalog=await xkiroPublicChatCatalog();
@@ -2485,7 +2492,7 @@ function cloudflareTextHistory(messages){
  return [...(system.length?[{role:"system",content:system.join("\n\n")}]:[]),...turns];
 }
 function personalCustomVisionModel(row){
- return row?.base_url==="https://api.xkiro.com/v1"&&row.protocol==="openai"&&(row.xkiroOffer?row.xkiroOffer.id===row.model_id&&row.xkiroOffer.inputImages===true:row.model_id==="qwen/qwen3.5-flash:free");
+ return nvidiaNimInternal(row)||row?.base_url==="https://api.xkiro.com/v1"&&row.protocol==="openai"&&(row.xkiroOffer?row.xkiroOffer.id===row.model_id&&row.xkiroOffer.inputImages===true:row.model_id==="qwen/qwen3.5-flash:free");
 }
 async function callCustomModel(row,key,history,limit,timeout,personalChat=false,inputParts=[],recognitionImages=0,onDelta=null){
  if(inputParts.length&&(!personalChat||!personalCustomVisionModel(row)||inputParts.some(p=>p.type!=="image_url")))throw customModelError("当前个人模型未接入图片分析",400,"ATTACHMENT_UNSUPPORTED");
@@ -2613,6 +2620,11 @@ async function customModelAction(req,env,user){
  }
  if(old&&personalGradioKind(old))throw customModelError("不能把媒体绑定换成聊天绑定");
  const protocol=b.protocol,base=customModelEndpoint(b.baseUrl,protocol),key=customCredentialInput(base,b.apiKey);
+ if(base===NVIDIA_NIM_INTERNAL_BASE){
+  requireNvidiaInternalOwner(env,user);
+  if(b.capability==="image"||b.action==="image-plan"||b.action==="save"&&String(b.model||"").trim()!==NVIDIA_NIM_INTERNAL_MODEL)
+   throw customModelError("NVIDIA NIM 当前登记的是文字与图片理解开发测试模型",400,"MODEL_TASK_MISMATCH");
+ }
  if(protocol==="hf-space"){
   if(key||!old)validatePersonalHfImageToken(key);
  }else if(key&&(!/^[!-~]{8,1500}$/.test(key)))throw customModelError("API Key 格式无效");
@@ -2659,6 +2671,7 @@ async function customModelAction(req,env,user){
    if(!catalog?.length)throw customModelError("暂时无法核实 SEA-LION 对话目录",503,"MODEL_UNAVAILABLE");
    return {ok:true,models:catalog.map(m=>m.id),catalogOnly:true};
   }
+  if(base===NVIDIA_NIM_INTERNAL_BASE)return {ok:true,models:[NVIDIA_NIM_INTERNAL_MODEL],catalogOnly:true};
   const catalog=await customUpstream(row,plain);
   const models=[...new Set((Array.isArray(catalog.data)?catalog.data:[]).filter(m=>base!=="https://api.you.com/v1"||!Array.isArray(m?.capabilities?.output)||m.capabilities.output.includes("text")).map(m=>m?.id).filter(validModelIdentifier))].slice(0,500);
   if(!models.length)throw customModelError("未返回可用模型 ID，可手动填写后测试");
@@ -5204,6 +5217,11 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  if(sharedModel&&(body.outputImages||body.imageOnly))throw Object.assign(Error("该共享模型不支持图片生成"),{status:400,code:"ATTACHMENT_UNSUPPORTED"});
  if(provider!=="free"&&!siteGemini&&!siteZai&&!siteAion&&!siteAether&&!siteOvh&&!siteGrex&&!siteKado&&!customRoute&&!HOSTS[provider])throw Error("服务商不支持");
  const customStored=customRoute?await customModelRow(env,user,provider):null;
+ if(customStored?.base_url===NVIDIA_NIM_INTERNAL_BASE){
+  requireNvidiaInternalOwner(env,user);
+  if(resourceMode!=="personal"||!nvidiaNimInternal(customStored)||model!==NVIDIA_NIM_INTERNAL_MODEL)
+   throw customModelError("NVIDIA NIM 仅用于所有者个人开发测试",403,"MODEL_RESOURCE_ISOLATION");
+ }
  if(customStored?.base_url?.startsWith("https://api.cloudflare.com/")&&CF_PAID_ONLY_MODELS.has(model))throw customModelError("此模型需要付费套餐，请选择其他 Cloudflare 免费模型",400,"MODEL_PAID_PLAN");
  const xkiroRow=customStored?.base_url==="https://api.xkiro.com/v1";
  const xkiroOffer=xkiroRow?(await xkiroPublicChatCatalog())?.find(m=>m.id===model):null;
@@ -5211,7 +5229,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
  const hfEditConnection=personalHfEditConnection(customStored,body,model);
  const hfVideoConnection=personalHfVideoConnection(customStored,body,model,attachments,imageIds,videoIds);
  const customConnection=hfVideoConnection||hfEditConnection||(customStored&&fixedConnectionModel(customStored,model)?{...customStored,model_id:model,xkiroOffer}:null);
- if(video&&resourceMode==="personal"&&!(provider==="openrouter"&&model.endsWith(":free")||xkiroOffer?.inputImages===true))
+ if(video&&resourceMode==="personal"&&!(provider==="openrouter"&&model.endsWith(":free")||xkiroOffer?.inputImages===true||nvidiaNimInternal(customConnection)))
   throw customModelError("个人视频分析只使用已核实的免费视觉模型，未调用其他模型",400,"MODEL_PAID_PLAN");
  if(customRoute&&!customConnection)throw customModelError("自定义模型已修改或删除，请重新选择",409);
  const customCloudImage=cfPersonalImage(customConnection),customHfImage=hfPersonalImage(customConnection);
