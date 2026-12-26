@@ -664,6 +664,22 @@ function usePersonalHfEdit(mode,binding,retry,intent,attachments,video){
  if(retry)return retry.chatMode==="personal"&&retry.hfEditConsent==="qwen-2511-v1"&&retry.hfEditRevision===binding.updatedAt;
  return !!intent&&!video&&attachments.length>0&&attachments.every(a=>a.type?.startsWith("image/"));
 }
+function requestPersonalDrawSelection(){
+ if(!personalDrawAccounts().length){flashError("请先绑定个人作图模型");openKeyPanel();return}
+ updateComposerModel();
+ if($("personalDrawSettingsPanel").hidden)$("personalDrawSettingsToggle").click();
+ flashError("原作图模型不可用，请重新选择");
+}
+async function grexEnglishPrompt(prompt,signal){
+ const options={sourceLanguage:"zh",targetLanguage:"en"};
+ const api=globalThis.Translator;
+ if(!api||await api.availability(options)!=="available")return "";
+ const translator=await api.create({...options,signal});
+ try{
+  const text=(await translator.translate(prompt,{signal})).trim();
+  return text&&!/\p{Script=Han}/u.test(text)?text:"";
+ }finally{translator.destroy()}
+}
 function personalReplyDrawProvider(mode,requested,previousProvider=""){
  if(mode!=="personal"||!requested)return "";
  const choices=personalDrawAccounts();
@@ -3889,7 +3905,7 @@ function drawFromReply(row,text){
  if(!row?.isConnected||S.busy||S.uploading||chatOpenLoading)return;
  // Reply drawing is text-to-image only. Never inherit historical reference files.
  if(selectedChatMode==="personal"){
-  if(!personalReplyDrawProvider("personal",true)){flashError("请在输入框右上角选择已绑定的作图模型");if(!S.user||!$("composerPersonalDrawModel"))openKeyPanel();return}
+  if(!personalReplyDrawProvider("personal",true)){requestPersonalDrawSelection();return}
   return messageDraft(text,true,"image",null,true);
  }
  return messageDraft(text,true,"image");
@@ -6579,7 +6595,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(retryContext?.payload?.personalMedia&&(personalMedia!==retryContext.payload.personalMedia||mediaModel!==retryContext.payload.model)){flashError("原生成模型已变更，未换用其他线路");return}
  if(siteDraw&&S.attachments.some(a=>!a.type?.startsWith("image/"))){flashError("请选择图片参考文件，原附件已保留");return}
  if(siteDraw&&(requestedHfVideo||isDirectVideoRequest(input))){flashError("请选择支持视频的个人模型，原内容已保留");return}
- if(hfRequested&&!personalDrawTurn&&!siteDraw){flashError("个人作图授权不可用。不会改用公共额度。");return}
+ if(hfRequested&&!personalDrawTurn&&!siteDraw){if(retryContext)flashError("原作图模型不可用，未切换账号");else requestPersonalDrawSelection();return}
  if(!personalDrawTurn&&selectedChatMode==="personal"&&personalHfImageSelected()){
   restoreLegacyHfChat();
   if(!S.model){openModels(false,"personal");return}
@@ -6650,10 +6666,19 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  }
  const imageProvider=siteDraw?.provider||(replyDraw?"free":retryContext?.payload?.imageProvider||selectedImageProvider);
  if(imageProvider==="cloudinary"&&(selectedChatMode!=="personal"||!S.user?.cloudinaryImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>4||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("Cloudinary 只在个人模式生成或编辑图片，请选择有效参考图");return}
- if(imageProvider==="lightcanvas"&&(selectedChatMode!=="personal"||!S.user?.lightcanvasImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>1||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("轻画仅在自动模式生成或编辑一张图片");return}
+ if(imageProvider==="lightcanvas"&&(selectedChatMode!=="personal"||!S.user?.lightcanvasImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>1||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("轻画仅限个人模式，改图最多使用一张参考图");return}
  if(imageProvider==="prexzy"&&(selectedChatMode!=="personal"||!S.user?.prexzyImage||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("Prexzy 仅支持个人模式文生图，不使用参考图");return}
  if(imageProvider==="grex"&&(selectedChatMode!=="personal"||!S.user?.grexImage||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("GrexLabs 仅支持个人模式文生图，不使用参考图");return}
  if(imageProvider==="anoman"&&(selectedChatMode!=="personal"||!S.user?.anomanImage||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("Anoman 仅支持个人模式文生图，不使用参考图");return}
+ let grexTranslation="";
+ if(imageProvider==="grex"&&!retryContext&&/\p{Script=Han}/u.test(prompt)){
+  const owner=S.user.id,epoch=chatOpenEpoch,run=beginComposerRun(owner),signal=run.controller.signal;
+  try{grexTranslation=await waitForComposer(grexEnglishPrompt(prompt,signal),signal)}
+  catch{grexTranslation=""}
+  finally{finishComposerRun(run)}
+  if(signal.aborted||S.busy||S.user?.id!==owner||!S.user.grexImage||epoch!==chatOpenEpoch||selectedChatMode!=="personal"||$("prompt").value.trim()!==prompt||S.attachments.length||personalReplyDrawProvider("personal",true)!=="site-image:grex")return;
+  if(!grexTranslation&&!window.confirm("本机无法翻译，GrexLabs 推荐英文。继续使用中文原文作图？"))return;
+ }
  const pendingCloudImage=!personalDrawTurn&&submittedMode==="text"&&!forceFreeOnce&&!agentTurn&&(retryContext?.payload?.chatMode||selectedChatMode)==="personal"&&cloudflareCatalogImage(retryContext?.payload?.provider||S.provider,retryContext?.payload?.model||S.model);
  if(pendingCloudImage&&(S.attachments.length||useRepo||continueFrom)){flashError("Cloudflare 文生图只接受文字提示，不发送附件、仓库或续写");return}
  const cloudImageSize=pendingCloudImage?(retryContext?.payload?retryContext.payload.cloudImageSize:$("composerCloudImageSize")?.value==="max"?"max":undefined):undefined;
@@ -6883,7 +6908,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(siteDraw?{...dedicatedDrawSettings,chatMode:"personal",mode:siteDraw.edit&&autoMedia==="edit"?"edit":"image",...(autoMedia==="edit"?{imageIds:attached.map(x=>x.id)}:{})}:autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(siteDraw?{...dedicatedDrawSettings,...(grexTranslation?{grexTranslation}:{}),chatMode:"personal",mode:siteDraw.edit&&autoMedia==="edit"?"edit":"image",...(autoMedia==="edit"?{imageIds:attached.map(x=>x.id)}:{})}:autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){

@@ -6569,7 +6569,8 @@ async function mediaChat(req,env,user,markMutation=()=>{}){
  if(!edit&&!autoMedia&&(mode!=="image"||b.format||b.imageId||b.endImageId))throw Object.assign(Error("仅支持普通图片创作"),{status:410});
  if(!autoMedia&&!edit)rejectRetiredImageEdit(b.imageIds);
  if(cloudinary&&edit&&(b.imageIds.length>4||new Set(b.imageIds).size!==b.imageIds.length))throw Object.assign(Error("Cloudinary 最多使用 4 张不同参考图"),{status:400});
- const styledPrompt=dedicated?imageStyledPrompt(prompt,Object.hasOwn(KREA_STYLES,b.style)?b.style:"none"):prompt;
+ const drawPrompt=grex&&typeof b.grexTranslation==="string"&&b.grexTranslation.trim()||prompt;
+ const styledPrompt=dedicated?imageStyledPrompt(drawPrompt,Object.hasOwn(KREA_STYLES,b.style)?b.style:"none"):prompt;
  if(lightcanvas&&([...styledPrompt].length>600||(edit&&b.imageIds.length!==1)))throw Object.assign(Error("轻画最多 600 字，图生图仅一张参考图"),{status:400});
  if(!prompt)throw Error("请输入创作描述");
  const exists=b.chatId?await dbGet(env.DB,"SELECT id FROM chats WHERE id=? AND user_id=?",b.chatId,user.id):null;
