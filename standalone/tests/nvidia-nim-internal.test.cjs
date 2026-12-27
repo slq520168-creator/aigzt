@@ -30,3 +30,23 @@ test("NIM image payload goes to official endpoint, other model cannot send",asyn
  await assert.rejects(h.callCustomModel({...row,model_id:"other/model"},"dummy-only",[{role:"user",body:"test"}],128,1000),e=>e.code==="MODEL_TASK_MISMATCH");
  assert.equal(calls,1);
 });
+
+test("NIM fast replies use only the hosted reasoning parameter, not a visible output cap",async()=>{
+ const requests=[];
+ const api=make(()=>({adminEntry:true}),async (endpoint,init)=>{
+  requests.push({endpoint,body:JSON.parse(init.body)});
+  return Response.json({model,choices:[{message:{content:"visible answer"}}]});
+ },history=>history.map(m=>({role:m.role,content:m.body})),(messages,parts)=>[...messages.slice(0,-1),{role:"user",content:[{type:"text",text:messages.at(-1).content},...parts]}],v=>v,10000,()=>true,()=>null);
+ const history=[{role:"user",body:"Describe image"}],part={type:"image_url",image_url:{url:"data:image/png;base64,dummy"}};
+ assert.equal((await api.callCustomModel(row,"dummy-only",history,128,1000,true,[part],1,null,true)).content,"visible answer");
+ assert.equal(requests[0].body.reasoning_budget,0);
+ assert.equal(requests[0].body.max_tokens,undefined);
+ assert.deepEqual(requests[0].body.messages[0].content[1],part);
+ await api.callCustomModel(row,"dummy-only",history,128,1000,true,[],0,null,true);
+ assert.equal(requests[1].body.reasoning_budget,0);
+ await api.callCustomModel(row,"dummy-only",history,128,1000,true,[part],1,null,false);
+ assert.equal(requests[2].body.reasoning_budget,undefined);
+ await api.callCustomModel({...row,base_url:"https://api.openai.com/v1",model_id:"gpt-4o"},"dummy-only",history,128,1000,true,[],0,null,true);
+ assert.equal(requests[3].body.reasoning_budget,undefined);
+ assert.match(s,/forward,!video&&replyLevel!==\s*"long"&&mode!==\s*"code"&&!continuation\)/);
+});

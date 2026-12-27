@@ -2514,7 +2514,7 @@ function cloudflareTextHistory(messages){
 function personalCustomVisionModel(row){
  return nvidiaNimInternal(row)||row?.base_url==="https://api.xkiro.com/v1"&&row.protocol==="openai"&&(row.xkiroOffer?row.xkiroOffer.id===row.model_id&&row.xkiroOffer.inputImages===true:row.model_id==="qwen/qwen3.5-flash:free");
 }
-async function callCustomModel(row,key,history,limit,timeout,personalChat=false,inputParts=[],recognitionImages=0,onDelta=null){
+async function callCustomModel(row,key,history,limit,timeout,personalChat=false,inputParts=[],recognitionImages=0,onDelta=null,fastNvidia=false){
  if(inputParts.length&&(!personalChat||!personalCustomVisionModel(row)||inputParts.some(p=>p.type!=="image_url")))throw customModelError("当前个人模型未接入图片分析",400,"ATTACHMENT_UNSUPPORTED");
  const original=chatProviderHistory(history),seaLion=row.base_url==="https://api.sea-lion.ai/v1";
  // SEA-LION (notably Gemma) requires one leading system instruction and alternating chat turns.
@@ -2526,6 +2526,10 @@ async function callCustomModel(row,key,history,limit,timeout,personalChat=false,
  // Anthropic requires max_tokens; keep that parameter and bounded verification requests.
  if(personalChat&&!anthropic){delete body.max_tokens;delete body.max_completion_tokens}
  if(inputParts.length){body.messages=attachNativeChatParts(messages,inputParts,recognitionImages>1);delete body.max_tokens}
+ // Hosted NIM documents reasoning_budget (default 16384). Ordinary replies
+ // need not spend the separate reasoning budget; do not cap visible output.
+ // Detailed, video and code requests retain the provider's normal reasoning.
+ if(personalChat&&fastNvidia&&nvidiaNimInternal(row))body.reasoning_budget=0;
  const streaming=personalChat&&!seaLion&&typeof onDelta==="function";
  if(streaming){body.stream=true;if(row.base_url==="https://api.xkiro.com/v1")body.stream_options={include_usage:true};}
  const p=await customUpstream(row,key,body,timeout,streaming?onDelta:null);
@@ -5560,7 +5564,7 @@ const attachments=Array.isArray(body.attachments)?body.attachments:[];
    }
    let started=Date.now(),submitted=false;
    const markSubmitted=()=>{submitted=true;started=Date.now()};
-   try{result=personalMedia?await callPersonalGradio(env,user,customConnection,sealed,hfVideoConnection?typed:personalReplyImagePrompt(typed,body.hfImageStyle),attachments,Math.max(1,remaining()),body.hfImageRatio||"3:4",!!hfEditConnection,markSubmitted):customHfImage?await callPersonalHfImage(customConnection,key,personalReplyImagePrompt(typed,body.hfImageStyle),Math.max(1,remaining()),body.hfImageRatio,markSubmitted):customCloudImage?await callCloudflarePersonalImage(customConnection,key,cloudPrompt,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativeParts,recognitionImages,forward)}
+   try{result=personalMedia?await callPersonalGradio(env,user,customConnection,sealed,hfVideoConnection?typed:personalReplyImagePrompt(typed,body.hfImageStyle),attachments,Math.max(1,remaining()),body.hfImageRatio||"3:4",!!hfEditConnection,markSubmitted):customHfImage?await callPersonalHfImage(customConnection,key,personalReplyImagePrompt(typed,body.hfImageStyle),Math.max(1,remaining()),body.hfImageRatio,markSubmitted):customCloudImage?await callCloudflarePersonalImage(customConnection,key,cloudPrompt,Math.max(1,remaining()),body.cloudImageSize):await callCustomModel(customConnection,key,selectedMessages,chatOutputBudget(provider,model,replyLevel),Math.max(1,remaining()),resourceMode==="personal",nativeParts,recognitionImages,forward,!video&&replyLevel!=="long"&&mode!=="code"&&!continuation)}
    catch(e){if((submitted||!customHfImage&&!personalMedia)&&!["MODEL_COOLDOWN","UPSTREAM_COOLDOWN"].includes(e.code))await recordAttempt(provider,model,started,{actualModel:model,failed:true,usage:e.usage||e.observedUsage?.usage});throw e}
    await recordAttempt(provider,model,started,result);
    primarySucceeded=true;
