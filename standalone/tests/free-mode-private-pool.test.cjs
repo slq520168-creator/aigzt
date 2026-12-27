@@ -12,14 +12,14 @@ test("only the dedicated Gemini endpoint accepts free mode; automatic and person
  assert.equal(run({chatMode:"auto",model:"free:auto"},"free"),"auto");
  assert.equal(run({chatMode:"personal",deepWork:{}},"openai"),"work");
 });
-test("free composer keeps only Gemini and does not send a free-mode media request to automatic drawing",()=>{
+test("free composer keeps text models isolated and forbids all free-mode media except explicitly selected Prexzy",()=>{
  const run=new Function("modelRoute","personalFreeChoice",cut(client,"function dedicatedFreeChoice(","function personalFreeChoice(")+cut(client,"function modelCatalogScope(","function modelMatches(")+";return modelCatalogScope")(m=>m.provider,()=>true);
  assert.equal(run({provider:"site-gemini",id:MODEL}),"free");
  assert.equal(run({provider:"free",id:"free:auto"}),"auto");
  for(const p of ["groq","gemini","openrouter"])assert.notEqual(run({provider:p,id:MODEL}),"free");
  assert.match(client,/if\(selectedChatMode==="free"&&\(forceFreeOnce\|\|/);
  assert.match(client,/selectedChatMode==="free"&&submittedMode!=="text"/);
- assert.match(worker,/if\(b\.chatMode==="free"\)throw[\s\S]{0,160}MODEL_RESOURCE_ISOLATION/);
+ assert.match(worker,/if\(b\.chatMode==="free"&&!prexzy\)throw[\s\S]{0,160}MODEL_RESOURCE_ISOLATION/);
 });
 test("restoring an old Groq preference keeps free mode and uses Gemini only when published",()=>{
  const start=client.indexOf("function restoreChatModelSelection("),rest=client.slice(start),end=rest.indexOf("\nfunction ",1),selection=rest.slice(0,end);

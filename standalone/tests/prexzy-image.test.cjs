@@ -5,10 +5,10 @@ function helpers(fetch,downloadImage,imageDimensions,dbRun,failKreaJob){
  return new Function('fetch','downloadImage','imageDimensions','dbRun','failKreaJob','response',extract('const PREXZY_IMAGE_DISPLAY=','async function mediaChat(')+';return {prexzyAllowed,prexzyBody,prexzyResultUrl,prexzyFetchImage,prexzyStatus};')(fetch,downloadImage,imageDimensions,dbRun,failKreaJob,x=>x);
 }
 const url='https://prexzyapis.com/assets/generated/genimage/genimage-d430da7e-ed91-4906-9816-cc7821f3b0b8.png';
-test('owner-only and one free text image request with no credential or attachments',()=>{
- const x=helpers();a.equal(x.prexzyAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'owner'}),true);a.equal(x.prexzyAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'other'}),false);a.equal(x.prexzyAllowed({},{id:'owner'}),false);
+test('personal owner authorization preserved and explicit free Prexzy text image requires no credential or attachments',()=>{
+ const x=helpers();a.equal(x.prexzyAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'owner'}),true);a.equal(x.prexzyAllowed({AIGZT_ADMIN_OWNER_ID:'owner'},{id:'other'}),false);a.equal(x.prexzyAllowed({},{id:'owner'}),false);a.equal(x.prexzyAllowed({},{id:'member'},'free'),true);a.equal(x.prexzyAllowed({},null,'free'),false);
  a.deepEqual(x.prexzyBody({p:'商品',s:'portrait'}),{prompt:'商品',width:768,height:1024});
- a.match(w,/if\(prexzy&&\(b\.chatMode!=="personal"\|\|mode!=="image".*?b\.imageIds\?\.length\|\|b\.imageId\|\|b\.endImageId/);
+ a.match(w,/if\(prexzy&&\(!\["personal","free"\]\.includes\(b\.chatMode\)\|\|mode!=="image".*?b\.imageIds\?\.length\|\|b\.imageId\|\|b\.endImageId/);
  a.match(c,/imageProvider==="prexzy".*?S\.attachments\.length/);
 });
 test('reject arbitrary download destinations or redirect, no public arbitrary URL fetch',()=>{

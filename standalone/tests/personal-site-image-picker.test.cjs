@@ -24,5 +24,5 @@ test("owner-only provider job uses chosen shape and style, without automatic or 
  a.equal(res.pending,true);
  const job=calls.find(x=>x.sql.startsWith("INSERT INTO image_jobs"));
  const ref=JSON.parse(job.args[2]);a.equal(ref.chatMode,"personal");a.equal(ref.p,"杯子, studio");a.equal(ref.s,"landscape169");
- a.match(c,/siteDraw\?\{\.\.\.dedicatedDrawSettings,chatMode:"personal"/);
+ a.match(c,/siteDraw\?\{\.\.\.dedicatedDrawSettings,.*?chatMode:freePrexzy\?"free":"personal"/);
 });
