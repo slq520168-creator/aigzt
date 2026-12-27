@@ -131,7 +131,7 @@ for(const [task,refs,endpoint] of [['text',[],'text_to_video'],['image',['start'
    if(url.endsWith('/'+endpoint)){
     submits++;const {data}=JSON.parse(opt.body);
     if(task==='frames'){assert.equal(data.length,10);assert.equal(data[0].path,'/tmp/gradio/a/start');assert.equal(data[1].path,'/tmp/gradio/a/end');assert.equal(data[2],'test')}
-    else{assert.equal(data.length,13);assert.equal(data[0],'test');assert.equal(data[6],endpoint.replaceAll('_','-'));if(refs.length)assert.equal(data[task==='clip'?3:2].path,'/tmp/gradio/a/'+refs[0])}
+    else{assert.equal(data.length,13);assert.equal(data[0],'test');assert.equal(data[6],endpoint.replaceAll('_','-'));if(refs.length)assert.equal(data[task==='clip'?3:2].path,'/tmp/gradio/a/'+refs[0]);assert.equal(data[7],task==='image'?5:2);assert.equal(data[12],task!=='image')}
     return Response.json({event_id:'12345678'});
    }
    if(url.endsWith('/12345678'))return new Response('event: complete\ndata: [{"video":{"path":"/tmp/gradio/a/result.mp4"}},42]\n\n');

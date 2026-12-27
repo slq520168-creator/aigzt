@@ -5,8 +5,10 @@ const origin='https://qwen-qwen-image-edit-2511.hf.space',endpoint=origin+'/grad
 const privateToken='fixture-private-key',refs=['ref-a','ref-b'],fixtureImage='/tmp/gradio/id/edit.png',fixtureVideo='/tmp/gradio/id/video.mp4';
 const preset=['$gallery','$prompt',0,true,4,28,256,256,false];
 const owner={id:'account-owner'},fail=(message,status,code)=>Object.assign(Error(message),{status,code});
-function harness({kind='edit',result,status=200}={}){
+function harness({kind='edit',result,status=200,replica='',downloadStatus=200,streamReplica=replica}={}){
  const seen=[],writes=[],network=[],saved=[];
+ const route=origin+(replica?'/--replicas/'+replica:''),replicaHeaders=replica?{'x-proxied-replica':replica}:{},streamHeaders=streamReplica?{'x-proxied-replica':streamReplica}:{};
+ const pinnedEndpoint=route+'/gradio_api/call/infer';
  const video=new Uint8Array(36);video.set(Buffer.from('ftyp'),4);
  const resultFile=kind==='video'?fixtureVideo:fixtureImage;
  const userR2={async get(key){seen.push(key);return {size:3,httpMetadata:{contentType:'image/png'},arrayBuffer:async()=>new Uint8Array([2,3,4]).buffer}},async put(key,body,opts){writes.push({key,opts,bytes:Buffer.from(await new Response(body).arrayBuffer())})}};
@@ -15,13 +17,13 @@ function harness({kind='edit',result,status=200}={}){
    network.push({url,init});
    assert.equal(init.redirect,'manual');
    if(url===origin+'/gradio_api/info')return Response.json({named_endpoints:{'/infer':{parameters:preset.map(()=>({}))}}});
-   if(url===origin+'/gradio_api/upload')return Response.json(init.body.getAll('files').map((_,n)=>'/tmp/gradio/input/ref-'+n+'.png'));
-   if(url===endpoint)return Response.json({event_id:'task_f8f9a3'},{status});
-   if(url===endpoint+'/task_f8f9a3'){
+   if(url===origin+'/gradio_api/upload')return Response.json(init.body.getAll('files').map((_,n)=>'/tmp/gradio/input/ref-'+n+'.png'),{headers:replicaHeaders});
+   if(url===pinnedEndpoint)return Response.json({event_id:'task_f8f9a3'},{status,headers:replicaHeaders});
+   if(url===pinnedEndpoint+'/task_f8f9a3'){
     const text='event: heartbeat\r\ndata: null\r\n\r\nevent: complete\r\ndata: '+JSON.stringify(result||[{[kind==='video'?'video':'image']:{path:resultFile}}])+'\r\n\r\n';
-    return new Response(new ReadableStream({start(c){const e=new TextEncoder();for(let n=0;n<text.length;n+=21)c.enqueue(e.encode(text.slice(n,n+21)));c.close()}}));
+    return new Response(new ReadableStream({start(c){const e=new TextEncoder();for(let n=0;n<text.length;n+=21)c.enqueue(e.encode(text.slice(n,n+21)));c.close()}}),{headers:streamHeaders});
    }
-   if(url===origin+'/gradio_api/file='+resultFile)return new Response(kind==='video'?video:'image fixture');
+   if(url===route+'/gradio_api/file='+resultFile)return new Response(kind==='video'?video:'image fixture',{status:downloadStatus});
    throw Error('Unexpected destination '+url);
   },
   customModelError:fail,requireIndependentModelKey:(_env,key)=>key,validatePersonalHfImageToken:key=>{assert.ok(key)},
@@ -86,4 +88,28 @@ test('unsupported reference shape and untrusted destination fail before any requ
  for(const base of ['https://127.0.0.1/gradio_api/call/foo','https://test-space.hf.space.invalid/gradio_api/call/foo','https://a:b@test-space.hf.space/gradio_api/call/foo','https://test-space.hf.space/gradio_api/call/foo?a=b'])assert.throws(()=>h.api.personalGradioEndpoint(base));
  assert.match(worker,/personalMedia&&\(resourceMode!=="personal"/);
  assert.match(client,/if\(hfRequested&&!personalDrawTurn&&!siteDraw\)/);
+});
+
+
+test('replica prefix from HF pins upload submission, event stream and file download',async()=>{
+ const replica='fs8xt',route=origin+'/--replicas/'+replica;
+ const h=harness({replica,result:[{image:{url:route+'/gradio_api/file='+fixtureImage,path:fixtureImage}}]});
+ assert.equal((await h.run(preset,[refs[0]])).images.length,1);
+ assert.deepEqual(h.network.map(x=>x.url),[origin+'/gradio_api/upload',route+'/gradio_api/call/infer',route+'/gradio_api/call/infer/task_f8f9a3',route+'/gradio_api/file='+fixtureImage]);
+});
+test('a path-only response uses the actual task node, and download denial never re-submits',async()=>{
+ const h=harness({kind:'video',replica:'node-7',downloadStatus:403});
+ await assert.rejects(h.run(['$prompt','$reference'],[refs[0]]),{code:'MEDIA_DOWNLOAD'});
+ assert.equal(h.network.filter(x=>x.init.method==='POST'&&x.url.endsWith('/infer')).length,1);
+ assert.equal(h.writes.length,0);
+});
+test('reject mismatched upstream replica and arbitrary output route without re-submission',async()=>{
+ const h=harness({replica:'node-1',streamReplica:'node-2'});
+ await assert.rejects(h.run(preset,[refs[0]]),{code:'MEDIA_UNCERTAIN'});
+ assert.equal(h.network.length,3);
+ const u=origin+'/--replicas/unknown/gradio_api/file='+fixtureImage;
+ const check=h.api.personalGradioOutput;
+ assert.equal(check([{url:u}],origin,false,'node-1'),null);
+ assert.equal(check([{url:origin+'/--replicas/fs8xt/gradio_api/file=/tmp/gradio/id/video.mp4'}],origin,true),origin+'/--replicas/fs8xt/gradio_api/file=/tmp/gradio/id/video.mp4');
+ assert.equal(check([{url:origin+'/--replicas/fs8xt/gradio_api/file=/tmp/gradio/../private.png'}],origin,false),null);
 });
