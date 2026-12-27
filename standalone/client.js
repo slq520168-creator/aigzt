@@ -2105,11 +2105,33 @@ function chatImageNearBottom(bubble){
  return !!viewport&&!viewport.hidden&&!!row?.isConnected&&row===$("messageList")?.lastElementChild&&
   viewport.scrollHeight-viewport.scrollTop-viewport.clientHeight<140;
 }
-function showChatImageWaiting(bubble,label,onStop){
+function validMediaPreviewRatio(value){
+ const match=typeof value==="string"&&value.match(/^([1-9][0-9]{0,4}):([1-9][0-9]{0,4})$/);
+ return match?match[1]+":"+match[2]:"";
+}
+function referenceMediaPreviewRatio(image){
+ return validMediaPreviewRatio(Number(image?.naturalWidth||0)+":"+Number(image?.naturalHeight||0));
+}
+function generationPreviewRatio({kind,selected,reference,previous,personal=false}){
+ const retained=validMediaPreviewRatio(previous),choice=validMediaPreviewRatio(selected),source=validMediaPreviewRatio(reference);
+ if(retained)return retained;
+ if(kind==="video")return personal?choice||source||"3:4":"16:9";
+ if(kind==="edit")return choice||source||"1:1";
+ return "";
+}
+function showChatImageWaiting(bubble,label,onStop,ratio=""){
+ const frame=createImageWaitingFrame(),use=validMediaPreviewRatio(ratio);
+ if(use){
+  const [w,h]=use.split(":").map(Number);
+  frame.style.aspectRatio=w+" / "+h;
+  frame.style.setProperty("--media-preview-vh",55*w/h+"dvh");
+  frame.classList.add("media-aspect-wait");
+  bubble.dataset.previewRatio=use;
+ }
  bubble.classList.add("chat-image-task");
  const actions=node("div","chat-image-progress");actions.append(label);
  if(onStop){const stop=node("button","chat-image-stop","停止作图");stop.type="button";stop.setAttribute("aria-label","停止作图");stop.addEventListener("click",onStop,{once:true});actions.append(stop)}
- bubble.replaceChildren(actions,createImageWaitingFrame());
+ bubble.replaceChildren(actions,frame);
  // Follow only the newly submitted picture, never historical jobs during chat restore.
  if(S.busy)followLatestImage(bubble);
 }
@@ -2151,19 +2173,24 @@ function watchPersonalImageViewport(frame,ratio,viewport,list){
  align();
  return disengage;
 }
-function showPersonalImageWaiting(bubble,ratio,viewportHeight=0){
- const use=PERSONAL_HF_IMAGE_RATIOS.includes(ratio)?ratio:"3:4";
+function showPersonalImageWaiting(bubble,ratio,viewportHeight=0,kind="image"){
+ const use=PERSONAL_HF_IMAGE_RATIOS.includes(ratio)?ratio:(kind==="video"?validMediaPreviewRatio(ratio)||"3:4":"3:4");
  const [w,h]=use.split(":").map(Number);
  const frame=node("div","image-loading-card personal-image-wait");
  frame.style.aspectRatio=w+" / "+h;
  fitPersonalImageWidth(frame,use,viewportHeight);
- const label=node("div","personal-image-wait-time","作图中 · 0秒");
+ if(kind==="video"){
+  frame.classList.add("media-aspect-wait");
+  frame.style.setProperty("--media-preview-vh",55*w/h+"dvh");
+ }
+ const activity=kind==="video"?"视频生成中":"作图中";
+ const label=node("div","personal-image-wait-time",activity+" · 0秒");
  label.setAttribute("role","timer");
  frame.append(label);bubble.replaceChildren(frame);
  const started=Date.now();
  const timer=window.setInterval(()=>{
   if(!frame.isConnected){window.clearInterval(timer);stop.observe?.();return}
-  label.textContent="作图中 · "+Math.max(0,Math.floor((Date.now()-started)/1000))+"秒";
+  label.textContent=activity+" · "+Math.max(0,Math.floor((Date.now()-started)/1000))+"秒";
  },1000);
  const stop=()=>{window.clearInterval(timer);stop.observe?.();if(!frame.classList?.contains("personal-image-result"))frame.remove()};
  stop.frame=frame;
@@ -2210,6 +2237,12 @@ async function fillPersonalImageWaiting(wait,source,signal){
  wait.observe?.();
  frame.classList.add("personal-image-result");
  if(ready){
+  if(frame.dataset?.mediaPreviewKind==="edit"&&image.naturalWidth&&image.naturalHeight){
+   frame.style.aspectRatio=image.naturalWidth+" / "+image.naturalHeight;
+   frame.style.maxWidth="440px";
+   frame.style.setProperty("--media-preview-vh",55*image.naturalWidth/image.naturalHeight+"dvh");
+   frame.classList.add("media-aspect-wait");
+  }
   image.classList.remove("personal-image-decoding");
   frame.replaceChildren(image);
  }else{
@@ -2428,7 +2461,10 @@ function renderImageJob(bubble,id){
  const mediaLabel=bubble.closest(".message")?.dataset.messageKind==="video"?"视频生成中":"作图中";
  const label=node("span","image-job-label",mediaLabel+" 1秒");
  bubble.dataset.imageStart=String(Date.now());
- showChatImageWaiting(bubble,label,()=>void cancelChatImageJob(bubble,id));
+ const row=bubble.closest(".message"),video=row?.dataset.messageKind==="video",edit=/Qwen.*Edit|图生图|Media Edit/i.test(row?.dataset.usedModel||"");
+ const reference=referenceMediaPreviewRatio(row?.previousElementSibling?.querySelector("img.chat-upload-image"));
+ const ratio=generationPreviewRatio({kind:video?"video":edit?"edit":"image",reference,previous:bubble.dataset.previewRatio});
+ showChatImageWaiting(bubble,label,()=>void cancelChatImageJob(bubble,id),ratio);
  const interval=window.setInterval(()=>{
   if(!bubble.isConnected||bubble.dataset.imageTask!==id){window.clearInterval(interval);return}
   const elapsed=Math.max(1,Math.floor((Date.now()-Number(bubble.dataset.imageStart||Date.now()))/1000)+1);
@@ -5356,6 +5392,8 @@ function renderAttachments(){
   if(item.type?.startsWith("image/")&&/^\/api\/files\/[0-9a-f-]{36}$/i.test(item.url||"")){
    badge.classList.add("attachment-image-item");
    const thumb=node("img","attachment-thumb");thumb.src=item.url;thumb.alt="";thumb.loading="lazy";
+   const rememberAspect=()=>{const ratio=referenceMediaPreviewRatio(thumb);if(ratio)item.previewRatio=ratio};
+   thumb.addEventListener("load",rememberAspect,{once:true});if(thumb.complete)rememberAspect();
    thumb.addEventListener("error",()=>thumb.replaceWith(node("span","attachment-image-error","图片不可预览")),{once:true});
    badge.append(thumb,del);
   }else badge.append(title,del);
@@ -6866,6 +6904,10 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const isImageMessage=submittedMode!=="text";
  const dedicatedDrawSettings=freePrexzy?{shape:"square",style:"none"}:siteDraw?{shape:personalSiteDrawShape($("composerPersonalHfRatio")?.value),style:$("composerPersonalHfStyle")?.value||"none"}:null;
  const sourceAttachments=S.attachments.slice(),attached=uploadedClip?[uploadedClip]:videoTurn?[]:sourceAttachments;
+ // Snapshot the current selection before restoring the input mode; preview never changes the submitted generation options.
+ const hfImageRatio=retryContext?.payload?.hfImageRatio||$("composerPersonalHfRatio")?.value||"3:4";
+ const mediaPreviewKind=personalMedia==="video"||submittedMode==="video"?"video":personalMedia==="edit"||submittedMode==="edit"?"edit":"image";
+ const mediaPreviewRatio=generationPreviewRatio({kind:mediaPreviewKind,selected:requestChatMode==="personal"?hfImageRatio:"",reference:sourceAttachments[0]?.previewRatio||referenceMediaPreviewRatio($("attachmentPreview")?.querySelector("img.attachment-thumb")),previous:retryContext?.loading?.querySelector(".bubble")?.dataset.previewRatio,personal:requestChatMode==="personal"});
  const question=videoTurn?((videoSource?prompt.replace(videoSource.url,""):prompt).trim()||"请按时间轴总结视频画面与内容。"):prompt;
  const sentBody=question+(videoFile&&!uploadedClip?"\n"+videoFile.name:"")+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const longPersonal=submittedMode==="text"&&requestChatMode==="personal"&&!agentTurn&&new TextEncoder().encode(sentBody).byteLength>128*1024;
@@ -6888,18 +6930,24 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  let imageStopRequested=false;
  const stopMedia=()=>{imageStopRequested=true;showImageStopped(loadingBubble,"正在停止生成…")};
  const personalCloudImage=requestChatMode==="personal"&&cloudflareCatalogImage(requestProvider,requestModel),personalHfImage=requestChatMode==="personal"&&personalHfTurn;
- const hfImageRatio=retryContext?.payload?.hfImageRatio||$("composerPersonalHfRatio")?.value||"3:4";
  const routerDraw=requestProvider==="openrouter"&&(retryContext?.payload?retryContext.payload.imageOnly===true:S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText));
  const slotRatio=personalOutputFrame({mode:requestChatMode,text:submittedMode==="text"&&!videoTurn&&!agentTurn&&!deepTurn,hf:personalHfImage||Boolean(personalMedia&&personalMedia!=="video"),cloud:personalCloudImage,routerImageOnly:routerDraw,ratio:hfImageRatio});
- let stopPersonalImageWait=null;
- if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,stopMedia);
+ let stopPersonalImageWait=null,stopPersonalVideoWait=null;
+ if(isImageMessage)showChatImageWaiting(loadingBubble,waitLabel,stopMedia,mediaPreviewRatio);
  else if(slotRatio){
   loading.dataset.readFromStart="1";markImageMessage(loading,true);
   const viewport=$("conversation");
   stopPersonalImageWait=showPersonalImageWaiting(loadingBubble,slotRatio,viewport?.clientHeight);
+  if(mediaPreviewKind==="edit")stopPersonalImageWait.frame.dataset.mediaPreviewKind="edit";
   stopPersonalImageWait.observe=watchPersonalImageViewport(stopPersonalImageWait.frame,slotRatio,viewport,$("messageList"));
  }
- else if(personalMedia==="video")loadingBubble.replaceChildren(node("span","hint","视频生成中…"));
+ else if(personalMedia==="video"){
+  loading.dataset.readFromStart="1";loading.dataset.messageKind="video";
+  const viewport=$("conversation");
+  loadingBubble.dataset.previewRatio=mediaPreviewRatio;
+  stopPersonalVideoWait=showPersonalImageWaiting(loadingBubble,mediaPreviewRatio,viewport?.clientHeight,"video");
+  stopPersonalVideoWait.observe=watchPersonalImageViewport(stopPersonalVideoWait.frame,mediaPreviewRatio,viewport,$("messageList"));
+ }
  else loadingBubble.replaceChildren();
 
  const textReading=submittedMode==="text"&&!personalMedia&&!personalCloudImage&&!personalHfImage&&!(requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages));
@@ -6916,7 +6964,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     let pending="",scheduled=false,active=true;
     const bubble=loadingBubble,viewport=$("conversation");
     const onDelta=token=>{
-     if(!active||!loading.isConnected||S.user?.id!==mediaOwner||slotRatio)return;
+     if(!active||!loading.isConnected||S.user?.id!==mediaOwner||slotRatio||personalMedia==="video")return;
      const first=!receivedStreamingText;
      if(first&&!workTurn)setPortraitState(loading,"speaking");
       receivedStreamingText=true;
@@ -7115,7 +7163,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(isImageMessage){status.append(node("span","",detail),retry);setPortraitState(loading,"idle")}else status.append(node("span","",streamedContent.trim()?(automaticTurn?"已保留当前内容":"回复中断，已保留收到的内容"):detail),retry);
   bubble.append(status);if(cloudflareQuota)status.title=providerLabel(requestProvider)+" · "+requestModel+" · "+humanError(e);else if(!automaticTurn&&submittedMode!=="text"&&!isImageMessage)status.title=humanError(e);flashError("");
  }
- finally{stopPersonalImageWait?.();stopWorkAnimation(workRun);finishComposerRun(composerRun);if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
+ finally{stopPersonalImageWait?.();stopWorkAnimation(workRun);stopPersonalVideoWait?.();finishComposerRun(composerRun);if(imageTimer!==null)window.clearInterval(imageTimer);releaseReadingSpace?.();if(voiceSession.active&&voiceSession.resumePending)voiceAutoNext()}
 }
 // Keep confirmed failures scoped to the current account, provider and exact model.
 const unavailableChatModels=new Map();
