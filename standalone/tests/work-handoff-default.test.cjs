@@ -3,7 +3,7 @@ const src=fs.readFileSync(require.resolve("../worker.js"),"utf8"),ui=fs.readFile
 function pick(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return s.slice(i,j)}
 test("stale local free-work settings cannot prompt or request replacement",()=>{
  assert.doesNotMatch(ui,/autoFreeHandoff|auto-free-work|公开只读任务限额时允许/);
- assert.match(ui,/额度不足时保存断点，不占用自动模式公共额度/);
+ assert.doesNotMatch(ui,/额度不足时保存断点，不占用自动模式公共额度/);
  assert.doesNotMatch(src,/await prepareDeepHandoffRoute\(env,user/);
 });
 test("additional free targets pin exact endpoint, prohibit alternate paid routes, and require actual zero cost",()=>{

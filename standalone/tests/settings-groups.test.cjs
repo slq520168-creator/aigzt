@@ -29,7 +29,7 @@ test("one settings surface preserves every control in the intended four visible 
 test("direct controls use shared text and icon layout; current version matches the Worker",()=>{
  for(const id of expected.slice(0,3).flatMap(g=>g[2]).filter(id=>['settingsOpenConnections','settingsConnectorManager','settingsOpenCoding','settingsOpenFiles','archivedChats','savedMessagesBtn','settingsExportChat'].includes(id))){
   const row=view.match(new RegExp('<button[^>]+id="'+id+'"[^>]*>(.*?)<\\/button>','s'))?.[1];
-  assert.ok(row?.includes('settings-entry-icon')&&row.includes('settings-row-text')&&/<small>[^<]+<\/small>/.test(row),id);
+  assert.ok(row?.includes('settings-entry-icon')&&row.includes('settings-row-text')&&/<strong>[^<]+<\/strong>/.test(row)&&!/<small>/.test(row),id);
  }
  const version=worker.match(/const VERSION="aigzt-cf-(\d+\.\d+)/)?.[1];
  assert.ok(version&&view.includes('IMAI __AIGZT_RELEASE_LABEL__'));

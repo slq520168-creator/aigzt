@@ -58,10 +58,10 @@ function overview(){
   if(j.cachedAt)panel.append(make("p","统计缓存时间："+time(j.cachedAt)));
   table(panel,"用户与访问",["项目","数值"],[["累计注册",j.users.total],["所选期有可计量模型调用的用户",j.users.modelActive],["近5分钟访问设备（观测值）",j.users.online],["所选期页面访问",j.visits.total],["所选期独立浏览器",j.visits.unique]]);
   for(const [key,label] of [["sources","访问来源"],["countries","国家"],["regions","地区"],["devices","设备"],["traffic","流量分类"]])if(Array.isArray(j.visits[key]))table(panel,label,["分类","页面访问"],j.visits[key].map(x=>[x.value,x.count]));
-  if(j.visits.coveragePartial)panel.append(make("p","历史访问仅含实际开始采集及保留期内的数据。"));
+  if(j.visits.coveragePartial)panel.append(make("p","访问统计：采集与保留期内。"));
   table(panel,"模型用量（北京时间）",h,j.daily.map(v=>[v.date,v.calls,v.succeeded,v.failed,v.tokens,v.tokenUnknown,v.costUsd==null?null:usd.format(v.costUsd),v.costUnknown]));
   table(panel,"已记录的工作任务",["总数","执行中","已完成","失败","暂停"],[[j.tasks.total,j.tasks.running,j.tasks.completed,j.tasks.failed,j.tasks.paused]]);
-  const desc=make("p","时间：北京时间。用量和费用只展示现有记录；未计量不当成零。");desc.className="muted";panel.append(desc);
+  const desc=make("p","北京时间；未计量不计为零。");desc.className="muted";panel.append(desc);
  }
 }
 function adminInlineAction(label,perform,done){
@@ -138,7 +138,7 @@ function usage(){
   }
   if(!j.groupsLimited)panel.append(exports);
   table(panel,"模型调用（共 "+number.format(j.totals.calls)+" 次）",["模式","供应商","模型","调用","成功","失败","Token"],j.groups.map(a=>[modes.find(([id])=>id===a.mode)?.[1]||a.mode,a.service,a.model_id,a.calls,a.succeeded,a.failed,a.tokens]));
-  if(j.groupsLimited)panel.append(make("p","只展示前 50 个分组，可缩小日期或模式范围。"));
+  if(j.groupsLimited)panel.append(make("p","仅前 50 组；可缩小筛选范围。"));
   pager(panel,j.page,j.more,p=>query(q,p));
   table(panel,"功能覆盖（一次调用可以包含多项功能）",["功能","调用","成功","已有费用回执","已知费用"],j.features.map(f=>[f.kind,f.calls,f.succeeded,f.measuredCostCalls,f.costUsd==null?null:usd.format(f.costUsd)]));
  }
@@ -166,7 +166,7 @@ function routing(){
   const state=await load("routing?page="+page,panel,"routing");if(!state)return;
   const confirm=(payload,label)=>adminInlineAction(label,()=>api("routing",payload),()=>{if(view==="routing")void query(page);});
   const verifiedPanel=make("div");
-  verifiedPanel.append(make("h2","独立免费线路验证"),make("p","使用站点已绑定的 Z.ai 密钥，对官方零价模型执行一次固定能力验证；成功才进入自由模式，不发送用户历史记录。"));
+  verifiedPanel.append(make("h2","独立免费线路验证"),make("p","Z.ai 零价模型单次验证；通过后启用，不发送用户历史。"));
   for(const {id,name,inputImages} of state.siteZaiProbes||[]){
    const label="验证 "+name+(inputImages?" 识图":" 文字");
    const b=button(label,async()=>{b.disabled=true;note("正在验证 "+id+"…");try{const r=await api("routing",{action:"verify-site-zai",model:id});note(r.model+" 实际调用验证通过，已进入自由模式");b.textContent=label+" · 已验证";}catch(e){note([e.message,Number.isInteger(e.upstreamStatus)?"HTTP "+e.upstreamStatus:null,typeof e.code==="string"&&/^[A-Z0-9_]{1,80}$/.test(e.code)?e.code:null].filter(Boolean).join(" · "),true);b.disabled=false}});verifiedPanel.append(b);

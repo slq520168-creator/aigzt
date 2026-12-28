@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 
 const html = readFileSync('standalone/index.html', 'utf8');
 const css = readFileSync('standalone/style.css', 'utf8');
-const markup = '<p class="composer-note">内容由AI生成，仅供参考，存在偏差，请仔细甄别。</p>';
+const markup = '<p class="composer-note">AI 生成，仅供参考。</p>';
 
 test('the three chat modes share one note immediately below the composer', () => {
   const form = html.match(/<form class="composer" id="chatForm">[\s\S]*?<\/form>/)[0];

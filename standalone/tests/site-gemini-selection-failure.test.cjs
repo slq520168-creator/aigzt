@@ -52,7 +52,7 @@ test("explicit retry cannot silently use the previous failed provider after swit
  assert.equal(guard(prior,"free","site-gemini","gemini-3.5-flash-lite"),false);
  assert.equal(guard(prior,"free","openrouter","openrouter/free"),true);
  assert.equal(guard(prior,"personal","openrouter","openrouter/free"),false);
- assert.match(client,/原请求：.*providerLabel\(requestProvider\).*requestModel/);
+ assert.match(client,/status.title=providerLabel\(requestProvider\)\+" · "\+requestModel\+" · "\+humanError\(e\)/);
 });
 test("Gemini cooldown reads exactly its own route and prevents submission before attachment or conversation writes",async()=>{
  let q;
