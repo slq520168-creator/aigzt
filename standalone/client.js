@@ -7789,6 +7789,7 @@ function syncModelHallView(){
  $("modelSearchToggle").disabled=auth||editing;
  $("modelSearchPanel").hidden=auth||editing||$("modelSearchToggle").getAttribute("aria-expanded")!=="true";
  $("modelList").hidden=auth||editing;
+ if($("zskyPersonalEntry"))$("zskyPersonalEntry").hidden=!personal||auth||editing;
  $("moreModels").hidden=auth||editing||$("moreModels").dataset.available!=="1";
  $("modelHallActions").hidden=!personal;
  $("bindProviderQuick").hidden=!personal;
@@ -7830,7 +7831,7 @@ function renderModels(){
  if((composerCatalogMode||selectedChatMode)!=="personal"&&providerAuthorizationOpen())closeProviderAuthorization();
  refreshChatModeUI();
  const scope=composerCatalogMode||selectedChatMode,models=allModels().filter(m=>modelCatalogScope(m)===scope);
- const zskyEntry=$("zskyPersonalEntry");if(zskyEntry)zskyEntry.hidden=scope!=="personal";
+ renderZSkyBinding();
  ensureModelHistory();renderCustomModelEditor(scope);syncModelHallView();
  renderHallProviders(models);
  const savedFavorites=readFavorites("models"),favoriteRank=new Map(savedFavorites.map((x,i)=>[x.key,i]));
@@ -8007,7 +8008,7 @@ function openModels(preserveFilter=false,modeScope=null){
  if($("modelSourceSelect"))$("modelSourceSelect").value=[...$("modelSourceSelect").options].some(o=>o.value===S.source)?S.source:"";
  $("modelSearch").value=S.query;$("modelFilter").value=S.filter;
  for(const el of els("#sourceChips .chip"))el.classList.toggle("active",el.dataset.source===S.source);
- S.modelPage=0;$("chatModeMenu").open=false;show("modelDialog");if(S.user?.id&&!S.connectionsLoaded)void fetchConnections();void loadCatalog();renderModels();void syncCatalogFavorites("models");$("modelScroll").scrollTop=0;$("sourceChips").scrollLeft=0;void loadModelHistory();
+ S.modelPage=0;$("chatModeMenu").open=false;show("modelDialog");if(composerCatalogMode==="personal")void loadZSkyBinding();if(S.user?.id&&!S.connectionsLoaded)void fetchConnections();void loadCatalog();renderModels();void syncCatalogFavorites("models");$("modelScroll").scrollTop=0;$("sourceChips").scrollLeft=0;void loadModelHistory();
  if(S.source==="family:gpt"&&S.savedProviders.openai)void refreshConnectedModelCatalog("openai");
  else if(S.savedProviders[S.source])void refreshConnectedModelCatalog(S.source,true);
  else if(S.provider!=="free"&&S.savedProviders[S.provider])void refreshConnectedModelCatalog(S.provider,true);
@@ -8788,7 +8789,7 @@ function wire(){
  $("settingsOpenConnections").addEventListener("click",()=>openKeyPanel());
  initIsolatedBuildPanel();
  $("settingsConnectorManager").addEventListener("click",openConnectorManager);
- $("zskyPersonalEntry").addEventListener("click",()=>{if(S.busy)return;if(!S.user){show("authDialog");return}if(selectedChatMode!=="personal")switchChatMode("personal");hide("modelDialog");openConnectorManager()});
+
  $("connectorManagerRefresh").addEventListener("click",()=>void loadConnectorManager());
  $("connectorManagerSearch").addEventListener("input",renderConnectorManager);
  for(const button of els("[data-manager-tab]"))button.addEventListener("click",()=>{connectorManager.tab=button.dataset.managerTab;connectorManager.expanded="";renderConnectorManager();$("connectorManagerContent").scrollTop=0});
@@ -8853,6 +8854,8 @@ function wire(){
  $("cloudinaryImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.cloudinaryImage)return;setComposerMode("image");selectedImageProvider="cloudinary";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:cloudinary");$("cloudinaryImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Cloudinary：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("lightcanvasImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.lightcanvasImage)return;setComposerMode("image");selectedImageProvider="lightcanvas";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:lightcanvas");$("lightcanvasImage").setAttribute("aria-pressed","true");$("prompt").placeholder="轻画 AI：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("prexzyImage").addEventListener("click",()=>{closeAttachmentActions();chooseFreeDrawProvider("prexzy")});
+ for(const [id,op] of [["zskyImageMode","image"],["zskyVideoMode","video"]])$(id).addEventListener("click",()=>{closeAttachmentActions();openZSkyMedia(op)});
+ $("zskyMediaDialog").addEventListener("close",()=>{$("zskyMediaContent").replaceChildren()});
  $("grexImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.grexImage)return;setComposerMode("image");selectedImageProvider="grex";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:grex");$("grexImage").setAttribute("aria-pressed","true");$("prompt").placeholder="GrexLabs：输入英文描述（勿输入隐私内容）…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("anomanImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.anomanImage)return;setComposerMode("image");selectedImageProvider="anoman";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:anoman");$("anomanImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Anoman：描述需要生成的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  attachmentToggle.addEventListener("click",()=>{
@@ -8864,6 +8867,7 @@ function wire(){
   $("prexzyImage").hidden=selectedChatMode!=="free"||!S.user?.id;syncFreeDrawDefaultMarks();
   $("grexImage").hidden=true;
   $("anomanImage").hidden=true;
+  syncZSkyMediaMenu();if(selectedChatMode==="personal")void loadZSkyBinding();
   attachmentActions.hidden=false;attachmentToggle.setAttribute("aria-expanded","true");
  });
  document.addEventListener("pointerdown",e=>{if(!attachmentActions.hidden&&!attachmentActions.contains(e.target)&&!attachmentToggle.contains(e.target))closeAttachmentActions()});
@@ -8887,7 +8891,7 @@ function wire(){
   updateComposerModel();
   $("prompt").focus({preventScroll:true});
  });
- for(const [id,mode] of [["chatAutoChoice","auto"],["chatBoundChoice","free"],["chatPersonalChoice","personal"]])$(id).addEventListener("click",()=>{if(S.busy)return;composerCatalogMode=mode;switchChatMode(mode);S.query="";$("modelSearch").value="";activateSource("all");$("modelScroll").scrollTop=0});
+ for(const [id,mode] of [["chatAutoChoice","auto"],["chatBoundChoice","free"],["chatPersonalChoice","personal"]])$(id).addEventListener("click",()=>{if(S.busy)return;composerCatalogMode=mode;switchChatMode(mode);if(mode==="personal")void loadZSkyBinding();S.query="";$("modelSearch").value="";activateSource("all");$("modelScroll").scrollTop=0});
  $("modelCatalogRetry").addEventListener("click",()=>{void loadCatalog(true)});
  $("modelDialog").addEventListener("click",e=>{const menu=$("chatModeMenu");if(menu.open&&!menu.contains(e.target))menu.open=false});
  const composerModeMenu=$("composerModeMenu"),composerSwitch=$("composerSwitchModel");
@@ -9182,7 +9186,7 @@ async function loadConnectorManager(){
   m.links=links.value.links||[];m.manusConnected=links.value.manusConnected===true;
   if(links.value.manusError)m.errors.push("官方连接器："+links.value.manusError);else m.official=links.value.connectors||[];
  }else m.errors.push("连接器读取失败："+humanError(links.reason));
- if(mcp.status==="fulfilled"&&mcp.value.owner===owner){m.mcp=mcp.value.connections||[];m.mcpEndpoints=mcp.value.endpoints||[]}
+ if(mcp.status==="fulfilled"&&mcp.value.owner===owner){m.mcp=mcp.value.connections||[];m.mcpEndpoints=mcp.value.endpoints||[];acceptZSkyBinding(owner,mcp.value)}
  else{m.mcp=[];m.mcpEndpoints=[];m.errors.push("MCP 清单读取失败")}
  m.loaded=true;managerStatus(m.errors.join("；"));renderConnectorManager();
 }
@@ -9238,7 +9242,7 @@ async function managerMcpMutation(action,body,button){
  try{await api("/api/mcp/connections/"+action,{...body,owner},18000)}catch(e){error=humanError(e)}
  try{
   if(m.owner!==owner||owner!==S.user?.id)return;
-  await loadConnectorManager();
+  if(action==="remove")invalidateZSkyBinding(owner);await loadConnectorManager();
   if(m.owner===owner&&owner===S.user?.id)managerStatus(error||(m.errors.length?m.errors.join("；"):action==="remove"?"已解除连接":"MCP 检测完成，仅验证工具目录"));
  }finally{if(m.owner===owner)m.busy=false;button.disabled=false}
 }
@@ -9276,6 +9280,8 @@ function restoreMcpOAuthReturn(){
  if(result===null)return;
  url.searchParams.delete("mcpAuth");history.replaceState(history.state,"",url.pathname+url.search+url.hash);
  if(!S.user)return;
+ const owner=S.user.id,returnHall=readModelPref("aigzt:zsky:oauth-return:"+owner)==="hall";
+ if(returnHall){writeModelPref("aigzt:zsky:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");if(result!=="ok")flashError("ZSky 授权未完成，请重新绑定");return}
  mcpOAuthNotice={owner:S.user.id,message:result==="ok"?"OAuth 授权完成，已检测连接。":"OAuth 未完成或链接已过期，请重新授权。"};
  openConnectorManager();connectorManager.mcpExpanded=true;renderConnectorManager();
 }
@@ -9361,66 +9367,125 @@ const ZSKY_MCP_ENDPOINT="https://zsky.ai/mcp";
 function zskyMediaUrl(raw){
  try{const u=new URL(raw);return u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&((u.hostname==="zsky.ai"&&/^\/media\/generations\/[a-f0-9-]{36}\.(?:webp|png|jpe?g|mp4)$/i.test(u.pathname))||(u.hostname==="mcp.zsky.ai"&&/^\/results\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(u.pathname)))?u.href:null}catch{return null}
 }
-function renderZSkyPersonalCard(){
- if(selectedChatMode!=="personal")return null;
- const m=connectorManager,owner=S.user?.id,card=node("section","connector-manager-item connector-manager-detail"),header=node("div","connector-manager-resource"),info=node("div","connector-manager-copy");
- const c=m.mcp.find(x=>x.endpoint===ZSKY_MCP_ENDPOINT),ready=c?.status==="verified"&&c?.authMode==="oauth";
- info.append(node("strong","","ZSky"),node("small","","个人授权 · 图片 / 5秒视频"));header.append(info);
- const connect=toolButton(ready?"重新授权":"连接",()=>void managerMcpOAuth({name:"ZSky",url:ZSKY_MCP_ENDPOINT,accept:true,mode:"personal"},connect));
- connect.disabled=m.busy||!m.loaded||!m.mcpEndpoints.some(x=>x.url===ZSKY_MCP_ENDPOINT&&x.oauth===true);
- header.append(connect);card.append(header);
- if(c){const unlink=toolButton("解除",()=>{if(confirm("解除本人 ZSky 连接？"))void managerMcpMutation("remove",{id:c.id},unlink)});unlink.disabled=m.busy;header.append(unlink)}
- const notice=node("p","small-note","免费作品默认公开（含品牌标识）。不要上传私密素材。");
- if(!ready){card.append(notice);return card}
- card.append(notice);
- const form=node("form","chat-tool-form"),prompt=node("textarea"),ratio=node("select"),job=toolInput("text","任务编号"),output=node("div","connector-manager-detail"),status=node("p","form-message"),actions=node("div","connector-manager-resource");
- prompt.placeholder="提示词";prompt.rows=4;prompt.maxLength=2000;prompt.setAttribute("aria-label","ZSky 提示词");
+const zskyBinding={owner:null,record:null,endpoint:false,loaded:false,at:0,flight:null,busy:false,error:""};
+const zskyMediaRuns=new Map();
+function zskyBindingReady(owner,mode,record){
+ return Boolean(owner&&mode==="personal"&&record?.endpoint===ZSKY_MCP_ENDPOINT&&record.status==="verified"&&record.authMode==="oauth"&&!record.expired&&(!record.expiresAt||record.expiresAt>Date.now()));
+}
+function currentZSkyRecord(){const owner=S.user?.id;return zskyBinding.owner===owner&&zskyBindingReady(owner,selectedChatMode,zskyBinding.record)?zskyBinding.record:null}
+function syncZSkyMediaMenu(){
+ const visible=Boolean(currentZSkyRecord());
+ for(const id of ["zskyImageMode","zskyVideoMode"]){const b=$(id);if(b)b.hidden=!visible}
+}
+function invalidateZSkyBinding(owner){
+ if(zskyBinding.owner!==owner)return;
+ Object.assign(zskyBinding,{record:null,endpoint:false,loaded:false,at:0,flight:null,error:""});syncZSkyMediaMenu();renderZSkyBinding();
+}
+function acceptZSkyBinding(owner,result){
+ if(!owner||owner!==S.user?.id||result.owner!==owner)return false;
+ Object.assign(zskyBinding,{owner,record:(result.connections||[]).find(x=>x.endpoint===ZSKY_MCP_ENDPOINT)||null,endpoint:(result.endpoints||[]).some(x=>x.url===ZSKY_MCP_ENDPOINT&&x.oauth===true),loaded:true,at:Date.now(),error:""});
+ syncZSkyMediaMenu();renderZSkyBinding();return true;
+}
+function loadZSkyBinding(force=false){
+ const owner=S.user?.id;if(!owner)return Promise.resolve(false);
+ const z=zskyBinding;
+ if(z.owner!==owner){Object.assign(z,{owner,record:null,endpoint:false,loaded:false,at:0,flight:null,busy:false,error:""})}
+ if(z.flight)return z.flight;
+ if(!force&&z.loaded&&Date.now()-z.at<60000)return Promise.resolve(true);
+ const flight=api("/api/mcp/connections",undefined,15000).then(result=>z.flight===flight&&acceptZSkyBinding(owner,result),err=>{
+  if(z.flight===flight&&owner===S.user?.id){z.error=humanError(err);z.loaded=true;z.at=Date.now();renderZSkyBinding()}
+  return false;
+ }).finally(()=>{if(z.flight===flight)z.flight=null});
+ z.flight=flight;return flight;
+}
+function renderZSkyBinding(){
+ const owner=S.user?.id,z=zskyBinding,known=z.owner===owner&&z.loaded,rec=known?z.record:null,ready=zskyBindingReady(owner,"personal",rec);
+ for(const id of ["zskyPersonalEntry","zskyProviderBinding"]){
+  const root=$(id);if(!root)continue;
+  const header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions"),state=ready?"已连接":rec?.status==="expired"?"待验证":known&&z.error?"待验证":"未绑定",badge=node("small","provider-connection-state",state);
+  badge.dataset.state=state;badge.setAttribute("role","status");header.append(compactBrand("zsky.ai","ZSky"),node("strong","","ZSky · 作图 / 视频"),badge);
+  const get=taskPlatformLink("https://zsky.ai/mcp-setup","获取");get.prepend(iconSlot("compass"));
+  const bind=node("button","outline",ready?"重新授权":"绑定");bind.type="button";bind.dataset.action="bind";bind.prepend(iconSlot("link"));bind.disabled=owner===z.owner&&z.busy;bind.onclick=()=>void startZSkyBinding(bind);
+  actions.append(bind,get);
+  if(rec){const unlink=node("button","outline","解除");unlink.type="button";unlink.disabled=z.busy;unlink.onclick=()=>void removeZSkyBinding(rec,unlink);actions.append(unlink)}
+  root.replaceChildren(header,actions);
+  if(known&&z.error)root.append(node("small","form-message",z.error));
+  renderIcons(root);
+ }
+}
+async function startZSkyBinding(button){
+ const owner=S.user?.id;if(!owner){show("authDialog");return}
+ if(!await loadZSkyBinding(Boolean(zskyBinding.error))||owner!==S.user?.id)return;
+ const z=zskyBinding;if(z.busy)return;if(!z.endpoint){z.error="ZSky 授权暂不可用";renderZSkyBinding();return;}
+ z.busy=true;button.disabled=true;
+ try{
+  const d=await api("/api/mcp/oauth/start",{owner,name:"ZSky",url:ZSKY_MCP_ENDPOINT,accept:true,mode:"personal"},15000);
+  if(owner!==S.user?.id)return;
+  const url=new URL(d.authorizeUrl);if(url.protocol!=="https:"||url.hostname!=="mcp.zsky.ai"||url.username||url.password||url.hash)throw Error("OAuth 授权地址无效");
+  writeModelPref("aigzt:zsky:oauth-return:"+owner,"hall");location.assign(url.href);
+ }catch(e){if(owner===S.user?.id){z.error=humanError(e);renderZSkyBinding()}}
+ finally{if(z.owner===owner){z.busy=false;renderZSkyBinding()}button.disabled=false}
+}
+async function removeZSkyBinding(rec,button){
+ const z=zskyBinding,owner=S.user?.id;if(!owner||z.owner!==owner||z.busy||z.record?.id!==rec.id||!confirm("解除本人 ZSky 连接？"))return;
+ z.busy=true;button.disabled=true;
+ try{await api("/api/mcp/connections/remove",{owner,id:rec.id},18000);if(owner===S.user?.id){invalidateZSkyBinding(owner);await loadZSkyBinding(true)}}
+ catch(e){if(owner===S.user?.id){z.error=humanError(e);renderZSkyBinding()}}
+ finally{if(z.owner===owner){z.busy=false;renderZSkyBinding()}button.disabled=false}
+}
+function openZSkyMedia(op){
+ const c=currentZSkyRecord(),owner=S.user?.id;if(!c||S.busy||zskyMediaRuns.has(owner)||!["image","video"].includes(op))return;
+ const content=$("zskyMediaContent"),dialog=$("zskyMediaDialog");
+ $("zskyMediaTitle").textContent=op==="image"?"ZSky 作图":"ZSky 视频";
+ content.replaceChildren(renderZSkyMedia(c,owner,op,dialog));show("zskyMediaDialog");
+}
+function renderZSkyMedia(c,owner,mode,dialog){
+ const form=node("form","chat-tool-form"),prompt=node("textarea"),ratio=node("select"),job=toolInput("text","任务编号"),output=node("div","zsky-media-preview"),status=node("p","form-message"),actions=node("div","connector-manager-resource");
+ prompt.placeholder=mode==="image"?"描述要生成的图片…":"描述要生成的5秒视频…";prompt.rows=4;prompt.maxLength=2000;prompt.setAttribute("aria-label","提示词");
  for(const a of ["16:9","9:16","1:1"]){const o=node("option","",a);o.value=a;ratio.append(o)}
- const prefKey="aigzt:zsky:job:"+owner+":"+c.id;
- job.value=readModelPref(prefKey)?.jobId||"";job.autocomplete="off";job.maxLength=36;
- output.hidden=true;status.setAttribute("role","status");
- const buttons=[];
- function setBusy(v){for(const b of buttons)b.disabled=v}
- function addAction(label,op){const b=toolButton(label,()=>void run(op));b.type="button";buttons.push(b);actions.append(b);return b}
- addAction("作图","image");addAction("视频","video");addAction("图生视频","animate");addAction("额度","usage");
- const follow=node("div","connector-manager-resource");
- const next=(label,op)=>{const b=toolButton(label,()=>void run(op));b.type="button";buttons.push(b);follow.append(b)};
- next("查询状态","status");next("查看原件","result");
- function current(){return owner&&S.user?.id===owner&&selectedChatMode==="personal"&&form.isConnected}
+ const prefKey="aigzt:zsky:job:"+owner+":"+c.id+":"+mode,prior=readModelPref(prefKey);
+ if(prior?.ratio&&["16:9","9:16","1:1"].includes(prior.ratio))ratio.value=prior.ratio;
+ job.value=prior?.jobId||readModelPref("aigzt:zsky:job:"+owner+":"+c.id)?.jobId||"";job.autocomplete="off";job.maxLength=36;
+ const placeholder=()=>{output.replaceChildren(node("span","small-note",mode==="image"?"图片预览":"视频预览"));output.style.aspectRatio=ratio.value.replace(":"," / ")};
+ placeholder();ratio.addEventListener("change",()=>{if(!output.querySelector("img,video"))placeholder()});
+ status.setAttribute("role","status");if(job.value)status.textContent="可查询上次任务";
+ const buttons=[];function setBusy(v){for(const b of buttons)b.disabled=v}
+ function addAction(root,label,op,primary=false){const b=node("button",primary?"primary":"outline",label);b.type="button";b.addEventListener("click",()=>void run(op));buttons.push(b);root.append(b);return b}
+ addAction(actions,"开始生成",mode,true);
+ if(mode==="video")addAction(actions,"图生视频","animate");
+ addAction(actions,"额度","usage");
+ const follow=node("div","connector-manager-resource");addAction(follow,"查询状态","status");addAction(follow,"查看原件","result");
+ function current(){return owner===S.user?.id&&selectedChatMode==="personal"&&dialog.open&&form.isConnected&&currentZSkyRecord()?.id===c.id}
  async function run(op){
-  if(!current()||buttons.some(b=>b.disabled))return;
-  let input={};
-  if(["image","video","animate"].includes(op)){
+  if(!current()||zskyMediaRuns.has(owner))return;
+  let input={};const generating=["image","video","animate"].includes(op);
+  if(generating){
    if(!prompt.value.trim()){status.textContent="请输入提示词";return}
-   input={prompt:prompt.value.trim(),aspect_ratio:ratio.value};
-   if(op==="animate")input.source_job_id=job.value.trim();
+   input={prompt:prompt.value.trim(),aspect_ratio:ratio.value};if(op==="animate")input.source_job_id=job.value.trim();
   }else if(op!=="usage")input.job_id=job.value.trim();
   if((op==="animate"&&!input.source_job_id)||(["status","result"].includes(op)&&!input.job_id)){status.textContent="请输入任务编号";return}
-  setBusy(true);status.textContent="正在请求 ZSky…";output.hidden=true;output.replaceChildren();
+  const requestId=crypto.randomUUID();zskyMediaRuns.set(owner,requestId);setBusy(true);status.textContent="正在请求 ZSky…";if(generating){form.querySelector(".zsky-result-link")?.remove();placeholder()}
   try{
-   const d=await api("/api/mcp/connections/zsky",{owner,id:c.id,mode:"personal",op,confirm:true,requestId:crypto.randomUUID(),input},25000);
+   const d=await api("/api/mcp/connections/zsky",{owner,id:c.id,mode:"personal",op,confirm:true,requestId,input},25000);
+   if(owner===S.user?.id&&d.jobId)writeModelPref(prefKey,{jobId:d.jobId,ratio:ratio.value});
    if(!current())return;
-   if(op==="usage"){
-    status.textContent=d.plan?"方案："+d.plan:"已读取额度";
-    for(const text of [d.connectorUse,...Object.values(d.includes||{})])if(text)output.append(node("p","small-note",text));
-    output.hidden=false;return;
-   }
-   if(d.jobId){job.value=d.jobId;writeModelPref(prefKey,{jobId:d.jobId})}
+   if(op==="usage"){status.textContent=d.plan?"方案："+d.plan:"已读取额度";return}
+   if(d.jobId)job.value=d.jobId;
    const labels={queued:"排队中",generating:"生成中",processing:"生成中",completed:"已完成",failed:"生成失败",error:"生成失败",blocked:"未获服务商许可",cancelled:"已取消"};
    status.textContent=(labels[d.status]||"状态未知")+(d.queueMessage?" · "+d.queueMessage:"");
    const href=zskyMediaUrl(d.resultUrl);
    if(href&&d.status==="completed"){
-    const link=node("a","outline","打开 / 下载原件");link.href=href;link.target="_blank";link.rel="noopener noreferrer";
-    if(d.kind==="video"){const v=node("video");v.src=href;v.controls=true;v.playsInline=true;v.preload="metadata";v.style.width="100%";output.append(v)}
-    else if(d.kind==="image"){const img=node("img");img.src=href;img.alt="ZSky 生成图片";img.style.width="100%";output.append(img)}
-    output.append(link);output.hidden=false;
+    output.replaceChildren();const link=node("a","outline","打开 / 下载原件");link.href=href;link.target="_blank";link.rel="noopener noreferrer";
+    if(d.kind==="video"){const v=node("video");v.src=href;v.controls=true;v.playsInline=true;v.preload="metadata";output.append(v)}
+    else if(d.kind==="image"){const img=node("img");img.src=href;img.alt="ZSky 生成图片";output.append(img)}
+    const old=form.querySelector(".zsky-result-link");old?.remove();link.classList.add("zsky-result-link");output.after(link);
    }
   }catch(e){if(current())status.textContent=humanError(e)}
-  finally{setBusy(false)}
+  finally{if(zskyMediaRuns.get(owner)===requestId)zskyMediaRuns.delete(owner);setBusy(false)}
  }
- form.addEventListener("submit",e=>e.preventDefault());
- form.append(prompt,toolLabel("比例",ratio),actions,toolLabel("ZSky 图片 / 视频任务编号",job),follow,status,output);card.append(form);
- return card;
+ form.addEventListener("submit",e=>{e.preventDefault();void run(mode)});
+ form.append(prompt,toolLabel("比例",ratio),actions,output,toolLabel("任务编号",job),follow,status,node("small","small-note","免费作品默认公开，含品牌标识。"));
+ return form;
 }
 function renderMcpConnections(){
  const m=connectorManager,section=node("details","connector-manager-item connector-manager-detail"),title=node("summary","","MCP 连接器"+(m.mcp.length?" · "+m.mcp.length:""));
@@ -9428,7 +9493,7 @@ function renderMcpConnections(){
  section.addEventListener("toggle",()=>{if(section.isConnected)m.mcpExpanded=section.open});
  section.append(title);
  if(mcpOAuthNotice?.owner===m.owner)section.append(node("p","small-note",mcpOAuthNotice.message));
- for(const c of m.mcp.filter(x=>x.endpoint!==ZSKY_MCP_ENDPOINT)){
+ for(const c of m.mcp){
   const row=node("div","connector-manager-resource"),text=node("div","connector-manager-copy"),status={verified:"上次检测通过",unverified:"最近检测未通过",disabled:"地址已停用",expired:"OAuth 已过期，请重新授权",paused_quota:"上游 402，已暂停调用"}[c.status]||"当前状态未知";
   const details=c.status==="verified"?(c.protocol+" · "+c.tools.length+(c.truncated?"+":"")+" 个工具"+(c.capabilities.length?" · "+c.capabilities.join(" / "):"")):(c.hasToken?"令牌已保存":"无令牌");
   text.append(node("strong","",c.name),node("small","",status+" · "+details));
@@ -9474,7 +9539,7 @@ function renderConnectorManager(){
  }
  if(!rows.length)root.append(node("p","small-note",m.loaded?(q?"没有匹配的连接器":"暂无连接，请在插件市场添加"):"读取中…"));
  if(m.tab==="mine"&&(!q||"mcp 连接器".includes(q)||m.mcp.some(c=>c.name.toLowerCase().includes(q))))root.append(renderMcpConnections());
- if(selectedChatMode==="personal"&&m.tab==="mine"&&(!q||"zsky 作图 视频".includes(q))){const z=renderZSkyPersonalCard();if(z)root.prepend(z)}
+
  if(m.tab==="market"&&!q){
   const section=node("section","connector-manager-item connector-manager-directory");
   section.append(node("strong","","发现更多插件"));
