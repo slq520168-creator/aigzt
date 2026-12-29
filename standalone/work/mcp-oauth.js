@@ -2,6 +2,8 @@
 const MCP_OAUTH_CLIENT_URL="https://aigzt.youxuansi.online/.well-known/mcp-oauth-client.json";
 const MCP_OAUTH_CALLBACK="https://aigzt.youxuansi.online/api/mcp/oauth/callback";
 const MCP_OAUTH_LINEAR=Object.freeze({resource:"https://mcp.linear.app/mcp",issuer:"https://mcp.linear.app",authorizationEndpoint:"https://mcp.linear.app/authorize",tokenEndpoint:"https://mcp.linear.app/token",clientId:MCP_OAUTH_CLIENT_URL,scopes:["read"],requireIssuer:true});
+const MCP_OAUTH_ZSKY_CLIENT="https://aigzt.youxuansi.online/.well-known/zsky-mcp-oauth-client.json";
+const MCP_OAUTH_ZSKY=Object.freeze({resource:"https://zsky.ai/mcp",issuer:"https://mcp.zsky.ai",authorizationEndpoint:"https://mcp.zsky.ai/authorize",tokenEndpoint:"https://mcp.zsky.ai/token",clientId:MCP_OAUTH_ZSKY_CLIENT,scopes:["zsky:generate"],requireIssuer:true});
 const MCP_OAUTH_FLOW_TTL=600000,MCP_OAUTH_START_GAP=15000;
 const MCP_OAUTH_SCHEMA=new WeakMap();
 const MCP_OAUTH_NONCE=/^[A-Za-z0-9_-]{43}$/;
@@ -10,7 +12,7 @@ const MCP_OAUTH_SCOPE=/^[A-Za-z0-9:_./-]{1,80}$/;
 function mcpOAuthConfigs(env){
  const reviewed=mcpAllowedEndpoints(env),allowed=new Map();
  let extra;try{extra=JSON.parse(String(env.AIGZT_MCP_OAUTH_CLIENTS||"[]").slice(0,24000))}catch{}
- for(const raw of [MCP_OAUTH_LINEAR,...(Array.isArray(extra)?extra.slice(0,24):[])]){
+ for(const raw of [MCP_OAUTH_LINEAR,MCP_OAUTH_ZSKY,...(Array.isArray(extra)?extra.slice(0,24):[])]){
   if(!raw||typeof raw!=="object")continue;
   const {resource,issuer,authorizationEndpoint,tokenEndpoint,clientId,scopes}=raw;
   if(allowed.has(resource)||reviewed.get(resource)?.auth!=="bearer"||resource!==mcpCanonicalEndpoint(resource)||
@@ -72,7 +74,7 @@ async function mcpOAuthStart(req,env,uid){
  const db=env.DB,sessionTag=await mcpOAuthSession(req),b=await parseJSON(req,8000);
  if(b?.owner!==uid)throw mcpError("MCP_OWNER_CHANGED","账号已切换，请重新打开连接器后操作",409);
  const cfg=mcpOAuthConfigs(env).get(b?.url);
- if(!cfg||b.accept!==true)throw mcpError("MCP_OAUTH_NOT_AVAILABLE","此端点未配置 OAuth，或未确认授权",400);
+ if(!cfg||b.accept!==true||(cfg.resource===MCP_ZSKY_ENDPOINT&&b.mode!=="personal"))throw mcpError("MCP_OAUTH_NOT_AVAILABLE","此端点未配置 OAuth，或未确认授权",400);
  const name=typeof b.name==="string"?b.name.trim():"";
  if(!name||name.length>60||/[\u0000-\u001f\u007f]/u.test(name))throw mcpError("MCP_INVALID_NAME","请输入 1–60 字的连接名称",400);
  await mcpEnsureSchema(db);await mcpOAuthSchema(db);

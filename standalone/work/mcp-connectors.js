@@ -1,6 +1,8 @@
 // Protocol metadata and two explicitly confirmed, fixed public read operations.
 // https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
+const MCP_ZSKY_ENDPOINT="https://zsky.ai/mcp";
 const MCP_BUILTIN_ENDPOINTS=Object.freeze([
+ {name:"ZSky",url:MCP_ZSKY_ENDPOINT,auth:"bearer",oauthOnly:true},
  {name:"You.com 免费 MCP",url:"https://api.you.com/mcp/free",auth:"public"},
  {name:"DeepWiki",url:"https://mcp.deepwiki.com/mcp",auth:"public"},
  {name:"GitHub MCP",url:"https://api.githubcopilot.com/mcp/",auth:"bearer"},
@@ -47,6 +49,7 @@ function mcpAllowedEndpoints(env){
 function mcpInput(env,b){
  const endpoint=mcpAllowedEndpoints(env).get(mcpCanonicalEndpoint(b?.url));
  if(!endpoint)throw mcpError("MCP_ENDPOINT_DENIED","地址不在已批准的 MCP 清单中",400);
+ if(endpoint.oauthOnly)throw mcpError("MCP_OAUTH_REQUIRED","ZSky 请使用官方个人授权",400);
  const name=typeof b.name==="string"?b.name.trim():"";
  if(!name||name.length>60||/[\u0000-\u001f\u007f]/u.test(name))throw mcpError("MCP_INVALID_NAME","请输入 1–60 字的连接名称",400);
  const token=b.token===undefined?"":b.token;
@@ -166,7 +169,8 @@ async function mcpDetect(endpoint,token,selected=null){
   }
   if(selected){
    if(!tools.has(selected.name))throw Object.assign(mcpError("MCP_TOOL_NOT_PRESENT","服务当前工具清单未提供此只读工具，请重新检测",409),{upstreamCode:"tool_not_present"});
-   return mcpPublicToolResult(await request("tools/call",selected),selected.name);
+   const result=await request("tools/call",selected);
+   return endpoint.url===MCP_ZSKY_ENDPOINT?mcpZSkyResult(result,selected.name):mcpPublicToolResult(result,selected.name);
   }
   return {protocol:revision,capabilities,tools:[...tools],truncated};
  }catch(e){
@@ -251,7 +255,7 @@ function mcpPresent(row,allowed){
 async function mcpRoute(req,env,user,path){
  const base="/api/mcp/connections";
  if(!user?.id)return fail("请先登录独立 AIGZT 账号",401);
- if(!(path===base&&req.method==="GET")&&!(req.method==="POST"&&["/add","/recheck","/remove","/call"].some(x=>path===base+x)))return fail("路径不存在",404);
+ if(!(path===base&&req.method==="GET")&&!(req.method==="POST"&&["/add","/recheck","/remove","/call","/zsky"].some(x=>path===base+x)))return fail("路径不存在",404);
  const db=env.DB,uid=user.id,allowed=mcpAllowedEndpoints(env),now=Date.now();
  try{
   await mcpEnsureSchema(db);
@@ -292,6 +296,7 @@ async function mcpRoute(req,env,user,path){
   if(!endpoint||(endpoint.auth==="public"&&row.ciphertext)||(endpoint.auth==="bearer"&&!row.ciphertext))throw mcpError("MCP_ENDPOINT_DENIED","该地址或授权方式已不在批准清单内",400);
   mcpRequireOpenEndpoint(endpoint.url);
   if(path===base+"/call")return await mcpPublicToolRoute(db,uid,row,endpoint,b,now);
+  if(path===base+"/zsky")return await mcpZSkyRoute(env,uid,row,endpoint,b,now);
   if((await mcpConnectionAuthMeta(env,row,uid))?.expired)throw mcpError("MCP_OAUTH_EXPIRED","OAuth 授权已过期，请重新授权",401);
   await mcpTakeCheck(db,uid,now);
   const token=row.ciphertext?await revealKey(env,uid,"mcp:"+id+":"+endpoint.url,row.iv,row.ciphertext):"";
@@ -302,4 +307,79 @@ async function mcpRoute(req,env,user,path){
   if(!saved.meta?.changes)throw mcpError("MCP_CHANGED","连接已被其他操作修改，请刷新后重试",409);
   return response({ok:true,connection:{id,name:row.name,endpoint:endpoint.url,hasToken:!!token,status:"verified",checkedAt:at,...result}});
  }catch(error){return mcpPublicError(error)}
+}
+
+// ZSky's official hosted OAuth connector, not its paid developer API.
+// Each user explicitly invokes one tool in personal mode; no agent routing,
+// shared credentials, background job submission or automatic retries.
+const MCP_ZSKY_OPS=Object.freeze({usage:"zsky_usage",image:"zsky_generate_image",video:"zsky_generate_video",animate:"zsky_animate_image",status:"zsky_check_status",result:"zsky_show_result"});
+function mcpZSkyInput(b){
+ const op=b?.op,name=MCP_ZSKY_OPS[op];
+ if(!Object.hasOwn(MCP_ZSKY_OPS,op)||b.mode!=="personal"||b.confirm!==true||
+  typeof b.requestId!=="string"||!MCP_ID.test(b.requestId)||
+  Object.keys(b).some(k=>!["owner","id","mode","op","confirm","requestId","input"].includes(k)))
+  throw mcpError("MCP_ZSKY_CONFIRM","请在个人模式确认本次 ZSky 操作",400);
+ const input=b.input;
+ if(!input||typeof input!=="object"||Array.isArray(input))throw mcpError("MCP_ZSKY_INPUT","参数无效",400);
+ const generation=["image","video","animate"].includes(op),args={};
+ const keys=op==="usage"?[]:generation?["prompt","aspect_ratio",...(op==="animate"?["source_job_id"]:[])]:["job_id"];
+ if(Object.keys(input).some(k=>!keys.includes(k)))throw mcpError("MCP_ZSKY_INPUT","参数无效",400);
+ if(generation){
+  const prompt=typeof input.prompt==="string"?input.prompt.trim():"";
+  const ratios=op==="image"?["1:1","16:9","9:16","4:3","3:4","3:2","2:3"]:["1:1","16:9","9:16"];
+  if(!prompt||prompt.length>2000||MCP_SECRET.test(prompt)||!ratios.includes(input.aspect_ratio))throw mcpError("MCP_ZSKY_INPUT","请输入提示词及有效比例，不要包含凭据",400);
+  Object.assign(args,{prompt,aspect_ratio:input.aspect_ratio});
+  if(op!=="image")Object.assign(args,{duration_seconds:5,mode:"fast"});
+  if(op==="animate"){
+   if(typeof input.source_job_id!=="string"||!MCP_ID.test(input.source_job_id))throw mcpError("MCP_ZSKY_INPUT","请输入本人 ZSky 图片任务编号",400);
+   args.source_job_id=input.source_job_id;
+  }
+ }else if(op!=="usage"){
+  if(typeof input.job_id!=="string"||!MCP_ID.test(input.job_id))throw mcpError("MCP_ZSKY_INPUT","请输入本人任务编号",400);
+  args.job_id=input.job_id;
+ }
+ return {op,selected:{name,arguments:args},generation};
+}
+function mcpZSkyMediaUrl(value){
+ if(typeof value!=="string"||value.length>2400)return null;
+ let u;try{u=new URL(value)}catch{return null}
+ if(u.protocol!=="https:"||u.username||u.password||u.port||u.search||u.hash)return null;
+ if(u.hostname==="zsky.ai"&&/^\/media\/generations\/[a-f0-9-]{36}\.(?:webp|png|jpe?g|mp4)$/i.test(u.pathname))return u.href;
+ if(u.hostname==="mcp.zsky.ai"&&/^\/results\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(u.pathname))return u.href;
+ return null;
+}
+function mcpZSkyResult(result,tool){
+ let data=result?.structuredContent;
+ if(!data||typeof data!=="object"||Array.isArray(data)){
+  for(const item of result?.content||[])if(item?.type==="text"&&typeof item.text==="string"&&item.text.length<=16000){try{data=JSON.parse(item.text);break}catch{}}
+ }
+ if(!data||typeof data!=="object"||Array.isArray(data))throw mcpResponseError("MCP_TOOL_FAILED","ZSky 未返回有效结果","invalid_tool_output");
+ const safeText=value=>typeof value==="string"&&!MCP_SECRET.test(value)?value.replace(/[\x00-\x1f\x7f]/g," ").slice(0,500):"";
+ if(result.isError===true||data.ok===false)throw mcpError("MCP_ZSKY_UPSTREAM",safeText(data.error||data.queue_message)||"ZSky 未完成操作，请检查原任务",502);
+ if(data.ok!==true)throw mcpResponseError("MCP_TOOL_FAILED","ZSky 未确认本次结果","invalid_tool_output");
+ if(tool==="zsky_usage")return {tool,plan:safeText(data.plan),connectorUse:safeText(data.connector_use),
+  includes:Object.fromEntries(["images","video","at_once","queue","outputs"].map(k=>[k,safeText(data.includes?.[k])]))};
+ const status=typeof data.status==="string"&&["queued","generating","processing","completed","failed","error","blocked","cancelled"].includes(data.status)?data.status:null;
+ if(!MCP_ID.test(data.job_id||"")||!status)throw mcpResponseError("MCP_TOOL_FAILED","ZSky 未返回有效任务状态","invalid_tool_output");
+ const kind=["image","video"].includes(data.kind)?data.kind:null,resultUrl=mcpZSkyMediaUrl(data.result_url);
+ return {tool,jobId:data.job_id,kind,status,queueMessage:safeText(data.queue_message||data.error||data.message),resultUrl,
+  ...(Number.isInteger(data.queue_position)&&data.queue_position>=0?{queuePosition:data.queue_position}:{}),
+  ...(Number.isInteger(data.estimated_wait_high)&&data.estimated_wait_high>=0?{estimatedWaitHigh:data.estimated_wait_high}:{})};
+}
+async function mcpZSkyRoute(env,uid,row,endpoint,b,now){
+ if(endpoint.url!==MCP_ZSKY_ENDPOINT||row.status!=="verified"||!row.ciphertext)throw mcpError("MCP_ZSKY_AUTH","请先授权本人 ZSky 账号",403);
+ const {selected,generation}=mcpZSkyInput(b);
+ const auth=await mcpConnectionAuthMeta(env,row,uid);
+ if(!auth||auth.authMode!=="oauth"||auth.expired)throw mcpError("MCP_OAUTH_EXPIRED","请重新授权本人 ZSky 账号",401);
+ let tools=[];try{tools=JSON.parse(row.tools)}catch{}
+ if(!Array.isArray(tools)||!tools.includes(selected.name))throw mcpError("MCP_TOOL_NOT_PRESENT","当前连接未检测到此工具，请重新验证",409);
+ const db=env.DB,id=b.requestId.toLowerCase();
+ if(generation){
+  // Reuse the existing durable replay gate. Never resubmit a generation after an uncertain response.
+  await dbRun(db,"DELETE FROM imai_mcp_call_receipts WHERE rowid IN (SELECT rowid FROM imai_mcp_call_receipts WHERE expires_at<=? ORDER BY expires_at LIMIT 24)",now);
+  const mark=await dbRun(db,"INSERT INTO imai_mcp_call_receipts(user_id,id,expires_at) VALUES(?,?,?) ON CONFLICT(user_id,id) DO NOTHING",uid,id,now+MCP_CALL_TTL);
+  if(!mark.meta?.changes)throw mcpError("MCP_CALL_ALREADY_USED","此生成请求已提交，不会重复执行",409);
+ }
+ const token=await revealKey(env,uid,"mcp:"+row.id+":"+endpoint.url,row.iv,row.ciphertext);
+ return response({ok:true,...await mcpDetect(endpoint,token,selected)},200,{"Cache-Control":"no-store"});
 }

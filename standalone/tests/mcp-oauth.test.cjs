@@ -29,7 +29,7 @@ function setup(){
   '\nmcpDetect=async (endpoint,token)=>{fixtureDetects.push([endpoint.url,token]);return {protocol:"2025-11-25",capabilities:["tools"],tools:["list_issues"],truncated:false}};this.entry={mcpOauthRoute,mcpOAuthConnectionMeta,mcpOAuthDecorateConnections,mcpOAuthRemoveState,mcpOAuthAvailable};',{...context,fixtureDetects:detects, get entry(){return context.entry},set entry(v){context.entry=v}});
  const cookie=(session)=>"aigzt_session="+session.repeat(64);
  const user=id=>id?{id}:null;
- const start=(url=ENDPOINT,id="owner",session="a")=>context.entry.mcpOauthRoute(new Request(ORIGIN+START,{method:"POST",headers:{cookie:cookie(session)},body:JSON.stringify({url,owner:id,name:"Linear",accept:true})}),env,user(id),START);
+ const start=(url=ENDPOINT,id="owner",session="a")=>context.entry.mcpOauthRoute(new Request(ORIGIN+START,{method:"POST",headers:{cookie:cookie(session)},body:JSON.stringify({url,owner:id,name:url==="https://zsky.ai/mcp"?"ZSky":"Linear",accept:true,...(url==="https://zsky.ai/mcp"?{mode:"personal"}:{})})}),env,user(id),START);
  const callback=(o={},id="owner",session="a")=>{
   const p=new URLSearchParams({code:"fixture-auth-code",iss:ISSUER,...o});
   return context.entry.mcpOauthRoute(new Request(ORIGIN+CALLBACK+"?"+p,{headers:{cookie:cookie(session)}}),env,user(id),CALLBACK);
@@ -108,4 +108,20 @@ test("OAuth expiry metadata is owner- and credential-bound; removal clears metad
  assert.equal((await x.entry.mcpOAuthDecorateConnections(x.env,[conn],"owner"))[0].expired,true);
  x.db.exec("DELETE FROM imai_mcp_connections");
  assert.equal(x.db.prepare("SELECT COUNT(*) c FROM imai_mcp_oauth_tokens").get().c,0);
+});
+
+test("ZSky uses its dedicated HTTPS client metadata and owner-bound PKCE generation scope",async()=>{
+ const x=setup(),resource="https://zsky.ai/mcp";
+ x.state.tokenResponse=()=>Response.json({access_token:TOKEN,token_type:"Bearer",expires_in:3600,scope:"zsky:generate",refresh_token:"do-not-save"});
+ const u=await x.launch(resource),p=u.searchParams;
+ assert.equal(u.origin+u.pathname,"https://mcp.zsky.ai/authorize");
+ assert.equal(p.get("client_id"),ORIGIN+"/.well-known/zsky-mcp-oauth-client.json");
+ assert.equal(p.get("resource"),resource);assert.equal(p.get("scope"),"zsky:generate");assert.equal(p.get("code_challenge_method"),"S256");
+ const result=await x.callback({state:p.get("state"),iss:"https://mcp.zsky.ai"});
+ assert.equal(result.headers.get("location"),"/?mcpAuth=ok");
+ assert.equal(x.calls[0].url,"https://mcp.zsky.ai/token");
+ assert.equal(x.calls[0].opts.body.get("resource"),resource);
+ const stored=x.db.prepare("SELECT * FROM imai_mcp_connections WHERE endpoint=?").get(resource);
+ assert.ok(stored.ciphertext&&!stored.ciphertext.includes(TOKEN));
+ assert.equal(await x.revealKey(x.env,"owner","mcp:"+stored.id+":"+resource,stored.iv,stored.ciphertext),TOKEN);
 });
