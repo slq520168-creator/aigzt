@@ -9281,7 +9281,7 @@ function restoreMcpOAuthReturn(){
  url.searchParams.delete("mcpAuth");history.replaceState(history.state,"",url.pathname+url.search+url.hash);
  if(!S.user)return;
  const owner=S.user.id,returnHall=readModelPref("aigzt:zsky:oauth-return:"+owner)==="hall";
- if(returnHall){writeModelPref("aigzt:zsky:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");if(result!=="ok")flashError("ZSky 授权未完成，请重新绑定");return}
+ if(returnHall){writeModelPref("aigzt:zsky:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");if(result!=="ok"){zskyBinding.oauthNotice=/^failed-zsky-[a-z0-9-]{1,60}$/.test(result)?"授权未完成："+result.slice(12):"ZSky 授权未完成";renderZSkyBinding()}return}
  mcpOAuthNotice={owner:S.user.id,message:result==="ok"?"OAuth 授权完成，已检测连接。":"OAuth 未完成或链接已过期，请重新授权。"};
  openConnectorManager();connectorManager.mcpExpanded=true;renderConnectorManager();
 }
@@ -9367,7 +9367,7 @@ const ZSKY_MCP_ENDPOINT="https://zsky.ai/mcp";
 function zskyMediaUrl(raw){
  try{const u=new URL(raw);return u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&((u.hostname==="zsky.ai"&&/^\/media\/generations\/[a-f0-9-]{36}\.(?:webp|png|jpe?g|mp4)$/i.test(u.pathname))||(u.hostname==="mcp.zsky.ai"&&/^\/results\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(u.pathname)))?u.href:null}catch{return null}
 }
-const zskyBinding={owner:null,record:null,endpoint:false,loaded:false,at:0,flight:null,busy:false,error:""};
+const zskyBinding={owner:null,record:null,endpoint:false,loaded:false,at:0,flight:null,busy:false,error:"",oauthNotice:""};
 const zskyMediaRuns=new Map();
 function zskyBindingReady(owner,mode,record){
  return Boolean(owner&&mode==="personal"&&record?.endpoint===ZSKY_MCP_ENDPOINT&&record.status==="verified"&&record.authMode==="oauth"&&!record.expired&&(!record.expiresAt||record.expiresAt>Date.now()));
@@ -9389,7 +9389,7 @@ function acceptZSkyBinding(owner,result){
 function loadZSkyBinding(force=false){
  const owner=S.user?.id;if(!owner)return Promise.resolve(false);
  const z=zskyBinding;
- if(z.owner!==owner){Object.assign(z,{owner,record:null,endpoint:false,loaded:false,at:0,flight:null,busy:false,error:""})}
+ if(z.owner!==owner){Object.assign(z,{owner,record:null,endpoint:false,loaded:false,at:0,flight:null,busy:false,error:"",oauthNotice:""})}
  if(z.flight)return z.flight;
  if(!force&&z.loaded&&Date.now()-z.at<60000)return Promise.resolve(true);
  const flight=api("/api/mcp/connections",undefined,15000).then(result=>z.flight===flight&&acceptZSkyBinding(owner,result),err=>{
@@ -9409,6 +9409,7 @@ function renderZSkyBinding(){
   actions.append(bind,get);
   if(rec){const unlink=node("button","outline","解除");unlink.type="button";unlink.disabled=z.busy;unlink.onclick=()=>void removeZSkyBinding(rec,unlink);actions.append(unlink)}
   root.replaceChildren(header,actions);
+  if(z.owner===owner&&z.oauthNotice&&!ready)root.append(node("small","form-message",z.oauthNotice));
   if(known&&z.error)root.append(node("small","form-message",z.error));
   renderIcons(root);
  }
@@ -9417,7 +9418,7 @@ async function startZSkyBinding(button){
  const owner=S.user?.id;if(!owner){show("authDialog");return}
  if(!await loadZSkyBinding(Boolean(zskyBinding.error))||owner!==S.user?.id)return;
  const z=zskyBinding;if(z.busy)return;if(!z.endpoint){z.error="ZSky 授权暂不可用";renderZSkyBinding();return;}
- z.busy=true;button.disabled=true;
+ z.busy=true;z.oauthNotice="";button.disabled=true;
  try{
   const d=await api("/api/mcp/oauth/start",{owner,name:"ZSky",url:ZSKY_MCP_ENDPOINT,accept:true,mode:"personal"},15000);
   if(owner!==S.user?.id)return;

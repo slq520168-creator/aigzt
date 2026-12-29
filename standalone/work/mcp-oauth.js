@@ -93,8 +93,10 @@ async function mcpOAuthStart(req,env,uid){
 }
 async function mcpOAuthToken(cfg,code,verifier){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+ let failure="token-network";
  try{
   const res=await fetch(cfg.tokenEndpoint,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded","accept":"application/json"},body:new URLSearchParams({grant_type:"authorization_code",code,client_id:cfg.clientId,redirect_uri:MCP_OAUTH_CALLBACK,code_verifier:verifier,resource:cfg.resource}),signal:controller.signal,redirect:"manual"});
+  failure=res.ok?"token-format":"token-http-"+res.status;
   const limit=24576,type=(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
   if(!res.ok||type!=="application/json"||!res.body||Number(res.headers.get("content-length"))>limit){if(res.body)void res.body.cancel().catch(()=>{});throw Error()}
   const reader=res.body.getReader(),dec=new TextDecoder("utf-8",{fatal:true});
@@ -102,11 +104,14 @@ async function mcpOAuthToken(cfg,code,verifier){
   try{for(;;){const {done,value}=await reader.read();if(value){size+=value.byteLength;if(size>limit)throw Error();text+=dec.decode(value,{stream:true})}if(done){text+=dec.decode();break}}}
   finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
   const data=JSON.parse(text),token=data?.access_token,life=data?.expires_in;
-  if(typeof token!=="string"||!MCP_OAUTH_TOKEN.test(token)||typeof data.token_type!=="string"||data.token_type.toLowerCase()!=="bearer"||
-   !Number.isSafeInteger(life)||life<1||life>31536000||
-   (Object.hasOwn(data,"scope")&&(typeof data.scope!=="string"||!data.scope.split(/ +/).every(s=>cfg.scopes.includes(s)))))throw Error();
+  failure="token-format";
+  if(typeof token!=="string"||!MCP_OAUTH_TOKEN.test(token)||typeof data.token_type!=="string"||data.token_type.toLowerCase()!=="bearer")throw Error();
+  failure="token-expiry";
+  if(!Number.isSafeInteger(life)||life<1||life>31536000)throw Error();
+  failure="token-scope";
+  if(Object.hasOwn(data,"scope")&&(typeof data.scope!=="string"||!data.scope.split(/ +/).every(s=>cfg.scopes.includes(s))))throw Error();
   return {token,expiresAt:Date.now()+life*1000};
- }catch{throw mcpError("MCP_OAUTH_EXCHANGE","OAuth 授权未完成，请发起新的授权",502)}
+ }catch{const error=mcpError("MCP_OAUTH_EXCHANGE","OAuth 授权未完成，请发起新的授权",502);if(cfg.resource===MCP_ZSKY_ENDPOINT)error.zskyOAuthStage=controller.signal.aborted?"token-timeout":failure;throw error}
  finally{clearTimeout(timer)}
 }
 async function mcpOAuthSave(env,uid,flow,cfg,token,expiresAt){
@@ -125,6 +130,7 @@ async function mcpOAuthSave(env,uid,flow,cfg,token,expiresAt){
 function mcpOAuthRedirect(result){return new Response(null,{status:303,headers:{Location:"/?mcpAuth="+result,"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}})}
 async function mcpOAuthCallback(req,env,uid){
  const db=env.DB,url=new URL(req.url),params=url.searchParams;
+ let zsky=false,stage="state";const failed=()=>mcpOAuthRedirect(zsky?"failed-zsky-"+stage:"failed");
  if(url.origin+url.pathname!==MCP_OAUTH_CALLBACK||url.search.length>12000)return mcpOAuthRedirect("failed");
  try{
   const sessionTag=await mcpOAuthSession(req),state=params.get("state");
@@ -133,16 +139,23 @@ async function mcpOAuthCallback(req,env,uid){
   const stateHash=await sha(state);
   // Consume only the current authenticated owner's flow, atomically, before exchanging the code.
   const flow=await dbGet(db,"DELETE FROM imai_mcp_oauth_flows WHERE state_hash=? AND user_id=? AND session_tag=? AND expires_at>? RETURNING endpoint,name,pin,verifier_iv,verifier_ciphertext,prior_id,prior_token_tag",stateHash,uid,sessionTag,Date.now());
-  if(!flow||params.has("error"))return mcpOAuthRedirect("failed");
+  if(!flow)return failed();
+  zsky=flow.endpoint===MCP_ZSKY_ENDPOINT;stage="provider-denied";if(params.has("error"))return failed();
   const cfg=mcpOAuthConfigs(env).get(flow.endpoint),code=params.get("code"),iss=params.get("iss");
-  if(!cfg||flow.pin!==await sha(JSON.stringify(cfg))||params.getAll("code").length!==1||params.getAll("iss").length>1||
-   (cfg.requireIssuer||iss!==null)&&iss!==cfg.issuer||typeof code!=="string"||!/^[\x21-\x7e]{1,4096}$/.test(code))return mcpOAuthRedirect("failed");
-  const verifier=await revealKey(env,uid,"mcp-oauth:"+flow.endpoint+":"+stateHash,flow.verifier_iv,flow.verifier_ciphertext);
-  if(!MCP_OAUTH_NONCE.test(verifier))return mcpOAuthRedirect("failed");
-  const {token,expiresAt}=await mcpOAuthToken(cfg,code,verifier);
-  await mcpOAuthSave(env,uid,flow,cfg,token,expiresAt);
+  stage="client-state";if(!cfg||flow.pin!==await sha(JSON.stringify(cfg)))return failed();
+  stage=iss===null?"issuer-missing":"issuer-mismatch";
+  if(params.getAll("iss").length>1||(cfg.requireIssuer||iss!==null)&&iss!==cfg.issuer)return failed();
+  stage="code";if(params.getAll("code").length!==1||typeof code!=="string"||!/^[\x21-\x7e]{1,4096}$/.test(code))return failed();
+  stage="verifier";const verifier=await revealKey(env,uid,"mcp-oauth:"+flow.endpoint+":"+stateHash,flow.verifier_iv,flow.verifier_ciphertext);
+  if(!MCP_OAUTH_NONCE.test(verifier))return failed();
+  stage="token-network";const {token,expiresAt}=await mcpOAuthToken(cfg,code,verifier);
+  stage="verify";await mcpOAuthSave(env,uid,flow,cfg,token,expiresAt);
   return mcpOAuthRedirect("ok");
- }catch{return mcpOAuthRedirect("failed")}
+ }catch(e){
+  if(zsky&&typeof e?.zskyOAuthStage==="string"&&/^(?:token-(?:network|timeout|format|expiry|scope)|token-http-[1-5][0-9]{2})$/.test(e.zskyOAuthStage))stage=e.zskyOAuthStage;
+  if(zsky&&stage==="verify"&&/^MCP_[A-Z_]+$/.test(e?.code||""))stage="verify-"+e.code.toLowerCase().replace(/_/g,"-");
+  return failed();
+ }
 }
 async function mcpOauthRoute(req,env,user,path){
  const uid=user?.id;

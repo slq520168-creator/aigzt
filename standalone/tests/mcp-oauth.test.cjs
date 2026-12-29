@@ -125,3 +125,14 @@ test("ZSky uses its dedicated HTTPS client metadata and owner-bound PKCE generat
  assert.ok(stored.ciphertext&&!stored.ciphertext.includes(TOKEN));
  assert.equal(await x.revealKey(x.env,"owner","mcp:"+stored.id+":"+resource,stored.iv,stored.ciphertext),TOKEN);
 });
+
+test("ZSky callback reports safe stage, never code or token, without relaxing issuer or token validation",async()=>{
+ const resource="https://zsky.ai/mcp",issuer="https://mcp.zsky.ai";
+ for(const [make,expected] of [[()=>new Response(null,{status:400}),"token-http-400"],[()=>Response.json({access_token:TOKEN,token_type:"Bearer",scope:"zsky:generate"}),"token-expiry"],[()=>Response.json({access_token:TOKEN,token_type:"Bearer",expires_in:3600,scope:"zsky:generate excessive"}),"token-scope"]]){
+  const x=setup();x.state.tokenResponse=make;const state=(await x.launch(resource)).searchParams.get("state");
+  const reply=await x.callback({state,iss:issuer});assert.equal(reply.headers.get("location"),"/?mcpAuth=failed-zsky-"+expected);
+  assert.equal(x.detects.length,0);assert.equal(x.db.prepare("SELECT COUNT(*) c FROM imai_mcp_connections").get().c,0);
+ }
+ const x=setup();const state=(await x.launch(resource)).searchParams.get("state");
+ assert.equal((await x.callback({state,iss:"https://wrong.test"})).headers.get("location"),"/?mcpAuth=failed-zsky-issuer-mismatch");assert.equal(x.calls.length,0);
+});
