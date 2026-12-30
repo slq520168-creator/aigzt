@@ -1307,6 +1307,7 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 .free-tools-close{display:grid;place-items:center;flex:none;width:36px;height:2.25rem;min-height:2.25rem;border:0;background:transparent;color:var(--ink)}
 .free-tools-close svg{width:18px;height:18px}
 .free-tools-controls{display:flex;flex-direction:column;gap:.4375rem;margin-top:.25rem}
+#freeToolsSearch{display:block;appearance:none;-webkit-appearance:none;border:1px solid var(--appearance-line,#e4e8ed);border-radius:8px;background:var(--appearance-surface,#fff);color:var(--ink);padding:.375rem .625rem;min-height:2.25rem}
 .local-cache-row{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem;margin-top:.375rem}
 .local-cache-row #localCacheStatus{color:var(--appearance-muted,#546975);font-size:.78rem}
 .local-cache-row button{display:inline-flex;align-items:center;gap:.3rem}
