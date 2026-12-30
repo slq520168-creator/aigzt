@@ -13,15 +13,17 @@ export function validateLocalChat(value,vision=false){
  if(!Number.isInteger(maxNewTokens)||maxNewTokens<1)throw Error('输出长度无效');
  return {messages,thinking:value.thinking===true,maxNewTokens,...(vision?{image:value.image}:{})};
 }
-export function createLocalChatDefinitions({load,report,decodeImage}){
+export function createLocalChatDefinitions({load,report,decodeImage,lowMemoryQwen=false}){
  const qwen='onnx-community/Qwen3-0.6B-ONNX',smol='HuggingFaceTB/SmolVLM-256M-Instruct';
  return {
   qwen3_06b:{
    backends:['wasm'],validate:validateLocalChat,
    async open(device,progress){
     const {pipeline,TextStreamer}=await load('qwen3_06b',progress);
-    const engine=await pipeline('text-generation',qwen,{revision:'79346d370dfae34801d26993fda9ae2372900fd0',device,dtype:'q8',progress_callback:report(progress)});
+    progress({phase:'model-loading'});
+    const engine=await pipeline('text-generation',qwen,{revision:'79346d370dfae34801d26993fda9ae2372900fd0',device,dtype:'q8',...(lowMemoryQwen?{session_options:{enableCpuMemArena:false,enableMemPattern:false,graphOptimizationLevel:'basic',executionMode:'sequential'}}:{progress_callback:report(progress)})});
     return {async run({messages,thinking,maxNewTokens},emit){
+     emit({phase:'text-inference'});
      const prompt=engine.tokenizer.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true,enable_thinking:thinking});
      let text='';
      const streamer=new TextStreamer(engine.tokenizer,{skip_prompt:true,skip_special_tokens:true,callback_function:s=>{text+=s;emit({phase:'delta',text:s})}});

@@ -83,7 +83,8 @@ export async function prepareTransformers({model,progress,settings,scope,prepare
  // Stop warming if storage is disabled/full; consume at most one warmed response.
  const constrained=localTightMemory();
  let warmed=cache&&!constrained?store.get(largest).catch(()=>null):null;
- const urls=Object.fromEntries(await localPartitionMap(manifest.runtime,async asset=>{
+ const runtimeAssets=selected.runtime||manifest.runtime;
+ const urls=Object.fromEntries(await localPartitionMap(runtimeAssets,async asset=>{
   const r=await store.get(asset);
   return [asset.path,URL.createObjectURL(new Blob([await r.blob()],{type:asset.path.endsWith('.wasm')?'application/wasm':'text/javascript'}))];
  },constrained));
@@ -97,6 +98,6 @@ export async function prepareTransformers({model,progress,settings,scope,prepare
   if(ready)warmed=null;
   return ready?ready.then(r=>r||store.get(asset)):store.get(asset);
  }});
- runtime.env.backends.onnx.wasm.wasmPaths={mjs:urls['ort-wasm-simd-threaded.jsep.mjs'],wasm:urls['ort-wasm-simd-threaded.jsep.wasm']};
+ runtime.env.backends.onnx.wasm.wasmPaths=urls['ort-wasm-simd-threaded.mjs']?{mjs:urls['ort-wasm-simd-threaded.mjs'],wasm:urls['ort-wasm-simd-threaded.wasm']}:{mjs:urls['ort-wasm-simd-threaded.jsep.mjs'],wasm:urls['ort-wasm-simd-threaded.jsep.wasm']};
  return runtime;
 }

@@ -69,7 +69,7 @@ const localModelAssets=Object.fromEntries(await Promise.all(localModelPaths.map(
  }
  return [path,value];
 })));
-localModelAssets["manifest.json"]=JSON.stringify({runtime:diskManifest.runtime,gguf:diskManifest.gguf,models:{...Object.fromEntries(localModels.map(key=>[key,diskManifest.models[key]])),mandarin:{files:mandarinAssets},ocr:ocrManifest}});
+localModelAssets["manifest.json"]=JSON.stringify({runtime:diskManifest.runtime,qwenMobileRuntime:diskManifest.qwenMobileRuntime,gguf:diskManifest.gguf,models:{...Object.fromEntries(localModels.map(key=>[key,diskManifest.models[key]])),mandarin:{files:mandarinAssets},ocr:ocrManifest}});
 if(source.split("__LOCAL_MODEL_ASSETS__").length!==2)throw Error("Local model asset build marker missing");
 
 const begin=values["client.js"].indexOf("const CURATED_FREE_TOOLS="),end=values["client.js"].indexOf("// Favorites are independent",begin);

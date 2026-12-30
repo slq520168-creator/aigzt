@@ -1,6 +1,11 @@
 import {createArtifactStore} from './remote.mjs?v=download2';
 import {createLargeModelFiles} from './large-model-file.mjs?v=disk4';
 
+export function selectMobileQwenRuntime(manifest,n=globalThis.navigator,forceApple=false){
+ const apple=forceApple||/iPhone|iPad|iPod/i.test(n?.userAgent||'')||(n?.platform==='MacIntel'&&n?.maxTouchPoints>1);
+ if(!apple||!manifest.models.qwen3_06b||!manifest.qwenMobileRuntime?.length)return manifest;
+ return {...manifest,models:{...manifest.models,qwen3_06b:{...manifest.models.qwen3_06b,runtime:manifest.qwenMobileRuntime}}};
+}
 const SHARED_RUNTIME='aigzt-local-v1';
 export const perChatModelCache=(key,revision)=>'aigzt-local-chat-v1:'+key+':'+(revision||'v1');
 function validCached(r,a){
@@ -9,21 +14,21 @@ function validCached(r,a){
 export function createChatModelCache({manifest,storage=globalThis.caches,estimate=()=>globalThis.navigator?.storage?.estimate?.(),fetcher=fetch,createSHA256,getDirectory,largeFile=(key,asset)=>key==="qwen3_06b"&&asset.size>=32*1024*1024&&!!asset.sha256}={}){
  const busy=new Set(),disk=createLargeModelFiles({getDirectory,fetcher,createSHA256});
  const model=key=>{if(!Object.hasOwn(manifest.models,key))throw Error('该本地模型不存在');return manifest.models[key]};
- const groups=key=>[{name:SHARED_RUNTIME,files:model(key).requiresRuntime===false?[]:manifest.runtime||[]},{name:perChatModelCache(key,model(key).revision),files:model(key).files}];
+ const groups=key=>[{name:SHARED_RUNTIME,files:model(key).requiresRuntime===false?[]:(model(key).runtime||manifest.runtime||[])},{name:perChatModelCache(key,model(key).revision),files:model(key).files}];
  async function status(key){
   if(!storage)throw Error('浏览器不支持本机缓存');
-  let loaded=0,total=0,missing=0,downloadSupported=true,needsVerify=false;
+  let loaded=0,total=0,missing=0,downloadSupported=true,needsVerify=false,modelMissing=0,engineMissingBytes=0;
   for(const group of groups(key)){
    const cache=await storage.has(group.name)?await storage.open(group.name):null;
    for(const asset of group.files){
     total+=asset.size;const r=await cache?.match(asset.url);
     if(validCached(r,asset))loaded+=asset.size;
     else if(largeFile(key,asset)){
-     const part=await disk.status(asset);loaded+=part.loaded;downloadSupported&&=part.supported||part.ready;needsVerify||=part.needsVerify===true;if(!part.ready)missing++;
-    }else missing++;
+     const part=await disk.status(asset);loaded+=part.loaded;downloadSupported&&=part.supported||part.ready;needsVerify||=part.needsVerify===true;if(!part.ready){missing++;modelMissing++;}
+    }else{missing++;if(group.name===SHARED_RUNTIME)engineMissingBytes+=asset.size;else modelMissing++;}
    }
   }
-  return {ready:missing===0,loaded,total,missing,downloadSupported,needsVerify};
+  return {ready:missing===0,loaded,total,missing,downloadSupported,needsVerify,modelReady:modelMissing===0,engineMissingBytes};
  }
  async function download(key,{signal,onProgress=()=>{}}={}){
   model(key);if(busy.has(key))throw Error('模型正在下载');

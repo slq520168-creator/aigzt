@@ -1,20 +1,21 @@
 // Acceptance worker only; standalone/build.mjs does not expose this path.
 import {createRuntime,localPartitionMap,localTightMemory} from './runtime.mjs';
 import {makeWave} from './wave.mjs';
-import {createLocalChatDefinitions} from './chat-inference.mjs?v=download2';
+import {createLocalChatDefinitions} from './chat-inference.mjs?v=cpu1';
 const DEPLOYED=false; // Patched only for the public Worker resource by build.mjs.
 const toolMode=new URL(import.meta.url).searchParams.get('tool');
 const published=new Set(toolMode==='ocr'?['ocr']:toolMode==='chat'?['qwen3_06b','smolvlm256','mandarin']:toolMode==='chat-ocr'?['ocr']:toolMode==='chat-tts'?['kokoro']:['swin2sr','bge','mandarin']);
+const appleMobile=new URL(import.meta.url).searchParams.get('profile')==='apple-mobile'||/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let chatCacheFlight;
 async function getChatCache(){
  if(!chatCacheFlight)chatCacheFlight=(async()=>{
-  const manifest=await fetch(new URL('./manifest.json',import.meta.url),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('模型清单不可用');return r.json()});
-  const {createChatModelCache}=await import('./chat-model-cache.mjs?v=disk4');
+  const manifest=await fetch(new URL('./manifest.json?v=cpu1',import.meta.url),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('模型清单不可用');return r.json()});
+  const {createChatModelCache,selectMobileQwenRuntime}=await import('./chat-model-cache.mjs?v=cpu1');
   const models=Object.fromEntries(Object.entries(manifest.models).filter(([key])=>published.has(key)));
   if(published.has('mandarin'))models.mandarin={...models.mandarin,revision:'sherpa-zh-14m-int8',requiresRuntime:false};
   if(published.has('ocr'))models.ocr={...manifest.models.ocr,revision:manifest.models.ocr.runtime,requiresRuntime:false};
   if(published.has('kokoro'))models.kokoro={...models.kokoro,requiresRuntime:false};
-  const local={...manifest,models};
+  const local=selectMobileQwenRuntime({...manifest,models},navigator,appleMobile);
   let hashFlight;
   const createSHA256=async()=>{
    if(!hashFlight)hashFlight=import('./hash-wasm-4.12.0.mjs').then(v=>v.createSHA256).catch(e=>{hashFlight=null;throw e});
@@ -62,7 +63,7 @@ async function transformers(key,progress){
   lib.env.backends.onnx.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href;
   return lib;
  };
- if(!library)library=DEPLOYED?import('./remote.mjs').then(async m=>{
+ if(!library)library=DEPLOYED?import('./remote.mjs?v=cpu1').then(async m=>{
   let prepared=null;
   if(['chat','chat-ocr','chat-tts'].includes(toolMode)){
    const {manifest,manager}=await getChatCache();
@@ -113,7 +114,7 @@ async function modelAssets(model,progress){
  return prepareLocalAssets({model,progress,scope:import.meta.url});
 }
 const models={
- ...createLocalChatDefinitions({load:transformers,report,decodeImage:decodeChatVision}),
+ ...createLocalChatDefinitions({load:transformers,report,decodeImage:decodeChatVision,lowMemoryQwen:appleMobile}),
  mandarin:{
   backends:['wasm'],validate(value){return checkPCM({...value,language:'zh'})},
   async open(device,progress){
@@ -256,7 +257,7 @@ self.addEventListener('message',async({data})=>{
   }
   if(DEPLOYED&&(['chat','chat-ocr','chat-tts'].includes(toolMode))&&input?.action)throw invalid('不支持该模型操作');
   if((key==='swin2sr'||key==='ocr'||key==='smolvlm256')&&(typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'||!new OffscreenCanvas(1,1).getContext('2d')||(key==='ocr'&&typeof Worker!=='function')))throw invalid('此设备的后台线程缺少图片处理能力。');
-  const value=await runtime.run(key,input,value=>{if(chatMode&&value.phase==='vision-inference')stage='本机识图';self.postMessage({id,type:'progress',value})});
+  const value=await runtime.run(key,input,value=>{if(chatMode&&value.phase==='vision-inference')stage='本机识图';if(chatMode&&value.phase==='text-inference')stage='本机文字推理';self.postMessage({id,type:'progress',value})});
   self.postMessage({id,type:'result',value});
  }catch(e){self.postMessage({id,type:'error',message:chatMode?localChatFailure(e,stage):DEPLOYED?publicFailure(e):(e?.message||'本机推理失败')})}
 });
