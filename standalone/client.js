@@ -4879,8 +4879,16 @@ async function openLocalChat(id){
  clearLocalPreviews();for(const m of chat.messages)appendLocalRecord(m);
  renderHistory();closeMenu();
 }
+function localModelAnswer(record){
+ const content=String(record.content||"");
+ if(record.role!=="assistant"||!/^SmolVLM(?: |$)/.test(record.model||""))return content;
+ for(const note of ["（本机翻译未成功；可选择 Qwen3-VL 2B 中文识图。）","（SmolVLM 主要输出英文；选择 Qwen3-VL 2B 中文识图，或下载 Qwen3 0.6B 用于本机翻译。）"]){
+  const suffix="\n\n"+note;if(content.endsWith(suffix))return content.slice(0,-suffix.length);
+ }
+ return content;
+}
 function appendLocalRecord(record){
- const row=appendMessage(record.role,record.content,record.model||localModel()?.name,null,false,null,false,0,null,record.createdAt);
+ const row=appendMessage(record.role,localModelAnswer(record),record.model||localModel()?.name,null,false,null,false,0,null,record.createdAt);
  if(record.attachmentId)void appendLocalAttachment(row,record);
  return row;
 }
@@ -4938,7 +4946,7 @@ async function sendLocalChat(regenerate=false){
    hideWelcome();appendLocalRecord(chat.messages.at(-1));setComposerDraft("");S.attachments=[];renderAttachments();renderHistory();
   }
   reply=appendMessage("assistant","",m.name);setPortraitState(reply,"thinking");
-  let input={messages:chat.messages.map(({role,content})=>({role,content})),thinking:m.skills.includes("思考")&&localThinking,maxNewTokens:m.skills.includes("聊天")?(localThinking||replyLevel==="long"?1024:replyLevel==="short"?128:256):m.vision&&!m.ocr?(replyLevel==="long"?768:replyLevel==="short"?256:512):128,...(image&&m.vision?{image}:{})};
+  let input={messages:chat.messages.map(record=>({role:record.role,content:localModelAnswer(record)})),thinking:m.skills.includes("思考")&&localThinking,maxNewTokens:m.skills.includes("聊天")?(localThinking||replyLevel==="long"?1024:replyLevel==="short"?128:256):m.vision&&!m.ocr?(replyLevel==="long"?768:replyLevel==="short"?256:512):128,...(image&&m.vision?{image}:{})};
   const visionQuestion=chat.messages.at(-1).content;
   const zhVision=m.vision&&!m.ocr&&(/\p{Script=Han}/u.test(visionQuestion)||!/[a-z]/i.test(visionQuestion))&&!/(?:用英文|英文回答|answer in English)/i.test(visionQuestion);
   if(m.vision&&!m.ocr){
@@ -4951,7 +4959,7 @@ async function sendLocalChat(regenerate=false){
   if(m.skills.includes("聊天")&&!m.vision){
    const {readLocalTextFile,supportsLocalTextFile}=await import("/local-models/v4/chat-files.mjs");
    input.messages=await Promise.all(chat.messages.map(async rec=>{
-    let content=rec.content;
+    let content=localModelAnswer(rec);
     if(rec.role==="user"&&rec.attachmentId){
      const blob=await deviceMediaGet("local-chat:"+localProfileKey()+":"+rec.attachmentId);
      if(blob){const file=new File([blob],rec.attachmentName||"attachment.txt",{type:blob.type});if(supportsLocalTextFile(file))content+="\n\n[本机附件: "+file.name+"]\n"+await readLocalTextFile(file)}
@@ -4990,8 +4998,8 @@ async function sendLocalChat(regenerate=false){
       const translated=await runner.run("qwen3_06b",{messages:[{role:"user",content:"将下面的英文视觉描述完整翻译为简体中文。保持原有细节，不增加信息，只返回译文：\n"+original}],thinking:false,maxNewTokens:512},{signal,onProgress:p=>{if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}}});
       if(!/\p{Script=Han}/u.test(translated.text))throw Error("本地翻译未返回中文");
       output=translated.text;usedModel=m.name+" + Qwen3 0.6B（翻译）";
-     }catch(e){signal.throwIfAborted();output=original+"\n\n（本机翻译未成功；可选择 Qwen3-VL 2B 中文识图。）"}
-    }else output=original+"\n\n（SmolVLM 主要输出英文；选择 Qwen3-VL 2B 中文识图，或下载 Qwen3 0.6B 用于本机翻译。）";
+     }catch(e){signal.throwIfAborted();output=original}
+    }else output=original;
    }
   }
   localVerifiedSessions.add(m.id);

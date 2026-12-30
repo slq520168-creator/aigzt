@@ -34,3 +34,16 @@ test('local portrait uses real generation states and final toolbar contains pers
  assert.match(actions,/node\("small","image-model-caption local-reply-model",row\.dataset\.usedModel\)/);
  assert.match(send,/model:usedModel/);
 });
+test('clean existing local SmolVLM replies only of the two exact former site-added suffixes',()=>{
+ const source=section('function localModelAnswer(','function appendLocalRecord(');
+ const clean=vm.runInNewContext(source+'\nlocalModelAnswer');
+ const note='（SmolVLM 主要输出英文；选择 Qwen3-VL 2B 中文识图，或下载 Qwen3 0.6B 用于本机翻译。）';
+ const rec={role:'assistant',model:'SmolVLM 256M',content:'A blue cup.\n\n'+note};
+ assert.equal(clean(rec),'A blue cup.');
+ assert.equal(clean({...rec,role:'user'}),rec.content);
+ assert.equal(clean({...rec,model:'Qwen3-VL 2B'}),rec.content);
+ assert.equal(clean({...rec,content:'A blue cup.\n\n'+note+' extra'}),'A blue cup.\n\n'+note+' extra');
+ const send=section('async function sendLocalChat(','async function openLocalChatAfterRun(');
+ assert.doesNotMatch(send,/SmolVLM 主要输出英文|本机翻译未成功/);
+ assert.match(send,/catch\(e\)\{signal.throwIfAborted\(\);output=original\}/);
+});
