@@ -4736,6 +4736,7 @@ function syncTextRouteFailures(mode){
 // The local model selection and conversations are separate from the cloud preferences.
 const LOCAL_CHAT_MODELS=Object.freeze([
  {id:"qwen3_06b",name:"Qwen3 0.6B",bytes:626820231,skills:["聊天","思考","编程","翻译"],vision:false},
+ {id:"qwen3_06b_q4",name:"Qwen3 0.6B Q4",bytes:396705472,skills:["聊天","思考","编程","翻译"],vision:false,gguf:true,lowerMemory:true},
  {id:"josiefied_qwen3_17b",name:"Josiefied Qwen3 1.7B",bytes:1054423072,skills:["聊天","思考","编程","翻译"],vision:false,gguf:true},
  {id:"josiefied_qwen3_4b",name:"Josiefied Qwen3 4B",bytes:2497280640,skills:["聊天","思考","编程","翻译"],vision:false,gguf:true},
  {id:"dolphin_llama_1b",name:"Dolphin Llama 3.2 1B",bytes:955452704,skills:["聊天","翻译"],vision:false,gguf:true,llama:true},
@@ -4767,8 +4768,9 @@ async function prepareLocalOfflineShell(){
 }
 
 function localAppleMobile(){return /iPhone|iPad|iPod/i.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
-function localQwenCrashKey(){return "aigzt:qwen-local-running:"+localProfileKey()}
-function localQwenRecoveryRequired(){return Boolean(readModelPref(localQwenCrashKey()))}
+function localQwenCrashKey(key="qwen3_06b"){return "aigzt:qwen-local-running:"+localProfileKey()+(key==="qwen3_06b"?"":":"+key)}
+function localQwenRecoveryRequired(key="qwen3_06b"){return Boolean(readModelPref(localQwenCrashKey(key)))}
+function localQwenTracked(key){return key==="qwen3_06b"||key==="qwen3_06b_q4"}
 function localModePreferenceKey(){return "aigzt:local-mode-choice:"+localProfileKey()}
 async function initLocalSession(){
  const owner=localProfileKey();
@@ -4787,7 +4789,7 @@ async function getLocalRunner(key=localChoice){
  localTTSRunner?.release();
  if(LOCAL_CHAT_MODELS.find(m=>m.id===key)?.gguf){
   if(!navigator.storage?.getDirectory)throw Error("当前设备不支持 GGUF 模型文件存储");
-  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=download2",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
+  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=mobileq4"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();localOCRRunner?.release();return localGGUFRunner;
  }
  localGGUFRunner?.release();
@@ -4848,7 +4850,7 @@ async function renderLocalModels(){
   const row=node("article","model-row local-model-row"+(localChoice===m.id?" selected":""));row.dataset.localModel=m.id;
   const brand=/qwen/i.test(m.name)?modelBrandMark("qwen"):m.llama?modelBrandMark("meta"):skillIconMark(m.tts?"volume-2":m.audio?"mic":m.ocr?"scan":m.vision?"image":"brain-circuit");brand.classList.add("model-brand-mark");
   const info=node("div","model-info"),line=node("div","model-compact-line");
-  line.append(node("span","",(m.bytes/1000000).toFixed(1)+" MB"),node("span","model-compact-skills",m.skills.join(" / ")+(m.englishVision?" · 英文视觉模型":"")));
+  line.append(node("span","",(m.bytes/1000000).toFixed(1)+" MB"),node("span","model-compact-skills",m.skills.join(" / ")+(m.englishVision?" · 英文视觉模型":m.lowerMemory?" · 低内存":"")));
   if(m.llama){const licence=node("a","model-detail-link","Built with Llama · 许可");licence.href="/local-models/v4/LLAMA-3.2-LICENSE.txt";licence.target="_blank";licence.rel="noopener";line.append(licence)}
   const status=node("span","local-model-status",ready?"检查本机文件…":"此设备不支持所需本地推理");line.append(status);status.setAttribute("role","status");info.append(node("strong","model-name",m.name),line);row.append(brand,info);
   const progress=node("progress","local-download-progress");progress.max=100;progress.hidden=true;progress.setAttribute("aria-label",m.name+" 下载进度");row.append(progress);
@@ -4864,13 +4866,14 @@ async function renderLocalModels(){
    status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):"未下载";
    if(!value.ready&&value.loaded)showProgress(value,value.needsVerify?"待本机校验":"已保存断点");
    if(m.id==="qwen3_06b"&&value.modelReady&&value.engineMissingBytes>0){progress.hidden=true;status.textContent="模型已保存 · 更新引擎 "+mb(value.engineMissingBytes)}
-   if(m.id==="qwen3_06b"&&value.ready&&localQwenRecoveryRequired())status.textContent="上次运行中断 · 模型已保存";
+   if(localQwenTracked(m.id)&&value.ready&&localQwenRecoveryRequired(m.id))status.textContent="本机加载失败 · 文件保留";
    if(!value.ready&&value.downloadSupported===false)status.textContent="设备不支持安全的大文件保存";
    if(!value.ready&&localDownloadErrors.has(m.id))status.textContent+=" · "+localDownloadErrors.get(m.id);
-   button.textContent=value.ready?(localChoice===m.id?"当前使用":"使用"):value.modelReady&&value.engineMissingBytes>0?"更新引擎":value.needsVerify?"校验文件":value.loaded?"继续下载":"下载";button.disabled=!ready||!value.ready&&value.downloadSupported===false;del.disabled=!value.loaded;};
+   button.textContent=value.ready?(localQwenTracked(m.id)&&localQwenRecoveryRequired(m.id)?"重试":localChoice===m.id?"当前使用":"使用"):value.modelReady&&value.engineMissingBytes>0?"更新引擎":value.needsVerify?"校验文件":value.loaded?"继续下载":"下载";button.disabled=!ready||!value.ready&&value.downloadSupported===false;del.disabled=!value.loaded;};
   button.addEventListener("click",async()=>{
    if(localDownload||S.busy)return;
    if(localModelStatus.get(m.id)?.ready){
+    if(localQwenTracked(m.id)&&localQwenRecoveryRequired(m.id)){if(!confirm("本机上次加载异常退出。重试只使用已保存文件，不会重新下载。"))return;writeModelPref(localQwenCrashKey(m.id),null)}
     ++localCatalogEpoch;releaseLocalRunner();localChoice=m.id;writeModelPref(localModePreferenceKey(),localChoice);updateModelTitle();hide("modelDialog");return;
    }
    if(!ready||localModelStatus.get(m.id)?.downloadSupported===false)return;
@@ -4960,7 +4963,7 @@ async function sendLocalChat(regenerate=false){
   if(!m.vision&&!m.audio&&inputFile){const {supportsLocalTextFile}=await import("/local-models/v4/chat-files.mjs");if(!supportsLocalTextFile(inputFile))throw Error("此模型支持文本附件")}
   const state=await runner.run(m.id,{action:"status"},{signal});
   if(!state.ready)throw Error(m.id==="qwen3_06b"&&state.modelReady?"模型已保存，请在模型大厅更新引擎（"+(state.engineMissingBytes/1000000).toFixed(1)+" MB），无需重新下载模型":"请先完整下载模型");
-  if(m.id==="qwen3_06b"&&localQwenRecoveryRequired()&&!confirm("上次本地推理异常中断，模型文件已保留。是否再次尝试？"))return;
+  if(localQwenTracked(m.id)&&localQwenRecoveryRequired(m.id))throw Error("本机上次加载异常，已保留模型文件。请在模型大厅选择其他已缓存模型或手动重试。");
   chat=S.chatId?session.get(S.chatId):null;
   let image=inputFile,priorAttachment=null;
   if(!image&&m.vision&&!m.ocr&&chat&&!regenerate){priorAttachment=[...chat.messages].reverse().find(v=>v.role==="user"&&v.attachmentId);if(priorAttachment)image=await deviceMediaGet("local-chat:"+localProfileKey()+":"+priorAttachment.attachmentId)}
@@ -5005,13 +5008,13 @@ async function sendLocalChat(regenerate=false){
    for(let i=0;i<pcm.length;i++)pcm[i]=view.getInt16(44+i*2,true)/32768;
    input={pcm,language:"zh"};
   }
-  if(m.id==="qwen3_06b"){qwenRunStarted=true;writeModelPref(localQwenCrashKey(),{at:Date.now()})}
+  if(localQwenTracked(m.id)){qwenRunStarted=true;writeModelPref(localQwenCrashKey(m.id),{at:Date.now()})}
   const value=await runner.run(m.id,input,{signal,onProgress:p=>{
    if(p.phase==="model-loading")updateAssistantText(reply.querySelector(".bubble"),"加载本机模型…",false);
    if(p.phase==="text-inference")updateAssistantText(reply.querySelector(".bubble"),"本机推理中…",false);
    if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}
   }});
-  if(m.id==="qwen3_06b")writeModelPref(localQwenCrashKey(),null);
+  if(localQwenTracked(m.id))writeModelPref(localQwenCrashKey(m.id),null);
   let attachment=null;
   if(m.tts){
    if(!(value.audio instanceof Blob)||value.audio.type!=="audio/wav")throw Error("本机语音生成失败");
@@ -5043,7 +5046,7 @@ async function sendLocalChat(regenerate=false){
  }catch(e){
   if(reply){if(output){appendMessage("assistant",output,m.name,reply,true);if(!regenerate&&chat)localSession?.append(chat.id,{role:"assistant",content:output,model:m.name})}else reply.remove()}
   flashError(signal.aborted?"已停止本机生成":humanError(e))
- }finally{if(reply?.isConnected)setPortraitState(reply,"finished");if(qwenRunStarted)writeModelPref(localQwenCrashKey(),null);finishComposerRun(run)}
+ }finally{if(reply?.isConnected)setPortraitState(reply,"finished");if(qwenRunStarted)writeModelPref(localQwenCrashKey(m.id),null);finishComposerRun(run)}
 }
 async function openLocalChatAfterRun(chat){
  $("messageList").replaceChildren();

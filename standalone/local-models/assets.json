@@ -394,6 +394,22 @@
       }
     ],
     "models": {
+      "qwen3_06b_q4": {
+        "id": "qwen3_06b_q4",
+        "name": "Qwen3 0.6B Q4",
+        "repo": "unsloth/Qwen3-0.6B-GGUF",
+        "revision": "50968a4468ef4233ed78cd7c3de230dd1d61a56b",
+        "license": "apache-2.0",
+        "format": "Q4_K_M",
+        "vision": false,
+        "files": [
+          {
+            "name": "Qwen3-0.6B-Q4_K_M.gguf",
+            "size": 396705472,
+            "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+          }
+        ]
+      },
       "josiefied_qwen3_17b": {
         "id": "josiefied_qwen3_17b",
         "name": "Josiefied Qwen3 1.7B",

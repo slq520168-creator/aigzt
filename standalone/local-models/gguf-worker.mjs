@@ -6,7 +6,7 @@ const RUNTIME_CACHE='aigzt-gguf-runtime-v1';
 const MARKER_CACHE='aigzt-gguf-verified-v1';
 let manifestFlight,runtimeFlight,loaded=null,keyInMemory=null,busy=false;
 const manifest=()=>manifestFlight||=(async()=>{
- const r=await fetch(new URL('./manifest.json',import.meta.url),{credentials:'omit'});if(!r.ok)throw Error('本地模型清单不可用');
+ const r=await fetch(new URL('./manifest.json?v=mobileq4',import.meta.url),{credentials:'omit'});if(!r.ok)throw Error('本地模型清单不可用');
  return (await r.json()).gguf;
 })();
 const cached=(r,a)=>r?.ok&&r.headers.get('content-length')===String(a.size)&&r.headers.get('x-aigzt-digest')===a.sha256;
@@ -56,14 +56,16 @@ self.addEventListener('message',async({data})=>{
     const normalized=validateLocalChat(input,spec.vision);
     if(loaded&&keyInMemory!==key){await loaded.release();loaded=null}
     if(!loaded){
+     progress({phase:'model-loading'});
      // Older mobile and non-isolated browsers use compatible CPU WASM; larger
      // models must actually load successfully on the current device.
      const gpu=!!(await navigator.gpu?.requestAdapter().catch(()=>null));
-     const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'');
-     const options={gpu:gpu&&!mobile,context:mobile||spec.vision||size>2000000000?2048:4096,threads:crossOriginIsolated?Math.max(1,Math.min(4,navigator.hardwareConcurrency||1)):1};
+     const mobile=new URL(import.meta.url).searchParams.get('profile')==='apple-mobile'||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'');
+     const options={gpu:gpu&&!mobile,context:mobile&&key==='qwen3_06b_q4'?1024:mobile||spec.vision||size>2000000000?2048:4096,threads:crossOriginIsolated?Math.max(1,Math.min(4,navigator.hardwareConcurrency||1)):1};
      try{loaded=await manager.open(spec,options)}catch(e){if(!options.gpu)throw e;progress({phase:'fallback',backend:'wasm'});loaded=await manager.open(spec,{...options,gpu:false})}
      keyInMemory=key;
     }
+    progress({phase:'text-inference'});
     value=await loaded.run(normalized,progress);
    }
   }
