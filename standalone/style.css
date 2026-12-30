@@ -974,6 +974,11 @@ body.rainbow-enabled .conversation.empty-chat .welcome h1{background:linear-grad
 #modelDialog .local-model-actions .model-action:first-child:not(:disabled){color:var(--appearance-blue,#2875a6)}
 #modelDialog .local-model-status{flex-basis:100%;font-variant-numeric:tabular-nums}
 #modelDialog .local-model-status::before{content:none}
+#modelDialog .local-download-progress{grid-column:2/-1;grid-row:2;width:100%;height:6px;margin:0 0 2px;appearance:none;border:0;border-radius:6px;background:var(--appearance-soft,#edf3f8);color:#2563eb;accent-color:#2563eb;overflow:hidden}
+#modelDialog .local-download-progress::-webkit-progress-bar{background:var(--appearance-soft,#edf3f8);border-radius:6px}
+#modelDialog .local-download-progress::-webkit-progress-value{background:#2563eb;border-radius:6px}
+#modelDialog .local-download-progress::-moz-progress-bar{background:#2563eb;border-radius:6px}
+
 #modelDialog .model-row .model-info>.small-note{display:block;margin-block:3px 0}
 #modelDialog .model-provider-links{display:flex;flex-wrap:wrap;gap:0 .8rem;margin-top:2px;font-size:.75rem;line-height:1.55}
 #modelDialog .model-provider-links a{color:var(--appearance-blue,#2875a6);font-weight:600;text-decoration:none}

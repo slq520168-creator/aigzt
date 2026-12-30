@@ -1,6 +1,6 @@
 // Dedicated device-side GGUF worker. This file never calls a cloud inference endpoint.
-import {createArtifactStore} from './remote.mjs';
-import {createGgufManager} from './gguf-inference.mjs';
+import {createArtifactStore} from './remote.mjs?v=download2';
+import {createGgufManager} from './gguf-inference.mjs?v=download2';
 import {validateLocalChat} from './chat-inference.mjs';
 const RUNTIME_CACHE='aigzt-gguf-runtime-v1';
 const MARKER_CACHE='aigzt-gguf-verified-v1';
@@ -10,23 +10,29 @@ const manifest=()=>manifestFlight||=(async()=>{
  return (await r.json()).gguf;
 })();
 const cached=(r,a)=>r?.ok&&r.headers.get('content-length')===String(a.size)&&r.headers.get('x-aigzt-digest')===a.sha256;
-async function runtimeReady(data){const c=await caches.open(RUNTIME_CACHE);for(const a of data.runtime)if(!cached(await c.match(a.url),a))return false;return true}
+async function runtimeReady(data){const c=await caches.open(RUNTIME_CACHE);for(const a of data.runtime.filter(a=>a.path!=="hash-wasm.mjs"))if(!cached(await c.match(a.url),a))return false;return true}
 async function loadRuntime(data,{download=false,progress=()=>{}}={}){
  if(runtimeFlight)return runtimeFlight;
  runtimeFlight=(async()=>{
   if(!navigator.storage?.getDirectory)throw Error('当前浏览器不支持模型本地文件存储');
-  const cache=await caches.open(RUNTIME_CACHE),store=createArtifactStore({cache}),urls={};
-  for(const a of data.runtime){
+  const cache=await caches.open(RUNTIME_CACHE),urls={};
+  const assets=data.runtime.filter(a=>a.path!=="hash-wasm.mjs"),total=assets.reduce((n,a)=>n+a.size,0);
+  let settled=0,lastEmission=0;
+  for(const a of assets)if(cached(await cache.match(a.url),a))settled+=a.size;
+  if(download&&settled<total)progress({phase:'engine',loaded:settled,total});
+  const {createSHA256}=await import('./hash-wasm-4.12.0.mjs');
+  const store=createArtifactStore({cache,createSHA256,onBytes:(asset,n)=>{const now=Date.now();if(n===asset.size||now-lastEmission>=100){lastEmission=now;progress({phase:'engine',loaded:settled+n,total})}}});
+  for(const a of assets){
    let r=await cache.match(a.url);
-   if(!cached(r,a)){if(!download)throw Error('请先下载本机 GGUF 引擎');r=await store.get(a)}
+   if(!cached(r,a)){if(!download)throw Error('请先下载本机 GGUF 引擎');r=await store.get(a);settled+=a.size;progress({phase:'engine',loaded:settled,total})}
    if(!cached(await cache.match(a.url),a))throw Error('本地引擎文件未能完整保存');
    urls[a.path]=URL.createObjectURL(new Blob([await r.blob()],{type:a.path.endsWith('.wasm')?'application/wasm':'text/javascript'}));
   }
-  const [lib,hash]=await Promise.all([import(urls['wllama.mjs']),import(urls['hash-wasm.mjs'])]);
+  const lib=await import(urls['wllama.mjs']);
   const marks=await caches.open(MARKER_CACHE);
   const ref=key=>new URL('/local-models/v4/verified/'+encodeURIComponent(key),self.location.origin).href;
   const markerStore={has:async key=>!!(await marks.match(ref(key))),add:key=>marks.put(ref(key),new Response('verified')),delete:key=>marks.delete(ref(key))};
-  return createGgufManager({...lib,createSHA256:hash.createSHA256,markerStore,wasm:urls['wllama.wasm'],compatWasm:urls['wllama-compat.wasm']});
+  return createGgufManager({...lib,createSHA256,markerStore,wasm:urls['wllama.wasm'],compatWasm:urls['wllama-compat.wasm']});
  })().catch(e=>{runtimeFlight=null;throw e});
  return runtimeFlight;
 }

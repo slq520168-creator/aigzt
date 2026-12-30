@@ -41,7 +41,7 @@ export function createGgufManager({ModelManager,createSHA256,markerStore,estimat
   running.add(spec.id);
   try{
    signal?.throwIfAborted();
-   const before=await status(spec);if(before.ready)return before;
+   const before=await status(spec);if(before.ready)return before;onProgress({...before,phase:"download"});
    const space=await estimate();if(space&&Number.isFinite(space.quota)&&Number.isFinite(space.usage)&&space.quota-space.usage<before.total-before.loaded)throw Error('本机存储空间不足');
    const prior=await find(spec);
    const model=matches(prior,spec)?prior:await manager.downloadModel(ggufSource(spec),{signal,retries:1,connections:1,progressCallback:p=>onProgress({...p,phase:'download',ready:false})});

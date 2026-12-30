@@ -2,7 +2,7 @@ import {localPartitionMap,localTightMemory} from './runtime.mjs';
 // The production Worker can fetch only pinned public static files, never inference APIs.
 const toHex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
 const integrity=hex=>'sha256-'+btoa(String.fromCharCode(...hex.match(/../g).map(x=>parseInt(x,16))));
-export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{},onBytes=null,signal}={}){
+export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{},onBytes=null,signal,createSHA256}={}){
  const inflight=new Map();
  return {async get(asset){
   signal?.throwIfAborted();
@@ -17,8 +17,12 @@ export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{},onBytes=
    return stored;
   }
   const operation=async()=>{
+   // Browser SRI buffers large responses before exposing a readable body.
+   // With a pinned streaming hasher verify every byte ourselves before caching.
+   const streamingHash=onBytes&&asset.sha256&&createSHA256?await createSHA256():null;
+   streamingHash?.init();
    const downloaded=await fetcher(key,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
-    ...(signal?{signal}:{}),...(asset.sha256?{integrity:integrity(asset.sha256)}:{})});
+    ...(signal?{signal}:{}),...(asset.sha256&&!streamingHash?{integrity:integrity(asset.sha256)}:{})});
    if(!downloaded.ok||!downloaded.body)throw Error('static artifact HTTP '+downloaded.status);
    if(asset.gitBlob&&asset.size>2_000_000)throw Error('invalid config');
    // One immutable Blob backs the cache and concurrent readers without tee buffering.
@@ -31,13 +35,14 @@ export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{},onBytes=
       signal?.throwIfAborted();
       const {done,value}=await reader.read();if(done)break;
       transferred+=value.byteLength;if(transferred>asset.size)throw Error('invalid static artifact length');
-      parts.push(value);onBytes(asset,transferred);
+      streamingHash?.update(value);parts.push(value);onBytes(asset,transferred);
      }
      body=new Blob(parts);
     }finally{if(signal?.aborted)await reader.cancel().catch(()=>{});reader.releaseLock()}
    }else body=await downloaded.blob();
    signal?.throwIfAborted();
    if(body.size!==asset.size)throw Error('invalid static artifact length');
+   if(streamingHash&&streamingHash.digest('hex')!==asset.sha256)throw Error('invalid static artifact fingerprint');
    if(asset.gitBlob){
     const bytes=new Uint8Array(await body.arrayBuffer());
     const prefix=new TextEncoder().encode('blob '+bytes.length+'\0'),raw=new Uint8Array(prefix.length+bytes.length);

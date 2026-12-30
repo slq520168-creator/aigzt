@@ -1,11 +1,11 @@
-import {createArtifactStore} from './remote.mjs';
+import {createArtifactStore} from './remote.mjs?v=download2';
 
 const SHARED_RUNTIME='aigzt-local-v1';
 export const perChatModelCache=(key,revision)=>'aigzt-local-chat-v1:'+key+':'+(revision||'v1');
 function validCached(r,a){
  return Boolean(r?.ok&&r.headers.get('content-length')===String(a.size)&&r.headers.get('x-aigzt-digest')===(a.sha256||a.gitBlob));
 }
-export function createChatModelCache({manifest,storage=globalThis.caches,estimate=()=>globalThis.navigator?.storage?.estimate?.(),fetcher=fetch}={}){
+export function createChatModelCache({manifest,storage=globalThis.caches,estimate=()=>globalThis.navigator?.storage?.estimate?.(),fetcher=fetch,createSHA256}={}){
  const busy=new Set();
  const model=key=>{if(!Object.hasOwn(manifest.models,key))throw Error('该本地模型不存在');return manifest.models[key]};
  const groups=key=>[{name:SHARED_RUNTIME,files:model(key).requiresRuntime===false?[]:manifest.runtime||[]},{name:perChatModelCache(key,model(key).revision),files:model(key).files}];
@@ -29,10 +29,11 @@ export function createChatModelCache({manifest,storage=globalThis.caches,estimat
    const before=await status(key);if(before.ready){onProgress(before);return before;}
    const space=await estimate?.();
    if(space&&Number.isFinite(space.quota)&&Number.isFinite(space.usage)&&space.quota-space.usage<before.total-before.loaded)throw Error('本机存储空间不足');
-   let settled=before.loaded;
+   let settled=before.loaded,lastEmission=0;
+   onProgress({...before,phase:"download"});
    for(const group of groups(key)){
     const cache=await storage.open(group.name);
-    const store=createArtifactStore({cache,fetcher,signal,onBytes:(asset,n)=>onProgress({ready:false,loaded:settled+n,total:before.total,file:asset.path})});
+    const store=createArtifactStore({cache,fetcher,signal,createSHA256,onBytes:(asset,n)=>{const now=Date.now();if(n===asset.size||now-lastEmission>=100){lastEmission=now;onProgress({phase:"download",ready:false,loaded:settled+n,total:before.total,file:asset.path})}}});
     for(const asset of group.files){
      signal?.throwIfAborted();
      if(validCached(await cache.match(asset.url),asset))continue;

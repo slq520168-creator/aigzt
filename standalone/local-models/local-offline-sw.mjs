@@ -1,9 +1,9 @@
-import {isOfflineShellAsset} from '/local-models/v4/offline-policy.mjs';
+import {isOfflineShellAsset} from '/local-models/v4/offline-policy.mjs?v=download2';
 // Installed only by an explicit local-mode click. No API responses, auth, files,
 // chats, or model weights enter this shell cache. Online requests are unchanged.
 const cacheName='aigzt-local-shell:__LOCAL_OFFLINE_ASSET_VERSION__';
 const assets=['/','/app.js?v=__LOCAL_OFFLINE_ASSET_VERSION__','/style.css?v=__LOCAL_OFFLINE_ASSET_VERSION__',
- ...['worker.mjs?tool=chat','worker.mjs?tool=chat-ocr','worker.mjs?tool=chat-tts','runner.mjs','runtime.mjs','wave.mjs','remote.mjs','chat-inference.mjs','chat-files.mjs','gguf-inference.mjs','gguf-worker.mjs','chat-session.mjs','chat-model-cache.mjs','manifest.json','offline-policy.mjs','ocr.mjs','asr.mjs','asr-vendor.mjs','asr-assets.mjs'].map(path=>'/local-models/v4/'+path)];
+ ...['worker.mjs?tool=chat&rev=download2','worker.mjs?tool=chat-ocr&rev=download2','worker.mjs?tool=chat-tts&rev=download2','runner.mjs','runtime.mjs','wave.mjs','remote.mjs','remote.mjs?v=download2','chat-inference.mjs','chat-inference.mjs?v=download2','chat-files.mjs','gguf-inference.mjs?v=download2','gguf-worker.mjs?rev=download2','chat-session.mjs','chat-model-cache.mjs?v=download2','manifest.json','offline-policy.mjs?v=download2','hash-wasm-4.12.0.mjs','ocr.mjs','asr.mjs','asr-vendor.mjs','asr-assets.mjs'].map(path=>'/local-models/v4/'+path)];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(cacheName);
  await cache.addAll(assets.map(path=>new Request(path,{cache:'reload',credentials:'omit'})));

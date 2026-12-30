@@ -4723,7 +4723,7 @@ const LOCAL_CHAT_MODELS=Object.freeze([
  {id:"mandarin",name:"Sherpa 普通话识别",bytes:37194911,skills:["语音"],audio:true},
  {id:"kokoro",name:"Kokoro 中文配音",bytes:365671917,skills:["语音"],tts:true}
 ]);
-let localChoice="",localSession=null,localProfile=null,localRunner=null,localOCRRunner=null,localGGUFRunner=null,localTTSRunner=null,localCatalogFilter="全部",localModelStatus=new Map(),localCatalogEpoch=0,localDownload=null,localThinking=false;const localVerifiedSessions=new Set();
+let localChoice="",localSession=null,localProfile=null,localRunner=null,localOCRRunner=null,localGGUFRunner=null,localTTSRunner=null,localCatalogFilter="全部",localModelStatus=new Map(),localCatalogEpoch=0,localDownload=null,localStatusFlight=null,localThinking=false;const localVerifiedSessions=new Set(),localDownloadErrors=new Map();
 const localPreviewUrls=new Set();
 function clearLocalPreviews(){for(const url of localPreviewUrls)URL.revokeObjectURL(url);localPreviewUrls.clear()}
 const localModel=()=>LOCAL_CHAT_MODELS.find(m=>m.id===localChoice);
@@ -4755,23 +4755,23 @@ async function getLocalRunner(key=localChoice){
  if(!localDevicePossible())throw Error("当前浏览器缺少本地 WASM 或缓存支持");
  if(key==="kokoro"){
   if(!navigator.serviceWorker)throw Error("当前浏览器不支持本机语音缓存");
-  if(!localTTSRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localTTSRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat-tts",{type:"module"}),allowed:["kokoro"],idleMs:30000,timeoutMs:3600000})}
+  if(!localTTSRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localTTSRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat-tts&rev=download2",{type:"module"}),allowed:["kokoro"],idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();localOCRRunner?.release();localGGUFRunner?.release();return localTTSRunner;
  }
  localTTSRunner?.release();
  if(LOCAL_CHAT_MODELS.find(m=>m.id===key)?.gguf){
   if(!navigator.storage?.getDirectory)throw Error("当前设备不支持 GGUF 模型文件存储");
-  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
+  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=download2",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();localOCRRunner?.release();return localGGUFRunner;
  }
  localGGUFRunner?.release();
  if(key==="ocr"){
-  if(!localOCRRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localOCRRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat-ocr",{type:"module"}),allowed:["ocr"],idleMs:30000,timeoutMs:3600000})}
+  if(!localOCRRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localOCRRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat-ocr&rev=download2",{type:"module"}),allowed:["ocr"],idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();return localOCRRunner;
  }
  if(!localRunner){
   const {createLocalRunner}=await import("/local-models/v4/runner.mjs");
-  localRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.id!=="ocr"&&!m.gguf&&!m.tts).map(m=>m.id),idleMs:30000,timeoutMs:3600000});
+  localRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat&rev=download2",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.id!=="ocr"&&!m.gguf&&!m.tts).map(m=>m.id),idleMs:30000,timeoutMs:3600000});
  }
  localOCRRunner?.release();return localRunner;
 }
@@ -4805,7 +4805,8 @@ function renderLocalComposer(){
  closeQuickModels();syncChatToolsBadge();
 }
 async function renderLocalModels(){
- const epoch=++localCatalogEpoch,root=$("modelList");refreshChatModeUI();
+ const root=$("modelList");if(localDownload&&root.querySelector(".local-model-row[data-downloading]"))return;
+ const epoch=++localCatalogEpoch;refreshChatModeUI();
  $("modelDialog").dataset.catalogScope="local";
  $("modelHallFilters").hidden=true;$("modelHallSelects").hidden=true;$("modelHallActions").hidden=true;$("modelSearchPanel").hidden=$("modelSearchToggle").getAttribute("aria-expanded")!=="true";
  $("modelSearchToggle").disabled=false;$("moreModels").hidden=true;$("modelCatalogRetry").hidden=true;$("providerAuthorization").hidden=true;$("customModelEditor").hidden=true;root.hidden=false;
@@ -4825,31 +4826,42 @@ async function renderLocalModels(){
   line.append(node("span","",(m.bytes/1000000).toFixed(1)+" MB"),node("span","model-compact-skills",m.skills.join(" / ")));
   if(m.llama){const licence=node("a","model-detail-link","Built with Llama · 许可");licence.href="/local-models/v4/LLAMA-3.2-LICENSE.txt";licence.target="_blank";licence.rel="noopener";line.append(licence)}
   const status=node("span","local-model-status",ready?"检查本机文件…":"此设备不支持所需本地推理");line.append(status);status.setAttribute("role","status");info.append(node("strong","model-name",m.name),line);row.append(brand,info);
+  const progress=node("progress","local-download-progress");progress.max=100;progress.hidden=true;progress.setAttribute("aria-label",m.name+" 下载进度");row.append(progress);
+  const mb=n=>(n/1000000).toFixed(1)+" MB";
+  const showProgress=(p,phase)=>{progress.hidden=false;const valid=Number.isFinite(p.loaded)&&Number.isFinite(p.total)&&p.total>0;
+   if(!valid){progress.removeAttribute("value");status.textContent=phase;return}
+   const loaded=Math.max(0,Math.min(p.total,p.loaded)),percent=Math.floor(loaded/p.total*1000)/10;progress.value=percent;status.textContent=phase+" "+percent.toFixed(1)+"% · "+mb(loaded)+" / "+mb(p.total);
+  };
   const controls=node("div","local-model-actions"),button=node("button","model-action","下载"),del=node("button","model-action","删除"),cancel=node("button","model-action","取消");
   cancel.hidden=true;button.disabled=del.disabled=true;for(const control of [button,del,cancel])control.type="button";controls.append(button,del,cancel);row.append(controls);root.append(row);
   const current=()=>epoch===localCatalogEpoch&&row.isConnected&&$("modelDialog").open&&composerCatalogMode==="local";
-  const apply=value=>{if(!current())return;localModelStatus.set(m.id,value);status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):value.loaded?(value.loaded/1000000).toFixed(1)+" / "+(value.total/1000000).toFixed(1)+" MB":"未下载";button.textContent=value.ready?(localChoice===m.id?"当前使用":"使用"):"下载";button.disabled=!ready;del.disabled=!value.loaded;};
+  const apply=value=>{if(!current())return;localModelStatus.set(m.id,value);progress.hidden=true;
+   status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):"未下载";
+   if(!value.ready&&value.loaded)showProgress(value,"已下载");
+   if(!value.ready&&localDownloadErrors.has(m.id))status.textContent+=" · "+localDownloadErrors.get(m.id);
+   button.textContent=value.ready?(localChoice===m.id?"当前使用":"使用"):"下载";button.disabled=!ready;del.disabled=!value.loaded;};
   button.addEventListener("click",async()=>{
    if(localDownload||S.busy)return;
    if(localModelStatus.get(m.id)?.ready){
     ++localCatalogEpoch;releaseLocalRunner();localChoice=m.id;writeModelPref(localModePreferenceKey(),localChoice);updateModelTitle();hide("modelDialog");return;
    }
    if(!ready)return;
-   const ctl=localDownload=new AbortController();cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;
+   const ctl=localDownload=new AbortController();row.dataset.downloading="true";localDownloadErrors.delete(m.id);cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;showProgress(localModelStatus.get(m.id)||{},"连接下载源…");
    try{
-    const runner=await getLocalRunner(m.id),value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(current())status.textContent=(p.phase==="verify"?"校验 ":"")+(p.loaded/1000000).toFixed(1)+" / "+(p.total/1000000).toFixed(1)+" MB"}});
+    await localStatusFlight?.catch(()=>{});ctl.signal.throwIfAborted();
+    const runner=await getLocalRunner(m.id),value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.phase==="verify"?"校验":p.phase==="engine"?"下载引擎":p.loaded===p.total?"保存校验":"下载中")}});
     apply(value);
-   }catch(e){if(current())status.textContent=e.name==="AbortError"?"已取消 · 可继续下载":humanError(e)}
-   finally{localDownload=null;cancel.hidden=true;button.hidden=false;if(current())void renderLocalModels()}
+   }catch(e){const error=e.name==="AbortError"?"已取消 · 可继续下载":humanError(e);localDownloadErrors.set(m.id,error);if(current())status.textContent=error}
+   finally{if(localDownload===ctl)localDownload=null;delete row.dataset.downloading;cancel.hidden=true;button.hidden=false;if(current())void renderLocalModels()}
   });
   cancel.addEventListener("click",()=>localDownload?.abort());
   del.addEventListener("click",async()=>{
    if(localDownload||S.busy||!confirm("删除此模型的本地权重？聊天记录不删除。"))return;
    try{const runner=await getLocalRunner(m.id);await runner.run(m.id,{action:"remove"});releaseLocalRunner();if(localChoice===m.id){localChoice="";writeModelPref(localModePreferenceKey(),null);updateModelTitle()}void renderLocalModels()}catch(e){status.textContent=humanError(e)}
   });
-  if(ready)statusTasks.push(async()=>{if(!current()||localDownload||S.busy)return;try{const runner=await getLocalRunner(m.id);if(current()&&!localDownload)apply(await runner.run(m.id,{action:"status"}))}catch(e){if(current())status.textContent=humanError(e)}});
+  if(ready)statusTasks.push(async()=>{if(!current()||localDownload||S.busy)return;try{const runner=await getLocalRunner(m.id);if(current()&&!localDownload){const value=await runner.run(m.id,{action:"status"});if(!localDownload)apply(value)}}catch(e){if(current())status.textContent=humanError(e)}});
  }
- for(const load of statusTasks){if(epoch!==localCatalogEpoch||!$("modelDialog").open||localDownload||S.busy)return;await load()}
+ for(const load of statusTasks){if(epoch!==localCatalogEpoch||!$("modelDialog").open||localDownload||S.busy)return;const flight=localStatusFlight=load();try{await flight}finally{if(localStatusFlight===flight)localStatusFlight=null}}
 }
 function renderLocalHistory(){
  const list=$("history"),pinned=$("pinnedHistory");pinned.replaceChildren();pinned.hidden=true;$("pinHeading").hidden=true;list.replaceChildren();$("historyToggle").hidden=true;$("historyHeading").textContent="本地记录";

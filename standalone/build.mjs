@@ -55,12 +55,13 @@ for(const [marker,path] of [["/* BUILD_ADMIN_VISITS */","admin/visit-metrics.js"
  if(source.split(marker).length!==2)throw Error("Missing Worker component marker: "+path);
  const fragment=await readFile(resolve(here,path),"utf8");source=source.replace(marker,()=>fragment);
 }
-const localModelPaths=["local-media.mjs","local-media.css","image-browser.mjs","local-text-diff.mjs","local-text-diff.css","pdf-browser.mjs","pdf-worker.mjs","pdf-page-ranges.mjs","pdf-lib-1.17.1.min.js","PDF-LIB-NOTICE.txt","public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs","media.mjs","video-browser.mjs","video-evidence.mjs","model-cache.mjs","chat-model-cache.mjs","chat-inference.mjs","chat-files.mjs","gguf-inference.mjs","gguf-worker.mjs","LLAMA-3.2-LICENSE.txt","LOCAL-MODEL-NOTICES.txt","chat-session.mjs","offline-policy.mjs","local-offline-sw.mjs","ocr.mjs","ASR-NOTICES.txt","asr.mjs","asr-assets.mjs","asr-vendor.mjs"];
+const localModelPaths=["local-media.mjs","local-media.css","image-browser.mjs","local-text-diff.mjs","local-text-diff.css","pdf-browser.mjs","pdf-worker.mjs","pdf-page-ranges.mjs","pdf-lib-1.17.1.min.js","PDF-LIB-NOTICE.txt","public.html","public.css","public.mjs","runner.mjs","runtime.mjs","worker.mjs","wave.mjs","remote.mjs","media.mjs","video-browser.mjs","video-evidence.mjs","model-cache.mjs","chat-model-cache.mjs","chat-inference.mjs","chat-files.mjs","gguf-inference.mjs","gguf-worker.mjs","hash-wasm-4.12.0.mjs","HASH-WASM-LICENSE.txt","LLAMA-3.2-LICENSE.txt","LOCAL-MODEL-NOTICES.txt","chat-session.mjs","offline-policy.mjs","local-offline-sw.mjs","ocr.mjs","ASR-NOTICES.txt","asr.mjs","asr-assets.mjs","asr-vendor.mjs"];
 const diskManifest=JSON.parse(await readFile(resolve(here,"local-models/assets.json"),"utf8"));
 const localModels=["swin2sr","bge","qwen3_06b","smolvlm256","kokoro"];
 const ocrManifest=JSON.parse(await readFile(resolve(here,"local-models/ocr-assets.json"),"utf8"));
 const localModelAssets=Object.fromEntries(await Promise.all(localModelPaths.map(async path=>{
  let value=await readFile(resolve(here,"local-models",path),"utf8");
+ if(path==="hash-wasm-4.12.0.mjs"&&createHash("sha256").update(value).digest("hex")!==diskManifest.gguf.runtime.find(a=>a.path==="hash-wasm.mjs")?.sha256)throw Error("Pinned hash runtime checksum mismatch");
  if(path==="local-offline-sw.mjs")value=value.replaceAll("__LOCAL_OFFLINE_ASSET_VERSION__",builtAssetsVersion);
  if(path==="worker.mjs"){
   if(value.split("const DEPLOYED=false;").length!==2)throw Error("Local model build marker missing");

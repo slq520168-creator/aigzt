@@ -1,7 +1,7 @@
 // Acceptance worker only; standalone/build.mjs does not expose this path.
 import {createRuntime,localPartitionMap,localTightMemory} from './runtime.mjs';
 import {makeWave} from './wave.mjs';
-import {createLocalChatDefinitions} from './chat-inference.mjs';
+import {createLocalChatDefinitions} from './chat-inference.mjs?v=download2';
 const DEPLOYED=false; // Patched only for the public Worker resource by build.mjs.
 const toolMode=new URL(import.meta.url).searchParams.get('tool');
 const published=new Set(toolMode==='ocr'?['ocr']:toolMode==='chat'?['qwen3_06b','smolvlm256','mandarin']:toolMode==='chat-ocr'?['ocr']:toolMode==='chat-tts'?['kokoro']:['swin2sr','bge','mandarin']);
@@ -9,15 +9,28 @@ let chatCacheFlight;
 async function getChatCache(){
  if(!chatCacheFlight)chatCacheFlight=(async()=>{
   const manifest=await fetch(new URL('./manifest.json',import.meta.url),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('模型清单不可用');return r.json()});
-  const {createChatModelCache}=await import('./chat-model-cache.mjs');
+  const {createChatModelCache}=await import('./chat-model-cache.mjs?v=download2');
   const models=Object.fromEntries(Object.entries(manifest.models).filter(([key])=>published.has(key)));
   if(published.has('mandarin'))models.mandarin={...models.mandarin,revision:'sherpa-zh-14m-int8',requiresRuntime:false};
-  if(published.has('ocr'))models.ocr={...manifest.ocr,revision:manifest.ocr.runtime,requiresRuntime:false};
+  if(published.has('ocr'))models.ocr={...manifest.models.ocr,revision:manifest.models.ocr.runtime,requiresRuntime:false};
   if(published.has('kokoro'))models.kokoro={...models.kokoro,requiresRuntime:false};
   const local={...manifest,models};
-  return {manifest:local,manager:createChatModelCache({manifest:local})};
+  let hashFlight;
+  const createSHA256=async()=>{
+   if(!hashFlight)hashFlight=import('./hash-wasm-4.12.0.mjs').then(v=>v.createSHA256).catch(e=>{hashFlight=null;throw e});
+   return (await hashFlight)();
+  };
+  return {manifest:local,manager:createChatModelCache({manifest:local,createSHA256})};
  })().catch(e=>{chatCacheFlight=null;throw e});
  return chatCacheFlight;
+}
+function localChatFailure(e,stage){
+ const message=String(e?.message||'未知错误').replace(/https?:\/\/[^\s)]+/g,'[模型文件]').slice(0,180);
+ if(e?.name==='QuotaExceededError'||/quota exceeded|storage.*quota/i.test(message))return stage+'：本机存储空间不足';
+ if(/out of memory|allocation failed|memory access out of bounds|cannot enlarge memory/i.test(message))return stage+'：设备内存不足或 WASM 内存异常';
+ if(/invalid static artifact fingerprint|invalid config fingerprint/i.test(message))return stage+'：模型文件完整性校验失败';
+ if(/failed to fetch|networkerror|load failed/i.test(message))return stage+'：模型下载源或网络连接失败（'+message+'）';
+ return stage+'：'+message;
 }
 const publicFailure=e=>e?.name==='DataError'?'无法读取图片，请换用 PNG、JPG 或 WebP。':
  e?.name==='InputError'?e.message:'本机模型未能运行，请检查网络、可用内存后重试。';
@@ -72,6 +85,19 @@ async function decodeImage(RawImage,blob){
  if(image.width*image.height>1024*1024)throw Error('试验仅接受不超过 100 万像素的图片');
  return image;
 }
+// SmolVLM processes a single resized image. Keep normal phone photos usable
+// without changing the separate image-enhancement/OCR tools or original file.
+async function decodeChatVision(RawImage,blob){
+ const bitmap=await createImageBitmap(blob);
+ try{
+  const scale=Math.min(1,1024/Math.max(bitmap.width,bitmap.height));
+  if(scale===1)return RawImage.fromBlob(blob);
+  const canvas=new OffscreenCanvas(Math.max(1,Math.round(bitmap.width*scale)),Math.max(1,Math.round(bitmap.height*scale)));
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('设备无法缩放本机图片');
+  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  return RawImage.fromBlob(await canvas.convertToBlob({type:'image/png'}));
+ }finally{bitmap.close()}
+}
 function checkPassages(value){
  const {query,passages}=requireObject(value);
  if(typeof query!=='string'||!query.trim()||query.length>300||!Array.isArray(passages)||!passages.length||passages.length>8
@@ -87,7 +113,7 @@ async function modelAssets(model,progress){
  return prepareLocalAssets({model,progress,scope:import.meta.url});
 }
 const models={
- ...createLocalChatDefinitions({load:transformers,report,decodeImage}),
+ ...createLocalChatDefinitions({load:transformers,report,decodeImage:decodeChatVision}),
  mandarin:{
   backends:['wasm'],validate(value){return checkPCM({...value,language:'zh'})},
   async open(device,progress){
@@ -221,6 +247,7 @@ const runtime=createRuntime({models:DEPLOYED?Object.fromEntries(Object.entries(m
 self.addEventListener('message',async({data})=>{
  if(!Number.isSafeInteger(data?.id))return;
  const {id,key,input}=data;
+ const chatMode=DEPLOYED&&['chat','chat-ocr','chat-tts'].includes(toolMode);let stage=({status:'检查本机缓存',download:'下载模型',remove:'删除模型'})[input?.action]||'加载本机模型';
  try{
   if(DEPLOYED&&(['chat','chat-ocr','chat-tts'].includes(toolMode))&&published.has(key)&&['status','download','remove'].includes(input?.action)){
    const {manager}=await getChatCache();
@@ -229,7 +256,7 @@ self.addEventListener('message',async({data})=>{
   }
   if(DEPLOYED&&(['chat','chat-ocr','chat-tts'].includes(toolMode))&&input?.action)throw invalid('不支持该模型操作');
   if((key==='swin2sr'||key==='ocr'||key==='smolvlm256')&&(typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'||!new OffscreenCanvas(1,1).getContext('2d')||(key==='ocr'&&typeof Worker!=='function')))throw invalid('此设备的后台线程缺少图片处理能力。');
-  const value=await runtime.run(key,input,value=>self.postMessage({id,type:'progress',value}));
+  const value=await runtime.run(key,input,value=>{if(chatMode&&value.phase==='vision-inference')stage='本机识图';self.postMessage({id,type:'progress',value})});
   self.postMessage({id,type:'result',value});
- }catch(e){self.postMessage({id,type:'error',message:DEPLOYED?publicFailure(e):(e?.message||'本机推理失败')})}
+ }catch(e){self.postMessage({id,type:'error',message:chatMode?localChatFailure(e,stage):DEPLOYED?publicFailure(e):(e?.message||'本机推理失败')})}
 });

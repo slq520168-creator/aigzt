@@ -40,6 +40,7 @@ export function createLocalChatDefinitions({load,report,decodeImage}){
     const processor=await AutoProcessor.from_pretrained(smol,options);
     const model=await AutoModelForVision2Seq.from_pretrained(smol,{...options,device,dtype:'q8'});
     return {async run({messages,image,maxNewTokens},emit){
+     emit({phase:"vision-inference"});
      const pixels=await decodeImage(RawImage,image);
      const chat=messages.map((m,i)=>({role:m.role,content:[...(i===messages.length-1?[{type:'image'}]:[]),{type:'text',text:m.content}]}));
      const prompt=processor.apply_chat_template(chat,{add_generation_prompt:true});
