@@ -11,14 +11,14 @@ function fixture(t,network){
  CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT);
  CREATE TABLE sessions(tokenhash TEXT,user_id TEXT,expires_at INTEGER);
  CREATE TABLE user_api_keys(user_id TEXT,provider TEXT,iv TEXT,ciphertext TEXT,model_id TEXT,consent INTEGER,updated_at INTEGER,verified INTEGER,PRIMARY KEY(user_id,provider));
- CREATE TABLE chats(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,provider TEXT,model TEXT,created_at INTEGER,updated_at INTEGER,project_id TEXT);
+ CREATE TABLE chats(id TEXT PRIMARY KEY,user_id TEXT,title TEXT,provider TEXT,model TEXT,created_at INTEGER,updated_at INTEGER,project_id TEXT,pinned_at INTEGER NOT NULL DEFAULT 0,archived_at INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE messages(id TEXT PRIMARY KEY,chat_id TEXT,user_id TEXT,role TEXT,body TEXT,model TEXT,created_at INTEGER,usage_json TEXT);
  CREATE TABLE user_preferences(user_id TEXT,memory_enabled INTEGER);
  INSERT INTO user_preferences VALUES('alice',0),('bob',0);
  CREATE TABLE model_directives(user_id TEXT,provider TEXT,model_id TEXT,instruction TEXT);
  `);
- for(const name of ["20261128-daily-model-usage.sql","20261202-model-usage-receipts.sql"])sql.exec(fs.readFileSync("standalone/migrations/"+name,"utf8"));
- const DB={prepare(statement){const q=sql.prepare(statement),bound=args=>({async first(){return q.get(...args)??null},async all(){return {results:q.all(...args)}},async run(){return {meta:{changes:Number(q.run(...args).changes)}}}});return {...bound([]),bind(...args){return bound(args)}}},
+ for(const name of ["20261128-daily-model-usage.sql","20261202-model-usage-receipts.sql","20261128-workbench-stability.sql","20261231-chat-mode-history.sql"])sql.exec(fs.readFileSync("standalone/migrations/"+name,"utf8"));
+ const DB={prepare(statement){const q=sql.prepare(statement),bound=args=>({async first(){return q.get(...args)??null},async all(){return {results:q.all(...args)}},async run(){if(/^\s*SELECT\s/i.test(statement))return {results:q.all(...args)};return {meta:{changes:Number(q.run(...args).changes)}}}});return {...bound([]),bind(...args){return bound(args)}}},
   async batch(items){sql.exec("BEGIN");try{const out=[];for(const item of items)out.push(await item.run());sql.exec("COMMIT");return out}catch(error){sql.exec("ROLLBACK");throw error}}};
  const tokens={alice:"a".repeat(64),bob:"b".repeat(64)};
  for(const [id,token] of Object.entries(tokens)){
@@ -135,11 +135,36 @@ test("personal work executes a scoped repo read, resumes its stored checkpoint, 
  f.sql.prepare("INSERT INTO imai_work_repositories VALUES(?,?,?,?,?,?,?,?,?)").run("alice",repo,"fixture/workbench","https://github.com/fixture/workbench","main",0,"","",1);
  const first=prompt("personal","deepseek",model,{message:"检查 README.md",repositoryId:repo,repositoryConsent:true,deepWork:{consent:true,links:[]}});
  const partial=await f.req("/api/chat",first);assert.equal(partial.status,200,partial.body.error);assert.equal(partial.body.incomplete,true,JSON.stringify(partial.body));
- const a=partial.body.assistantMessageId;assert.ok(a);assert.deepEqual(f.sql.prepare("SELECT user_id,chat_id,message_id FROM imai_deep_checkpoints WHERE message_id=?").all(a).map(x=>({...x})),[{user_id:"alice",chat_id:partial.body.chatId,message_id:a}],JSON.stringify({gh,reply:partial.body.reply}));
+ assert.equal(f.sql.prepare("SELECT history_mode FROM chats WHERE id=?").get(partial.body.chatId).history_mode,"personal");const a=partial.body.assistantMessageId;assert.ok(a);assert.deepEqual(f.sql.prepare("SELECT user_id,chat_id,message_id FROM imai_deep_checkpoints WHERE message_id=?").all(a).map(x=>({...x})),[{user_id:"alice",chat_id:partial.body.chatId,message_id:a}],JSON.stringify({gh,reply:partial.body.reply}));
  assert.equal(gh.filter(p=>p.includes("/contents/")||p.includes("/git/blobs/")).length,1,JSON.stringify(gh));
  const before=gh.length;
  const resumed=prompt("personal","deepseek",model,{message:"继续原任务",chatId:partial.body.chatId,continueFrom:a,repositoryId:repo,repositoryConsent:true,deepWork:{consent:true,links:[]}});
  const done=await f.req("/api/chat",resumed);assert.equal(done.status,200,done.body.error);assert.equal(done.body.assistantMessageId,a);assert.match(done.body.reply,/已完成读取验证/);assert.notEqual(done.body.incomplete,true);
  assert.equal((await f.req("/api/chat",resumed)).body.replayed,true);assert.equal(turns.length,4);assert.equal(gh.length,before);
  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM imai_deep_checkpoints WHERE message_id=?").get(a).n,0);
+});
+
+test("mode-specific history lists, archives, search and writes are isolated; old records are preserved",async t=>{
+ const calls=[];const f=fixture(t,async(url)=>{calls.push(url);throw Error("Unexpected provider network")});
+ const add=f.sql.prepare("INSERT INTO chats(id,user_id,title,provider,model,created_at,updated_at,history_mode) VALUES(?,?,?,?,?,?,?,?)");
+ const ids={};for(const mode of ["auto","free","personal","legacy"]){ids[mode]=randomUUID();add.run(ids[mode],"alice","Fixture "+mode,"free","free:auto",1,2,mode)}
+ add.run(randomUUID(),"bob","Fixture other user","free","free:auto",1,2,"auto");
+ for(const mode of ["auto","free","personal","legacy"]){
+  const list=await f.req("/api/chats?mode="+mode);assert.equal(list.status,200,list.body.error);assert.deepEqual(list.body.chats.map(c=>c.id),[ids[mode]]);
+  const search=await f.req("/api/chats/search?mode="+mode+"&q=Fixture");assert.equal(search.status,200,search.body.error);assert.deepEqual(search.body.chats.map(c=>c.id),[ids[mode]]);
+  if(mode!=="legacy"){const recent=await f.req("/api/chats/recent",{mode});assert.equal(recent.status,200,recent.body.error);assert.deepEqual(recent.body.chats.map(c=>c.id),[ids[mode]])}
+ }
+ for(const mode of ["free","personal","legacy"]){
+  const r=await f.req("/api/chat",prompt("auto","free","free:auto",{chatId:ids[mode]}));assert.equal(r.status,409,r.body.error);assert.equal(r.body.code,"CHAT_MODE_MISMATCH");
+ }
+ const image=await f.req("/api/chat/media",{chatMode:"auto",chatId:ids.personal,mode:"image",prompt:"fixture",requestId:randomUUID()});
+ assert.equal(image.status,409,image.body.error);assert.equal(image.body.code,"CHAT_MODE_MISMATCH");
+ assert.deepEqual(calls,[]);
+ assert.equal(f.sql.prepare("SELECT COUNT(*) AS n FROM chats").get().n,5);
+ assert.equal(f.sql.prepare("SELECT COUNT(*) AS n FROM messages").get().n,0);
+ for(let i=0;i<21;i++)add.run(randomUUID(),"alice","Auto "+i,"free","free:auto",10+i,10+i,"auto");
+ const recent=await f.req("/api/chats/recent",{mode:"auto"});assert.equal(recent.status,200,recent.body.error);
+ assert.equal(recent.body.chats.length,20);
+ assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM chats WHERE user_id='alice' AND history_mode<>'auto' AND archived_at>0").get().n,0);
+ assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM chats WHERE user_id='alice' AND history_mode='auto' AND archived_at>0").get().n,2);
 });
