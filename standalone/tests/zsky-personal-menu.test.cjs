@@ -25,13 +25,14 @@ test("only verified personal OAuth binding belonging to the signed-in owner expo
  h.ctx.S.user={id:"alice"};h.invalidateZSkyBinding("alice");assert.equal(h.buttons.zskyImageMode.hidden,true);
 });
 test("binding uses current model hall standard provider row, OAuth and official get link, not connector manager",()=>{
- assert.match(html,/id="zskyPersonalEntry" class="provider-directory-row"/);
- assert.match(html,/id="zskyProviderBinding" class="provider-directory-row"/);
+ assert.doesNotMatch(html,/id="zskyPersonalEntry"/);
+ assert.doesNotMatch(source,/zskyPersonalEntry/);
+ assert.match(html,/<section id="providerAuthorization"[^>]*hidden>\s*<section id="zskyProviderBinding" class="provider-directory-row"/);
  assert.match(section,/taskPlatformLink\("https:\/\/zsky\.ai\/mcp-setup","获取"\)/);
  assert.match(section,/ready\?"重新授权":"绑定"/);
  assert.match(section,/api\("\/api\/mcp\/oauth\/start",\{owner,name:"ZSky",url:ZSKY_MCP_ENDPOINT,accept:true,mode:"personal"\}/);
  assert.doesNotMatch(section,/openConnectorManager\(/);
- assert.match(source,/if\(returnHall\)\{.*openModels\(false,"personal"\)/);
+ assert.match(source,/if\(returnHall\)\{.*openModels\(false,"personal"\);openKeyPanel\(\)/);
 });
 test("media view uses the existing personal route, ratio, real generation status and verified preview URL",()=>{
  assert.match(section,/for\(const a of \["16:9","9:16","1:1"\]\)/);

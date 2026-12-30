@@ -7791,7 +7791,6 @@ function syncModelHallView(){
  $("modelSearchToggle").disabled=auth||editing;
  $("modelSearchPanel").hidden=auth||editing||$("modelSearchToggle").getAttribute("aria-expanded")!=="true";
  $("modelList").hidden=auth||editing;
- if($("zskyPersonalEntry"))$("zskyPersonalEntry").hidden=!personal||auth||editing;
  $("moreModels").hidden=auth||editing||$("moreModels").dataset.available!=="1";
  $("modelHallActions").hidden=!personal;
  $("bindProviderQuick").hidden=!personal;
@@ -9283,7 +9282,7 @@ function restoreMcpOAuthReturn(){
  url.searchParams.delete("mcpAuth");history.replaceState(history.state,"",url.pathname+url.search+url.hash);
  if(!S.user)return;
  const owner=S.user.id,returnHall=readModelPref("aigzt:zsky:oauth-return:"+owner)==="hall";
- if(returnHall){writeModelPref("aigzt:zsky:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");if(result!=="ok"){zskyBinding.oauthNotice=/^failed-zsky-[a-z0-9-]{1,60}$/.test(result)?"授权未完成："+result.slice(12):"ZSky 授权未完成";renderZSkyBinding()}return}
+ if(returnHall){writeModelPref("aigzt:zsky:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");openKeyPanel();if(result!=="ok"){zskyBinding.oauthNotice=/^failed-zsky-[a-z0-9-]{1,60}$/.test(result)?"授权未完成："+result.slice(12):"ZSky 授权未完成";renderZSkyBinding()}return}
  mcpOAuthNotice={owner:S.user.id,message:result==="ok"?"OAuth 授权完成，已检测连接。":"OAuth 未完成或链接已过期，请重新授权。"};
  openConnectorManager();connectorManager.mcpExpanded=true;renderConnectorManager();
 }
@@ -9402,7 +9401,7 @@ function loadZSkyBinding(force=false){
 }
 function renderZSkyBinding(){
  const owner=S.user?.id,z=zskyBinding,known=z.owner===owner&&z.loaded,rec=known?z.record:null,ready=zskyBindingReady(owner,"personal",rec);
- for(const id of ["zskyPersonalEntry","zskyProviderBinding"]){
+ for(const id of ["zskyProviderBinding"]){
   const root=$(id);if(!root)continue;
   const header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions"),state=ready?"已连接":rec?.status==="expired"?"待验证":known&&z.error?"待验证":"未绑定",badge=node("small","provider-connection-state",state);
   badge.dataset.state=state;badge.setAttribute("role","status");header.append(compactBrand("zsky.ai","ZSky"),node("strong","","ZSky · 作图 / 视频"),badge);
