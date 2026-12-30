@@ -5982,6 +5982,9 @@ function isSiteImageBackend(url){
  catch{return false}
 }
 const ORIGINAL_GENERATION_SITES=[
+ {provider:"Hoodgen",name:"Hoodgen · 免费多模型作图",category:"作图",categories:["作图"],url:"https://hoodgen.com/tools/free-ai-image-generator",features:["7款模型","实测出图","免登录"],access:"free",guest:true,login:"免登录",note:"7款网页免费模型；实测768×768，官网有每小时及共享容量限制。商用遵循模型许可。",source:"https://hoodgen.com/tools/free-ai-image-generator",verified:true,aliases:["Hoodgen AI","FLUX Schnell","DreamShaper","SDXL","Z-Image Turbo"]},
+ {provider:"FreeImgGen",name:"FreeImgGen · 免费中文作图",category:"作图",categories:["作图"],url:"https://freeimggen.com/zh-hans/",features:["Z-Image Turbo","排队较长","免登录","5种比例"],access:"community",guest:true,login:"免登录",note:"官网免费文生图无每日积分上限；实测已进入队列，约39分钟，尚未出图。",source:"https://freeimggen.com/",verified:true,aliases:["Free Img Gen","Z-Image Turbo"]},
+ {provider:"PictoFlux",name:"PictoFlux · FLUX 免费作图",category:"作图",categories:["作图"],url:"https://pictoflux.com/",features:["FLUX.2 Klein 4B","需人机验证","0.5K","零积分"],access:"free",guest:true,login:"免登录 · 人机验证",note:"仅指定0.5K模型零积分，实测需人机验证；其他模型按官网计费。",source:"https://pictoflux.com/",verified:true,aliases:["PictoFlux AI","FLUX.2 Klein"]},
  {provider:"魔搭社区",name:"魔搭社区 · 官网作图与改图",category:"作图",categories:["作图","图生图"],url:"https://www.modelscope.cn/aigc/image-generation",features:["文生图","参考图编辑","中文海报"],access:"daily",login:"需魔搭账号",note:"官网免费魔粒按模型和任务消耗，不等同于出图张数。",verified:true},
  {provider:"Cloudinary",name:"Cloudinary · 官网文生图",category:"作图",categories:["作图"],url:"https://cloudinary.com/tools/ai-image-generator",features:["文生图","网页工具"],access:"daily",login:"按官网要求",note:"官网免费体验有额度，不使用本站模型额度。",verified:true},
  {provider:"Cloudinary",name:"Cloudinary · AI 局部改图",category:"图生图",categories:["图生图","作图"],url:"https://cloudinary.com/tools/ai-generative-fill",features:["生成式填充","局部修改","扩图"],access:"free",login:"无需注册",note:"官方网页工具，需在官网上传图片。",verified:true},
