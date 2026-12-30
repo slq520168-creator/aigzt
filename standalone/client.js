@@ -9251,6 +9251,9 @@ function mcpManualAction(c){
  if(c?.status!=="verified"||!Array.isArray(c.tools))return null;
  if(c.endpoint==="https://api.you.com/mcp/free"&&c.tools.includes("you-search"))return {label:"搜索公开网页",field:"query",hint:"例如：MCP 官方规范",max:160};
  if(c.endpoint==="https://mcp.deepwiki.com/mcp"&&c.tools.includes("read_wiki_structure"))return {label:"读取公开仓库文档目录",field:"repoName",hint:"例如：modelcontextprotocol/typescript-sdk",max:120};
+ if(c.endpoint==="https://learn.microsoft.com/api/mcp"&&c.tools.includes("microsoft_docs_search"))return {label:"搜索 Microsoft 官方文档",field:"query",hint:"例如：Azure Functions HTTP triggers",max:240};
+ if(c.endpoint==="https://docs.mcp.cloudflare.com/mcp"&&c.tools.includes("search_cloudflare_documentation"))return {label:"搜索 Cloudflare 官方文档",field:"query",hint:"例如：Cloudflare Workers static assets",max:240};
+ if(c.endpoint==="https://huggingface.co/mcp"&&c.tools.includes("hub_repo_details"))return {label:"查看公开模型概览",field:"repoId",hint:"例如：openai/gpt-oss-120b",max:193};
  return null;
 }
 function renderMcpManualCall(c){
@@ -9512,9 +9515,10 @@ function renderMcpConnections(){
   for(const e of genericEndpoints){const option=node("option","",e.name===e.url?e.url:e.name+" · "+e.url);option.value=e.url;option.disabled=e.paused===true;if(e.paused)option.textContent+="（上游 402，已暂停）";endpoint.append(option)}
   const keyLabel=toolLabel("服务令牌",token),consent=toolLabel("我同意所选服务使用授权凭证检测连接",agree);
   const oauth=node("button","outline","使用 OAuth 授权（只读）");oauth.type="button";
-  function update(){const service=m.mcpEndpoints.find(x=>x.url===endpoint.value),key=service?.auth==="bearer";keyLabel.hidden=!key;consent.hidden=!key;token.required=key;agree.required=key;token.value="";agree.checked=false;oauth.hidden=service?.oauth!==true;oauth.disabled=m.busy}
+  const get=taskPlatformLink("https://learn.microsoft.com/en-us/training/support/mcp","获取");get.hidden=true;
+  function update(){const service=m.mcpEndpoints.find(x=>x.url===endpoint.value),key=service?.auth==="bearer";keyLabel.hidden=!key;consent.hidden=!key;token.required=key;agree.required=key;token.value="";agree.checked=false;oauth.hidden=service?.oauth!==true;oauth.disabled=m.busy;get.hidden=!service?.getUrl;if(service?.getUrl)get.href=service.getUrl;else get.removeAttribute("href")}
   endpoint.addEventListener("change",update);update();
-  form.append(toolLabel("连接名称",name),toolLabel("已批准的服务端点",endpoint),keyLabel,consent,send,oauth);
+  form.append(toolLabel("连接名称",name),toolLabel("已批准的服务端点",endpoint),get,keyLabel,consent,send,oauth);
   oauth.addEventListener("click",()=>{if(!name.value.trim()){name.reportValidity();return}if(!agree.checked){managerStatus("请先勾选授权同意。");return}token.value="";void managerMcpOAuth({name:name.value.trim(),url:endpoint.value,accept:true},oauth)});
   form.addEventListener("submit",e=>{e.preventDefault();const body={name:name.value,url:endpoint.value,token:token.value.trim(),accept:agree.checked};token.value="";void managerMcpMutation("add",body,send)});
   section.append(form);

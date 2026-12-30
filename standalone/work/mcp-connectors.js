@@ -1,16 +1,24 @@
-// Protocol metadata and two explicitly confirmed, fixed public read operations.
+// Protocol metadata and explicitly confirmed, fixed public read operations.
 // https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
 const MCP_ZSKY_ENDPOINT="https://zsky.ai/mcp";
 const MCP_BUILTIN_ENDPOINTS=Object.freeze([
- {name:"ZSky",url:MCP_ZSKY_ENDPOINT,auth:"bearer",oauthOnly:true},
- {name:"You.com 免费 MCP",url:"https://api.you.com/mcp/free",auth:"public"},
- {name:"DeepWiki",url:"https://mcp.deepwiki.com/mcp",auth:"public"},
- {name:"GitHub MCP",url:"https://api.githubcopilot.com/mcp/",auth:"bearer"},
- {name:"Linear MCP",url:"https://mcp.linear.app/mcp",auth:"bearer"}
+ {name:"ZSky",url:MCP_ZSKY_ENDPOINT,auth:"bearer",oauthOnly:true,getUrl:"https://zsky.ai/mcp-setup"},
+ {name:"You.com 免费 MCP",url:"https://api.you.com/mcp/free",auth:"public",getUrl:"https://you.com/platform/api-keys"},
+ {name:"DeepWiki",url:"https://mcp.deepwiki.com/mcp",auth:"public",getUrl:"https://docs.devin.ai/work-with-devin/deepwiki-mcp"},
+ {name:"Microsoft Learn",url:"https://learn.microsoft.com/api/mcp",auth:"public",getUrl:"https://learn.microsoft.com/en-us/training/support/mcp"},
+ {name:"Cloudflare 文档",url:"https://docs.mcp.cloudflare.com/mcp",auth:"public",getUrl:"https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/"},
+ {name:"Hugging Face · 公开模型",url:"https://huggingface.co/mcp",auth:"public",getUrl:"https://huggingface.co/docs/hub/agents-mcp"},
+ {name:"GitHub MCP",url:"https://api.githubcopilot.com/mcp/",auth:"bearer",getUrl:"https://github.com/settings/personal-access-tokens/new"},
+ {name:"Linear MCP",url:"https://mcp.linear.app/mcp",auth:"bearer",getUrl:"https://linear.app/docs/mcp"},
+ {name:"Cloudflare API",url:"https://mcp.cloudflare.com/mcp",auth:"bearer",getUrl:"https://dash.cloudflare.com/profile/api-tokens"},
+ {name:"Context7",url:"https://mcp.context7.com/mcp",auth:"bearer",getUrl:"https://context7.com/dashboard"}
 ]);
 const MCP_PUBLIC_READ_TOOLS=new Map([
  ["https://api.you.com/mcp/free","you-search"],
- ["https://mcp.deepwiki.com/mcp","read_wiki_structure"]
+ ["https://mcp.deepwiki.com/mcp","read_wiki_structure"],
+ ["https://learn.microsoft.com/api/mcp","microsoft_docs_search"],
+ ["https://docs.mcp.cloudflare.com/mcp","search_cloudflare_documentation"],
+ ["https://huggingface.co/mcp","hub_repo_details"]
 ]);
 const MCP_CALL_TTL=86400000,MCP_CALL_OUTPUT_LIMIT=12000;
 // Obvious secret formats are rejected before egress; callers still must supply public input only.
@@ -198,11 +206,17 @@ async function mcpTakeCheck(db,uid,now){
 }
 function mcpCallInput(body,name){
  if(body.confirm!==true||typeof body.requestId!=="string"||!MCP_ID.test(body.requestId)||Object.keys(body).some(k=>!["owner","id","requestId","confirm","input"].includes(k)))throw mcpError("MCP_CALL_CONFIRM_REQUIRED","请确认本次只读调用及其公开输入",400);
- const input=body.input,field=name==="you-search"?"query":"repoName";
+ const input=body.input,field=["you-search","microsoft_docs_search","search_cloudflare_documentation"].includes(name)?"query":name==="read_wiki_structure"?"repoName":name==="hub_repo_details"?"repoId":null;
+ if(!field)throw mcpError("MCP_CALL_NOT_ALLOWED","只开放指定的公开只读工具",403);
  if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).length!==1||typeof input[field]!=="string")throw mcpError("MCP_CALL_INPUT_INVALID","只接受此工具的公开查询参数",400);
  const raw=input[field],value=raw.trim();
  if(!value||value.length>240||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(raw)||MCP_SECRET.test(value)||/(?:https?:\/\/|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|[a-z0-9+/_=-]{48,})/i.test(value))throw mcpError("MCP_CALL_INPUT_INVALID","请输入简短公开信息，不得包含私密数据、网址、邮箱或凭据",400);
  if(name==="you-search")return {name,arguments:{query:value,count:3,safesearch:"strict"}};
+ if(name==="microsoft_docs_search"||name==="search_cloudflare_documentation")return {name,arguments:{query:value}};
+ if(name==="hub_repo_details"){
+  if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$/.test(value)||/\.\.|--|[.-](?:\/|$)/.test(value))throw mcpError("MCP_CALL_INPUT_INVALID","请输入公开 Hugging Face 模型，格式为 owner/repo",400);
+  return {name,arguments:{repo_ids:[value],repo_type:"model",operations:["overview"]}};
+ }
  if(!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value)||/(?:^|\/)\.{1,2}$/.test(value))throw mcpError("MCP_CALL_INPUT_INVALID","请输入公开 GitHub 仓库，格式为 owner/repo",400);
  return {name,arguments:{repoName:value}};
 }
