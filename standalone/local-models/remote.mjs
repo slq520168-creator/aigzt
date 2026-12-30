@@ -2,9 +2,10 @@ import {localPartitionMap,localTightMemory} from './runtime.mjs';
 // The production Worker can fetch only pinned public static files, never inference APIs.
 const toHex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
 const integrity=hex=>'sha256-'+btoa(String.fromCharCode(...hex.match(/../g).map(x=>parseInt(x,16))));
-export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{}}={}){
+export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{},onBytes=null,signal}={}){
  const inflight=new Map();
  return {async get(asset){
+  signal?.throwIfAborted();
   const u=new URL(asset.url);
   if(!['https://cdn.jsdelivr.net','https://huggingface.co','https://paddle-model-ecology.bj.bcebos.com'].includes(u.origin)||!Number.isSafeInteger(asset.size)||
      (!/^[a-f0-9]{64}$/.test(asset.sha256||'')&&!/^[a-f0-9]{40}$/.test(asset.gitBlob||'')))throw Error('invalid artifact');
@@ -17,11 +18,25 @@ export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{}}={}){
   }
   const operation=async()=>{
    const downloaded=await fetcher(key,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
-    ...(asset.sha256?{integrity:integrity(asset.sha256)}:{})});
+    ...(signal?{signal}:{}),...(asset.sha256?{integrity:integrity(asset.sha256)}:{})});
    if(!downloaded.ok||!downloaded.body)throw Error('static artifact HTTP '+downloaded.status);
    if(asset.gitBlob&&asset.size>2_000_000)throw Error('invalid config');
    // One immutable Blob backs the cache and concurrent readers without tee buffering.
-   const body=await downloaded.blob();
+   signal?.throwIfAborted();
+   let body;
+   if(onBytes){
+    const reader=downloaded.body.getReader(),parts=[];let transferred=0;
+    try{
+     for(;;){
+      signal?.throwIfAborted();
+      const {done,value}=await reader.read();if(done)break;
+      transferred+=value.byteLength;if(transferred>asset.size)throw Error('invalid static artifact length');
+      parts.push(value);onBytes(asset,transferred);
+     }
+     body=new Blob(parts);
+    }finally{if(signal?.aborted)await reader.cancel().catch(()=>{});reader.releaseLock()}
+   }else body=await downloaded.blob();
+   signal?.throwIfAborted();
    if(body.size!==asset.size)throw Error('invalid static artifact length');
    if(asset.gitBlob){
     const bytes=new Uint8Array(await body.arrayBuffer());
@@ -29,6 +44,7 @@ export function createArtifactStore({cache,fetcher=fetch,onReady=()=>{}}={}){
     raw.set(prefix);raw.set(bytes,prefix.length);
     if(toHex(await crypto.subtle.digest('SHA-1',raw))!==asset.gitBlob)throw Error('invalid config fingerprint');
    }
+   signal?.throwIfAborted();
    try{await cache?.put(key,new Response(body,{headers}))}catch{}
    return body;
   };
@@ -54,8 +70,8 @@ export async function prepareLocalAssets({model,progress,scope}){
  const store=createArtifactStore({cache,onReady:asset=>progress({phase:'asset',file:asset.path,loaded:asset.size,total:asset.size})});
  return {manifest,selected,store,cache};
 }
-export async function prepareTransformers({model,progress,settings,scope}){
- const {manifest,selected,store,cache}=await prepareLocalAssets({model,progress,scope});
+export async function prepareTransformers({model,progress,settings,scope,prepared=null}){
+ const {manifest,selected,store,cache}=prepared||await prepareLocalAssets({model,progress,scope});
  // Begin the largest model asset alongside runtime downloads only when it can be
  // cached, so pipeline init can reuse it and no browser downloads at page load.
  const largest=selected.files.reduce((a,b)=>a.size>=b.size?a:b);

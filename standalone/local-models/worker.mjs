@@ -1,8 +1,24 @@
 // Acceptance worker only; standalone/build.mjs does not expose this path.
 import {createRuntime,localPartitionMap,localTightMemory} from './runtime.mjs';
 import {makeWave} from './wave.mjs';
+import {createLocalChatDefinitions} from './chat-inference.mjs';
 const DEPLOYED=false; // Patched only for the public Worker resource by build.mjs.
-const published=new Set(new URL(import.meta.url).searchParams.get('tool')==='ocr'?['ocr']:['swin2sr','bge','mandarin']);
+const toolMode=new URL(import.meta.url).searchParams.get('tool');
+const published=new Set(toolMode==='ocr'?['ocr']:toolMode==='chat'?['qwen3_06b','smolvlm256','mandarin']:toolMode==='chat-ocr'?['ocr']:toolMode==='chat-tts'?['kokoro']:['swin2sr','bge','mandarin']);
+let chatCacheFlight;
+async function getChatCache(){
+ if(!chatCacheFlight)chatCacheFlight=(async()=>{
+  const manifest=await fetch(new URL('./manifest.json',import.meta.url),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('模型清单不可用');return r.json()});
+  const {createChatModelCache}=await import('./chat-model-cache.mjs');
+  const models=Object.fromEntries(Object.entries(manifest.models).filter(([key])=>published.has(key)));
+  if(published.has('mandarin'))models.mandarin={...models.mandarin,revision:'sherpa-zh-14m-int8',requiresRuntime:false};
+  if(published.has('ocr'))models.ocr={...manifest.ocr,revision:manifest.ocr.runtime,requiresRuntime:false};
+  if(published.has('kokoro'))models.kokoro={...models.kokoro,requiresRuntime:false};
+  const local={...manifest,models};
+  return {manifest:local,manager:createChatModelCache({manifest:local})};
+ })().catch(e=>{chatCacheFlight=null;throw e});
+ return chatCacheFlight;
+}
 const publicFailure=e=>e?.name==='DataError'?'无法读取图片，请换用 PNG、JPG 或 WebP。':
  e?.name==='InputError'?e.message:'本机模型未能运行，请检查网络、可用内存后重试。';
 const invalid=msg=>Object.assign(Error(msg),{name:'InputError'});
@@ -33,7 +49,14 @@ async function transformers(key,progress){
   lib.env.backends.onnx.wasm.wasmPaths=new URL('./vendor/',import.meta.url).href;
   return lib;
  };
- if(!library)library=DEPLOYED?import('./remote.mjs').then(m=>m.prepareTransformers({model:key,progress,settings,scope:import.meta.url})):import('./vendor/transformers.min.js').then(settings);
+ if(!library)library=DEPLOYED?import('./remote.mjs').then(async m=>{
+  let prepared=null;
+  if(['chat','chat-ocr','chat-tts'].includes(toolMode)){
+   const {manifest,manager}=await getChatCache();
+   prepared={manifest,selected:manifest.models[key],store:await manager.inferenceStore(key),cache:null};
+  }
+  return m.prepareTransformers({model:key,progress,settings,scope:import.meta.url,prepared});
+ }):import('./vendor/transformers.min.js').then(settings);
  return library;
 }
 function report(progress){
@@ -56,10 +79,15 @@ function checkPassages(value){
  return {query:query.trim(),passages};
 }
 async function modelAssets(model,progress){
+ if(DEPLOYED&&(['chat','chat-ocr','chat-tts'].includes(toolMode))){
+  const {manifest,manager}=await getChatCache();
+  return {manifest,selected:manifest.models[model],store:await manager.inferenceStore(model)};
+ }
  const {prepareLocalAssets}=await import('./remote.mjs');
  return prepareLocalAssets({model,progress,scope:import.meta.url});
 }
 const models={
+ ...createLocalChatDefinitions({load:transformers,report,decodeImage}),
  mandarin:{
   backends:['wasm'],validate(value){return checkPCM({...value,language:'zh'})},
   async open(device,progress){
@@ -86,11 +114,21 @@ const models={
   },
   async open(device,progress){
    progress({phase:'initiate'});
-   const {KokoroTTS,env}=await import('./vendor/kokoro/kokoro.web.js');
-   const assets=new URL('./vendor/kokoro/assets/',import.meta.url);
-   const ort=new URL('./vendor/kokoro/ort/ort-wasm-simd-threaded.asyncify',import.meta.url).href;
-   env.allowLocalModels=true;
-   env.wasmPaths={mjs:ort+'.mjs',wasm:ort+'.wasm'};
+   let lib,assets,wasmPaths;
+   if(DEPLOYED){
+    const {selected,store}=await modelAssets('kokoro',progress);
+    const load=async(path,type)=>{const a=selected.files.find(f=>f.path===path);if(!a)throw Error('缺少本机语音组件');const r=await store.get(a);return URL.createObjectURL(new Blob([await r.blob()],{type}))};
+    lib=await import(await load('kokoro/kokoro.web.js','text/javascript'));
+    wasmPaths={mjs:await load('kokoro/ort/ort-wasm-simd-threaded.asyncify.mjs','text/javascript'),wasm:await load('kokoro/ort/ort-wasm-simd-threaded.asyncify.wasm','application/wasm')};
+    assets=new URL('/local-models/v4/tts-files/',self.location.origin);
+   }else{
+    lib=await import('./vendor/kokoro/kokoro.web.js');
+    assets=new URL('./vendor/kokoro/assets/',import.meta.url);
+    const ort=new URL('./vendor/kokoro/ort/ort-wasm-simd-threaded.asyncify',import.meta.url).href;
+    wasmPaths={mjs:ort+'.mjs',wasm:ort+'.wasm'};
+   }
+   const {KokoroTTS,env}=lib;
+   env.allowLocalModels=true;env.wasmPaths=wasmPaths;
    // q8 Mandarin returned NaN in real testing; never use it as a fallback.
    const engine=await KokoroTTS.from_pretrained(assets.pathname.replace(/\/$/,''),{
     dtype:'fp32',device,voicePath:new URL('voices/',assets).href.replace(/\/$/,'')
@@ -184,7 +222,13 @@ self.addEventListener('message',async({data})=>{
  if(!Number.isSafeInteger(data?.id))return;
  const {id,key,input}=data;
  try{
-  if((key==='swin2sr'||key==='ocr')&&(typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'||!new OffscreenCanvas(1,1).getContext('2d')||(key==='ocr'&&typeof Worker!=='function')))throw invalid('此设备的后台线程缺少图片处理能力。');
+  if(DEPLOYED&&(['chat','chat-ocr','chat-tts'].includes(toolMode))&&published.has(key)&&['status','download','remove'].includes(input?.action)){
+   const {manager}=await getChatCache();
+   const value=await manager[input.action](key,{onProgress:value=>self.postMessage({id,type:'progress',value})});
+   self.postMessage({id,type:'result',value});return;
+  }
+  if(DEPLOYED&&(['chat','chat-ocr','chat-tts'].includes(toolMode))&&input?.action)throw invalid('不支持该模型操作');
+  if((key==='swin2sr'||key==='ocr'||key==='smolvlm256')&&(typeof OffscreenCanvas!=='function'||typeof createImageBitmap!=='function'||!new OffscreenCanvas(1,1).getContext('2d')||(key==='ocr'&&typeof Worker!=='function')))throw invalid('此设备的后台线程缺少图片处理能力。');
   const value=await runtime.run(key,input,value=>self.postMessage({id,type:'progress',value}));
   self.postMessage({id,type:'result',value});
  }catch(e){self.postMessage({id,type:'error',message:DEPLOYED?publicFailure(e):(e?.message||'本机推理失败')})}

@@ -25,9 +25,10 @@ test('explicit local voice returns before paid/remote audio transport',async()=>
 test('OCR permission and public model files do not leak into site-wide loading',async()=>{
  const src=await readFile(new URL('../worker.js',import.meta.url),'utf8');
  const build=await readFile(new URL('../build.mjs',import.meta.url),'utf8');
- assert.match(src,/const ocrWorker=workerSource&&new URL\(req.url\).searchParams.get\("tool"\)==="ocr"/);
+ assert.match(src,/const ocrWorker=!ggufWorker&&workerSource&&\["ocr","chat-ocr"\].includes/);
+ assert.match(src,/const ggufWorker=key==="gguf-worker.mjs"/);
  assert.match(src,/const engineEval=ocrWorker\?.*'unsafe-eval'/);
- assert.match(src,/const fetchBase=page\?\.privateProcessing\?"'none'":ocrWorker\?new URL\("\/local-models\/v3\/manifest.json",req.url\)/);
+ assert.match(src,/const fetchBase=page\?\.privateProcessing\?"'none'":ocrWorker\?new URL\(path.startsWith\("\/local-models\/v4\/"\)/);
  assert.ok(src.indexOf('return publicLocalModel(req,path)')<src.indexOf('if(path==="/api/meta/unified-admin-routing"'));
  assert.match(build,/mandarin:\{files:mandarinAssets\},ocr:ocrManifest/);
 });

@@ -23,10 +23,11 @@ export function createLocalRunner({makeWorker, allowed=[], idleMs=30000, timeout
   if(!permits.has(key))return Promise.reject(Error('该本机模型尚未开放'));
   if(job)return Promise.reject(Error('已有任务正在运行'));
   clearTimeout(idle);idle=null;
-  if(model!==key)drop();
+  const management=["status","download","remove"].includes(input?.action);
+  if(!management&&model!==null&&model!==key)drop();
   return new Promise((resolve,reject)=>{
    if(!worker){
-    try{worker=makeWorker();model=key}catch(e){reject(e);return}
+    try{worker=makeWorker();model=null}catch(e){reject(e);return}
     const owner=worker;
     const workerError=e=>{e.preventDefault?.();if(worker!==owner)return;if(job)settle(job,Error('本机后台线程中断'),undefined,true);else drop()};
     worker.onerror=worker.onmessageerror=workerError;
@@ -38,6 +39,7 @@ export function createLocalRunner({makeWorker, allowed=[], idleMs=30000, timeout
      else if(data.type==='error')settle(current,Error(data.message||'本机推理失败'),undefined,true);
     };
    }
+   if(!management)model=key;
    const current={id:++next,resolve,reject,onProgress,signal};
    job=current;
    current.abort=()=>settle(current,new DOMException('本机任务已取消','AbortError'),undefined,true);

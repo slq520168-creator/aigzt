@@ -236,6 +236,231 @@
           "sha256": "0a89ec12bb93fb9c74077924daf02568baad64e1f869389f5aaee01a386035f8"
         }
       ]
+    },
+    "qwen3_06b": {
+      "repo": "onnx-community/Qwen3-0.6B-ONNX",
+      "revision": "79346d370dfae34801d26993fda9ae2372900fd0",
+      "files": [
+        {
+          "path": "models/onnx-community/Qwen3-0.6B-ONNX/config.json",
+          "url": "https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/config.json",
+          "size": 912,
+          "gitBlob": "5618bd85d36283349a0cb4a99ab15454691f355b"
+        },
+        {
+          "path": "models/onnx-community/Qwen3-0.6B-ONNX/tokenizer.json",
+          "url": "https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/tokenizer.json",
+          "size": 9117040,
+          "sha256": "e7a95fce95bf5b0946d0ddb3f9d7caa030b7e850bbe92b0edb26bcf563e9f3d5"
+        },
+        {
+          "path": "models/onnx-community/Qwen3-0.6B-ONNX/tokenizer_config.json",
+          "url": "https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/tokenizer_config.json",
+          "size": 10369,
+          "gitBlob": "f658735e1ad9b8feb5a3c5140e659e854889af61"
+        },
+        {
+          "path": "models/onnx-community/Qwen3-0.6B-ONNX/generation_config.json",
+          "url": "https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/generation_config.json",
+          "size": 219,
+          "gitBlob": "f0e014517edce509b5d5f07cfa4855d79fad3bcf"
+        },
+        {
+          "path": "models/onnx-community/Qwen3-0.6B-ONNX/chat_template.jinja",
+          "url": "https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/chat_template.jinja",
+          "size": 4116,
+          "gitBlob": "699ff8df401fe4788525e9c1f9b86a99eadd6230"
+        },
+        {
+          "path": "models/onnx-community/Qwen3-0.6B-ONNX/onnx/model_quantized.onnx",
+          "url": "https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX/resolve/79346d370dfae34801d26993fda9ae2372900fd0/onnx/model_quantized.onnx",
+          "size": 617687575,
+          "sha256": "ccf8734e59fdf7475b2dc0c117005e267a3a08342c1d951e0a79f0bce57bf62a"
+        }
+      ]
+    },
+    "smolvlm256": {
+      "repo": "HuggingFaceTB/SmolVLM-256M-Instruct",
+      "revision": "d039ab0d4b9311b617e8ffec1d06c8464364aeb3",
+      "files": [
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/config.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/config.json",
+          "size": 7353,
+          "gitBlob": "1c09d62975f946e7e07f62ec4db3f16c9c701144"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/processor_config.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/processor_config.json",
+          "size": 68,
+          "gitBlob": "b3b1deadd0e6e18c2070fdb0c29074892ea58ffe"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/preprocessor_config.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/preprocessor_config.json",
+          "size": 486,
+          "gitBlob": "893236748032d4bf033823d6a4a0d62b78b6bc0e"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/tokenizer.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/tokenizer.json",
+          "size": 3548256,
+          "sha256": "5ece781dc8d2b2f3e2f289ca0ae50b17cfc27dd27bfe7971bb8241e0b964331a"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/tokenizer_config.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/tokenizer_config.json",
+          "size": 28336,
+          "gitBlob": "232c583dd25339ca8d9b30ca71e6703e69ab26ae"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/generation_config.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/generation_config.json",
+          "size": 136,
+          "gitBlob": "14051e31eab5938a09976bf8c3e4769491f53a80"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/chat_template.json",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/chat_template.json",
+          "size": 516,
+          "gitBlob": "510ce0da08797a605b226604f558662fbba02b7c"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/onnx/decoder_model_merged_quantized.onnx",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/onnx/decoder_model_merged_quantized.onnx",
+          "size": 137221644,
+          "sha256": "33f14f3bca52699d733d86fcc9c5a0ec6f57afffa1dc9596abde53cde9df81aa"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/onnx/embed_tokens_quantized.onnx",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/onnx/embed_tokens_quantized.onnx",
+          "size": 28385824,
+          "sha256": "4b919b829fe2bf225e42431230c56891116f0149e5170e36c99bcc0cfae0d2ef"
+        },
+        {
+          "path": "models/HuggingFaceTB/SmolVLM-256M-Instruct/onnx/vision_encoder_quantized.onnx",
+          "url": "https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3/onnx/vision_encoder_quantized.onnx",
+          "size": 94247969,
+          "sha256": "f82adc84246fbfe8651038470166385452682cc889538f5106544e622e5f1595"
+        }
+      ]
+    }
+  },
+  "gguf": {
+    "runtime": [
+      {
+        "path": "wllama.mjs",
+        "url": "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/index.js",
+        "size": 195370,
+        "sha256": "39fe66c525981b00933f01f2d974cca051fd408cac27cf00720f8daf0421ac39"
+      },
+      {
+        "path": "wllama.wasm",
+        "url": "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/wasm/wllama.wasm",
+        "size": 10126184,
+        "sha256": "4479bbad00e1d88b434c846313ceac3e47b4fb96107e691546e78ea3d99f62f5"
+      },
+      {
+        "path": "wllama-compat.wasm",
+        "url": "https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm",
+        "size": 16841276,
+        "sha256": "2e2607e958db4acb1938fdda61bced292eefbde8d79bb6e3293db2392be8cd3d"
+      },
+      {
+        "path": "hash-wasm.mjs",
+        "url": "https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/index.esm.min.js",
+        "size": 216162,
+        "sha256": "81ad292c6823ea75efef9afe5cbedc5c6c5a85113b32a97b74f5353097a95211"
+      }
+    ],
+    "models": {
+      "josiefied_qwen3_17b": {
+        "id": "josiefied_qwen3_17b",
+        "name": "Josiefied Qwen3 1.7B",
+        "repo": "Goekdeniz-Guelmez/Josiefied-Qwen3-1.7B-abliterated-v1-gguf",
+        "revision": "19b209644facbd250ac3594b1dc759aa9ce38c0a",
+        "license": "apache-2.0",
+        "format": "Q4_0",
+        "vision": false,
+        "files": [
+          {
+            "name": "josiefied-qwen3-1.7b-abliterated-v1.q4_0.gguf",
+            "size": 1054423072,
+            "sha256": "0003b0fc002a215c44f8a0fbf538730369ab07e7d3fcff171d209608edf7e5f1"
+          }
+        ]
+      },
+      "qwen3vl_2b": {
+        "id": "qwen3vl_2b",
+        "name": "Qwen3-VL 2B",
+        "repo": "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+        "revision": "52d6c8ffea26cc873ac5ad116f8631268d7eb503",
+        "license": "apache-2.0",
+        "format": "Q4_K_M + Q8_0",
+        "vision": true,
+        "files": [
+          {
+            "name": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+            "size": 1107409952,
+            "sha256": "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae"
+          },
+          {
+            "name": "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+            "size": 445053216,
+            "sha256": "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82"
+          }
+        ]
+      },
+      "josiefied_qwen3_4b": {
+        "id": "josiefied_qwen3_4b",
+        "name": "Josiefied Qwen3 4B",
+        "repo": "Goekdeniz-Guelmez/Josiefied-Qwen3-4B-abliterated-v1-gguf",
+        "revision": "94c328519196db0f2cb9ba9b83f6922d5c33ad4e",
+        "license": "apache-2.0",
+        "format": "Q4_K_M",
+        "vision": false,
+        "files": [
+          {
+            "name": "josiefied-qwen3-4b-abliterated-v1_q4_k_m.gguf",
+            "size": 2497280640,
+            "sha256": "b2506f1c746e362956c5cc8f320ee36a3489dd46970862ddd1f11b257dbb08d6"
+          }
+        ]
+      },
+      "dolphin_llama_1b": {
+        "id": "dolphin_llama_1b",
+        "name": "Dolphin Llama3.2 1B",
+        "repo": "QuantFactory/Dolphin3.0-Llama3.2-1B-GGUF",
+        "revision": "4e13ffa186d3cfb7096643ee99dd7c38714361b1",
+        "license": "llama3.2",
+        "format": "Q4_K_M",
+        "vision": false,
+        "files": [
+          {
+            "name": "Dolphin3.0-Llama3.2-1B.Q4_K_M.gguf",
+            "size": 955452704,
+            "sha256": "7d1d2c83cb770624b42f89902247b80e853ef7c6bf398692e042f9fd1ec4f7b5"
+          }
+        ],
+        "notice": "LLAMA-3.2-LICENSE.txt"
+      },
+      "dolphin_llama_3b": {
+        "id": "dolphin_llama_3b",
+        "name": "Dolphin Llama3.2 3B",
+        "repo": "QuantFactory/Dolphin3.0-Llama3.2-3B-GGUF",
+        "revision": "e873282f94ee50c805f073637a46d1a52e0e2110",
+        "license": "llama3.2",
+        "format": "Q4_K_M",
+        "vision": false,
+        "files": [
+          {
+            "name": "Dolphin3.0-Llama3.2-3B.Q4_K_M.gguf",
+            "size": 2241014240,
+            "sha256": "f6b1dc58d028e08fb373898059ae848a2281eaea410ed78b654cd7642e4f87ab"
+          }
+        ],
+        "notice": "LLAMA-3.2-LICENSE.txt"
+      }
     }
   }
 }

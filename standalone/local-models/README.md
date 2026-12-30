@@ -69,3 +69,17 @@ Kokoro 所用 ONNX Runtime 需要在验收 Worker 内导入其生成的 blob 编
 - OCR 上游包的 OpenCV 部件必须使用 JavaScript 动态函数。只有 OCR 专用后台线程的响应开启相应脚本权限、并只允许固定资源来源；首页、常规后台线程、其他工具页面及站点 CSP 不放宽。
 - 仍未获得 iPhone／Android 真机和已安装 PWA 结果，不把触屏窗口模拟当成通过。新版能力探测不依赖 Chrome 品牌；没有通过验证的平台不能标记为已验收。
 - 播报继续筛选：Pizza 中文浏览器版本播放快，但其实际前端把「银行」「行长」「汇率」的多音字读错，金额小数也有问题，权重来源需另核，不启用。轻量通用识图复测 SmolVLM 明确要求中文仍输出英文；不以 OCR 或固定类别物体检测冒充通用识图。
+
+
+## 本地模式（浏览器/PWA）
+第四个模式复用主聊天输入框、模型大厅及本机记录。ONNX 和 GGUF 权重分别下载、校验、取消、删除；GGUF 使用 Wllama 4.1.0 的 OPFS 缓存及 Safari 兼容 WASM，不调用云端推理。Kokoro 使用独立校验缓存，语音按本机 WAV 附件保存。仅经桌面推理验证的条目加入初始目录；iOS Safari/PWA、Android 实机仍须验收。
+
+测试证据（Linux Chromium 143，非手机真机）：
+- Josiefied Qwen3 1.7B Q4_0：1,054,423,072 bytes SHA256 校验、OPFS、本地两轮中文问答正确、模型缓存删除；禁用 JSPI 且无跨域隔离时兼容 WASM 仍正确。
+- Josiefied Qwen3 4B Q4_K_M：2,497,280,640 bytes，实际生成保序去重 Python 函数，执行得到 [3,1,2]；下一轮英文翻译“该设备完全离线运行。”。纯 CPU 速度较慢，不能作为手机 SLA。
+- Qwen3-VL 2B：主权重与视觉投影合计 1,552,463,168 bytes，实际识图返回“蓝色”。
+- Kokoro 中文配音：原聊天输入框实际生成 3.575 秒 WAV；断网刷新恢复记录，复用缓存再次生成 3.9 秒 WAV，未产生外部请求。
+- Dolphin Llama 3.2 1B Q4_K_M：955,452,704 bytes，实际本机翻译“早上好”。使用条件见 LLAMA-3.2-LICENSE.txt 与 LOCAL-MODEL-NOTICES.txt。
+- 桌面、390px iPhone 布局模拟、412px Android 布局模拟四模式菜单可切换。布局模拟不是手机真机或 Safari 引擎测试。
+- 不能在当前设备运行的大模型不得自动改用云端；实际兼容由本机加载、存储容量和内存决定。
+- Dolphin Llama 3.2 3B Q4_K_M（2,241,014,240 bytes）通过 SHA256 和真实浏览器本机翻译，返回“早上好”。SmolVLM 256M 经原聊天界面实际识图返回 Blue，无外部请求。

@@ -19,7 +19,7 @@ export function createRuntime({models, hasGPU}) {
     if(!current)current=await model.open('wasm',progress);
     keyInMemory=key;
    }
-   return await current.run(input);
+   return await current.run(input,progress);
   }finally{busy=false}
  }
  return {run};
