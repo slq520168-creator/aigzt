@@ -572,6 +572,7 @@ a{color:inherit}
 .draw-caption{display:block;padding:8px 10px;color:var(--appearance-muted,#708086);font-size:0.75rem;overflow-wrap:anywhere}
 .draw-caption[hidden]{display:none}
 .image-result-bar{flex-wrap:nowrap;min-width:0}
+.message[data-local-chat="1"] .local-reply-model{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .image-model-caption{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--appearance-muted,#708086);font-size:0.6875rem;line-height:1.25}
 .draw-tile-actions{display:flex;gap:12px;padding:6px 10px 10px;flex-wrap:wrap;align-items:center}
 .draw-tile-actions a,.draw-tile-actions button{min-height:30px;display:inline-flex;align-items:center}

@@ -4718,13 +4718,13 @@ const LOCAL_CHAT_MODELS=Object.freeze([
  {id:"dolphin_llama_1b",name:"Dolphin Llama 3.2 1B",bytes:955452704,skills:["聊天","翻译"],vision:false,gguf:true,llama:true},
  {id:"dolphin_llama_3b",name:"Dolphin Llama 3.2 3B",bytes:2241014240,skills:["聊天","翻译"],vision:false,gguf:true,llama:true},
  {id:"qwen3vl_2b",name:"Qwen3-VL 2B",bytes:1552463168,skills:["识图"],vision:true,gguf:true},
- {id:"smolvlm256",name:"SmolVLM 256M",bytes:263440588,skills:["识图"],vision:true},
+ {id:"smolvlm256",name:"SmolVLM 256M",bytes:263440588,skills:["识图"],vision:true,englishVision:true},
  {id:"ocr",name:"PaddleOCR 中文",bytes:59514515,skills:["识图"],vision:true,ocr:true},
  {id:"mandarin",name:"Sherpa 普通话识别",bytes:37194911,skills:["语音"],audio:true},
  {id:"kokoro",name:"Kokoro 中文配音",bytes:365671917,skills:["语音"],tts:true}
 ]);
 let localChoice="",localSession=null,localProfile=null,localRunner=null,localOCRRunner=null,localGGUFRunner=null,localTTSRunner=null,localCatalogFilter="全部",localModelStatus=new Map(),localCatalogEpoch=0,localDownload=null,localStatusFlight=null,localThinking=false;const localVerifiedSessions=new Set(),localDownloadErrors=new Map();
-const localPreviewUrls=new Set();
+const localPreviewUrls=new Set(),localComposerPreviewUrls=new Set();
 function clearLocalPreviews(){for(const url of localPreviewUrls)URL.revokeObjectURL(url);localPreviewUrls.clear()}
 const localModel=()=>LOCAL_CHAT_MODELS.find(m=>m.id===localChoice);
 function localDevicePossible(){return !!(isSecureContext&&typeof WebAssembly==="object"&&typeof Worker==="function"&&typeof caches!=="undefined")}
@@ -4823,7 +4823,7 @@ async function renderLocalModels(){
   const row=node("article","model-row local-model-row"+(localChoice===m.id?" selected":""));row.dataset.localModel=m.id;
   const brand=/qwen/i.test(m.name)?modelBrandMark("qwen"):m.llama?modelBrandMark("meta"):skillIconMark(m.tts?"volume-2":m.audio?"mic":m.ocr?"scan":m.vision?"image":"brain-circuit");brand.classList.add("model-brand-mark");
   const info=node("div","model-info"),line=node("div","model-compact-line");
-  line.append(node("span","",(m.bytes/1000000).toFixed(1)+" MB"),node("span","model-compact-skills",m.skills.join(" / ")));
+  line.append(node("span","",(m.bytes/1000000).toFixed(1)+" MB"),node("span","model-compact-skills",m.skills.join(" / ")+(m.englishVision?" · 英文视觉模型":"")));
   if(m.llama){const licence=node("a","model-detail-link","Built with Llama · 许可");licence.href="/local-models/v4/LLAMA-3.2-LICENSE.txt";licence.target="_blank";licence.rel="noopener";line.append(licence)}
   const status=node("span","local-model-status",ready?"检查本机文件…":"此设备不支持所需本地推理");line.append(status);status.setAttribute("role","status");info.append(node("strong","model-name",m.name),line);row.append(brand,info);
   const progress=node("progress","local-download-progress");progress.max=100;progress.hidden=true;progress.setAttribute("aria-label",m.name+" 下载进度");row.append(progress);
@@ -4913,11 +4913,11 @@ async function attachLocalChatFiles(files){
 async function sendLocalChat(regenerate=false){
  if(S.busy||S.uploading||dictationCapture||selectedChatMode!=="local")return;
  const m=localModel();if(!m){openModels(false,"local");return}
- const inputFile=S.attachments[0]?.localFile,prompt=$("prompt").value.trim()||(m.ocr&&inputFile?"提取图片文字":m.audio&&inputFile?"识别语音":m.skills.includes("聊天")&&inputFile?"分析这份文件":m.tts&&inputFile?"朗读附件":"");
+ const inputFile=S.attachments[0]?.localFile,prompt=$("prompt").value.trim()||(m.ocr&&inputFile?"提取图片文字":m.audio&&inputFile?"识别语音":m.vision&&inputFile?"详细描述图片":m.skills.includes("聊天")&&inputFile?"分析这份文件":m.tts&&inputFile?"朗读附件":"");
  if(!regenerate&&!prompt)return;
  if(!regenerate&&(m.ocr||m.audio)&&!inputFile){flashError(m.audio?"请添加本机音频":"请添加本机图片");return}
  const run=beginComposerRun(S.user?.id),signal=run.controller.signal;
- let output="",reply=null,chat=null;
+ let output="",reply=null,chat=null,usedModel=m.name;
  try{
   const runner=await getLocalRunner(m.id),session=await initLocalSession();signal.throwIfAborted();
   if(!m.vision&&!m.audio&&inputFile){const {supportsLocalTextFile}=await import("/local-models/v4/chat-files.mjs");if(!supportsLocalTextFile(inputFile))throw Error("此模型支持文本附件")}
@@ -4937,8 +4937,17 @@ async function sendLocalChat(regenerate=false){
    chat=session.append(chat.id,record);
    hideWelcome();appendLocalRecord(chat.messages.at(-1));setComposerDraft("");S.attachments=[];renderAttachments();renderHistory();
   }
-  reply=appendMessage("assistant","",m.name);
-  let input={messages:chat.messages.map(({role,content})=>({role,content})),thinking:m.skills.includes("思考")&&localThinking,maxNewTokens:m.skills.includes("聊天")?(localThinking||replyLevel==="long"?1024:replyLevel==="short"?128:256):128,...(image&&m.vision?{image}:{})};
+  reply=appendMessage("assistant","",m.name);setPortraitState(reply,"thinking");
+  let input={messages:chat.messages.map(({role,content})=>({role,content})),thinking:m.skills.includes("思考")&&localThinking,maxNewTokens:m.skills.includes("聊天")?(localThinking||replyLevel==="long"?1024:replyLevel==="short"?128:256):m.vision&&!m.ocr?(replyLevel==="long"?768:replyLevel==="short"?256:512):128,...(image&&m.vision?{image}:{})};
+  const visionQuestion=chat.messages.at(-1).content;
+  const zhVision=m.vision&&!m.ocr&&(/\p{Script=Han}/u.test(visionQuestion)||!/[a-z]/i.test(visionQuestion))&&!/(?:用英文|英文回答|answer in English)/i.test(visionQuestion);
+  if(m.vision&&!m.ocr){
+   const last=input.messages.at(-1);
+   const generic=/^(?:请)?(?:详细)?(?:描述|分析|识别|看看|看)(?:一下|这张|这个|这幅|该)*图片[。！!？?]?$/u.test(visionQuestion.trim());
+   if(m.englishVision){
+    last.content=(generic?"Describe this image in detail.":last.content)+"\nAnswer the actual question. For a general description, explain the main subjects, visible features, colors, actions and surroundings in complete sentences. Do not invent details.";
+   }else if(zhVision)last.content+="\n请用中文回答。若是整体识图，请描述主体、外观、颜色、动作、环境及可见细节；只描述能从图片判断的信息。";
+  }
   if(m.skills.includes("聊天")&&!m.vision){
    const {readLocalTextFile,supportsLocalTextFile}=await import("/local-models/v4/chat-files.mjs");
    input.messages=await Promise.all(chat.messages.map(async rec=>{
@@ -4959,7 +4968,7 @@ async function sendLocalChat(regenerate=false){
    input={pcm,language:"zh"};
   }
   const value=await runner.run(m.id,input,{signal,onProgress:p=>{
-   if(p.phase==="delta"){output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}
+   if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}
   }});
   let attachment=null;
   if(m.tts){
@@ -4967,14 +4976,31 @@ async function sendLocalChat(regenerate=false){
    attachment={attachmentId:crypto.randomUUID(),attachmentName:"aigzt-voice.wav",attachmentType:"audio/wav"};
    if(!await deviceMediaPut("local-chat:"+localProfileKey()+":"+attachment.attachmentId,value.audio))throw Error("语音无法保存到本机");
    output="语音生成成功";
-  }else output=value.text;
+  }else {
+   output=value.text;
+   if(m.englishVision&&zhVision&&!/\p{Script=Han}/u.test(output)){
+    const original=output;
+    // SmolVLM is not reliably multilingual. Translate only with a model already downloaded on this device.
+    const translator=await runner.run("qwen3_06b",{action:"status"},{signal}).catch(()=>null);
+    signal.throwIfAborted();
+    if(translator?.ready){
+     try{
+      output="";setPortraitState(reply,"thinking");
+      updateAssistantText(reply.querySelector(".bubble"),"本机翻译中…",false);
+      const translated=await runner.run("qwen3_06b",{messages:[{role:"user",content:"将下面的英文视觉描述完整翻译为简体中文。保持原有细节，不增加信息，只返回译文：\n"+original}],thinking:false,maxNewTokens:512},{signal,onProgress:p=>{if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}}});
+      if(!/\p{Script=Han}/u.test(translated.text))throw Error("本地翻译未返回中文");
+      output=translated.text;usedModel=m.name+" + Qwen3 0.6B（翻译）";
+     }catch(e){signal.throwIfAborted();output=original+"\n\n（本机翻译未成功；可选择 Qwen3-VL 2B 中文识图。）"}
+    }else output=original+"\n\n（SmolVLM 主要输出英文；选择 Qwen3-VL 2B 中文识图，或下载 Qwen3 0.6B 用于本机翻译。）";
+   }
+  }
   localVerifiedSessions.add(m.id);
-  if(regenerate){session.replaceLastReply(chat.id,output,m.name,attachment);await openLocalChatAfterRun(session.get(chat.id))}
-  else{session.append(chat.id,{role:"assistant",content:output,model:m.name,...(attachment||{})});const row=appendMessage("assistant",output,m.name,reply);if(attachment)await appendLocalAttachment(row,attachment);renderHistory()}
+  if(regenerate){session.replaceLastReply(chat.id,output,usedModel,attachment);await openLocalChatAfterRun(session.get(chat.id))}
+  else{session.append(chat.id,{role:"assistant",content:output,model:usedModel,...(attachment||{})});const row=appendMessage("assistant",output,usedModel,reply);if(attachment)await appendLocalAttachment(row,attachment);renderHistory()}
  }catch(e){
   if(reply){if(output){appendMessage("assistant",output,m.name,reply,true);if(!regenerate&&chat)localSession?.append(chat.id,{role:"assistant",content:output,model:m.name})}else reply.remove()}
   flashError(signal.aborted?"已停止本机生成":humanError(e))
- }finally{finishComposerRun(run)}
+ }finally{if(reply?.isConnected)setPortraitState(reply,"finished");finishComposerRun(run)}
 }
 async function openLocalChatAfterRun(chat){
  $("messageList").replaceChildren();
@@ -4983,7 +5009,7 @@ async function openLocalChatAfterRun(chat){
 }
 function appendLocalMessageActions(row,text){
  row.querySelector(":scope > .message-copy-bar")?.remove();
- if(!String(text).trim())return;
+ if(!String(text).trim()){if(row.classList.contains("assistant")&&row.dataset.usedModel){const bar=node("div","message-copy-bar"),label=node("small","image-model-caption local-reply-model",row.dataset.usedModel);bar.append(label);row.append(bar)}return}
  const bar=node("div","message-copy-bar");
  bar.append(messageTool("copy","复制",b=>copyMessageText(text,b)),messageTool("download","下载",()=>messageDownload(row,text,"txt")));
  if(row.classList.contains("user"))bar.append(messageTool("square-pen","编辑消息",()=>{if(!S.busy)setComposerDraft(text)}));
@@ -4991,6 +5017,7 @@ function appendLocalMessageActions(row,text){
   bar.append(messageTool("refresh-cw","重新生成",()=>{if(row!==$("messageList").lastElementChild){flashError("仅能重做本机最后一次回复");return}void sendLocalChat(true)}));
   if(/SmolVLM|Qwen3-VL/.test(row.dataset.usedModel||""))bar.append(messageTool("image","以此作图",()=>{if(!confirm("当前本地模型不支持作图。把这段描述放入自动模式的输入框？不会自动发送。"))return;switchChatMode("auto");setComposerMode("image");setComposerDraft(text);$("prompt").focus()}));
  }
+ if(row.classList.contains("assistant")&&row.dataset.usedModel){const modelLabel=node("small","image-model-caption local-reply-model",row.dataset.usedModel);modelLabel.title=row.dataset.usedModel;bar.append(modelLabel)}
  appendMessageTime(bar,row);row.append(bar);
 }
 
@@ -5734,13 +5761,15 @@ function wireProductImageTemplates(closeAttachmentActions){
 }
 function renderAttachments(){
  const el=$("attachmentPreview");if(!el)return;el.replaceChildren();
+ for(const url of localComposerPreviewUrls)URL.revokeObjectURL(url);localComposerPreviewUrls.clear();
  for(const item of S.attachments){
   const badge=node("span","attachment-item"),title=node("span","",item.name),del=node("button");del.append(iconSlot("x"));del.setAttribute("aria-label","移除附件："+item.name);renderIcons(del);
   del.type="button";del.title="取消附件";
   del.addEventListener("click",()=>{S.attachments=S.attachments.filter(x=>x.id!==item.id);renderAttachments()});
-  if(item.type?.startsWith("image/")&&/^\/api\/files\/[0-9a-f-]{36}$/i.test(item.url||"")){
+  const localImage=selectedChatMode==="local"&&item.localFile instanceof Blob&&item.type?.startsWith("image/");
+  if(localImage||item.type?.startsWith("image/")&&/^\/api\/files\/[0-9a-f-]{36}$/i.test(item.url||"")){
    badge.classList.add("attachment-image-item");
-   const thumb=node("img","attachment-thumb");thumb.src=item.url;thumb.alt="";thumb.loading="lazy";
+   const thumb=node("img","attachment-thumb");if(localImage){const url=URL.createObjectURL(item.localFile);localComposerPreviewUrls.add(url);thumb.src=url;thumb.alt=item.name||"本机图片"}else{thumb.src=item.url;thumb.alt=""}thumb.loading="lazy";
    const rememberAspect=()=>{const ratio=referenceMediaPreviewRatio(thumb);if(ratio)item.previewRatio=ratio};
    thumb.addEventListener("load",rememberAspect,{once:true});if(thumb.complete)rememberAspect();
    thumb.addEventListener("error",()=>thumb.replaceWith(node("span","attachment-image-error","图片不可预览")),{once:true});
