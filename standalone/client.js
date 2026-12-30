@@ -4577,11 +4577,11 @@ function startCoding(){
  setComposerDraft("请帮我完成以下编程需求，提供完整可运行的代码、错误处理和验证步骤：\n");
  $("prompt").focus();
 }
-function placeOpenedChatAtBottom(id,owner,epoch){
+function placeOpenedChatAtBottom(id,owner,epoch,localMode=false){
  cancelOpenedChatAnchor?.();
  const viewport=$("conversation"),messages=$("messageList"),listeners=new AbortController();
  let active=true,observer,lastHeight,lastViewportHeight,lastTop,touchY;
- const valid=()=>epoch===chatOpenEpoch&&S.chatId===id&&S.user?.id===owner&&!S.busy;
+ const valid=()=>epoch===chatOpenEpoch&&S.chatId===id&&(localMode?selectedChatMode==="local"&&localProfileKey()===owner:S.user?.id===owner&&!S.busy);
  const stop=()=>{
   active=false;observer?.disconnect();listeners.abort();
   if(cancelOpenedChatAnchor===stop)cancelOpenedChatAnchor=null;
@@ -4771,6 +4771,7 @@ function localAppleMobile(){return /iPhone|iPad|iPod/i.test(navigator.userAgent|
 function localQwenCrashKey(key="qwen3_06b"){return "aigzt:qwen-local-running:"+localProfileKey()+(key==="qwen3_06b"?"":":"+key)}
 function localQwenRecoveryRequired(key="qwen3_06b"){return Boolean(readModelPref(localQwenCrashKey(key)))}
 function localQwenTracked(key){return key==="qwen3_06b"||key==="qwen3_06b_q4"}
+function localThinkingPreferenceKey(){return "aigzt:local-thinking:"+localProfileKey()}
 function localModePreferenceKey(){return "aigzt:local-mode-choice:"+localProfileKey()}
 async function initLocalSession(){
  const owner=localProfileKey();
@@ -4811,12 +4812,12 @@ function enableLocalMode(){
  if(selectedChatMode!=="local"){
   setChatModeScope("local");++modeSwitchSerial;modelPrefSync.versions.chat++;
   S.chatId=null;S.activeProjectId=null;S.code=false;S.composerMode="text";S.creativeMode=null;
-  localChoice=String(readModelPref(localModePreferenceKey())||"");
+  localChoice=String(readModelPref(localModePreferenceKey())||"");localThinking=readModelPref(localThinkingPreferenceKey())===true;
  }
  $("shell").classList.add("local-chat-mode");void prepareLocalOfflineShell();updateModelTitle();void initLocalSession().then(()=>{if(selectedChatMode==="local")renderHistory()}).catch(e=>flashError(humanError(e)));
 }
 function leaveLocalMode(){
- saveNormalDraft();releaseLocalRunner();clearLocalPreviews();++localCatalogEpoch;$("localThinkingMode")?.remove();$("shell").classList.remove("local-chat-mode");writeModelPref("aigzt:local-offline-enabled",false);
+ saveNormalDraft();cancelOpenedChatAnchor?.();++chatOpenEpoch;releaseLocalRunner();clearLocalPreviews();++localCatalogEpoch;$("localThinkingMode")?.remove();$("shell").classList.remove("local-chat-mode");writeModelPref("aigzt:local-offline-enabled",false);
  S.chatId=null;S.creativeMode=null;S.composerMode="text";
  localSession=null;localProfile=null;composerCatalogMode=null;
  $("messageList").replaceChildren();renderAttachments();showWelcome();
@@ -4827,8 +4828,9 @@ function renderLocalComposer(){
  $("composerCurrentMode").textContent="本地模式";label.title=label.textContent;
  $("composerPersonalDrawControls").hidden=true;$("composerCloudImageSize")?.remove();
  let think=$("localThinkingMode");
- if(!think){think=node("button","composer-model-switch","思考");think.id="localThinkingMode";think.type="button";think.addEventListener("click",()=>{localThinking=!localThinking;think.setAttribute("aria-pressed",String(localThinking));think.classList.toggle("active",localThinking)});label.after(think)}
- think.hidden=!localModel()?.skills.includes("思考");think.setAttribute("aria-pressed",String(localThinking));
+ const syncThinking=()=>{const supported=!!localModel()?.skills.includes("思考"),enabled=supported&&localThinking;think.hidden=!supported;think.textContent=enabled?"思考·开":"思考·关";think.setAttribute("aria-pressed",String(enabled));think.title=think.textContent;think.classList.toggle("active",enabled)};
+ if(!think){think=node("button","composer-model-switch");think.id="localThinkingMode";think.type="button";think.addEventListener("click",event=>{event.stopPropagation();if(!localModel()?.skills.includes("思考"))return;localThinking=!localThinking;writeModelPref(localThinkingPreferenceKey(),localThinking);syncThinking()});label.after(think)}
+ syncThinking();
  closeQuickModels();syncChatToolsBadge();
 }
 async function renderLocalModels(){
@@ -4906,10 +4908,11 @@ function renderLocalHistory(){
 }
 async function openLocalChat(id){
  if(S.busy||selectedChatMode!=="local")return;
- const session=await initLocalSession(),chat=session.get(id);if(!chat)return;
+ cancelOpenedChatAnchor?.();const owner=localProfileKey(),epoch=++chatOpenEpoch;
+ const session=await initLocalSession(),chat=session.get(id);if(!chat||epoch!==chatOpenEpoch||selectedChatMode!=="local"||localProfileKey()!==owner||S.busy)return;
  S.chatId=id;S.attachments=[];renderAttachments();$("messageList").replaceChildren();hideWelcome();
  clearLocalPreviews();for(const m of chat.messages)appendLocalRecord(m);
- renderHistory();closeMenu();
+ renderHistory();closeMenu();placeOpenedChatAtBottom(id,owner,epoch,true);
 }
 function localModelAnswer(record){
  const content=String(record.content||"");
@@ -4956,6 +4959,8 @@ async function sendLocalChat(regenerate=false){
  const inputFile=S.attachments[0]?.localFile,prompt=$("prompt").value.trim()||(m.ocr&&inputFile?"提取图片文字":m.audio&&inputFile?"识别语音":m.vision&&inputFile?"详细描述图片":m.skills.includes("聊天")&&inputFile?"分析这份文件":m.tts&&inputFile?"朗读附件":"");
  if(!regenerate&&!prompt)return;
  if(!regenerate&&(m.ocr||m.audio)&&!inputFile){flashError(m.audio?"请添加本机音频":"请添加本机图片");return}
+ const thinking=Boolean(m.skills.includes("思考")&&localThinking);
+ cancelOpenedChatAnchor?.();const owner=localProfileKey(),epoch=++chatOpenEpoch;
  const run=beginComposerRun(S.user?.id),signal=run.controller.signal;
  let output="",reply=null,chat=null,usedModel=m.name,qwenRunStarted=false;
  try{
@@ -4979,7 +4984,8 @@ async function sendLocalChat(regenerate=false){
    hideWelcome();appendLocalRecord(chat.messages.at(-1));setComposerDraft("");saveNormalDraft();S.attachments=[];renderAttachments();renderHistory();
   }
   reply=appendMessage("assistant","",m.name);setPortraitState(reply,"thinking");
-  let input={messages:chat.messages.map(record=>({role:record.role,content:localModelAnswer(record)})),thinking:m.skills.includes("思考")&&localThinking,maxNewTokens:m.skills.includes("聊天")?(localThinking||replyLevel==="long"?1024:replyLevel==="short"?128:256):m.vision&&!m.ocr?(replyLevel==="long"?768:replyLevel==="short"?256:512):128,...(image&&m.vision?{image}:{})};
+  placeOpenedChatAtBottom(chat.id,owner,epoch,true);
+  let input={messages:chat.messages.map(record=>({role:record.role,content:localModelAnswer(record)})),thinking,maxNewTokens:m.skills.includes("聊天")?(thinking||replyLevel==="long"?1024:replyLevel==="short"?128:256):m.vision&&!m.ocr?(replyLevel==="long"?768:replyLevel==="short"?256:512):128,...(image&&m.vision?{image}:{})};
   const visionQuestion=chat.messages.at(-1).content;
   const zhVision=m.vision&&!m.ocr&&(/\p{Script=Han}/u.test(visionQuestion)||!/[a-z]/i.test(visionQuestion))&&!/(?:用英文|英文回答|answer in English)/i.test(visionQuestion);
   if(m.vision&&!m.ocr){
@@ -5011,7 +5017,7 @@ async function sendLocalChat(regenerate=false){
   if(localQwenTracked(m.id)){qwenRunStarted=true;writeModelPref(localQwenCrashKey(m.id),{at:Date.now()})}
   const value=await runner.run(m.id,input,{signal,onProgress:p=>{
    if(p.phase==="model-loading")updateAssistantText(reply.querySelector(".bubble"),"加载本机模型…",false);
-   if(p.phase==="text-inference")updateAssistantText(reply.querySelector(".bubble"),"本机推理中…",false);
+   if(p.phase==="text-inference")updateAssistantText(reply.querySelector(".bubble"),thinking?"本机思考中…":"本机回复中…",false);
    if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}
   }});
   if(localQwenTracked(m.id))writeModelPref(localQwenCrashKey(m.id),null);
