@@ -4794,7 +4794,7 @@ async function getLocalRunner(key=localChoice){
  }
  if(!localRunner){
   const {createLocalRunner}=await import("/local-models/v4/runner.mjs");
-  localRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat&rev=disk3",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.id!=="ocr"&&!m.gguf&&!m.tts).map(m=>m.id),idleMs:30000,timeoutMs:3600000});
+  localRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat&rev=disk4",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.id!=="ocr"&&!m.gguf&&!m.tts).map(m=>m.id),idleMs:30000,timeoutMs:3600000});
  }
  localOCRRunner?.release();return localRunner;
 }

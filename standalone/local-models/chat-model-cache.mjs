@@ -1,5 +1,5 @@
 import {createArtifactStore} from './remote.mjs?v=download2';
-import {createLargeModelFiles} from './large-model-file.mjs?v=disk3';
+import {createLargeModelFiles} from './large-model-file.mjs?v=disk4';
 
 const SHARED_RUNTIME='aigzt-local-v1';
 export const perChatModelCache=(key,revision)=>'aigzt-local-chat-v1:'+key+':'+(revision||'v1');

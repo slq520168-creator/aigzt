@@ -74,3 +74,16 @@ test('no durable storage rejects before any download',async()=>{
  const manager=createChatModelCache({manifest,storage,largeFile:()=>true,getDirectory:async()=>{throw Error('unsupported')},fetcher:async()=>{calls++;return new Response(bytes)},createSHA256});
  await assert.rejects(manager.download('qwen3_06b'),/安全的大文件保存/);assert.equal(calls,0);
 });
+test('all new public module dependencies are served by the actual built Worker',async()=>{
+ const {mkdtemp,rm,readFile}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path'),{spawnSync}=await import('node:child_process');
+ const dir=await mkdtemp(join(tmpdir(),'aigzt-resume-route-')),output=join(dir,'worker.mjs');
+ try{
+  const build=spawnSync(process.execPath,['standalone/build.mjs',output],{encoding:'utf8'});assert.equal(build.status,0,build.stderr);
+  const {default:worker}=await import(output);
+  for(const name of ['worker.mjs?tool=chat&rev=disk4','chat-model-cache.mjs?v=disk4','large-model-file.mjs?v=disk4','offline-policy.mjs?v=disk4']){
+   const res=await worker.fetch(new Request('https://fixture.invalid/local-models/v4/'+name),{});
+   assert.equal(res.status,200,name);assert.match(res.headers.get('content-type'),/application\/javascript/);assert.ok((await res.text()).length>20);
+  }
+  const raw=await readFile(output,'utf8');assert.match(raw,/large-model-file\.mjs/);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});

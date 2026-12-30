@@ -9,7 +9,7 @@ let chatCacheFlight;
 async function getChatCache(){
  if(!chatCacheFlight)chatCacheFlight=(async()=>{
   const manifest=await fetch(new URL('./manifest.json',import.meta.url),{credentials:'omit'}).then(r=>{if(!r.ok)throw Error('模型清单不可用');return r.json()});
-  const {createChatModelCache}=await import('./chat-model-cache.mjs?v=disk3');
+  const {createChatModelCache}=await import('./chat-model-cache.mjs?v=disk4');
   const models=Object.fromEntries(Object.entries(manifest.models).filter(([key])=>published.has(key)));
   if(published.has('mandarin'))models.mandarin={...models.mandarin,revision:'sherpa-zh-14m-int8',requiresRuntime:false};
   if(published.has('ocr'))models.ocr={...manifest.models.ocr,revision:manifest.models.ocr.runtime,requiresRuntime:false};
