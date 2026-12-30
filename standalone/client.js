@@ -4806,23 +4806,27 @@ function renderLocalComposer(){
 }
 async function renderLocalModels(){
  const epoch=++localCatalogEpoch,root=$("modelList");refreshChatModeUI();
- $("modelHallFilters").hidden=true;$("modelHallSelects").hidden=true;$("modelHallActions").hidden=true;$("modelSearchPanel").hidden=true;
- $("modelSearchToggle").disabled=true;$("moreModels").hidden=true;$("modelCatalogRetry").hidden=true;$("providerAuthorization").hidden=true;$("customModelEditor").hidden=true;root.hidden=false;
- root.replaceChildren();
- const cats=node("div","source-chips");for(const name of ["全部","聊天","思考","识图","编程","翻译","语音","作图"]){
-  const b=node("button","chip"+(name===localCatalogFilter?" active":""),name);b.type="button";b.addEventListener("click",()=>{if(localDownload)return;localCatalogFilter=name;void renderLocalModels()});cats.append(b)
+ $("modelDialog").dataset.catalogScope="local";
+ $("modelHallFilters").hidden=true;$("modelHallSelects").hidden=true;$("modelHallActions").hidden=true;$("modelSearchPanel").hidden=$("modelSearchToggle").getAttribute("aria-expanded")!=="true";
+ $("modelSearchToggle").disabled=false;$("moreModels").hidden=true;$("modelCatalogRetry").hidden=true;$("providerAuthorization").hidden=true;$("customModelEditor").hidden=true;root.hidden=false;
+ delete root.dataset.renderSignature;delete root.dataset.viewKey;root.replaceChildren();
+ const cats=$("localModelFilters");cats.hidden=false;cats.replaceChildren();for(const name of ["全部","聊天","思考","识图","编程","翻译","语音","作图"]){
+  const b=node("button","chip"+(name===localCatalogFilter?" active":""),name);b.type="button";b.setAttribute("aria-pressed",String(name===localCatalogFilter));b.addEventListener("click",()=>{if(localDownload)return;localCatalogFilter=name;$("modelScroll").scrollTop=0;void renderLocalModels()});cats.append(b)
  }
- root.append(cats);
- const candidates=LOCAL_CHAT_MODELS.filter(m=>localCatalogFilter==="全部"||m.skills.includes(localCatalogFilter));
- if(!candidates.length){root.append(node("p","hint","暂无通过本地运行验证的模型"));return}
+ const query=$("modelSearch").value.trim().toLowerCase();
+ const candidates=LOCAL_CHAT_MODELS.filter(m=>(localCatalogFilter==="全部"||m.skills.includes(localCatalogFilter))&&(!query||[m.name,m.id,...m.skills].join(" ").toLowerCase().includes(query)));
+ if(!candidates.length){root.append(node("p","hint",query?"未找到匹配模型":"暂无通过本地运行验证的模型"));return}
  const statusTasks=[];
  for(const m of candidates){
  const ready=localDevicePossible()&&(!m.gguf||!!navigator.storage?.getDirectory)&&(!m.tts||!!navigator.serviceWorker);
-  const row=node("article","model-compact-line");row.dataset.localModel=m.id;
-  const info=node("div","model-detail-heading");info.append(node("strong","",m.name),node("span","", (m.bytes/1000000).toFixed(1)+" MB · "+m.skills.join(" / ")));if(m.llama){const licence=node("a","hint","Built with Llama · 许可");licence.href="/local-models/v4/LLAMA-3.2-LICENSE.txt";licence.target="_blank";licence.rel="noopener";info.append(licence)}row.append(info);
-  const status=node("p","hint",ready?"检查本机文件…":"此设备不支持所需本地推理");row.append(status);
-  const controls=node("div","compact-model-manage"),button=node("button","outline","下载"),del=node("button","outline","删除"),cancel=node("button","outline","取消下载");
-  cancel.hidden=true;button.disabled=del.disabled=true;controls.append(button,del,cancel);row.append(controls);root.append(row);
+  const row=node("article","model-row local-model-row"+(localChoice===m.id?" selected":""));row.dataset.localModel=m.id;
+  const brand=/qwen/i.test(m.name)?modelBrandMark("qwen"):m.llama?modelBrandMark("meta"):skillIconMark(m.tts?"volume-2":m.audio?"mic":m.ocr?"scan":m.vision?"image":"brain-circuit");brand.classList.add("model-brand-mark");
+  const info=node("div","model-info"),line=node("div","model-compact-line");
+  line.append(node("span","",(m.bytes/1000000).toFixed(1)+" MB"),node("span","model-compact-skills",m.skills.join(" / ")));
+  if(m.llama){const licence=node("a","model-detail-link","Built with Llama · 许可");licence.href="/local-models/v4/LLAMA-3.2-LICENSE.txt";licence.target="_blank";licence.rel="noopener";line.append(licence)}
+  const status=node("span","local-model-status",ready?"检查本机文件…":"此设备不支持所需本地推理");line.append(status);status.setAttribute("role","status");info.append(node("strong","model-name",m.name),line);row.append(brand,info);
+  const controls=node("div","local-model-actions"),button=node("button","model-action","下载"),del=node("button","model-action","删除"),cancel=node("button","model-action","取消");
+  cancel.hidden=true;button.disabled=del.disabled=true;for(const control of [button,del,cancel])control.type="button";controls.append(button,del,cancel);row.append(controls);root.append(row);
   const current=()=>epoch===localCatalogEpoch&&row.isConnected&&$("modelDialog").open&&composerCatalogMode==="local";
   const apply=value=>{if(!current())return;localModelStatus.set(m.id,value);status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):value.loaded?(value.loaded/1000000).toFixed(1)+" / "+(value.total/1000000).toFixed(1)+" MB":"未下载";button.textContent=value.ready?(localChoice===m.id?"当前使用":"使用"):"下载";button.disabled=!ready;del.disabled=!value.loaded;};
   button.addEventListener("click",async()=>{
@@ -4831,12 +4835,12 @@ async function renderLocalModels(){
     ++localCatalogEpoch;releaseLocalRunner();localChoice=m.id;writeModelPref(localModePreferenceKey(),localChoice);updateModelTitle();hide("modelDialog");return;
    }
    if(!ready)return;
-   const ctl=localDownload=new AbortController();cancel.hidden=false;button.disabled=del.disabled=true;
+   const ctl=localDownload=new AbortController();cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;
    try{
     const runner=await getLocalRunner(m.id),value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(current())status.textContent=(p.phase==="verify"?"校验 ":"")+(p.loaded/1000000).toFixed(1)+" / "+(p.total/1000000).toFixed(1)+" MB"}});
     apply(value);
    }catch(e){if(current())status.textContent=e.name==="AbortError"?"已取消 · 可继续下载":humanError(e)}
-   finally{localDownload=null;cancel.hidden=true;if(current())void renderLocalModels()}
+   finally{localDownload=null;cancel.hidden=true;button.hidden=false;if(current())void renderLocalModels()}
   });
   cancel.addEventListener("click",()=>localDownload?.abort());
   del.addEventListener("click",async()=>{
@@ -8093,6 +8097,7 @@ function modelProviderDashboard(via,binding=false){
 function syncModelHallView(){
  const scope=composerCatalogMode||selectedChatMode,personal=scope==="personal";
  const auth=personal&&providerAuthorizationOpen(),editing=personal&&!$("customModelEditor").hidden;
+ $("localModelFilters").hidden=true;
  $("modelHallFilters").hidden=auth||editing;
  $("modelHallSelects").hidden=auth||editing;
  $("modelSearchToggle").disabled=auth||editing;
@@ -8312,7 +8317,7 @@ function openHomeBrand(brand){
 }
 function openModels(preserveFilter=false,modeScope=null){
  composerCatalogMode=modeScope||selectedChatMode;
- if(composerCatalogMode==="local"){show("modelDialog");void renderLocalModels();return}
+ if(composerCatalogMode==="local"){S.query="";$("modelSearch").value="";show("modelDialog");$("modelScroll").scrollTop=0;void renderLocalModels();return}
  restorePublicCatalog();
  if(!preserveFilter||composerCatalogMode==="auto"){S.source="all";S.filter="all";S.query=""}
  if($("modelSourceSelect"))$("modelSourceSelect").value=[...$("modelSourceSelect").options].some(o=>o.value===S.source)?S.source:"";
@@ -9201,7 +9206,7 @@ function wire(){
   updateComposerModel();
   $("prompt").focus({preventScroll:true});
  });
- for(const [id,mode] of [["chatAutoChoice","auto"],["chatBoundChoice","free"],["chatPersonalChoice","personal"],["chatLocalChoice","local"]])$(id).addEventListener("click",()=>{if(S.busy)return;composerCatalogMode=mode;switchChatMode(mode);if(mode==="local"){void renderLocalModels();return}if(mode==="personal")void loadZSkyBinding();S.query="";$("modelSearch").value="";activateSource("all");$("modelScroll").scrollTop=0});
+ for(const [id,mode] of [["chatAutoChoice","auto"],["chatBoundChoice","free"],["chatPersonalChoice","personal"],["chatLocalChoice","local"]])$(id).addEventListener("click",()=>{if(S.busy)return;composerCatalogMode=mode;switchChatMode(mode);if(mode==="local"){S.query="";$("modelSearch").value="";$("modelScroll").scrollTop=0;void renderLocalModels();return}if(mode==="personal")void loadZSkyBinding();S.query="";$("modelSearch").value="";activateSource("all");$("modelScroll").scrollTop=0});
  $("modelCatalogRetry").addEventListener("click",()=>{void loadCatalog(true)});
  $("modelDialog").addEventListener("click",e=>{const menu=$("chatModeMenu");if(menu.open&&!menu.contains(e.target))menu.open=false});
  const composerModeMenu=$("composerModeMenu"),composerSwitch=$("composerSwitchModel");
@@ -9324,6 +9329,7 @@ function wire(){
  let modelSearchFrame=0;
  $("modelSearch").addEventListener("input",e=>{
   S.query=e.target.value;S.modelPage=0;
+  if((composerCatalogMode||selectedChatMode)==="local"&&localDownload)return;
   if((composerCatalogMode||selectedChatMode)==="auto"){renderModels();return}
   if(!modelSearchFrame)modelSearchFrame=requestAnimationFrame(()=>{modelSearchFrame=0;if($("modelDialog").open)renderModels()});
  });
