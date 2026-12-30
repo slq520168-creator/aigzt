@@ -4794,7 +4794,7 @@ async function getLocalRunner(key=localChoice){
  }
  if(!localRunner){
   const {createLocalRunner}=await import("/local-models/v4/runner.mjs");
-  localRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat&rev=download2",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.id!=="ocr"&&!m.gguf&&!m.tts).map(m=>m.id),idleMs:30000,timeoutMs:3600000});
+  localRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/worker.mjs?tool=chat&rev=disk3",{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.id!=="ocr"&&!m.gguf&&!m.tts).map(m=>m.id),idleMs:30000,timeoutMs:3600000});
  }
  localOCRRunner?.release();return localRunner;
 }
@@ -4859,19 +4859,21 @@ async function renderLocalModels(){
   const current=()=>epoch===localCatalogEpoch&&row.isConnected&&$("modelDialog").open&&composerCatalogMode==="local";
   const apply=value=>{if(!current())return;localModelStatus.set(m.id,value);progress.hidden=true;
    status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):"未下载";
-   if(!value.ready&&value.loaded)showProgress(value,"已下载");
+   if(!value.ready&&value.loaded)showProgress(value,value.needsVerify?"待本机校验":"已保存断点");
+   if(!value.ready&&value.downloadSupported===false)status.textContent="设备不支持安全的大文件保存";
    if(!value.ready&&localDownloadErrors.has(m.id))status.textContent+=" · "+localDownloadErrors.get(m.id);
-   button.textContent=value.ready?(localChoice===m.id?"当前使用":"使用"):"下载";button.disabled=!ready;del.disabled=!value.loaded;};
+   button.textContent=value.ready?(localChoice===m.id?"当前使用":"使用"):value.needsVerify?"校验文件":value.loaded?"继续下载":"下载";button.disabled=!ready||!value.ready&&value.downloadSupported===false;del.disabled=!value.loaded;};
   button.addEventListener("click",async()=>{
    if(localDownload||S.busy)return;
    if(localModelStatus.get(m.id)?.ready){
     ++localCatalogEpoch;releaseLocalRunner();localChoice=m.id;writeModelPref(localModePreferenceKey(),localChoice);updateModelTitle();hide("modelDialog");return;
    }
-   if(!ready)return;
+   if(!ready||localModelStatus.get(m.id)?.downloadSupported===false)return;
+   if(m.id==="qwen3_06b"&&navigator.storage?.persist)void Promise.resolve().then(()=>navigator.storage.persist()).catch(()=>{});
    const ctl=localDownload=new AbortController();row.dataset.downloading="true";localDownloadErrors.delete(m.id);cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;showProgress(localModelStatus.get(m.id)||{},"连接下载源…");
    try{
     await localStatusFlight?.catch(()=>{});ctl.signal.throwIfAborted();
-    const runner=await getLocalRunner(m.id),value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.phase==="verify"?"校验":p.phase==="engine"?"下载引擎":p.loaded===p.total?"保存校验":"下载中")}});
+    const runner=await getLocalRunner(m.id),value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.ready?"已保存":p.phase==="verify"?"本机校验":p.phase==="engine"?"下载引擎":p.phase==="saved"||p.loaded===p.total?"已接收 · 保存校验":"下载中")}});
     apply(value);
    }catch(e){const error=e.name==="AbortError"?"已取消 · 可继续下载":humanError(e);localDownloadErrors.set(m.id,error);if(current())status.textContent=error}
    finally{if(localDownload===ctl)localDownload=null;delete row.dataset.downloading;cancel.hidden=true;button.hidden=false;if(current())void renderLocalModels()}
