@@ -1,6 +1,6 @@
 // Dedicated device-side GGUF worker. This file never calls a cloud inference endpoint.
 import {createArtifactStore} from './remote.mjs?v=download2';
-import {createGgufManager,createPinnedGgufFiles,inspectGgufWeights} from './gguf-inference.mjs?v=resume1';
+import {createGgufManager,createPinnedGgufFiles,inspectGgufWeights} from './gguf-inference.mjs?v=resume2';
 import {validateLocalChat} from './chat-inference.mjs';
 const RUNTIME_CACHE='aigzt-gguf-runtime-v1';
 const MARKER_CACHE='aigzt-gguf-verified-v1';
@@ -26,13 +26,21 @@ async function loadRuntime(data,{download=false,progress=()=>{}}={}){
    let r=await cache.match(a.url);
    if(!cached(r,a)){if(!download)throw Error('请先下载本机 GGUF 引擎');r=await store.get(a);settled+=a.size;progress({phase:'engine',loaded:settled,total})}
    if(!cached(await cache.match(a.url),a))throw Error('本地引擎文件未能完整保存');
-   urls[a.path]=URL.createObjectURL(new Blob([await r.blob()],{type:a.path.endsWith('.wasm')?'application/wasm':'text/javascript'}));
+   // Management only needs the small JS adapter; never materialize both WASMs during a cache check or download.
+   if(a.path==='wllama.mjs')urls[a.path]=URL.createObjectURL(new Blob([await r.blob()],{type:'text/javascript'}));
   }
   const lib=await import(urls['wllama.mjs']);
   const marks=await caches.open(MARKER_CACHE);
   const ref=key=>new URL('/local-models/v4/verified/'+encodeURIComponent(key),self.location.origin).href;
   const markerStore={has:async key=>!!(await marks.match(ref(key))),add:key=>marks.put(ref(key),new Response('verified')),delete:key=>marks.delete(ref(key))};
-  return createGgufManager({...lib,createSHA256,markerStore,wasm:urls['wllama.wasm'],compatWasm:urls['wllama-compat.wasm']});
+  const prepareWasm=async()=>{
+   for(const a of assets.filter(a=>a.path.endsWith('.wasm'))){
+    if(urls[a.path])continue;const r=await cache.match(a.url);if(!cached(r,a))throw Error('请先下载本机 GGUF 引擎');
+    urls[a.path]=URL.createObjectURL(new Blob([await r.blob()],{type:'application/wasm'}));
+   }
+   return {wasm:urls['wllama.wasm'],compatWasm:urls['wllama-compat.wasm']};
+  };
+  return createGgufManager({...lib,createSHA256,markerStore,prepareWasm});
  })().catch(e=>{runtimeFlight=null;throw e});
  return runtimeFlight;
 }

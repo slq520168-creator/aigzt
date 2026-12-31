@@ -4820,7 +4820,7 @@ async function getLocalRunner(key=localChoice){
  localTTSRunner?.release();
  if(LOCAL_CHAT_MODELS.find(m=>m.id===key)?.gguf){
   if(!navigator.storage?.getDirectory)throw Error("当前设备不支持 GGUF 模型文件存储");
-  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=resume1"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
+  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=resume2"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();localOCRRunner?.release();return localGGUFRunner;
  }
  localGGUFRunner?.release();
@@ -4915,12 +4915,12 @@ async function renderLocalModels(){
    }
    if(!ready||rowStatus?.downloadSupported===false)return;
    if(m.id==="qwen3_06b"&&navigator.storage?.persist)void Promise.resolve().then(()=>navigator.storage.persist()).catch(()=>{});
-   const ctl=localDownload=new AbortController();let preflightTimedOut=false;localStatusController?.abort();row.dataset.downloading="true";localDownloadErrors.delete(m.id);cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;showProgress(rowStatus||{},"连接下载源…");
+   const ctl=localDownload=new AbortController();let preflightTimedOut=false;localStatusController?.abort();row.dataset.downloading="true";localDownloadErrors.delete(m.id);cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;showProgress(rowStatus||{},"检查本机断点…");
    try{
     await localStatusFlight?.catch(()=>{});ctl.signal.throwIfAborted();
     const runner=await getLocalRunner(m.id);
     // Recheck the requested model only; no model weights are fetched by status.
-    const timer=setTimeout(()=>{preflightTimedOut=true;ctl.abort()},8000);let state;
+    const timer=setTimeout(()=>{preflightTimedOut=true;ctl.abort()},45000);let state;
     try{state=await runner.run(m.id,{action:"status"},{signal:ctl.signal})}finally{clearTimeout(timer)}
     ctl.signal.throwIfAborted();
     if(state.ready){apply(state);return}
@@ -4932,6 +4932,7 @@ async function renderLocalModels(){
     // The model worker also checks pinned cache files and per-file storage limits.
     const space=await navigator.storage?.estimate?.().catch(()=>null);ctl.signal.throwIfAborted();
     if(space&&Number.isFinite(space.quota)&&Number.isFinite(space.usage)&&Number.isFinite(state.total)&&Number.isFinite(state.loaded)&&space.quota-space.usage<Math.max(0,state.total-state.loaded))throw Error("本机存储空间不足");
+    showProgress(state,"连接下载源…");
     const value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(p.phase==="download")rememberReceived(p.loaded);if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.ready?"已保存":p.phase==="verify"?"本机校验":p.phase==="engine"?"下载引擎":p.phase==="saved"||p.loaded===p.total?"已接收 · 保存校验":"下载中")}});
     rememberReceived(value.loaded);apply(value);
    }catch(e){const error=preflightTimedOut?"本机缓存检查超时 · 请重试":e.name==="AbortError"?"已取消 · 可继续下载":humanError(e);localDownloadErrors.set(m.id,error);if(current())status.textContent=error}

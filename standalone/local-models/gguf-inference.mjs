@@ -75,7 +75,7 @@ export async function inspectGgufWeights(spec,store){
  const total=spec.files.reduce((n,f)=>n+f.size,0),loaded=parts.reduce((n,f)=>n+f.loaded,0);
  return {parts,total,loaded};
 }
-export function createGgufManager({ModelManager,createSHA256,markerStore,estimate=()=>navigator.storage?.estimate?.(),Wllama,wasm,compatWasm,fileStore=createPinnedGgufFiles({createSHA256})}){
+export function createGgufManager({ModelManager,createSHA256,markerStore,estimate=()=>navigator.storage?.estimate?.(),Wllama,wasm,compatWasm,prepareWasm=async()=>({wasm,compatWasm}),fileStore=createPinnedGgufFiles({createSHA256})}){
  const manager=new ModelManager({allowOffline:true,parallelDownloads:1});
  const running=new Set();
  const marker=spec=>'aigzt-gguf:'+spec.id+':'+spec.revision+':'+spec.files.map(f=>f.sha256).join(':');
@@ -129,8 +129,9 @@ export function createGgufManager({ModelManager,createSHA256,markerStore,estimat
   if(!(await status(spec)).ready)throw Error('请先完整下载并校验模型');
   const model=await find(spec);
   if(!matches(model,spec))throw Error('本机模型文件缺失');
-  const engine=new Wllama({default:wasm},{allowOffline:true,suppressNativeLog:true});
-  engine.setCompat({wasm:compatWasm});
+  const paths=await prepareWasm();
+  const engine=new Wllama({default:paths.wasm},{allowOffline:true,suppressNativeLog:true});
+  engine.setCompat({wasm:paths.compatWasm});
   try{
    // Passing already cached model, not loadModelFromUrl(), cannot trigger downloads.
    await engine.loadModel(model,{n_ctx:context,n_threads:threads,n_gpu_layers:gpu?99:0});

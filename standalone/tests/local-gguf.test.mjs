@@ -12,14 +12,14 @@ test('pinned source and streamed digest',async()=>{
  assert.throws(()=>ggufSource({...spec,revision:'main'}));
 });
 test('download verifies, inference uses cache, deletes only selected model',async()=>{
- let models=[],calls=0,inputs;
+ let models=[],calls=0,inputs,wasmPrepares=0;
  class ModelManager{constructor(){this.cacheManager={writeMetadata:async(_,meta)=>{const model={url:meta.originalURL,mmprojUrl:meta.mmprojURL,size:payload.size,validate:()=> 'valid',open:async()=>[payload],remove:async()=>{models=models.filter(m=>m!==model)}};models.push(model)}}}async getModels(){return models}}
  let local=0;const fileStore={inspect:async()=>({loaded:local}),save:async()=>{calls++;local=payload.size;return {key:'model',blob:payload}},forget:async()=>{local=0}};
  class Wllama{setCompat(){}async loadModel(model){assert.equal(model,models[0])}async createChatCompletion(input){inputs=input;return (async function*(){yield {choices:[{delta:{content:'真'}}]};yield {choices:[{delta:{content:'实'}}]}})()}async exit(){}}
- const markers=new Set(),manager=createGgufManager({ModelManager,Wllama,wasm:'blob:1',compatWasm:'blob:2',createSHA256,markerStore:markers,fileStore,estimate:async()=>({quota:1e9,usage:0})});
+ const markers=new Set(),manager=createGgufManager({ModelManager,Wllama,prepareWasm:async()=>{wasmPrepares++;return {wasm:'blob:1',compatWasm:'blob:2'}},createSHA256,markerStore:markers,fileStore,estimate:async()=>({quota:1e9,usage:0})});
  await assert.rejects(manager.open(spec),/先完整/);
- await manager.download(spec);assert.equal((await manager.status(spec)).ready,true);
- const engine=await manager.open(spec);const result=await engine.run({messages:[{role:'user',content:'测试'}]});
+ await manager.download(spec);assert.equal((await manager.status(spec)).ready,true);assert.equal(wasmPrepares,0);
+ const engine=await manager.open(spec);assert.equal(wasmPrepares,1);const result=await engine.run({messages:[{role:'user',content:'测试'}]});
  assert.equal(result.text,'真实');assert.equal(inputs.messages[0].content,'测试');assert.equal(calls,1);
  await engine.release();assert.equal((await manager.remove(spec)).ready,false);
 });
