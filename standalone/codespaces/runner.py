@@ -67,7 +67,7 @@ def git_json(url,limit=262144):
     except (ValueError,UnicodeError): raise RunnerError("GitHub 未返回有效资料") from None
 
 def validate_job(job):
-    if not isinstance(job,dict) or job.get("role")!="review": raise RunnerError("仅处理明确授权的只读任务")
+    if not isinstance(job,dict) or job.get("role") not in {"review","edit"}: raise RunnerError("仅处理明确授权的检查或修改任务")
     repo=safe_repo(job.get("repo")); branch=safe_branch(job.get("branch"))
     prompt=job.get("prompt")
     if not isinstance(prompt,str) or not 1<=len(prompt.strip())<=6000 or SECRET_RE.search(prompt):
@@ -75,6 +75,7 @@ def validate_job(job):
     paths=job.get("paths",[])
     if not isinstance(paths,list) or len(paths)>MAX_FILES or not all(isinstance(p,str) for p in paths) or len(set(paths))!=len(paths):
         raise RunnerError("文件选择无效")
+    if job["role"]=="edit" and (branch!="main" or not paths): raise RunnerError("修改仅限明确选择的 main 文件")
     return repo,branch,prompt,[safe_path(p) for p in paths]
 
 def collect(job,root):
@@ -136,6 +137,48 @@ def analyze(job):
         output="\n".join(line for line in output.splitlines() if not re.match(r"^(?:Aider v|Model:|Git repo:|Repo-map:|Added |Tokens:)",line.strip()))
         return "仓库："+repo+"\n提交："+head+"\n真实读取："+", ".join(files)+"\n只读，未修改或提交任何文件。\n\n"+output[-18000:]
 
+def edit_public(job):
+    import ast, difflib
+    with tempfile.TemporaryDirectory(prefix="gzt-edit-") as directory:
+        root=Path(directory); repo,head,prompt,files=collect(job,root)
+        original={rel:(root/rel).read_text() for rel in files}
+        key=key_from_home()
+        env={k:v for k,v in os.environ.items() if k in {"PATH","HOME","USER","LANG","LC_ALL","TERM","TMPDIR","SSL_CERT_FILE","REQUESTS_CA_BUNDLE"}}
+        env["GEMINI_API_KEY"]=key
+        cmd=["aider","--model",MODEL,"--no-git","--no-auto-commits","--map-tokens","0","--chat-mode","code","--edit-format","whole","--yes-always","--no-analytics","--no-check-update","--no-show-release-notes","--no-stream","--no-auto-lint","--no-auto-test","--no-suggest-shell-commands","--chat-history-file",str(root/"history.md"),"--input-history-file",str(root/"input")]
+        for rel in files: cmd+=["--file",rel]
+        cmd+=["--message","仅编辑已经明确选中的公开源码文件；禁止执行命令、添加文件、读取其他文件、删除文件、改变工作流或出站请求。按用户要求做最小修改，不提交。任务：\n"+prompt]
+        try: run=subprocess.run(cmd,cwd=root,env=env,capture_output=True,text=True,timeout=180)
+        except subprocess.TimeoutExpired: raise RunnerError("修改超时，未自动重试") from None
+        output=(run.stdout or "")+(run.stderr or "")
+        usage=re.search(r"Tokens:\s*[\d,.]+[kKmM]?\s+sent,\s*([\d,.]+)[kKmM]?\s+received",output,re.I)
+        if run.returncode or not usage or float(usage.group(1).replace(",",""))<=0: raise RunnerError("模型未确认完成修改")
+        edits=[]; previews=[]; checks=[]
+        for rel,before in original.items():
+            f=root/rel
+            if not f.is_file() or f.is_symlink() or f.stat().st_size>MAX_FILE: raise RunnerError("文件删除、替换或大小超出范围")
+            after=f.read_text()
+            if after==before: continue
+            if not after.strip() or SECRET_RE.search(after): raise RunnerError("拒绝清空文件或包含疑似密钥的修改")
+            try:
+                if f.suffix==".json": json.loads(after); checks.append(rel+": JSON 校验通过")
+                elif f.suffix==".py": ast.parse(after); checks.append(rel+": Python 语法通过")
+                elif f.suffix in {".js",".mjs",".cjs"}:
+                    check_env={k:v for k,v in env.items() if k!="GEMINI_API_KEY"}
+                    check=subprocess.run(["node","--check",str(f)],cwd=root,env=check_env,capture_output=True,text=True,timeout=15)
+                    if check.returncode: raise RunnerError(rel+"：JavaScript 语法检查失败")
+                    checks.append(rel+": JavaScript 语法通过")
+            except (ValueError,SyntaxError,OSError,subprocess.TimeoutExpired): raise RunnerError(rel+"：语法检查未通过") from None
+            # Exact, complete prior contents keep the server-side write pinned.
+            edits.append({"path":rel,"old":before,"replacement":after})
+            previews.append("".join(difflib.unified_diff(before.splitlines(True),after.splitlines(True),rel,rel,n=3)))
+        if not edits: raise RunnerError("未产生真实文件修改")
+        if len(json.dumps(edits,ensure_ascii=False).encode())>48000: raise RunnerError("修改过大，请缩小选定文件及修改范围")
+        result="仓库："+repo+"\n基线："+head+"\n已在云电脑完成实际文件修改，尚未提交。\n"+("\n".join(checks) if checks else "无适用的独立语法检查；尚未运行项目构建。")+"\n\n"+"\n".join(previews)
+        if len(result)>18000: raise RunnerError("差异预览过长，请缩小本次修改")
+        return {"state":"completed","result":result,"head":head,"edits":edits}
+
+
 def endpoint(action,task,ticket,body):
     if not TASK_RE.fullmatch(task) or not TICKET_RE.fullmatch(ticket):
         raise RunnerError("任务或授权凭据无效")
@@ -157,7 +200,7 @@ def run_once(task,ticket):
     else:
         spec=endpoint("claim",task,ticket,{"codespace":os.environ.get("CODESPACE_NAME","")})
         if spec.get("claimed") is not True: raise RunnerError("任务已领取或已结束，禁止重复生成")
-        try: result={"state":"completed","result":analyze(spec["job"])}
+        try: result=edit_public(spec["job"]) if spec["job"].get("role")=="edit" else {"state":"completed","result":analyze(spec["job"])}
         except RunnerError as e: result={"state":"failed","result":str(e)}
         with path.open("x") as f: json.dump(result,f,ensure_ascii=False)
     endpoint("result",task,ticket,result)

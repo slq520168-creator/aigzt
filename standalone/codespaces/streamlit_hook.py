@@ -11,11 +11,11 @@ def render_if_task(st):
         st.error("任务链接无效，请返回工作台重新获取。")
         st.link_button("返回工作台",GZT_ORIGIN)
         return True
-    st.caption("只读公开仓库 · 不修改、不提交、不部署")
+    st.caption("公开仓库 · 检查或生成修改 · 提交须在工作台确认")
     state_key="gzt_result_"+task
     if st.button("确认运行任务",type="primary",disabled=state_key in st.session_state):
         try:
-            with st.spinner("正在读取公开文件并分析…"):
+            with st.spinner("正在处理公开仓库任务…"):
                 st.session_state[state_key]=run_once(task,ticket)
         except RunnerError as e:
             st.error(str(e))

@@ -41,4 +41,19 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d,patch.object(Path,"home",return_value=Path(d)),patch.object(runner,"endpoint",side_effect=[{"claimed":True,"job":self.job},runner.RunnerError("断网"),{"ok":True}]) as api,patch.object(runner,"analyze",return_value="真实结果") as model:
             with self.assertRaises(runner.RunnerError): runner.run_once(task,ticket)
             self.assertEqual(runner.run_once(task,ticket)["result"],"真实结果");self.assertEqual(model.call_count,1);self.assertEqual(api.call_count,3)
+    def test_edit_actual_difference_only(self):
+        calls=[]
+        def fake_run(command,cwd,env,**opts):
+            calls.append(command)
+            (cwd/"package.json").write_text('{"scripts":{"build":"vite build","test":"node --test"}}')
+            return Mock(returncode=0,stdout="Tokens: 10 sent, 5 received",stderr="")
+        with patch.object(runner,"git_json",side_effect=self.data()),patch.object(runner,"key_from_home",return_value="AQ."+"x"*50),patch.object(runner.subprocess,"run",side_effect=fake_run):
+            value=runner.edit_public({**self.job,"role":"edit"})
+            self.assertEqual(value["head"],self.commit)
+            self.assertEqual(value["edits"][0]["path"],"package.json")
+            self.assertIn("node --test",value["edits"][0]["replacement"])
+            self.assertIn("--no-suggest-shell-commands",calls[0])
+            self.assertIn("JSON 校验通过",value["result"])
+    def test_edit_without_paths_refused(self):
+        with self.assertRaises(runner.RunnerError): runner.validate_job({**self.job,"role":"edit","paths":[]})
 if __name__=="__main__": unittest.main()

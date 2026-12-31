@@ -1027,7 +1027,7 @@ function enqueueModelPref(mode,pref,baseRevision){
  modelPrefSync.queue=modelPrefSync.queue.catch(()=>{}).then(run);
 }
 function rememberChatModelSelection(){
- if(selectedChatMode==="local")return;
+ if(selectedChatMode==="local"||selectedChatMode==="work")return;
  if(!S.user?.id)return;
  const pref={provider:S.provider,model:S.model,title:S.modelTitle};
  freeModeChoosing=false;
@@ -1080,6 +1080,7 @@ function restoreChatModelSelection(){
  if(!id||restoredChatModelOwner===id)return;
  restoredChatModelOwner=id;
  const localMode=readModelPref(modeStorageKey(id));
+ if(localMode?.mode==="work"){switchChatMode("work");return}
  if(localMode?.mode==="free"){pinDedicatedFreeModel(localMode);updateModelTitle();return}
  if(localMode?.mode==="personal"&&!localMode.model){setChatModeScope(localMode.mode);S.provider="";S.model="";S.modelTitle="";S.allowPaid=false;S.selectedFree=false;updateModelTitle();return}
  let saved=null;
@@ -4642,7 +4643,7 @@ async function loadChat(id,{messageId=null}={}){
   const v=await api(chatMessagesPath(id,null,messageId),undefined,12000);
   if(epoch!==chatOpenEpoch||S.user?.id!==owner||S.busy)return;
   const storedMode=v.chat?.history_mode||"legacy";
-  if(["auto","free","personal"].includes(storedMode)&&storedMode!==selectedChatMode){switchChatMode(storedMode);epoch=++chatOpenEpoch;chatOpenLoading=true}
+  if(["auto","free","personal","work"].includes(storedMode)&&storedMode!==selectedChatMode){switchChatMode(storedMode);epoch=++chatOpenEpoch;chatOpenLoading=true}
   const wasLegacy=legacyHistoryView;legacyChatOpen=storedMode==="legacy";legacyHistoryView=legacyChatOpen;
   if(wasLegacy!==legacyHistoryView){S.chats=[];void fetchChats()}
   S.chatId=id;chatTools.taskId="";chatTools.taskChatId=null;for(const m of v.messages){const t=String(m.body||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);if(m.role==="assistant"&&t){chatTools.taskId=t[1];chatTools.taskChatId=id}}restoreChatInputMode();disposeChatAgentCards();$("messageList").replaceChildren();hideWelcome();
@@ -5111,6 +5112,7 @@ function appendLocalMessageActions(row,text){
 function switchChatMode(mode){
  if(S.busy||S.uploading)return;
  if(mode==="local"){enableLocalMode();return}
+ if(mode==="work"){enterCodespacesWorkMode();return}
  if(selectedChatMode==="local"){leaveLocalMode();}
  resetPublicSearchSelection();
  if((mode!==selectedChatMode&&(selectedImageProvider==="prexzy"||selectedChatMode==="free"&&S.composerMode==="image"))||(mode!=="personal"&&["cloudinary","lightcanvas","anoman","grex","aicreate"].includes(selectedImageProvider)))setComposerMode("text");
@@ -5127,7 +5129,7 @@ function switchChatMode(mode){
   restoreSuccessfulMode(mode);
  })();
 }
-function chatModeLabel(){return selectedChatMode==="local"?"本地模式":selectedChatMode==="auto"?"自动模式":selectedChatMode==="free"?"自由模式":"个人模式"}
+function chatModeLabel(){return selectedChatMode==="work"?"工作模式":selectedChatMode==="local"?"本地模式":selectedChatMode==="auto"?"自动模式":selectedChatMode==="free"?"自由模式":"个人模式"}
 function composerDisplayMode(){return S.composerMode==="image"?selectedImageProvider==="aicreate"?"AICreate 作图":selectedImageProvider==="cloudinary"?"Cloudinary 作图":selectedImageProvider==="lightcanvas"?"轻画 AI 作图":selectedImageProvider==="anoman"?"Anoman 作图":selectedImageProvider==="prexzy"?(selectedChatMode==="free"?"作图2":"Prexzy 作图"):selectedImageProvider==="grex"?"GrexLabs 英文作图":"作图":chatModeLabel()}
 function refreshChatModeUI(){
  syncTextRouteFailures(selectedChatMode);
@@ -5146,6 +5148,7 @@ function chooseFreeChatMode(){
  $("chatModeMenu").open=false;freeModeChoosing=true;modelPrefSync.versions.chat++;S.query="";$("modelSearch").value="";activateSource("all");updateModelTitle();$("modelScroll").scrollTop=0;void loadCatalog();
 }
 function chatSelectedName(){
+ if(selectedChatMode==="work")return "云电脑 · Aider";
  if(selectedChatMode==="local")return localModel()?.name||"选择本地模型";
  if(freeModeChoosing)return "自由模式 · 选择模型";
  if(S.provider==="free")return S.model==="free:auto"?"自动模式":(S.modelTitle||S.model);
@@ -5541,16 +5544,19 @@ function selectPersonalDrawAccount(id,owner){
  updateComposerModel();
 }
 function updateComposerModel(){
- if(selectedChatMode==="local"){renderLocalComposer();return}
+ if(selectedChatMode==="local"){$("composerWorkOperation")?.remove();renderLocalComposer();return}
  syncWorkAnimation();syncWorkHandoffActions();syncChatContinuationActions();
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel"),drawControls=$("composerPersonalDrawControls");
+ let workOperation=$("composerWorkOperation");
+ if(selectedChatMode==="work"&&!workOperation&&name){workOperation=node("select","composer-model-switch");workOperation.id="composerWorkOperation";workOperation.setAttribute("aria-label","工作操作");for(const [value,label] of [["review","检查"],["edit","修改"],["deploy","部署"]]){const o=node("option","",label);o.value=value;workOperation.append(o)}name.after(workOperation)}
+ else if(selectedChatMode!=="work")workOperation?.remove();
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
- const active=chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
- const label=chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";
+ const active=(selectedChatMode==="work"||chatTools.agent==="codespaces"&&selectedChatMode==="personal")?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
+ const label=(selectedChatMode==="work"||chatTools.agent==="codespaces"&&selectedChatMode==="personal")?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";
  const geminiBlocked=selectedChatMode==="free"&&S.provider==="site-gemini"&&unavailableChatModel(S.provider,S.model);
  name.textContent=geminiBlocked?"Gemini 3.5 Flash-Lite 暂不可用":label;name.title=geminiBlocked?.message||active||"选择模型";
- const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"github":chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
+ const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=(selectedChatMode==="work"||chatTools.agent==="codespaces"&&selectedChatMode==="personal")?"github":chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
  if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,modelBrandMark(brand),brand)}
  syncRepoBrand();
  name.hidden=selectedChatMode==="auto"||S.composerMode==="image";
@@ -7093,6 +7099,12 @@ function selectedPersonalRouterImage({intent,replyDraw,personalReplyDraw,videoIn
 }
 async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,retryContext=null,forceText=false,replyDraw=false,personalReplyDraw=false){
  if(selectedChatMode==="local"){return sendLocalChat()}
+ if(selectedChatMode==="work"){
+  if(S.busy||S.uploading||chatOpenLoading)return;
+  if(!chatTools.codespaces){void openChatTools("connector");return}
+  if(S.composerMode!=="text"||S.attachments.length||continueFrom||forceFreeOnce||voiceTurn!==null||forceText||replyDraw||personalReplyDraw){flashError("工作模式使用文字任务；请切换其他模式处理媒体");return}
+  chatTools.agent="codespaces";
+ }
  if(legacyHistoryView&&!legacyChatOpen&&!S.busy&&!S.uploading){legacyHistoryView=false;S.chats=[];void fetchChats()}
  const legacyWorkFollowup=legacyChatOpen&&selectedChatMode==="personal"&&chatTools.agent==="manus"&&chatTools.taskChatId===S.chatId&&!!chatTools.taskId;
  if(legacyChatOpen&&!legacyWorkFollowup&&!S.busy&&!S.uploading){
@@ -7160,9 +7172,9 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.busy||chatOpenLoading)return;
  if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")&&!replyDraw){flashError("自由模式只使用已验证的独立免费线路；原内容已保留");return}
  syncChatToolsOwner();
- const agentTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&["manus","codespaces"].includes(chatTools.agent);
- const repoTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
- if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode!=="personal"){flashError("请切回个人模式，再继续原授权任务");return}
+ const agentTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&(selectedChatMode==="work"&&chatTools.agent==="codespaces"||selectedChatMode==="personal"&&["manus","codespaces"].includes(chatTools.agent));
+ const repoTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&["personal","work"].includes(selectedChatMode)&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
+ if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&!["personal","work"].includes(selectedChatMode)){flashError("请切回原任务模式");return}
  if(selectedChatMode==="free"&&freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
  if(!S.model&&!personalDrawTurn&&!siteDraw&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){
   if(selectedChatMode==="free")flashError("自由模式暂无可用线路");
@@ -7186,7 +7198,8 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const {autoRepo,manualRepo}=personalRepositoryTurn({enabled:repoTurn&&chatToolVisible("repo"),unlocked:chatTools.repositoryUnlocked,deep:deepSelected,selected:!!chatTools.repoId,approved:chatTools.repositoryConsent,approval:approvalCommand,matched:deepSelected&&chatRepoWorkIntent(prompt,chatTools.repos,chatTools.linkIds.length===0)});
  const deepTurn=deepSelected&&(autoRepo||manualRepo||approvalCommand||chatTools.linkIds.length>0);
  const useRepo=manualRepo||repoTurn&&!deepSelected&&!chatTools.repositoryUnlocked&&chatToolVisible("repo")&&!!chatTools.repoId;
- if(agentTurn&&chatTools.agent==="codespaces"&&!retryContext?.payload){const repo=chatTools.repos.find(r=>r.id===chatTools.repoId);if(!useRepo||!repo||repo.private||!chatTools.repositoryConsent||S.attachments.length){flashError("请选择公开仓库，确认只读授权；此线路不接收附件");return}if(!confirm("使用自己的云电脑检查公开仓库？只读，不提交，不付费。"))return;}
+ const workOperation=retryContext?.payload?.workOperation||(selectedChatMode==="work"?$("composerWorkOperation")?.value||"review":"review");
+ if(agentTurn&&chatTools.agent==="codespaces"&&!retryContext?.payload){const repo=chatTools.repos.find(r=>r.id===chatTools.repoId);if(!useRepo||!repo||repo.private||!chatTools.repositoryConsent||S.attachments.length){flashError("请选择公开仓库并授权本次任务");if(!repo)void openChatTools("repo");return}if(workOperation!=="review"&&(repo.branch!=="main"||!repo.has_token)){flashError("修改和部署需要 main 仓库的个人 GitHub 写入授权");void openChatTools("repo");return}if(workOperation==="edit"&&!chatTools.repoFiles.trim()){flashError("请在仓库选项填写要修改的文件路径");void openChatTools("repo");return}if(!confirm(workOperation==="edit"?"在自己的云电脑修改所选公开文件，先检查差异，再确认提交。":workOperation==="deploy"?"准备部署：选择现有工作流并确认。":"使用自己的云电脑检查公开仓库？只读，不提交，不付费。"))return;}
  if(agentTurn&&chatTools.agent==="manus"&&!retryContext?.payload){if(S.attachments.length){flashError("Manus 聊天任务暂不接收附件，已保留附件");return}if(!confirm((chatTools.taskId&&chatTools.taskChatId===S.chatId?"续接当前 Manus 任务":"使用个人 Manus 执行新任务")+"？可能消耗个人积分，仅启用已勾选的连接器。"))return;}
  if(useRepo&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
  if(agentTurn&&chatTools.agent==="manus"&&useRepo&&!chatTools.ids.includes("bbb0df76-66bd-4a24-ae4f-2aac4750d90b")){flashError("请先勾选已授权的 GitHub 连接器，或取消本轮仓库选择");return}
@@ -7484,7 +7497,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:question,...(videoEvidence?{videoEvidence}:{}),continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(publicTextConsent?{publicTextConsent}:{}),...(ovhFreeConsent?{ovhFreeConsent}:{}),...(grexFreeConsent?{grexFreeConsent}:{}),...(kadoFreeConsent?{kadoFreeConsent}:{}),...(aetherFreeConsent?{aetherFreeConsent}:{}),...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent}:{}),freeFallback:false,outputImages:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages)),imageOnly:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText)),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalMedia?{personalMedia,hfImageRatio,...(hfVideo?{hfVideoTask:hfVideo,hfVideoConsent:"personal-hf-video-v1",hfBindingRevision:mediaBinding.updatedAt}:{}),...(hfEdit?{hfEditConsent:"qwen-2511-v1",hfEditRevision:mediaBinding.updatedAt}:{}),hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalHfImage?{hfReplyDraw:true,hfBindingRevision:mediaBinding.updatedAt,hfImageRatio,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalCfTurn?{cloudReplyDraw:true,cloudImageFreeOnly:true,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!(agentTurn&&chatTools.agent==="codespaces")&&!siteFreeTurn&&!videoTurn&&!personalDrawTurn&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:chatTools.agent,agentConsent:true,...(chatTools.agent==="manus"?{agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(publicTextConsent?{publicTextConsent}:{}),...(ovhFreeConsent?{ovhFreeConsent}:{}),...(grexFreeConsent?{grexFreeConsent}:{}),...(kadoFreeConsent?{kadoFreeConsent}:{}),...(aetherFreeConsent?{aetherFreeConsent}:{}),...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent}:{}),freeFallback:false,outputImages:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages)),imageOnly:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText)),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalMedia?{personalMedia,hfImageRatio,...(hfVideo?{hfVideoTask:hfVideo,hfVideoConsent:"personal-hf-video-v1",hfBindingRevision:mediaBinding.updatedAt}:{}),...(hfEdit?{hfEditConsent:"qwen-2511-v1",hfEditRevision:mediaBinding.updatedAt}:{}),hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalHfImage?{hfReplyDraw:true,hfBindingRevision:mediaBinding.updatedAt,hfImageRatio,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalCfTurn?{cloudReplyDraw:true,cloudImageFreeOnly:true,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!(agentTurn&&chatTools.agent==="codespaces")&&!siteFreeTurn&&!videoTurn&&!personalDrawTurn&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&["personal","work"].includes(requestChatMode)?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:chatTools.agent,agentConsent:true,...(chatTools.agent==="codespaces"?{workOperation}:{}),...(chatTools.agent==="manus"?{agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
@@ -9375,14 +9388,14 @@ function wire(){
  const composerModeMenu=$("composerModeMenu"),composerSwitch=$("composerSwitchModel");
  const closeComposerMode=()=>{composerModeMenu.hidden=true;composerSwitch.setAttribute("aria-expanded","false")};
  composerSwitch.addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeReplyLevel();composerModeMenu.hidden=!composerModeMenu.hidden;composerSwitch.setAttribute("aria-expanded",String(!composerModeMenu.hidden));refreshChatModeUI()});
- $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeComposerMode();closeReplyLevel();openModels(false,selectedChatMode)});
+ $("composerModelCatalog").addEventListener("click",()=>{if(S.busy)return;closeQuickModels();closeComposerMode();closeReplyLevel();if(selectedChatMode==="work"){void openChatTools("connector");return}openModels(false,selectedChatMode)});
  for(const b of composerModeMenu.querySelectorAll("[data-chat-mode]"))b.addEventListener("click",()=>{
   if(S.busy){closeComposerMode();return}
   const choice=b.dataset.chatMode;closeComposerMode();closeQuickModels();if(S.composerMode!=="text")restoreChatInputMode();composerCatalogMode=choice;switchChatMode(choice);
  });
  document.addEventListener("click",e=>{if(!composerModeMenu.hidden&&!composerModeMenu.contains(e.target)&&!composerSwitch.contains(e.target))closeComposerMode()});
  $("composerModelName").addEventListener("click",()=>{
-  if(S.busy)return;closeComposerMode();closeReplyLevel();if(selectedChatMode==="local"){openModels(false,"local");return}const menu=$("composerQuickModels");
+  if(S.busy)return;closeComposerMode();closeReplyLevel();if(selectedChatMode==="work"){void openChatTools("connector");return}if(selectedChatMode==="local"){openModels(false,"local");return}const menu=$("composerQuickModels");
   if(!menu.hidden){closeQuickModels();return}
   // Keep the same accessible panel; moving it outside the backdrop-filtered composer avoids viewport clipping.
   if(menu.parentElement!==document.body)document.body.append(menu);
@@ -9517,7 +9530,7 @@ function deepVisionModel(model){return ["deepseek-flash","deepseek-v4-flash","de
 function deepWorkSelected(){return selectedChatMode==="personal"&&S.provider==="deepseek"&&DEEP_MODELS.has(S.model)&&S.savedProviders.deepseek?.verified===true&&chatTools.agent!=="manus"}
 const chatTools={codespaces:null,links:[],linkIds:[],owner:null,repos:[],repositoryUnlocked:false,repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,loaded:{repo:false,connector:false},flights:{},connectorReadFailed:false,busy:false};
 function chatToolVisibility(mode,composer,workspace,logged,hasModel,agent){
- const personal=logged&&!workspace&&composer==="text"&&mode==="personal";
+ const personal=logged&&!workspace&&composer==="text"&&(mode==="personal"||mode==="work");
  return {repo:personal,connector:personal};
 }
 function chatToolVisible(panel){
@@ -9577,7 +9590,7 @@ async function refreshChatToolList(panel,force=false){
     if(rememberedRepoCatalog&&rememberedRepoCatalog.signature!==repoCatalogMemorySignature(t.repos))clearRepoCatalogMemory();
     if(!t.repos.some(x=>x.id===t.repoId)){t.repoId="";t.repositoryConsent=false}
    }
-   else{t.connectorReadFailed=Boolean(d.manusError);if(!t.connectorReadFailed)t.manusConnected=d.manusConnected===true;t.connectors=d.connectors||[];t.links=d.links||[];t.linkIds=t.linkIds.filter(id=>t.links.some(x=>x.id===id));t.ids=t.ids.filter(id=>t.connectors.some(x=>x.id===id));t.codespaces=d.codespaces||null;if(t.agent==="manus"&&!t.manusConnected||t.agent==="codespaces"&&!t.codespaces)t.agent=""}
+   else{t.connectorReadFailed=Boolean(d.manusError);if(!t.connectorReadFailed)t.manusConnected=d.manusConnected===true;t.connectors=d.connectors||[];t.links=d.links||[];t.linkIds=t.linkIds.filter(id=>t.links.some(x=>x.id===id));t.ids=t.ids.filter(id=>t.connectors.some(x=>x.id===id));t.codespaces=d.codespaces||null;if(t.agent==="manus"&&!t.manusConnected||t.agent==="codespaces"&&!t.codespaces)t.agent="";if(selectedChatMode==="work"&&t.codespaces)t.agent="codespaces"}
    t.loaded[panel]=true;syncChatToolsBadge();
    if(t.panel===panel){toolNotice(panel==="connector"&&d.manusError?"Manus 授权读取失败："+d.manusError:"");renderChatTools()}
   }catch(e){
@@ -10133,6 +10146,7 @@ function refreshManusAfterReturn(){if(document.hidden||!manusAuthReturnOwner)ret
 function manusConnectorRow(root,x,t){const row=node("div","chat-tool-choice manus-connector-row");const link=manusAuthorizationLink(x.name);link.className="manus-connector-name";link.replaceChildren(connectorBrand(x.name),node("span","chat-tool-choice-name",x.name));link.setAttribute("aria-label",x.name+" · 官方授权管理");const selected=t.ids.includes(x.id),pick=node("button","chat-tool-check manus-connector-pick",selected?"✓":"选择");pick.type="button";pick.setAttribute("aria-pressed",String(selected));pick.setAttribute("aria-label",x.name+(selected?" 取消本轮选择":" 选择用于本轮任务"));pick.addEventListener("click",()=>{if(t.ids.includes(x.id))t.ids=t.ids.filter(v=>v!==x.id);else{t.ids=[...t.ids,x.id];t.agent="manus";t.linkIds=[];t.repositoryConsent=false}updateModelTitle();syncChatToolsBadge();renderChatTools()});row.append(link,pick);root.append(row)}
 
 function renderConnectorSelection(root,t){
+ if(selectedChatMode==="work"){appendCodespacesAccount(root);return}
  const toolbar=node("div","connector-selection-toolbar");
  toolbar.append(node("span","",t.ids.length+t.linkIds.length+" 个已选"));
  const manage=node("button","outline","管理连接");manage.type="button";manage.addEventListener("click",()=>{closeChatToolsPanel();openConnectorManager()});toolbar.append(manage);root.append(toolbar);
@@ -10161,9 +10175,22 @@ function renderConnectorSelection(root,t){
  if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")root.append(toolButton("开始新任务",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
  renderIcons(root);
 }
+function enterCodespacesWorkMode(){
+ if(S.busy||S.uploading)return;
+ if(!S.user){show("authDialog");return}
+ if(selectedChatMode==="local")leaveLocalMode();
+ closeChatToolsPanel();closeQuickModels();resetPublicSearchSelection();
+ if(S.composerMode!=="text")restoreChatInputMode();
+ syncChatToolsOwner();setChatModeScope("work");modeSwitchSerial++;
+ modelPrefSync.versions.chat++;chatTools.agent="codespaces";chatTools.ids=[];chatTools.linkIds=[];chatTools.repositoryConsent=false;
+ S.provider="codespaces";S.model="codespaces-review";S.modelTitle="云电脑 · Aider";S.allowPaid=false;S.selectedFree=false;
+ composerCatalogMode=null;saveModeIdentity();updateModelTitle();syncChatToolsBadge();
+ $("prompt").placeholder="输入仓库工作指令…";
+ void refreshChatToolList("connector",true);
+}
 function selectCodespacesTask(){
  if(!S.user||!chatTools.codespaces)return;
- if(selectedChatMode!=="personal")switchChatMode("personal");
+ if(selectedChatMode!=="work")enterCodespacesWorkMode();
  chatTools.agent="codespaces";chatTools.ids=[];chatTools.linkIds=[];chatTools.taskId="";chatTools.taskChatId=null;chatTools.repositoryConsent=false;
  updateModelTitle();syncChatToolsBadge();leaveProviderAuthorization();closeChatToolsPanel();$("prompt")?.focus({preventScroll:true});
 }
@@ -10183,16 +10210,26 @@ function appendCodespacesAccount(root){
 function renderCodespacesTask(bubble,id){
  const owner=S.user?.id,chatId=S.chatId,key=JSON.stringify([owner,chatId,"codespaces:"+id]),status=node("p","chat-agent-status","读取云电脑任务…"),result=node("div","chat-agent-result"),controls=node("div","chat-agent-actions");
  activeChatAgentCards.get(key)?.dispose();
- const launch=toolButton("运行任务",()=>void prepare()),refresh=toolButton("刷新状态",()=>void read()),open=node("a","outline full","打开云电脑并执行");open.target="_blank";open.rel="noopener noreferrer";open.hidden=true;
- controls.append(launch,open,refresh);bubble.replaceChildren(status,result,controls);let busy=false,timer,state="",visible=false,openedAt=0,terminal=false;
+ const launch=toolButton("运行任务",()=>void prepare()),refresh=toolButton("刷新状态",()=>void read()),open=node("a","outline full","打开云电脑并执行");
+ const commit=toolButton("核对并提交修改",()=>void prepareAction()),deploy=toolButton("选择部署工作流",()=>void workflows()),approve=toolButton("确认执行",()=>void approveAction()),check=toolButton("核验工作流状态",()=>void checkWorkflow()),workflow=node("select"),planPreview=node("pre","chat-agent-result","");
+ for(const e of [commit,deploy,approve,check,workflow,planPreview])e.hidden=true;workflow.setAttribute("aria-label","已有工作流");
+ let approvalId="",planText="";open.target="_blank";open.rel="noopener noreferrer";open.hidden=true;
+ controls.append(launch,open,commit,deploy,workflow,approve,check,refresh);bubble.replaceChildren(status,result,planPreview,controls);let busy=false,timer,state="",visible=false,openedAt=0,terminal=false;
  const current=()=>bubble.isConnected&&owner===S.user?.id&&chatId===S.chatId&&activeChatAgentCards.get(key)===card;
  const card={bubble,dispose};activeChatAgentCards.set(key,card);
  const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)wake();else clearTimeout(timer)},{rootMargin:"120px"});
  function dispose(){clearTimeout(timer);observer.disconnect();document.removeEventListener("visibilitychange",wake);window.removeEventListener("pageshow",wake);if(activeChatAgentCards.get(key)===card)activeChatAgentCards.delete(key)}
  function wake(){clearTimeout(timer);if(current()&&visible&&!document.hidden&&!terminal&&!busy)void read()}
  function schedule(){clearTimeout(timer);if(current()&&visible&&!document.hidden&&!terminal&&(state==="执行中"||state==="等待云电脑"&&openedAt&&Date.now()-openedAt<900000))timer=setTimeout(wake,8000)}
- async function read(){if(!current()||busy)return;busy=true;try{const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,12000);if(!current())return;const t=d.task;if(t.provider!=="codespaces")throw Error("任务类型无效");state=String(t.state);terminal=["已完成","执行失败","执行超时，未自动重试"].includes(state);status.textContent="云电脑 · "+state;result.textContent=t.result||"";launch.hidden=state!=="等待云电脑";if(state!=="等待云电脑")open.hidden=true;}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;schedule()}}
+ async function read(){if(!current()||busy)return;busy=true;try{const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,12000);if(!current())return;const t=d.task;if(t.provider!=="codespaces")throw Error("任务类型无效");state=String(t.state);terminal=["已完成","执行失败","执行超时，未自动重试","待确认修改","待选择工作流","已提交修改","已提交工作流","操作待核对"].includes(state);status.textContent="云电脑 · "+state;result.textContent=t.result||"";launch.hidden=state!=="等待云电脑";if(state!=="等待云电脑")open.hidden=true;
+ approvalId=t.approvalId||"";planText=t.approvalSummary||"";planPreview.textContent=planText;planPreview.hidden=!approvalId;
+ commit.hidden=state!=="待确认修改"||!!approvalId;deploy.hidden=!["待选择工作流","已提交修改"].includes(state)||!!approvalId;approve.hidden=!approvalId;check.hidden=state!=="已提交工作流";}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;schedule()}}
  async function prepare(){if(!current()||busy)return;busy=true;launch.disabled=true;try{const d=await api("/api/work/codespaces/launch",{id},12000);if(!current())return;const url=new URL(d.url);if(url.protocol!=="https:"||! /^[a-z0-9-]+-8501\.app\.github\.dev$/.test(url.hostname)||url.username||url.password||url.pathname!=="/"||url.searchParams.get("gzt_task")!==id||! /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-f0-9]{64}$/i.test(url.searchParams.get("gzt_ticket")||""))throw Error("云电脑链接无效");open.href=url.href;open.hidden=false;status.textContent="等待云电脑 · 打开后确认运行";}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;launch.disabled=false}}
+ async function action(payload){return api("/api/work/codespaces/action",{id,...payload},40000)}
+ async function prepareAction(){if(!current()||busy)return;busy=true;try{const d=await action({action:"prepare",...(workflow.value?{workflow:Number(workflow.value)}:{})});if(!current())return;approvalId=d.plan.approvalId;planText=d.plan.summary;planPreview.textContent=planText;planPreview.hidden=false;commit.hidden=deploy.hidden=workflow.hidden=true;approve.hidden=false}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false}}
+ async function workflows(){if(!current()||busy)return;busy=true;try{const d=await action({action:"workflows"});if(!current())return;workflow.replaceChildren();const first=node("option","","请选择已有工作流");first.value="";workflow.append(first);for(const x of d.workflows){const item=node("option","",x.name+" · "+x.path);item.value=String(x.id);workflow.append(item)}workflow.hidden=false;deploy.hidden=true;workflow.onchange=()=>{if(workflow.value)void prepareAction()};if(!d.workflows.length)status.textContent="未发现可执行的现有工作流"}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false}}
+ async function approveAction(){if(!current()||busy||!approvalId||!planText||!confirm("确认执行上方已核对的操作？"))return;busy=true;approve.disabled=true;try{const d=await action({action:"approve",planId:approvalId,confirm:true});if(current()){status.textContent=d.state;result.textContent=d.result;approvalId="";approve.hidden=planPreview.hidden=true}}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;approve.disabled=false;if(current())void read()}}
+ async function checkWorkflow(){if(!current()||busy)return;busy=true;try{const d=await action({action:"status"});if(current())result.textContent=d.result}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false}}
  open.addEventListener("click",()=>{openedAt=Date.now();setTimeout(wake,3000)});observer.observe(bubble);document.addEventListener("visibilitychange",wake);window.addEventListener("pageshow",wake);
 }
 
@@ -10391,7 +10428,7 @@ function chooseChatRepository(repo){
  t.repositoryUnlocked=false;try{if(t.owner)sessionStorage.setItem(repositoryUnlockedKey(t.owner),"0")}catch{}
  t.repoId=repo.id;t.repoFiles="";
  // This explicit action authorizes the displayed, currently selected provider only.
- t.repositoryConsent=t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
+ t.repositoryConsent=t.agent==="codespaces"?!repo.private:t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
  syncChatToolsBadge();renderChatTools();syncMobileHeight();
 }
 function renderRepositoryPicker(root,t){
@@ -10399,13 +10436,13 @@ function renderRepositoryPicker(root,t){
  else root.append(node("p","small-note",t.loaded.repo?"暂无已连接仓库":"读取已保存仓库…"));
  if(!t.loaded.repo&&!t.flights.repo)root.append(toolButton("重新读取已保存仓库",()=>void refreshChatToolList("repo",true)));
  let handleSavedPick=()=>{};
- const scope=repoPickerModelScope(),modelAuth=t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
+ const scope=repoPickerModelScope(),modelAuth=t.agent==="codespaces"||t.agent!=="manus"&&!!S.provider&&!!S.model&&connected(S.provider);
  if(t.repositoryUnlocked)root.append(node("p","small-note","仓库已解锁，请重新选择"));
  else if(deepWorkSelected())root.append(node("p","small-note","已授权仓库；修改、部署须确认"));
  else if(modelAuth)root.append(node("p","small-note","允许 "+providerLabel(S.provider)+" 读取仓库；修改、部署须确认"));
  for(const r of t.repos)chatToolChoice(root,r.full_name+" · "+r.branch,t.repoId===r.id,()=>{if(!t.busy&&scope===repoPickerModelScope())handleSavedPick(r)},githubBrand());
  if(t.repoId){
-  const options=node("details","chat-tool-add"),form=node("div","chat-tool-form");
+  const options=node("details","chat-tool-add"),form=node("div","chat-tool-form");if(selectedChatMode==="work")options.open=true;
   options.append(node("summary","","所选仓库选项"));
   if(t.agent!=="manus"){
    const paths=node("textarea");paths.rows=2;paths.placeholder="可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
