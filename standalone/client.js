@@ -690,6 +690,7 @@ function personalReplyDrawProvider(mode,requested,previousProvider=""){
  return (preferred?choices.find(([provider])=>provider===preferred):choices.find(([,item])=>!item.mediaKind||item.mediaKind==="image")||choices[0])?.[0]||"";
 }
 const PERSONAL_SITE_DRAW=Object.freeze({
+ aicreate:{model:"AICreate · FLUX",ratios:["1:1","3:4","4:3","9:16","16:9"]},
  prexzy:{model:"Prexzy · GenImage",flag:"prexzyImage",ratios:["1:1","3:4","4:3","9:16","16:9"]},
  grex:{model:"GrexLabs · English",flag:"grexImage",ratios:["1:1","3:4","4:3","9:16","16:9"]},
  anoman:{model:"Anoman · FLUX.1 Schnell",flag:"anomanImage",ratios:["1:1","4:7","7:4"]},
@@ -698,6 +699,7 @@ const PERSONAL_SITE_DRAW=Object.freeze({
 });
 function personalSiteDrawChoice(id,user=S.user){
  const provider=String(id||"").replace(/^site-image:/,"");
+ if(provider==="aicreate"){const c=user?.id===S.user?.id&&typeof currentAICreateRecord==="function"?currentAICreateRecord():null;return c?{provider,...PERSONAL_SITE_DRAW.aicreate,connectionId:c.id}:null}
  return Object.hasOwn(PERSONAL_SITE_DRAW,provider)&&user?.[PERSONAL_SITE_DRAW[provider].flag]===true?{provider,...PERSONAL_SITE_DRAW[provider]}:null;
 }
 function personalSiteDrawShape(ratio){return ({"1:1":"square","3:4":"portrait","2:3":"portrait","4:7":"portrait","4:3":"landscape","3:2":"landscape","7:4":"landscape","9:16":"portrait916","16:9":"landscape169"})[ratio]||"square"}
@@ -2547,7 +2549,7 @@ async function pollImageJob(bubble,id,manual){
     bubble.classList.remove("chat-image-task");renderDeviceMedia(bubble,blob,"video");
     if(!cached)mediaCacheWarning(bubble);setPortraitState(bubble.closest(".message"),"finished");return;
    }
-   if(r.failed){showImageRetry(bubble);if(r.error&&(personalSiteRetryModel(bubble.closest(".message")?.dataset.usedModel)||["Qwen-Image-Edit-2511","Qwen Image Edit 2511","ComfyUI · Replicate","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English"].includes(bubble.closest(".message")?.dataset.usedModel)))bubble.prepend(node("p","",String(r.error)));return}
+   if(r.failed){showImageRetry(bubble);if(r.error&&(personalSiteRetryModel(bubble.closest(".message")?.dataset.usedModel)||["Qwen-Image-Edit-2511","Qwen Image Edit 2511","ComfyUI · Replicate","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English","AICreate · FLUX"].includes(bubble.closest(".message")?.dataset.usedModel)))bubble.prepend(node("p","",String(r.error)));return}
    const img=blob instanceof Blob?localImageElement(blob):node("img","chat-generated-image");
    img.alt="生成图片";img.loading="eager";bubble.dataset.imageFinalizing=id;
    img.onload=()=>{
@@ -4026,6 +4028,11 @@ function retryImageMessage(row){
   selectedImageProvider=siteProvider;writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:"+siteProvider);
   $(siteProvider+"Image")?.setAttribute("aria-pressed","true");updateComposerModel();refreshChatModeUI();return sendMessage();
  }
+ if(row.dataset.usedModel==="AICreate · FLUX"){
+  if(!currentAICreateRecord()||S.attachments.length){flashError("请在个人模式移除附件后重试 AICreate 作图");return}
+  if(!messageDraft(original,false,"image"))return;
+  chooseAICreateDraw();return sendMessage();
+ }
  if(row.dataset.usedModel==="Prexzy · GenImage"){
   if(!(selectedChatMode==="free"&&S.user?.id||selectedChatMode==="personal"&&S.user?.prexzyImage)||S.attachments.length){flashError("请在自由或已授权个人模式移除附件后重试 Prexzy");return}
   if(!messageDraft(original,false,"image",null,false,"prexzy"))return;selectedImageProvider="prexzy";if(selectedChatMode==="personal")writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:prexzy");else {$("imageMode").setAttribute("aria-pressed","false");$("imageMode").classList.remove("active")}$("prexzyImage")?.setAttribute("aria-pressed","true");updateComposerModel();refreshChatModeUI();return sendMessage();
@@ -4057,7 +4064,7 @@ function retryImageMessage(row){
 }
 function retryMessage(row){
  if(retiredImageMessage(row))return;
- if(personalSiteRetryModel(row?.dataset.usedModel)||["Qwen Image Edit 2511","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English"].includes(row?.dataset.usedModel))return retryImageMessage(row);
+ if(personalSiteRetryModel(row?.dataset.usedModel)||["Qwen Image Edit 2511","Anoman · FLUX.1 Schnell","Prexzy · GenImage","GrexLabs · English","AICreate · FLUX"].includes(row?.dataset.usedModel))return retryImageMessage(row);
  const text=messageQuestion(row);
  if(!text){flashError("找不到当前回复对应的问题");return}
  const image=row.dataset.messageKind==="image"||!!row.querySelector("img.chat-generated-image");
@@ -5103,13 +5110,13 @@ function switchChatMode(mode){
  if(mode==="local"){enableLocalMode();return}
  if(selectedChatMode==="local"){leaveLocalMode();}
  resetPublicSearchSelection();
- if((mode!==selectedChatMode&&(selectedImageProvider==="prexzy"||selectedChatMode==="free"&&S.composerMode==="image"))||(mode!=="personal"&&["cloudinary","lightcanvas","anoman","grex"].includes(selectedImageProvider)))setComposerMode("text");
+ if((mode!==selectedChatMode&&(selectedImageProvider==="prexzy"||selectedChatMode==="free"&&S.composerMode==="image"))||(mode!=="personal"&&["cloudinary","lightcanvas","anoman","grex","aicreate"].includes(selectedImageProvider)))setComposerMode("text");
  if(mode!==selectedChatMode){stopDictation(true);stopMessageReader();if(voiceSession.active||voiceSession.opening||voiceSession.reading||voiceSession.request)voiceStop()}
  closeChatToolsPanel();chatTools.repositoryConsent=false;
  if(mode!=="personal"){chatTools.agent="";chatTools.ids=[];}
  const serial=++modeSwitchSerial,owner=S.user?.id;
  modelPrefSync.versions.chat++;
- if(restoreSuccessfulMode(mode)||mode==="auto")return;
+ if(restoreSuccessfulMode(mode)||mode==="auto"){if(mode==="personal")void loadZSkyBinding();return;}
  void (async()=>{
   if(mode==="free")await loadCatalog();
   else await Promise.all([loadModelHistory(),S.connectionsLoaded?Promise.resolve():fetchConnections()]);
@@ -5118,7 +5125,7 @@ function switchChatMode(mode){
  })();
 }
 function chatModeLabel(){return selectedChatMode==="local"?"本地模式":selectedChatMode==="auto"?"自动模式":selectedChatMode==="free"?"自由模式":"个人模式"}
-function composerDisplayMode(){return S.composerMode==="image"?selectedImageProvider==="cloudinary"?"Cloudinary 作图":selectedImageProvider==="lightcanvas"?"轻画 AI 作图":selectedImageProvider==="anoman"?"Anoman 作图":selectedImageProvider==="prexzy"?(selectedChatMode==="free"?"作图2":"Prexzy 作图"):selectedImageProvider==="grex"?"GrexLabs 英文作图":"作图":chatModeLabel()}
+function composerDisplayMode(){return S.composerMode==="image"?selectedImageProvider==="aicreate"?"AICreate 作图":selectedImageProvider==="cloudinary"?"Cloudinary 作图":selectedImageProvider==="lightcanvas"?"轻画 AI 作图":selectedImageProvider==="anoman"?"Anoman 作图":selectedImageProvider==="prexzy"?(selectedChatMode==="free"?"作图2":"Prexzy 作图"):selectedImageProvider==="grex"?"GrexLabs 英文作图":"作图":chatModeLabel()}
 function refreshChatModeUI(){
  syncTextRouteFailures(selectedChatMode);
  const current=$("chatModeCurrent"),auto=$("chatAutoChoice"),mark=$("chatAutoMark"),manual=$("chatBoundChoice"),manualMark=$("chatBoundMark"),personal=$("chatPersonalChoice"),personalMark=$("chatPersonalMark");
@@ -5523,6 +5530,7 @@ function wirePersonalDrawSettings(){
 }
 function selectPersonalDrawAccount(id,owner){
  if(S.user?.id!==owner||!personalDrawAccounts().some(([key])=>key===id))return;
+ if(id==="site-image:aicreate"){chooseAICreateDraw();return}
  writeModelPref("aigzt:personal-draw-model:"+owner,id);selectedImageProvider="free";
  if(personalSiteDrawChoice(id)||cloudflareCatalogImage(id,S.savedProviders?.[id]?.model)){
   setComposerMode("image");return;
@@ -5777,7 +5785,7 @@ function setComposerMode(mode,originalFreeDraw=""){
   if(choice==="free"||choice==="prexzy"&&S.user?.id)selectedImageProvider=choice;
   else mode="text";
  }
- $("cloudinaryImage")?.setAttribute("aria-pressed","false");$("lightcanvasImage")?.setAttribute("aria-pressed","false");$("anomanImage")?.setAttribute("aria-pressed","false");$("prexzyImage")?.setAttribute("aria-pressed","false");$("grexImage")?.setAttribute("aria-pressed","false");
+ $("cloudinaryImage")?.setAttribute("aria-pressed","false");$("lightcanvasImage")?.setAttribute("aria-pressed","false");$("anomanImage")?.setAttribute("aria-pressed","false");$("prexzyImage")?.setAttribute("aria-pressed","false");$("grexImage")?.setAttribute("aria-pressed","false");$("aicreateImageMode")?.setAttribute("aria-pressed","false");
  mode=mode==="image"?"image":"text";S.composerMode=mode;
  
  if(mode!=="text"&&S.code){S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false")}
@@ -7212,6 +7220,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(freePrexzy){const key="aigzt-prexzy-public-image-v1:"+S.user.id;let accepted=false;try{accepted=sessionStorage.getItem(key)==="1"}catch{}
   if(!accepted&&!retryContext?.payload?.prexzyPublicConsent){if(!window.confirm("作图2 使用 Prexzy，生成图片可能公开访问。不要输入私人资料。继续？"))return;try{sessionStorage.setItem(key,"1")}catch{}}
  }
+ if(imageProvider==="aicreate"&&(selectedChatMode!=="personal"||!currentAICreateRecord()||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("AICreate 仅支持个人模式文生图，不能发送参考图");return}
  if(imageProvider==="grex"&&(selectedChatMode!=="personal"||!S.user?.grexImage||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("GrexLabs 仅支持个人模式文生图，不使用参考图");return}
  if(imageProvider==="anoman"&&(selectedChatMode!=="personal"||!S.user?.anomanImage||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("Anoman 仅支持个人模式文生图，不使用参考图");return}
  let grexTranslation="";
@@ -7393,7 +7402,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  // Snapshot the current selection before restoring the input mode; preview never changes the submitted generation options.
  const hfImageRatio=retryContext?.payload?.hfImageRatio||$("composerPersonalHfRatio")?.value||"3:4";
  const mediaPreviewKind=personalMedia==="video"||submittedMode==="video"?"video":personalMedia==="edit"||submittedMode==="edit"?"edit":"image";
- const mediaPreviewRatio=generationPreviewRatio({kind:mediaPreviewKind,selected:requestChatMode==="personal"?hfImageRatio:"",reference:sourceAttachments[0]?.previewRatio||referenceMediaPreviewRatio($("attachmentPreview")?.querySelector("img.attachment-thumb")),previous:retryContext?.loading?.querySelector(".bubble")?.dataset.previewRatio,personal:requestChatMode==="personal"});
+ const mediaPreviewRatio=siteDraw?.provider==="aicreate"?(retryContext?.payload?.shape?({square:"1:1",portrait:"3:4",landscape:"4:3",portrait916:"9:16",landscape169:"16:9"})[retryContext.payload.shape]:hfImageRatio):generationPreviewRatio({kind:mediaPreviewKind,selected:requestChatMode==="personal"?hfImageRatio:"",reference:sourceAttachments[0]?.previewRatio||referenceMediaPreviewRatio($("attachmentPreview")?.querySelector("img.attachment-thumb")),previous:retryContext?.loading?.querySelector(".bubble")?.dataset.previewRatio,personal:requestChatMode==="personal"});
  const question=videoTurn?((videoSource?prompt.replace(videoSource.url,""):prompt).trim()||"请按时间轴总结视频画面与内容。"):prompt;
  const sentBody=question+(videoFile&&!uploadedClip?"\n"+videoFile.name:"")+(attached.length?"\n"+attached.map(a=>"[文件："+a.name+"]("+a.url+")").join("\n"):"");
  const longPersonal=submittedMode==="text"&&requestChatMode==="personal"&&!agentTurn&&new TextEncoder().encode(sentBody).byteLength>128*1024;
@@ -7473,7 +7482,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(siteDraw?{...dedicatedDrawSettings,...(grexTranslation?{grexTranslation}:{}),chatMode:freePrexzy?"free":"personal",...(freePrexzy?{prexzyPublicConsent:"prexzy-public-v1"}:{}),mode:siteDraw.edit&&autoMedia==="edit"?"edit":"image",...(autoMedia==="edit"?{imageIds:attached.map(x=>x.id)}:{})}:autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:freePrimaryDraw?{chatMode:"free"}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(siteDraw?{...dedicatedDrawSettings,...(siteDraw.provider==="aicreate"?{mcpConnectionId:siteDraw.connectionId}:{}),...(grexTranslation?{grexTranslation}:{}),chatMode:freePrexzy?"free":"personal",...(freePrexzy?{prexzyPublicConsent:"prexzy-public-v1"}:{}),mode:siteDraw.edit&&autoMedia==="edit"?"edit":"image",...(autoMedia==="edit"?{imageIds:attached.map(x=>x.id)}:{})}:autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:freePrimaryDraw?{chatMode:"free"}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
@@ -9317,7 +9326,7 @@ function wire(){
  $("cloudinaryImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.cloudinaryImage)return;setComposerMode("image");selectedImageProvider="cloudinary";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:cloudinary");$("cloudinaryImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Cloudinary：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("lightcanvasImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.lightcanvasImage)return;setComposerMode("image");selectedImageProvider="lightcanvas";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:lightcanvas");$("lightcanvasImage").setAttribute("aria-pressed","true");$("prompt").placeholder="轻画 AI：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("prexzyImage").addEventListener("click",()=>{closeAttachmentActions();chooseFreeDrawProvider("prexzy")});
- $("aicreateImageMode").addEventListener("click",()=>{closeAttachmentActions();openAICreateMedia()});
+ $("aicreateImageMode").addEventListener("click",()=>{closeAttachmentActions();chooseAICreateDraw()});
  for(const [id,op] of [["zskyImageMode","image"],["zskyVideoMode","video"]])$(id).addEventListener("click",()=>{closeAttachmentActions();openZSkyMedia(op)});
  $("zskyMediaDialog").addEventListener("close",()=>{$("zskyMediaContent").replaceChildren()});
  $("grexImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.grexImage)return;setComposerMode("image");selectedImageProvider="grex";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:grex");$("grexImage").setAttribute("aria-pressed","true");$("prompt").placeholder="GrexLabs：输入英文描述（勿输入隐私内容）…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
@@ -9837,7 +9846,6 @@ function initIsolatedBuildPanel(){
 const ZSKY_MCP_ENDPOINT="https://zsky.ai/mcp";
 const AICREATE_MCP_ENDPOINT="https://aicreate.com/api/mcp";
 const personalMcpView={owner:null,endpoints:[],connections:[]};
-const aicreateMediaRuns=new Map();
 function zskyMediaUrl(raw){
  try{const u=new URL(raw);return u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&((u.hostname==="zsky.ai"&&/^\/media\/generations\/[a-f0-9-]{36}\.(?:webp|png|jpe?g|mp4)$/i.test(u.pathname))||(u.hostname==="mcp.zsky.ai"&&/^\/results\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(u.pathname)))?u.href:null}catch{return null}
 }
@@ -9861,7 +9869,7 @@ function acceptZSkyBinding(owner,result){
  if(!owner||owner!==S.user?.id||result.owner!==owner)return false;
  Object.assign(personalMcpView,{owner,endpoints:result.endpoints||[],connections:result.connections||[]});
  Object.assign(zskyBinding,{owner,record:(result.connections||[]).find(x=>x.endpoint===ZSKY_MCP_ENDPOINT)||null,endpoint:(result.endpoints||[]).some(x=>x.url===ZSKY_MCP_ENDPOINT&&x.oauth===true),loaded:true,at:Date.now(),error:""});
- syncZSkyMediaMenu();renderZSkyBinding();return true;
+ syncZSkyMediaMenu();renderZSkyBinding();if(selectedChatMode==="personal")updateComposerModel();return true;
 }
 function loadZSkyBinding(force=false){
  const owner=S.user?.id;if(!owner)return Promise.resolve(false);
@@ -9921,7 +9929,7 @@ async function openMcpHallEditor(root=$("customModelEditor")){
    zskyBinding.at=0;
    if(!current())return;
    if(action==="add"&&result.connection?.endpoint===AICREATE_MCP_ENDPOINT&&result.connection.tools?.includes("generate_image")){
-    closeCustomModelEditor();hide("modelDialog");$("prompt").focus({preventScroll:true});return;
+    closeCustomModelEditor();hide("modelDialog");if(selectedChatMode==="personal")chooseAICreateDraw();else $("prompt").focus({preventScroll:true});return;
    }
    await openMcpHallEditor(root);
   }catch(e){if(current())status.textContent=humanError(e)}
@@ -9953,31 +9961,13 @@ async function openMcpHallEditor(root=$("customModelEditor")){
  }
  root.replaceChildren(form,list);sync();
 }
-function openAICreateMedia(){
- const c=currentAICreateRecord(),owner=S.user?.id;
- if(!c||S.busy||aicreateMediaRuns.has(owner))return;
- const dialog=$("zskyMediaDialog"),form=node("form","chat-tool-form"),prompt=node("textarea"),ratio=node("select"),preview=node("div","zsky-media-preview"),status=node("p","form-message"),generate=node("button","primary","开始生成");
- prompt.rows=4;prompt.maxLength=2000;prompt.required=true;prompt.placeholder="描述需要生成的图片…";prompt.setAttribute("aria-label","提示词");
- for(const value of ["1:1","16:9","9:16"]){const o=node("option","",value);o.value=value;ratio.append(o)}
- preview.append(node("span","small-note","图片预览"));preview.style.aspectRatio="1 / 1";
- ratio.onchange=()=>{if(!preview.querySelector("img"))preview.style.aspectRatio=ratio.value.replace(":"," / ")};
- status.setAttribute("role","status");generate.type="submit";
- const current=()=>owner===S.user?.id&&selectedChatMode==="personal"&&dialog.open&&form.isConnected&&currentAICreateRecord()?.id===c.id;
- form.onsubmit=async e=>{
-  e.preventDefault();if(!current()||aicreateMediaRuns.has(owner)||!prompt.value.trim())return;
-  const requestId=crypto.randomUUID();aicreateMediaRuns.set(owner,requestId);generate.disabled=ratio.disabled=prompt.disabled=true;status.textContent="生成中…";
-  const selectedRatio=ratio.value;preview.style.aspectRatio=selectedRatio.replace(":"," / ");preview.replaceChildren(node("span","small-note","生成中…"));form.querySelector(".zsky-result-link")?.remove();
-  try{
-   const d=await api("/api/mcp/connections/aicreate",{owner,id:c.id,mode:"personal",confirm:true,requestId,input:{prompt:prompt.value.trim(),ratio:selectedRatio}},85000);
-   if(!current())return;
-   if(typeof d.image!=="string"||!d.image.startsWith("data:image/png;base64,"))throw Error("服务未返回 PNG 图片");
-   const img=node("img");img.alt="AICreate 生成图片";img.src=d.image;preview.replaceChildren(img);const download=node("a","outline zsky-result-link","下载图片");download.href=d.image;download.download="AICreate.png";preview.after(download);
-   status.textContent="已完成 · "+d.width+"×"+d.height;
-  }catch(err){if(current()){status.textContent=humanError(err)+"；未自动重试。";preview.replaceChildren(node("span","small-note","未获得图片"))}}
-  finally{if(aicreateMediaRuns.get(owner)===requestId)aicreateMediaRuns.delete(owner);generate.disabled=ratio.disabled=prompt.disabled=false}
- };
- form.append(prompt,toolLabel("比例",ratio),generate,preview,status,node("small","small-note","免费共享算力；提示词发送至 AICreate。"));
- $("zskyMediaTitle").textContent="AICreate 作图";$("zskyMediaContent").replaceChildren(form);show("zskyMediaDialog");
+function chooseAICreateDraw(){
+ if(!currentAICreateRecord()||S.busy||S.uploading)return;
+ setComposerMode("image");selectedImageProvider="aicreate";
+ writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:aicreate");
+ $("aicreateImageMode").setAttribute("aria-pressed","true");
+ $("prompt").placeholder="AICreate：描述想画的内容…";
+ updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true});
 }
 function renderZSkyBinding(){
  const owner=S.user?.id,z=zskyBinding,known=z.owner===owner&&z.loaded,rec=known?z.record:null,ready=zskyBindingReady(owner,"personal",rec);

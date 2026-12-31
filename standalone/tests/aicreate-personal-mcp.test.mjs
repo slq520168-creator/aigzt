@@ -41,8 +41,8 @@ test("MCP anonymous approved address is exact; real binding discovers tools with
 });
 test("personal mode explicitly generates a PNG after binding; only exact endpoint, no token, durable replay blocked",async()=>{
  const h=harness(),c=await h.bind(),b=h.body(c);const r=await h.call(path,b);assert.equal(r.status,200);
- const out=await r.json();assert.equal(out.width,768);assert.equal(out.height,432);assert.match(out.image,/^data:image\/png;base64,/);assert.ok(out.image.length>96000);assert.doesNotMatch(JSON.stringify(out),/untrusted remote instructions/);
- assert.deepEqual(h.calls.at(-1).req.params,{name:"generate_image",arguments:{prompt:"A ceramic cup",width:768,height:432}});
+ const out=await r.json();assert.equal(out.width,1536);assert.equal(out.height,864);assert.match(out.image,/^data:image\/png;base64,/);assert.ok(out.image.length>96000);assert.doesNotMatch(JSON.stringify(out),/untrusted remote instructions/);
+ assert.deepEqual(h.calls.at(-1).req.params,{name:"generate_image",arguments:{prompt:"A ceramic cup",width:1536,height:864}});
  assert.ok(h.calls.every(x=>x.url===endpoint&&x.opt.redirect==="manual"&&!x.opt.headers.has("Authorization")));
  const before=h.calls.length;assert.equal((await h.call(path,b)).status,409);assert.equal(h.calls.length,before);
 });

@@ -146,7 +146,7 @@ async function mcpDetect(endpoint,token,selected=null){
     if(res.status!==202&&res.status!==204)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 未确认初始化通知","invalid_notification_status");
     return null;
    }
-   const value=await mcpReadReply(res,id,aicreate&&method==="tools/call"?4*1024*1024:MCP_MAX_BYTES);
+   const value=await mcpReadReply(res,id,aicreate&&method==="tools/call"?12*1024*1024:MCP_MAX_BYTES);
    if(value.error)throw mcpResponseError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求",MCP_RPC_CODE.get(value.error.code)||"rpc_error");
    if(!value.result||typeof value.result!=="object"||Array.isArray(value.result))throw mcpResponseError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求","invalid_result");
    if(method==="initialize"){
@@ -410,7 +410,7 @@ function mcpAICreateInput(b){
   Object.keys(b).some(k=>!["owner","id","mode","confirm","requestId","input"].includes(k)))
   throw mcpError("MCP_AICREATE_CONFIRM","请在个人模式确认本次作图",400);
  const input=b.input;
- const sizes={"1:1":[512,512],"16:9":[768,432],"9:16":[432,768]};
+ const sizes={"1:1":[1536,1536],"3:4":[1152,1536],"4:3":[1536,1152],"16:9":[1536,864],"9:16":[864,1536]};
  const dims=input&&Object.hasOwn(sizes,input.ratio)?sizes[input.ratio]:null;
  const prompt=typeof input?.prompt==="string"?input.prompt.trim():"";
  if(!dims||Object.keys(input).some(k=>!["prompt","ratio"].includes(k))||!prompt||prompt.length>2000||MCP_SECRET.test(prompt))
@@ -421,7 +421,7 @@ function mcpAICreateResult(result,selected){
  if(result?.isError===true||!Array.isArray(result?.content))throw mcpResponseError("MCP_TOOL_FAILED","AICreate 未返回图片","tool_reported_error");
  const image=result.content.find(x=>x?.type==="image"&&x.mimeType==="image/png");
  const data=image?.data;
- if(typeof data!=="string"||data.length>3800000||data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw mcpResponseError("MCP_TOOL_FAILED","AICreate 未返回有效 PNG 图片","invalid_tool_output");
+ if(typeof data!=="string"||data.length>11000000||data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw mcpResponseError("MCP_TOOL_FAILED","AICreate 未返回有效 PNG 图片","invalid_tool_output");
  let bytes;try{bytes=atob(data.slice(0,40))}catch{}
  const sig="\x89PNG\r\n\x1a\n";
  const read32=n=>((bytes.charCodeAt(n)*16777216)+(bytes.charCodeAt(n+1)<<16)+(bytes.charCodeAt(n+2)<<8)+bytes.charCodeAt(n+3));
