@@ -62,7 +62,11 @@ const ocrManifest=JSON.parse(await readFile(resolve(here,"local-models/ocr-asset
 const localModelAssets=Object.fromEntries(await Promise.all(localModelPaths.map(async path=>{
  let value=await readFile(resolve(here,"local-models",path),"utf8");
  if(path==="hash-wasm-4.12.0.mjs"&&createHash("sha256").update(value).digest("hex")!==diskManifest.gguf.runtime.find(a=>a.path==="hash-wasm.mjs")?.sha256)throw Error("Pinned hash runtime checksum mismatch");
- if(path==="local-offline-sw.mjs")value=value.replaceAll("__LOCAL_OFFLINE_ASSET_VERSION__",builtAssetsVersion);
+ if(path==="local-offline-sw.mjs"){
+  const policy=await readFile(resolve(here,"local-models/offline-policy.mjs"),"utf8");
+  if(!policy.includes("export function isOfflineShellAsset(")||!value.includes("/* BUILD OFFLINE POLICY */"))throw Error("Missing offline policy build marker");
+  value=value.replace("/* BUILD OFFLINE POLICY */",()=>policy.replace("export function isOfflineShellAsset(","function isOfflineShellAsset(")).replaceAll("__LOCAL_OFFLINE_ASSET_VERSION__",builtAssetsVersion);
+ }
  if(path==="worker.mjs"){
   if(value.split("const DEPLOYED=false;").length!==2)throw Error("Local model build marker missing");
   value=value.replace("const DEPLOYED=false;","const DEPLOYED=true;");

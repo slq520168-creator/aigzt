@@ -1162,6 +1162,7 @@ async function fetchMe(){
  try{
   const v=await api("/api/me",undefined,8000);if(epoch!==accountFetchEpoch)return;
   const old=String(S.user?.id||""),owner=String(v.user?.id||"");
+  const offlineOwner=readModelPref("aigzt:local-offline-profile");if(offlineOwner&&offlineOwner!==(owner||"guest")){writeModelPref("aigzt:local-offline-profile",null);writeModelPref("aigzt:local-offline-enabled",false)}
   if(old!==owner){if(selectedChatMode==="local"){leaveLocalMode();localSession=null;localProfile=null;localChoice=""}closeCustomModelEditor();closeProviderAuthorization();++chatOpenEpoch;chatOpenLoading=false;S.savedProviders={};S.connected={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsReadFailed=false;connectionsFlight=null;restoredChatModelOwner=null;activateModelPrefOwner(owner||null);setFreeDefault(false)}
   S.user=v.user;syncChatToolsOwner();S.quota=v.quota;S.voiceTranscriptionConfigured=v.voiceTranscriptionConfigured===true;S.voiceMeloConfigured=v.voiceMeloConfigured===true;accountCheckedAt=Date.now();if(old&&old!==owner){S.chats=[];S.projects=[];S.notes=[];S.activeProjectId=null;newChat();if(owner){void fetchChats()}}setAuthUI();
   restoreChatModelSelection();chatModelPreferenceReady=true;updateModelTitle();void loadModelHistory();
@@ -4764,19 +4765,44 @@ const localPreviewUrls=new Set(),localComposerPreviewUrls=new Set();
 function clearLocalPreviews(){for(const url of localPreviewUrls)URL.revokeObjectURL(url);localPreviewUrls.clear()}
 const localModel=()=>LOCAL_CHAT_MODELS.find(m=>m.id===localChoice);
 function localDevicePossible(){return !!(isSecureContext&&typeof WebAssembly==="object"&&typeof Worker==="function"&&typeof caches!=="undefined")}
-function localProfileKey(){return String(S.user?.id||(!navigator.onLine&&readModelPref("aigzt:local-offline-profile"))||"guest")}
-async function prepareLocalOfflineShell(){
- if(!navigator.serviceWorker||!navigator.onLine)return;
- try{
+let localOfflineLaunch=false,localOfflineFlight=null,localOfflineReady=false;
+function localProfileKey(){return String(S.user?.id||((localOfflineLaunch||navigator.onLine===false)&&readModelPref("aigzt:local-offline-profile"))||"guest")}
+function prepareLocalOfflineShell(){
+ if(!navigator.onLine||localOfflineLaunch)return Promise.resolve(false);
+ if(!navigator.serviceWorker){flashError("当前浏览器不支持离线启动");return Promise.resolve(false)}
+ if(localOfflineReady){writeModelPref("aigzt:local-offline-profile",localProfileKey());writeModelPref("aigzt:local-offline-enabled",true);return Promise.resolve(true)}
+ if(localOfflineFlight)return localOfflineFlight;
+ localOfflineFlight=(async()=>{try{
   const owner=localProfileKey();
-  const registration=await navigator.serviceWorker.register("/local-offline-sw.js",{type:"module",scope:"/"});
+  // Set the selected local profile independently of the shell install; a failed
+  // update must not erase a previously provisioned offline session.
+  writeModelPref("aigzt:local-offline-profile",owner);
+  writeModelPref("aigzt:local-offline-enabled",true);
+  flashError("准备离线页面…");
+  const registration=await navigator.serviceWorker.register("/local-offline-sw.js",{type:"classic",scope:"/",updateViaCache:"none"});
+  const currentScript=document.querySelector('script[src^="/app.js?"]')?.src;
+  const version=currentScript&&new URL(currentScript).searchParams.get("v");
+  if(!version)throw Error("离线页面版本未知");
+  const shellKey="aigzt-local-shell:"+version,readyPath="/local-models/v4/offline-ready";
+  const installed=async()=>{if(!await caches.has(shellKey))return false;const c=await caches.open(shellKey),mark=await c.match(readyPath);return !!mark&&await mark.text()===version};
+  if(!registration.installing&&!registration.waiting&&!await installed())await registration.update();
   const worker=registration.installing||registration.waiting||registration.active;
   if(!worker)throw Error("离线组件未启动");
   if(worker.state!=="activated"){await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(Error("离线组件安装超时"))},60000);const cleanup=()=>{clearTimeout(timer);worker.removeEventListener("statechange",check)};const check=()=>{if(worker.state==="activated"||worker.state==="redundant"){cleanup();worker.state==="activated"?resolve():reject(Error("离线组件安装失败"))}};worker.addEventListener("statechange",check);check()})}
   if(selectedChatMode!=="local"||localProfileKey()!==owner)return;
-  writeModelPref("aigzt:local-offline-profile",localProfileKey());
-  writeModelPref("aigzt:local-offline-enabled",true);
- }catch(e){flashError("本机模式可在当前页面使用，但离线重开准备失败："+humanError(e))}
+  if(navigator.serviceWorker.controller!==registration.active||!navigator.serviceWorker.controller){
+   await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{cleanup();reject(Error("离线页面接管超时"))},10000);const cleanup=()=>{clearTimeout(timer);navigator.serviceWorker.removeEventListener("controllerchange",check)};const check=()=>{if(navigator.serviceWorker.controller&&navigator.serviceWorker.controller===registration.active){cleanup();resolve()}};navigator.serviceWorker.addEventListener("controllerchange",check);check()});
+  }
+  // No model files or chat records are read. Only the public shell is checked.
+  if(!await installed())throw Error("当前版本离线页面尚未保存");
+  const shell=await caches.open(shellKey);
+  const page=await shell.match("/");
+  if(!page)throw Error("离线首页尚未保存");
+  const html=await page.text(),js=html.match(/src="(\/app\.js\?v=[^"]+)"/)?.[1],css=html.match(/href="(\/style\.css\?v=[^"]+)"/)?.[1];
+  if(!js||!css||!await shell.match(js)||!await shell.match(css))throw Error("离线页面文件不完整");
+  localOfflineReady=true;flashError("离线页面已就绪");return true;
+ }catch(e){flashError("离线准备失败："+humanError(e));return false}finally{localOfflineFlight=null}})();
+ return localOfflineFlight;
 }
 
 function localAppleMobile(){return /iPhone|iPad|iPod/i.test(navigator.userAgent||"")||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
@@ -8943,7 +8969,7 @@ async function sendAuthCode(){
 async function account(){
  if(!S.user){show("authDialog");return}
  if(!confirm("确定退出当前 IMAI 账号？聊天记录会保存在你的云端。"))return;
- try{await api("/api/logout",{});if(selectedChatMode==="local"){leaveLocalMode();setFreeDefault(false)}stopDrawBatch();$("drawResults").replaceChildren();$("drawPrevious").replaceChildren();$("drawPreviousSection").hidden=true;$("drawElapsed").hidden=true;$("drawElapsed").textContent="00:00";$("createStatus").textContent="";uploadedFilesOwner=null;uploadedFilesSignature="";uploadedFileItems=[];uploadedFileCursor="";filesBackPage=null;ivClose();++uploadedFilesRequest;$("savedFiles").replaceChildren();$("filesMore").hidden=true;++accountFetchEpoch;connectionsFlight=null;S.user=null;syncChatToolsOwner();S.quota=null;S.chats=[];S.chatId=null;S.keys={};S.connected={};S.savedProviders={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsReadFailed=false;S.freeToolsMode=false;S.freeToolsCategory="全部";restoredChatModelOwner=null;activateModelPrefOwner(null);setFreeDefault(false);S.projects=[];S.activeProjectId=null;S.notes=[];newChat();setAuthUI();renderHistory()}
+ try{await api("/api/logout",{});writeModelPref("aigzt:local-offline-profile",null);writeModelPref("aigzt:local-offline-enabled",false);if(selectedChatMode==="local"){leaveLocalMode();setFreeDefault(false)}stopDrawBatch();$("drawResults").replaceChildren();$("drawPrevious").replaceChildren();$("drawPreviousSection").hidden=true;$("drawElapsed").hidden=true;$("drawElapsed").textContent="00:00";$("createStatus").textContent="";uploadedFilesOwner=null;uploadedFilesSignature="";uploadedFileItems=[];uploadedFileCursor="";filesBackPage=null;ivClose();++uploadedFilesRequest;$("savedFiles").replaceChildren();$("filesMore").hidden=true;++accountFetchEpoch;connectionsFlight=null;S.user=null;syncChatToolsOwner();S.quota=null;S.chats=[];S.chatId=null;S.keys={};S.connected={};S.savedProviders={};S.connectionsLoaded=false;S.connectionsLoading=false;connectionsReadFailed=false;S.freeToolsMode=false;S.freeToolsCategory="全部";restoredChatModelOwner=null;activateModelPrefOwner(null);setFreeDefault(false);S.projects=[];S.activeProjectId=null;S.notes=[];newChat();setAuthUI();renderHistory()}
  catch(e){flashError("退出失败："+humanError(e))}
 }
 async function verifyKey(event){
@@ -10694,8 +10720,12 @@ function renderChatAgentTask(bubble,id){
 document.addEventListener("DOMContentLoaded",async()=>{
  wire();renderIcons();applyChatTextSize(savedChatTextSize());
  document.documentElement.dataset.appearance=storedAppearance();applyTheme(storedBackgroundTheme());syncHomeAmbient();setFreeDefault();
- showWelcome();updateModelTitle();restoreWorkspaceRoute();
- if(!navigator.onLine&&readModelPref("aigzt:local-offline-enabled")===true){enableLocalMode();return}
+ showWelcome();updateModelTitle();
+ localOfflineLaunch=navigator.onLine===false||document.documentElement.dataset.aigztOffline==="1";
+ // Offline opening must not wait for login, catalog, or cloud history even
+ // when the most recent online mode was not local.
+ if(localOfflineLaunch){enableLocalMode();return}
+ restoreWorkspaceRoute();
  restorePublicCatalog();await fetchMe();if(readModelPref("aigzt:local-offline-enabled")===true&&readModelPref("aigzt:local-offline-profile")===localProfileKey())enableLocalMode();restoreMcpOAuthReturn();void fetchChats();void finishOpenRouterOAuth();if(S.user)void loadCatalog();
  window.addEventListener("pagehide",()=>stopWorkAnimation());
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshManusAfterReturn();if(!S.busy&&Date.now()-accountCheckedAt>60000)void fetchMe()}});window.addEventListener("focus",refreshManusAfterReturn);
