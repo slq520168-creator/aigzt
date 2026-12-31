@@ -39,3 +39,10 @@ test("connected names and branches are preserved while available duplicates are 
  ]);
  assert.equal(saved[0].id,"existing");
 });
+
+test("opening or reopening the repository picker never starts upstream catalog discovery; only the explicit button does",()=>{
+ const panel=source.slice(source.indexOf("function renderRepositoryPicker("),source.indexOf("function renderChatTools("));
+ assert.doesNotMatch(panel,/if\(!d\.phase&&t\.loaded\.repo&&t\.repoCatalogValidated\)start\(\)/);
+ assert.match(panel,/toolButton\("读取其他仓库",\(\)=>start\(true\)\)/);
+ assert.match(panel,/else if\(repo\.id\)chooseChatRepository\(repo\)/);
+});

@@ -10604,6 +10604,7 @@ function renderRepositoryPicker(root,t){
   const rows=mergeRepoCatalog(t.repos,d.publicRows,d.authorizedRows);
   for(const r of rows)chatToolChoice(list,r.full_name+" · "+r.branch+(r.private?" · 私有":""),d.pending&&repoCatalogKey(d.pending)===repoCatalogKey(r),()=>pick(r),githubBrand());
   if(!t.repoCatalogValidated)message.append(node("p","small-note","正在核对已连接仓库的授权…"),toolButton("重新核对授权",()=>void refreshChatToolList("repo",true)));
+  else if(!d.phase)message.append(toolButton("读取其他仓库",()=>start(true)));
   else if(d.phase==="loading")message.append(node("p","small-note","正在读取 GitHub 仓库…"));
   else if(d.phase==="limited")message.append(node("p","small-note",repoCatalogRateMessage(repoCatalogCooldown(t.owner))),toolButton("重新读取",()=>start(true)));
   else if(d.errors){message.append(node("p","small-note","部分仓库读取失败"),toolButton("重新读取",()=>start(true)));}
@@ -10614,7 +10615,7 @@ function renderRepositoryPicker(root,t){
   }
  };
  showAuthorization(d.pending);d.paint();
- if(!d.phase&&t.loaded.repo&&t.repoCatalogValidated)start();
+ // Opening the picker reads saved bindings only; discovery must be explicitly requested.
 
 }
 
