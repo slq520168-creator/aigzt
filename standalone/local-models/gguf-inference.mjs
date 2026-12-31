@@ -43,22 +43,38 @@ export function createPinnedGgufFiles({getDirectory=()=>navigator.storage.getDir
    try{
     offset=await access.getSize();if(offset>spec.size)throw Error('本机文件长度异常，原文件已保留');
     if(offset<spec.size){
-     signal?.throwIfAborted();const start=offset;
-     const r=await fetcher(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',...(signal?{signal}:{}),...(start?{headers:{Range:'bytes='+start+'-'}}:{})});
-     if(start&&(r.status!==206||r.headers.get('content-range')!=='bytes '+start+'-'+(spec.size-1)+'/'+spec.size)){
-      await r.body?.cancel().catch(()=>{});throw Error('下载源未确认断点续传，原文件已保留，未重新下载');
+     signal?.throwIfAborted();
+     // WebKit/CDN redirects may hide Content-Range from JavaScript. Request
+     // an explicit end and a small overlap, then verify the overlap BEFORE
+     // appending anything. Never accept a full 200 response to a resume.
+     const resume=offset>0,overlap=resume?Math.min(4096,Math.max(1,Math.floor(offset/2))):0,start=offset-overlap,end=spec.size-1;
+     let prefix=null,matched=0;
+     if(overlap){prefix=new Uint8Array(overlap);const read=await access.read(prefix,{at:start});if(read!==overlap)throw Error('无法读取已保存断点，原文件已保留')}
+     onProgress({phase:'download',loaded:offset});
+     const r=await fetcher(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',...(signal?{signal}:{}),...(resume?{headers:{Range:'bytes='+start+'-'+end}}:{})});
+     if(resume){
+      const raw=r.headers.get('content-range'),range=raw?.trim().match(/^bytes\s+(\d+)-(\d+)\/(\d+)$/i),length=r.headers.get('content-length');
+      const exactRange=range&&Number(range[1])===start&&Number(range[2])===end&&Number(range[3])===spec.size;
+      const exactSize=length!==null&&Number(length)===spec.size-start;
+      // A visible mismatched header is never ignored. When hidden by CORS,
+      // 206 + exact length + matching existing bytes independently validate.
+      if(r.status!==206||(raw!==null?!exactRange:!exactSize)||(length!==null&&!exactSize)){
+       await r.body?.cancel().catch(()=>{});throw Error('下载源未确认断点续传（HTTP '+r.status+(raw===null?'，范围头不可读':'，范围不匹配')+'），原文件已保留，未重新下载');
+      }
      }
-     if(!start&&r.status!==200){await r.body?.cancel().catch(()=>{});throw Error('模型下载源 HTTP '+r.status)}
+     if(!resume&&r.status!==200){await r.body?.cancel().catch(()=>{});throw Error('模型下载源 HTTP '+r.status)}
      if(!r.ok||!r.body)throw Error('模型下载源未返回文件');
-     reader=r.body.getReader();let flushed=offset;onProgress({phase:'download',loaded:offset});
+     reader=r.body.getReader();let flushed=offset;
      for(;;){
       signal?.throwIfAborted();const {value,done}=await reader.read();if(done)break;
-      if(offset+value.byteLength>spec.size)throw Error('模型下载长度不一致，原文件已保留');
-      for(let pos=0;pos<value.byteLength;){const n=await access.write(value.subarray(pos),{at:offset});if(!Number.isInteger(n)||n<=0||n>value.byteLength-pos)throw Error('本机写入失败，原断点已保留');offset+=n;pos+=n}
+      let pos=0;
+      while(prefix&&matched<overlap&&pos<value.byteLength){if(value[pos++]!==prefix[matched++])throw Error('下载源断点内容不匹配，原文件已保留')}
+      if(offset+value.byteLength-pos>spec.size)throw Error('模型下载长度不一致，原文件已保留');
+      for(;pos<value.byteLength;){const n=await access.write(value.subarray(pos),{at:offset});if(!Number.isInteger(n)||n<=0||n>value.byteLength-pos)throw Error('本机写入失败，原断点已保留');offset+=n;pos+=n}
       if(offset-flushed>=1024*1024){await access.flush();flushed=offset}
       onProgress({phase:'download',loaded:offset});
      }
-     if(offset!==spec.size)throw Error('模型下载中断，原断点已保留');
+     if(matched!==overlap||offset!==spec.size)throw Error('模型下载中断，原断点已保留');
     }
    }finally{if(reader){await reader.cancel().catch(()=>{});reader.releaseLock()}try{await access.flush()}finally{await access.close()}}
   }

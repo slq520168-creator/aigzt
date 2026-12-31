@@ -1,6 +1,6 @@
 // Dedicated device-side GGUF worker. This file never calls a cloud inference endpoint.
 import {createArtifactStore} from './remote.mjs?v=download2';
-import {createGgufManager,createPinnedGgufFiles,inspectGgufWeights} from './gguf-inference.mjs?v=resume2';
+import {createGgufManager,createPinnedGgufFiles,inspectGgufWeights} from './gguf-inference.mjs?v=resume3';
 import {validateLocalChat} from './chat-inference.mjs';
 const RUNTIME_CACHE='aigzt-gguf-runtime-v1';
 const MARKER_CACHE='aigzt-gguf-verified-v1';

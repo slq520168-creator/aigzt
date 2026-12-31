@@ -4820,7 +4820,7 @@ async function getLocalRunner(key=localChoice){
  localTTSRunner?.release();
  if(LOCAL_CHAT_MODELS.find(m=>m.id===key)?.gguf){
   if(!navigator.storage?.getDirectory)throw Error("当前设备不支持 GGUF 模型文件存储");
-  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=resume2"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
+  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=resume3"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();localOCRRunner?.release();return localGGUFRunner;
  }
  localGGUFRunner?.release();
