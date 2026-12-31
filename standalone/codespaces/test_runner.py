@@ -61,4 +61,26 @@ class RunnerTests(unittest.TestCase):
         with patch.object(runner,"git_json",side_effect=self.data()),patch.object(runner,"key_from_home",return_value="AQ."+"x"*50),patch.object(runner.subprocess,"run",return_value=Mock(returncode=0,stdout="构建脚本：build\nTokens: 10 sent, 5 received")):
             runner.analyze(self.job,progress=stages.append)
         self.assertEqual(stages,["verify_repo","read_files","model"])
+    def test_review_slice_only_and_scope_preserved(self):
+        import hashlib
+        raw=b"first\nsecond\nthird\nfourth\n"
+        sha=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+        job={**self.job,"paths":["src/big.js:2-3"]}
+        data=[{"full_name":self.job["repo"],"private":False},{"sha":self.commit},{"tree":[{"path":"src/big.js","type":"blob","mode":"100644","size":len(raw),"sha":sha}]}]
+        with tempfile.TemporaryDirectory() as d,patch.object(runner,"git_json",side_effect=data),patch.object(runner,"get",return_value=raw):
+            repo,head,prompt,files=runner.collect(job,Path(d))
+            self.assertEqual((Path(d)/"src/big.js").read_bytes(),b"second\nthird\n")
+            self.assertIn("src/big.js:2-3",prompt)
+            self.assertEqual(files,["src/big.js"])
+        with self.assertRaises(runner.RunnerError): runner.validate_job({**job,"role":"edit"})
+        with self.assertRaises(runner.RunnerError): runner.validate_job({**job,"paths":["src/.env:1-2"]})
+    def test_autodiscovery_relevant_nested_file(self):
+        import base64
+        job={**self.job,"paths":[],"prompt":"检查 standalone/codespaces/runner.py"}
+        raw=b"print('ok')\n"
+        data=[{"full_name":self.job["repo"],"private":False},{"sha":self.commit},{"tree":[{"path":"standalone/codespaces/runner.py","type":"blob","mode":"100644","size":len(raw)}]},{"type":"file","path":"standalone/codespaces/runner.py","size":len(raw),"encoding":"base64","content":base64.b64encode(raw).decode()}]
+        with tempfile.TemporaryDirectory() as d,patch.object(runner,"git_json",side_effect=data) as read:
+            _,_,_,files=runner.collect(job,Path(d))
+            self.assertEqual(files,["standalone/codespaces/runner.py"])
+            self.assertIn("?recursive=1",read.call_args_list[2].args[0])
 if __name__=="__main__": unittest.main()

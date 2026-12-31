@@ -10507,7 +10507,7 @@ function renderRepositoryPicker(root,t){
   const options=node("details","chat-tool-add"),form=node("div","chat-tool-form");if(selectedChatMode==="work")options.open=true;
   options.append(node("summary","","所选仓库选项"));
   if(t.agent!=="manus"){
-   const paths=node("textarea");paths.rows=2;paths.placeholder="可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
+   const paths=node("textarea");paths.rows=2;paths.placeholder=t.agent==="codespaces"?"检查可留空；路径或路径:起始行-结束行（修改填完整路径）":"可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
    const consent=toolInput("checkbox","");consent.checked=t.repositoryConsent;
    paths.addEventListener("input",()=>{t.repoFiles=paths.value});consent.addEventListener("change",()=>{t.repositoryConsent=consent.checked});
    form.append(toolLabel("指定文件（可选）",paths),toolLabel("允许本轮模型读取所选仓库代码",consent));

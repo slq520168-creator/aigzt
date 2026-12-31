@@ -68,3 +68,14 @@ test('chat task polls a prepared launch after refresh and displays only server s
  assert.match(card,/t\.progress/);assert.match(card,/t\.launchExpiresAt/);assert.match(card,/执行中/);
  assert.match(worker,/t\.progress=.?codespacesProgress/);
 });
+
+test("read-only Codespaces accepts public code line ranges and separators while edit and sensitive locations remain restricted",()=>{
+ const {ctx}=fixture(),parse=ctx.cs.codespacesPaths;
+ assert.deepEqual(Array.from(parse('standalone/client.js:10-20，README.md; .github/workflows/windows-desktop.yml','review')),['standalone/client.js:10-20','README.md','.github/workflows/windows-desktop.yml']);
+ assert.deepEqual(Array.from(parse('README.md\nREADME.md','review')),['README.md']);
+ assert.throws(()=>parse('standalone/client.js:10-20','edit'));
+ assert.throws(()=>parse('src/.env:1-2','review'));
+ assert.throws(()=>parse('src/a.js:100-10','review'));
+ assert.throws(()=>parse('src/a.js:1-1001','review'));
+ assert.throws(()=>parse('.github/workflows/windows-desktop.yml','edit'));
+});

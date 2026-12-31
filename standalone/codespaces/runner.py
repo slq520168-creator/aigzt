@@ -18,6 +18,8 @@ MODEL = "gemini/gemini-3.5-flash-lite"
 MAX_FILE = 65536
 MAX_TOTAL = 131072
 MAX_FILES = 8
+MAX_RANGE_SOURCE = 2 * 1024 * 1024
+MAX_RANGE_LINES = 1000
 NAME_RE = re.compile(r"^[A-Za-z0-9-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9_./-]{1,100}$")
 SHA_RE = re.compile(r"^[a-f0-9]{40}$")
@@ -39,10 +41,22 @@ def safe_branch(value):
         raise RunnerError("分支无效")
     return value
 
-def safe_path(value):
-    if not isinstance(value,str) or len(value)>200 or not re.fullmatch(r"[A-Za-z0-9_. /-]+",value) or value.startswith(("/","-")) or any(not x or x.startswith(".") for x in value.split("/")) or DENIED_PATH.search(value) or PurePosixPath(value).suffix.lower() not in EXTENSIONS:
+def safe_path(value,role="edit"):
+    if not isinstance(value,str): raise RunnerError("不可读取的路径")
+    parts=value.split("/")
+    workflow=role=="review" and len(parts)==3 and parts[:2]==[".github","workflows"]
+    if len(value)>200 or not re.fullmatch(r"[A-Za-z0-9_. /-]+",value) or value.startswith(("/","-")) or any(not x or x.startswith(".") and not (workflow and i==0) for i,x in enumerate(parts)) or DENIED_PATH.search(value) or PurePosixPath(value).suffix.lower() not in EXTENSIONS:
         raise RunnerError("不可读取的路径")
     return value
+
+def selection(value,role):
+    if not isinstance(value,str): raise RunnerError("不可读取的路径")
+    match=re.fullmatch(r"(.+):([1-9]\d{0,6})-([1-9]\d{0,6})",value)
+    if not match: return safe_path(value,role),None
+    start,end=int(match[2]),int(match[3])
+    if role!="review" or end<start or end-start>=MAX_RANGE_LINES:
+        raise RunnerError("检查行段无效，修改仅支持完整文件")
+    return safe_path(match[1],role),(start,end)
 
 def get(url,limit,method="GET",body=None,ticket=None):
     # All destinations are fixed host constants; redirects are rejected.
@@ -76,7 +90,9 @@ def validate_job(job):
     if not isinstance(paths,list) or len(paths)>MAX_FILES or not all(isinstance(p,str) for p in paths) or len(set(paths))!=len(paths):
         raise RunnerError("文件选择无效")
     if job["role"]=="edit" and (branch!="main" or not paths): raise RunnerError("修改仅限明确选择的 main 文件")
-    return repo,branch,prompt,[safe_path(p) for p in paths]
+    selections=[selection(p,job["role"])[0] for p in paths]
+    if len(set(selections))!=len(selections): raise RunnerError("重复文件路径")
+    return repo,branch,prompt,paths
 
 def collect(job,root,progress=lambda stage: None):
     repo,branch,prompt,paths=validate_job(job)
@@ -88,31 +104,65 @@ def collect(job,root,progress=lambda stage: None):
     if not isinstance(head,str) or not SHA_RE.fullmatch(head): raise RunnerError("无法固定仓库版本")
     if job.get("sha") and job["sha"]!=head: raise RunnerError("仓库版本已改变，未开始任务")
     progress("read_files")
+    listing=None
+    def tree():
+        nonlocal listing
+        if listing is None:
+            result=git_json(GH_ORIGIN+"/repos/"+repo+"/git/trees/"+head+"?recursive=1")
+            if result.get("truncated") is True: raise RunnerError("公开仓库目录超出单次读取预算，请指定相关文件")
+            listing={x.get("path"):x for x in result.get("tree",[]) if x.get("type")=="blob" and x.get("mode") in {"100644","100755"} and isinstance(x.get("size"),int)}
+        return listing
     if not paths:
-        listing=git_json(GH_ORIGIN+"/repos/"+repo+"/git/trees/"+head)
-        candidates=[x for x in listing.get("tree",[]) if x.get("type")=="blob" and isinstance(x.get("size"),int) and x["size"]<=MAX_FILE]
-        for obj in sorted(candidates,key=lambda x:({"README.md":0,"package.json":1}.get(x.get("path"),2),x.get("path",""))):
-            try: path=safe_path(obj["path"])
-            except (RunnerError,KeyError): continue
-            paths.append(path)
+        candidates=[]
+        words=set(re.findall(r"[A-Za-z0-9_]{3,}",prompt.lower()))
+        for path,obj in tree().items():
+            try: safe_path(path,"review")
+            except RunnerError: continue
+            if obj["size"]>MAX_FILE: continue
+            low=path.lower()
+            exact=low in prompt.lower() or PurePosixPath(low).name in prompt.lower()
+            score=sum(w in low for w in words)
+            priority={"README.md":0,"package.json":1}.get(path,2)
+            candidates.append((not exact,-score,priority,path,obj["size"]))
+        used=0
+        for _,_,_,path,size in sorted(candidates):
+            if used+size>MAX_TOTAL: continue
+            paths.append(path);used+=size
             if len(paths)>=4: break
-    if not paths: raise RunnerError("没有可分析的公开源文件，请指定文件")
-    files=[]; total=0
-    for rel in paths:
-        # Use GitHub contents API to verify the object is a file, not a symlink.
-        content=git_json(GH_ORIGIN+"/repos/"+repo+"/contents/"+quote(rel,safe="/")+"?ref="+head,160000)
-        if content.get("type")!="file" or content.get("path")!=rel or not isinstance(content.get("size"),int) or content["size"]>MAX_FILE:
-            raise RunnerError("文件无法读取或体积过大："+rel)
-        import base64
-        if content.get("encoding")!="base64" or not isinstance(content.get("content"),str):
-            raise RunnerError("文件内容未验证："+rel)
-        try: raw=base64.b64decode("".join(content["content"].split()),validate=True); data=raw.decode("utf-8")
-        except (ValueError,UnicodeError): raise RunnerError("文件不是可读文本："+rel) from None
+    if not paths: raise RunnerError("没有可分析的公开文本文件")
+    files=[]; total=0; source_total=0; labels=[]
+    for item in paths:
+        rel,line_range=selection(item,job["role"])
+        if line_range:
+            obj=tree().get(rel)
+            if not obj or not SHA_RE.fullmatch(str(obj.get("sha",""))) or obj["size"]>MAX_RANGE_SOURCE or source_total+obj["size"]>MAX_RANGE_SOURCE:
+                raise RunnerError("指定行段源文件不存在或超出读取预算："+rel)
+            source=get(RAW_ORIGIN+"/"+repo+"/"+head+"/"+quote(rel,safe="/"),obj["size"])
+            source_total+=len(source)
+            if len(source)!=obj["size"] or hashlib.sha1(b"blob "+str(len(source)).encode()+b"\0"+source).hexdigest()!=obj["sha"]:
+                raise RunnerError("行段源文件完整性验证失败："+rel)
+            try:
+                lines=source.decode("utf-8").splitlines(keepends=True)
+            except UnicodeError: raise RunnerError("文件不是可读文本："+rel) from None
+            start,end=line_range
+            if end>len(lines): raise RunnerError("指定行号超出文件范围："+item)
+            data="".join(lines[start-1:end]); raw=data.encode("utf-8")
+        else:
+            # A pinned public content request; reject unexpected types and non-text inputs.
+            content=git_json(GH_ORIGIN+"/repos/"+repo+"/contents/"+quote(rel,safe="/")+"?ref="+head,160000)
+            if content.get("type")!="file" or content.get("path")!=rel or not isinstance(content.get("size"),int) or content["size"]>MAX_FILE:
+                raise RunnerError("文件无法读取或过大，检查可指定行段："+rel)
+            import base64
+            if content.get("encoding")!="base64" or not isinstance(content.get("content"),str): raise RunnerError("文件内容未验证："+rel)
+            try: raw=base64.b64decode("".join(content["content"].split()),validate=True); data=raw.decode("utf-8")
+            except (ValueError,UnicodeError): raise RunnerError("文件不是可读文本："+rel) from None
+            if len(raw)!=content["size"]: raise RunnerError("文件完整性验证失败："+rel)
         total+=len(raw)
-        if total>MAX_TOTAL or len(raw)!=content["size"] or "\x00" in data or SECRET_RE.search(data):
-            raise RunnerError("读取预算、完整性或敏感信息校验失败："+rel)
-        dest=root.joinpath(*rel.split("/"))
-        dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(raw); files.append(rel)
+        if len(raw)>MAX_FILE or total>MAX_TOTAL or "\x00" in data or SECRET_RE.search(data):
+            raise RunnerError("读取预算、完整性或敏感信息校验失败："+item)
+        dest=root.joinpath(*rel.split("/"));dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(raw);files.append(rel);labels.append(item)
+    if job["role"]=="review":
+        prompt+="\n本次实际读取范围："+", ".join(labels)+"。行段只包含给定原始行，禁止将片段当作整个文件或仓库。"
     return repo,head,prompt,files
 
 def key_from_home():
@@ -138,7 +188,7 @@ def analyze(job,progress=lambda stage: None):
         if run.returncode or not usage or float(usage.group(1).replace(",",""))<=0 or re.search(r"API_KEY_INVALID|RateLimitError|AuthenticationError|BlockedPromptException",output,re.I):
             raise RunnerError("模型未确认返回有效结果，不自动重试")
         output="\n".join(line for line in output.splitlines() if not re.match(r"^(?:Aider v|Model:|Git repo:|Repo-map:|Added |Tokens:)",line.strip()))
-        return "仓库："+repo+"\n提交："+head+"\n真实读取："+", ".join(files)+"\n只读，未修改或提交任何文件。\n\n"+output[-18000:]
+        return "仓库："+repo+"\n提交："+head+"\n真实读取："+", ".join(job.get("paths") or files)+"\n只读，未修改或提交任何文件。\n\n"+output[-18000:]
 
 def edit_public(job,progress=lambda stage: None):
     import ast, difflib

@@ -4096,8 +4096,16 @@ function codespacesProgress(spec){
 }
 function codespacesRunnerPath(path){return ["/api/work/codespaces/claim","/api/work/codespaces/result","/api/work/codespaces/progress"].includes(path)}
 function codespacesName(value){const name=String(value||"").trim().toLowerCase();if(!CS_NAME.test(name))throw workError("请输入 Codespaces 实例名称");return name}
-function codespacesPaths(value){const paths=String(value||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- if(paths.length>8||new Set(paths).size!==paths.length||paths.some(x=>x.length>200||!/^[A-Za-z0-9_. /-]+$/.test(x)||x.startsWith("-")||x.split("/").some(s=>!s||s.startsWith("."))||/(?:secret|credential|password|private.?key|(^|[/_.-])token([/_.-]|$)|\.(?:pem|key|env)$)/i.test(x)||! /\.(?:js|ts|tsx|jsx|py|go|rs|java|html|css|json|md|mjs|cjs|sql|toml|yaml|yml|sh|txt)$/i.test(x)))throw workError("请选择最多8个公开文本文件，暂不支持行段或敏感路径");
+function codespacesPaths(value,role="edit"){
+ const paths=[...new Set(String(value||"").split(/[\r\n,，;；]+/).map(x=>x.trim()).filter(Boolean))],names=new Set();
+ if(paths.length>8)throw workError("一次请选择最多8个文件，检查时也可留空自动查找");
+ for(const x of paths){
+  const range=x.match(/^(.+):([1-9]\d{0,6})-([1-9]\d{0,6})$/);
+  if(range&&(role!=="review"||Number(range[3])<Number(range[2])||Number(range[3])-Number(range[2])>=1000))throw workError(role==="review"?"行段无效，请使用起始-结束行（最多1000行）":"修改请选择完整文件，不要填写行号");
+  const path=range?range[1]:x,parts=path.split("/"),workflow=role==="review"&&parts[0]===".github"&&parts[1]==="workflows"&&parts.length===3;
+  if(path.length>200||!/^[A-Za-z0-9_. /-]+$/.test(path)||path.startsWith("-")||parts.some((s,i)=>!s||s.startsWith(".")&&!(workflow&&i===0))||/(?:secret|credential|password|private.?key|(^|[/_.-])token([/_.-]|$)|\.(?:pem|key|env)$)/i.test(path)||! /\.(?:js|ts|tsx|jsx|py|go|rs|java|html|css|json|md|mjs|cjs|sql|toml|yaml|yml|sh|txt)$/i.test(path)||names.has(path))throw workError("文件路径无效、重复或涉及敏感路径，请选择公开文本文件");
+  names.add(path);
+ }
  return paths;
 }
 function codespacesInfo(info){try{const o=JSON.parse(info||"");return CS_NAME.test(o.name)?{name:o.name,verifiedAt:Number(o.verifiedAt)||0}:null}catch{return null}}
@@ -4118,8 +4126,9 @@ async function codespacesChatTurn(req,env,user,b,markMutation){
  await workSchema(env);const conf=await codespacesConnection(env,user);if(!conf)throw workError("请先绑定自己的云电脑",409);
  const target=await workRepoTarget(env,user,"kilo",String(b.repositoryId));
  if(!target||target.private)throw workError("免费模型仅支持公开仓库",403);
- const paths=codespacesPaths(b.repositoryFiles),role=b.chatMode==="work"?String(b.workOperation||"review"):"review";
+ const role=b.chatMode==="work"?String(b.workOperation||"review"):"review";
  if(!["review","edit","deploy"].includes(role))throw workError("工作操作无效");
+ const paths=role==="deploy"?[]:codespacesPaths(b.repositoryFiles,role);
  if(role!=="review"&&(target.branch!=="main"||!target.ciphertext))throw workError("修改或部署需要已绑定 main 仓库的个人 GitHub 写入授权",403);
  if(role==="edit"&&!paths.length)throw workError("修改须指定具体文件");
  const spec={role,repo:target.full_name,repoId:target.id,branch:target.branch,paths,prompt,codespace:conf.name};
