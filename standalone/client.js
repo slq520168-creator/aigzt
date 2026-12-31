@@ -5189,7 +5189,7 @@ function modelAcceptsNativeImage(provider,model,entry=null){
  if(provider==="gemini")return model==="gemma-4-26b-a4b-it";
  if(typeof provider==="string"&&provider.startsWith("custom-")){
   const row=S.savedProviders?.[provider];
-  return Boolean(row?.verified&&row.custom&&row.protocol==="openai"&&(row.baseUrl==="https://integrate.api.nvidia.com/v1"&&row.internalTest===true&&row.model===model&&model==="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"||row.baseUrl==="https://api.prod.adaptionlabs.ai/api/v1"&&row.model===model&&row.inputImages===true||row.baseUrl==="https://api.xkiro.com/v1"&&(Array.isArray(row.catalog)?row.catalog.some(m=>m.id===model&&m.inputImages===true):row.model===model&&model==="qwen/qwen3.5-flash:free")));
+  return Boolean(row?.verified&&row.custom&&row.protocol==="openai"&&(/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[a-f0-9]{32}\/ai\/v1$/.test(row.baseUrl)&&model==="@cf/google/gemma-4-26b-a4b-it"||row.baseUrl==="https://integrate.api.nvidia.com/v1"&&row.internalTest===true&&row.model===model&&model==="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"||row.baseUrl==="https://api.prod.adaptionlabs.ai/api/v1"&&row.model===model&&row.inputImages===true||row.baseUrl==="https://api.xkiro.com/v1"&&(Array.isArray(row.catalog)?row.catalog.some(m=>m.id===model&&m.inputImages===true):row.model===model&&model==="qwen/qwen3.5-flash:free")));
  }
  if(provider==="openai")return /^(?:gpt-4o(?:-mini)?|gpt-4\.1(?:-mini|-nano)?|gpt-5(?:-mini|-nano|-pro|\.(?:1|2|3|4|5|6)(?:-pro|-mini|-nano)?)?|gpt-6(?:-(?:astra|sol|luna)|\.[12]-(?:astra|sol|terra))|o3(?:-pro)?|o4-mini)(?:-20\d{2}-\d{2}-\d{2})?$/i.test(model);
  return false;
