@@ -5,7 +5,7 @@ const hash=crypto.createHash('sha256').update(ticket).digest('hex');
 function fixture(){
  const spec={role:'review',repo:'slq520168-creator/aigzt',branch:'main',paths:['package.json'],prompt:'检查构建',codespace:'super-duper-lamp-jrrr6jr7rw6v2j6qg'};
  let row={user_id:owner,id,prompt:JSON.stringify(spec),state:'等待云电脑',remote_id:hash,result:null,updated_at:Date.now()},binding={info:JSON.stringify({name:spec.codespace,verifiedAt:0})},reads=[],writes=[];
- const ctx={historyModeExpr:()=>"history_mode",utf:v=>Buffer.from(v),crypto:crypto.webcrypto,JSON,Date,URL,workSchema:async()=>{},sha:async(s)=>crypto.createHash('sha256').update(s).digest('hex'),hex:v=>Buffer.from(v).toString('hex'),workError:(s,c=400)=>Object.assign(Error(s),{status:c}),workSensitive:()=>false,requireUser:u=>{if(!u)throw Error('401')},parseJSON:req=>req.json(),response:(d,status=200)=>({status,d}),fail:(s,status=400)=>({status,d:{ok:false,error:s}}),dbGet:async(_,sql,...args)=>{reads.push({sql,args});if(sql.includes('imai_work_connections'))return binding;if(sql.includes('imai_work_tasks')){if(args[0]!==owner||args[1]!==id)return null;if(args.length===3&&args[2]!==row.remote_id)return null;return {...row}}},dbRun:async(_,sql,...args)=>{writes.push({sql,args});if(sql.includes('SET state=?,updated_at=?')){if(row.state!==args[5]||row.remote_id!==args[4])return {meta:{changes:0}};row.state=args[0];row.updated_at=args[1];return {meta:{changes:1}}}if(sql.includes('SET state=?,result=?,prompt=?,updated_at=?')){if(row.state!==args[7]||row.remote_id!==args[6])return {meta:{changes:0}};row.state=args[0];row.result=args[1];row.prompt=args[2];row.updated_at=args[3];return {meta:{changes:1}}}if(sql.includes('SET state=?,result=?,updated_at=?')){if(row.state!==args[6]||row.remote_id!==args[5])return {meta:{changes:0}};row.state=args[0];row.result=args[1];row.updated_at=args[2];return {meta:{changes:1}}}if(sql.includes('SET info=?,updated_at=?'))return {meta:{changes:1}};if(sql.includes('SET remote_id=?')){row.remote_id=args[0];row.updated_at=args[1];return {meta:{changes:1}}}throw Error(sql)},env:{DB:{}},user:{id:owner}};
+ const ctx={historyModeExpr:()=>"history_mode",utf:v=>Buffer.from(v),crypto:crypto.webcrypto,JSON,Date,URL,workSchema:async()=>{},sha:async(s)=>crypto.createHash('sha256').update(s).digest('hex'),hex:v=>Buffer.from(v).toString('hex'),workError:(s,c=400)=>Object.assign(Error(s),{status:c}),workSensitive:()=>false,requireUser:u=>{if(!u)throw Error('401')},parseJSON:req=>req.json(),response:(d,status=200)=>({status,d}),fail:(s,status=400)=>({status,d:{ok:false,error:s}}),dbGet:async(_,sql,...args)=>{reads.push({sql,args});if(sql.includes('imai_work_connections'))return binding;if(sql.includes('imai_work_tasks')){if(args[0]!==owner||args[1]!==id)return null;if(args.length===3&&args[2]!==row.remote_id)return null;return {...row}}},dbRun:async(_,sql,...args)=>{writes.push({sql,args});if(sql.includes("SET prompt=?")&&sql.includes("AND prompt=?")){if(row.remote_id!==args[3]||row.state!==args[4]||row.prompt!==args[5])return {meta:{changes:0}};row.prompt=args[0];return {meta:{changes:1}}}if(sql.includes('SET state=?,updated_at=?')){if(row.state!==args[5]||row.remote_id!==args[4])return {meta:{changes:0}};row.state=args[0];row.updated_at=args[1];return {meta:{changes:1}}}if(sql.includes('SET state=?,result=?,prompt=?,updated_at=?')){if(row.state!==args[7]||row.remote_id!==args[6])return {meta:{changes:0}};row.state=args[0];row.result=args[1];row.prompt=args[2];row.updated_at=args[3];return {meta:{changes:1}}}if(sql.includes('SET state=?,result=?,updated_at=?')){if(row.state!==args[6]||row.remote_id!==args[5])return {meta:{changes:0}};row.state=args[0];row.result=args[1];row.updated_at=args[2];return {meta:{changes:1}}}if(sql.includes('SET info=?,updated_at=?'))return {meta:{changes:1}};if(sql.includes('SET remote_id=?')){row.remote_id=args[0];row.updated_at=args[1];return {meta:{changes:1}}}throw Error(sql)},env:{DB:{}},user:{id:owner}};
  vm.runInNewContext(src+'\nthis.cs={codespacesRunner,codespacesLaunch,codespacesPaths,codespacesInfo,codespacesRunnerPath,codespacesAction}',ctx);
  const call=(path,data,token=ticket)=>ctx.cs.codespacesRunner(new Request('https://aigzt.youxuansi.online'+path,{method:'POST',headers:{'X-AIGZT-Work-Ticket':token,'content-type':'application/json'},body:JSON.stringify({id,...data})}),ctx.env,path);
  return {ctx,spec,row,reads,writes,call,remove:()=>binding=null}
@@ -45,4 +45,26 @@ test("logical work history preserves database CHECK and personal isolation",()=>
  const get=m=>db.prepare("SELECT id,"+api.historyModeExpr()+" AS history_mode FROM chats WHERE "+api.historyScopeSql(m)+" ORDER BY id").all(api.storedHistoryMode(m)).map(x=>[x.id,x.history_mode]);
  assert.deepEqual(get("work"),[["work","work"]]);assert.deepEqual(get("personal"),[["ordinary","personal"],["personal","personal"]]);assert.deepEqual(get("auto"),[["auto","auto"]]);
  assert.throws(()=>ins.run("invalid","work","codespaces","codespaces-work"));
+});
+
+test('runner publishes authentic monotonic progress with the scoped ticket and unchanged deadline',async()=>{
+ const f=fixture();assert.equal(f.ctx.cs.codespacesRunnerPath('/api/work/codespaces/progress'),true);
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'verify_repo'})).status,409);
+ await f.call('/api/work/codespaces/claim',{codespace:f.spec.codespace});
+ const deadline=f.row.updated_at;
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'fake',detail:'arbitrary text'})).status,400);
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'verify_repo'})).status,200);
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'read_files'})).status,200);
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'verify_repo'})).status,409);
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'read_files'})).d.reused,true);
+ assert.equal(f.row.updated_at,deadline);
+ assert.deepEqual(JSON.parse(f.row.prompt).progress.map(x=>x.stage),['verify_repo','read_files']);
+ await f.call('/api/work/codespaces/result',{state:'completed',result:'真实结果'});
+ assert.equal((await f.call('/api/work/codespaces/progress',{stage:'model'})).status,409);
+});
+test('chat task polls a prepared launch after refresh and displays only server stages',()=>{
+ const c=fs.readFileSync(__dirname+'/../client.js','utf8');
+ const card=c.slice(c.indexOf('function renderCodespacesTask('),c.indexOf('function appendManusAccount('));
+ assert.match(card,/t\.progress/);assert.match(card,/t\.launchExpiresAt/);assert.match(card,/执行中/);
+ assert.match(worker,/t\.progress=.?codespacesProgress/);
 });

@@ -4090,7 +4090,11 @@ const CS_TICKET=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-f0-9]{64}$/i;
 const CS_NAME=/^[a-z0-9](?:[a-z0-9-]{4,128}[a-z0-9])$/;
 const CS_WAIT="等待云电脑",CS_RUN="执行中",CS_DONE="已完成",CS_FAIL="执行失败";
 const CS_CLAIM_MS=15*60000,CS_RESULT_MS=25*60000;
-function codespacesRunnerPath(path){return path==="/api/work/codespaces/claim"||path==="/api/work/codespaces/result"}
+const CS_PROGRESS_STAGES=["verify_repo","read_files","model","validate"];
+function codespacesProgress(spec){
+ return (Array.isArray(spec?.progress)?spec.progress:[]).filter(x=>x&&CS_PROGRESS_STAGES.includes(x.stage)&&Number.isFinite(x.at)).slice(0,CS_PROGRESS_STAGES.length);
+}
+function codespacesRunnerPath(path){return ["/api/work/codespaces/claim","/api/work/codespaces/result","/api/work/codespaces/progress"].includes(path)}
 function codespacesName(value){const name=String(value||"").trim().toLowerCase();if(!CS_NAME.test(name))throw workError("请输入 Codespaces 实例名称");return name}
 function codespacesPaths(value){const paths=String(value||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  if(paths.length>8||new Set(paths).size!==paths.length||paths.some(x=>x.length>200||!/^[A-Za-z0-9_. /-]+$/.test(x)||x.startsWith("-")||x.split("/").some(s=>!s||s.startsWith("."))||/(?:secret|credential|password|private.?key|(^|[/_.-])token([/_.-]|$)|\.(?:pem|key|env)$)/i.test(x)||! /\.(?:js|ts|tsx|jsx|py|go|rs|java|html|css|json|md|mjs|cjs|sql|toml|yaml|yml|sh|txt)$/i.test(x)))throw workError("请选择最多8个公开文本文件，暂不支持行段或敏感路径");
@@ -4160,6 +4164,16 @@ async function codespacesRunner(req,env,path){
   const info=JSON.stringify({name:spec.codespace,verifiedAt:now});
   await dbRun(env.DB,"UPDATE imai_work_connections SET info=?,updated_at=? WHERE user_id=? AND provider='codespaces' AND info=?",info,now,row.user_id,binding.info);
   return response({ok:true,claimed:true,job:spec},200,{"cache-control":"no-store"});
+ }
+ if(path.endsWith("/progress")){
+  if(row.state!==CS_RUN||now-row.updated_at>CS_RESULT_MS)return fail("任务已结束或执行凭据过期",409);
+  if(!CS_PROGRESS_STAGES.includes(b.stage)||(b.stage==="validate"&&spec.role!=="edit")||Object.keys(b).some(k=>!["id","stage"].includes(k)))return fail("执行阶段无效");
+  const progress=codespacesProgress(spec),last=progress.at(-1)?.stage;
+  if(last===b.stage)return response({ok:true,reused:true});
+  if(CS_PROGRESS_STAGES.indexOf(b.stage)!==CS_PROGRESS_STAGES.indexOf(last)+1)return fail("执行阶段顺序无效",409);
+  spec.progress=[...progress,{stage:b.stage,at:now}];
+  const saved=await dbRun(env.DB,"UPDATE imai_work_tasks SET prompt=? WHERE user_id=? AND id=? AND provider='codespaces' AND remote_id=? AND state=? AND prompt=?",JSON.stringify(spec),owner,id,hash,CS_RUN,row.prompt);
+  return saved.meta?.changes?response({ok:true}):fail("执行阶段已变化",409);
  }
  const state=b.state==="completed"?CS_DONE:b.state==="failed"?CS_FAIL:null,result=String(b.result||"");
  if(!state||!result||result.length>20000||workSensitive(result)||/\bAQ\.[A-Za-z0-9_-]{20,}\b/.test(result))return fail("结果无效或含疑似敏感内容");
@@ -8809,7 +8823,7 @@ async function workRoutes(req,env,user,path){
  if(path==="/api/work/connections"&&req.method==="GET"){const d=await env.DB.prepare("SELECT provider,info,updated_at FROM imai_work_connections WHERE user_id=? ORDER BY provider").bind(user.id).all();return response({ok:true,connections:d.results||[]})}
  if(path==="/api/work/tasks"&&req.method==="GET"){const summary=new URL(req.url).searchParams.get("summary")==="1";const sql=summary?"SELECT id,provider,role,title,state,created_at,updated_at FROM imai_work_tasks WHERE user_id=? ORDER BY created_at DESC LIMIT 60":"SELECT id,provider,role,title,prompt,state,remote_id,url,result,created_at,updated_at FROM imai_work_tasks WHERE user_id=? ORDER BY created_at DESC LIMIT 60";const d=await env.DB.prepare(sql).bind(user.id).all();return response({ok:true,tasks:d.results||[]})}
  if(path==="/api/work/events"&&req.method==="GET"){const q=new URL(req.url).searchParams,id=q.get("id")||"",cursor=q.get("cursor")||"";if(!/^[0-9a-f-]{36}$/i.test(id)||cursor.length>3000)return fail("任务或游标无效");const t=await dbGet(env.DB,"SELECT provider,remote_id FROM imai_work_tasks WHERE user_id=? AND id=?",user.id,id);if(t?.provider!=="manus"||!t.remote_id)return fail("任务不存在或未授权",404);const key=await workKey(env,user,"manus"),d=await workFetch("https://api.manus.ai/v2/task.listMessages?task_id="+encodeURIComponent(t.remote_id)+"&order=desc&limit=80&verbose=true"+(cursor?"&cursor="+encodeURIComponent(cursor):""),key,"manus");if(d.ok!==true||d.task_id!==t.remote_id||!Array.isArray(d.messages))throw workError("任务消息未确认",502);return response({ok:true,events:manusWorkEvents(d.messages),nextCursor:d.has_more?d.next_cursor||"":""})}
- if(path==="/api/work/task"&&req.method==="GET"){const id=new URL(req.url).searchParams.get("id")||"";if(!/^[a-f0-9-]{36}$/i.test(id))return fail("任务编号无效");const t=await dbGet(env.DB,"SELECT id,provider,role,title,prompt,state,remote_id,url,result,created_at,updated_at FROM imai_work_tasks WHERE user_id=? AND id=?",user.id,id);if(!t)return fail("任务不存在或未授权",404);if(t.provider==="codespaces"){const spec=JSON.parse(t.prompt);t.approvalId=spec.planId||null;if(t.approvalId){const p=await dbGet(env.DB,"SELECT payload FROM imai_deep_plans WHERE user_id=? AND id=? AND chat_id=?",user.id,t.approvalId,spec.chatId);t.approvalSummary=p?JSON.parse(p.payload).summary:""}if(t.state===CS_RUN&&Date.now()-Number(t.updated_at)>CS_RESULT_MS)t.state="执行超时，未自动重试";delete t.remote_id;delete t.prompt;}return response({ok:true,task:t})}
+ if(path==="/api/work/task"&&req.method==="GET"){const id=new URL(req.url).searchParams.get("id")||"";if(!/^[a-f0-9-]{36}$/i.test(id))return fail("任务编号无效");const t=await dbGet(env.DB,"SELECT id,provider,role,title,prompt,state,remote_id,url,result,created_at,updated_at FROM imai_work_tasks WHERE user_id=? AND id=?",user.id,id);if(!t)return fail("任务不存在或未授权",404);if(t.provider==="codespaces"){const spec=JSON.parse(t.prompt);t.progress=codespacesProgress(spec);t.launchExpiresAt=t.state===CS_WAIT&&t.remote_id&&Number(t.updated_at)+CS_CLAIM_MS>Date.now()?Number(t.updated_at)+CS_CLAIM_MS:0;t.approvalId=spec.planId||null;if(t.approvalId){const p=await dbGet(env.DB,"SELECT payload FROM imai_deep_plans WHERE user_id=? AND id=? AND chat_id=?",user.id,t.approvalId,spec.chatId);t.approvalSummary=p?JSON.parse(p.payload).summary:""}if(t.state===CS_RUN&&Date.now()-Number(t.updated_at)>CS_RESULT_MS)t.state="执行超时，未自动重试";delete t.remote_id;delete t.prompt;}return response({ok:true,task:t})}
  if(path==="/api/work/sources"&&req.method==="GET")return response({ok:true,sources:await workSources(await workKey(env,user,"jules"))});
  if(req.method!=="POST")return fail("路径不存在",404);
  const b=await parseJSON(req,40000),p=String(b.provider||"");

@@ -56,4 +56,9 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("JSON 校验通过",value["result"])
     def test_edit_without_paths_refused(self):
         with self.assertRaises(runner.RunnerError): runner.validate_job({**self.job,"role":"edit","paths":[]})
+    def test_reports_actual_analysis_stages(self):
+        stages=[]
+        with patch.object(runner,"git_json",side_effect=self.data()),patch.object(runner,"key_from_home",return_value="AQ."+"x"*50),patch.object(runner.subprocess,"run",return_value=Mock(returncode=0,stdout="构建脚本：build\nTokens: 10 sent, 5 received")):
+            runner.analyze(self.job,progress=stages.append)
+        self.assertEqual(stages,["verify_repo","read_files","model"])
 if __name__=="__main__": unittest.main()
