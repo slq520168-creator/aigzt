@@ -7141,10 +7141,6 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   if(!S.model){openModels(false,"personal");return}
  }
  replyDraw=!personalDrawTurn&&!siteDraw&&(replyDraw===true||retryContext?.replyDraw===true||(!retryContext&&!forceText&&voiceTurn===null&&!continueFrom&&selectedChatMode==="free"&&S.composerMode==="image"));
- if(replyDraw&&selectedChatMode==="free"&&!retryContext&&!S.busy&&!S.uploading){
-  const drawingPrompt=input,refs=S.attachments.slice();switchChatMode("auto");if(S.attachments.length||$("prompt").value.trim()&&$("prompt").value.trim()!==drawingPrompt){if(!confirm("自动模式有未发送的内容，是否替换为本次作图？"))return;}S.attachments=refs;renderAttachments();setComposerMode("image");setComposerDraft(drawingPrompt);saveNormalDraft();
-  return sendMessage(null,false,null,null,false,true,false);
- }
  const originatingMode=retryContext?.originatingMode||selectedChatMode;
  if(replyDraw&&originatingMode!==selectedChatMode){flashError("请切回原模式继续作图");return}
  if(S.uploading){flashError("附件正在上传，请稍候再发送");return}
@@ -7209,6 +7205,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
   visionSwitch=true;
  }
  const imageProvider=siteDraw?.provider||(replyDraw?"free":retryContext?.payload?.imageProvider||selectedImageProvider);
+ const freePrimaryDraw=selectedChatMode==="free"&&replyDraw&&submittedMode==="image"&&imageProvider==="free"&&!S.attachments.length;
  if(imageProvider==="cloudinary"&&(selectedChatMode!=="personal"||!S.user?.cloudinaryImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>4||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("Cloudinary 只在个人模式生成或编辑图片，请选择有效参考图");return}
  if(imageProvider==="lightcanvas"&&(selectedChatMode!=="personal"||!S.user?.lightcanvasImage||autoMedia==="video"||submittedMode==="text"||S.attachments.length>1||S.attachments.some(a=>!a.type?.startsWith("image/")))){flashError("轻画仅限个人模式，改图最多使用一张参考图");return}
  if(imageProvider==="prexzy"&&(!(freePrexzy||selectedChatMode==="personal"&&S.user?.prexzyImage)||!!autoMedia||submittedMode!=="image"||S.attachments.length)){flashError("Prexzy 仅支持文生图，不使用参考图");return}
@@ -7253,7 +7250,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(submittedMode!=="text"&&!prompt){flashError("请输入图片生成描述");return}
  // Request routing is independent of the selected model preference.
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
- const requestChatMode=replyDraw?"auto":retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
+ const requestChatMode=replyDraw?(freePrimaryDraw?"free":"auto"):retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
  if(requestChatMode!==selectedChatMode){flashError("请切换到对应模式后发送");return}
  if(replyDraw){requestProvider="free";requestModel="free:auto"}
  if(freePrexzy){requestProvider="site-prexzy-image";requestModel="GenImage"}
@@ -7265,7 +7262,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(visionRoute){requestProvider=visionRoute.provider;requestModel=visionRoute.id}
  const siteFreeTurn=requestChatMode==="free"&&dedicatedFreeChoice(requestProvider,requestModel);
  if(requestProvider==="site-aion"&&(!connected("site-aion")||requestChatMode!=="free")){flashError("请选择已验证的自由模式文字线路，原内容已保留");return}
- if(requestChatMode==="free"&&!freePrexzy&&!dedicatedFreeChoice(requestProvider,requestModel)){flashError("请选择已验证的独立免费线路；原内容已保留");return}
+ if(requestChatMode==="free"&&!freePrexzy&&!freePrimaryDraw&&!dedicatedFreeChoice(requestProvider,requestModel)){flashError("请选择已验证的独立免费线路；原内容已保留");return}
  if(submittedMode==="text"&&requestChatMode!=="auto"&&groqModerationModel(requestProvider,requestModel)){flashError("此模型专用于内容审核，请选择对话模型");openModels(false,requestChatMode);return}
  if(submittedMode==="text"&&!personalDrawTurn&&!agentTurn&&requestChatMode!=="auto"&&!siteFreeTurn&&S.provider!=="free"&&!retryContext?.payload){
   if(S.provider!=="site-gemini"&&S.provider!=="site-zai"&&!S.connectionsLoaded&&!connected(S.provider)){
@@ -7388,7 +7385,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const mediaOwner=S.user?.id;
  const requestChatId=retryContext&&"originalChatId" in retryContext?retryContext.originalChatId:S.chatId;
  const isNew=!S.chatId;
- const automaticTurn=forceFreeOnce||requestProvider==="free"&&requestModel==="free:auto";
+ const automaticTurn=forceFreeOnce||requestChatMode==="auto"&&requestProvider==="free"&&requestModel==="free:auto";
  const isFreeMessage=submittedMode==="text"&&requestProvider==="free";
  const isImageMessage=submittedMode!=="text";
  const dedicatedDrawSettings=freePrexzy?{shape:"square",style:"none"}:siteDraw?{shape:personalSiteDrawShape($("composerPersonalHfRatio")?.value),style:$("composerPersonalHfStyle")?.value||"none"}:null;
@@ -7476,7 +7473,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
-    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(siteDraw?{...dedicatedDrawSettings,...(grexTranslation?{grexTranslation}:{}),chatMode:freePrexzy?"free":"personal",...(freePrexzy?{prexzyPublicConsent:"prexzy-public-v1"}:{}),mode:siteDraw.edit&&autoMedia==="edit"?"edit":"image",...(autoMedia==="edit"?{imageIds:attached.map(x=>x.id)}:{})}:autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
+    submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{chatId:requestChatId,projectId:S.activeProjectId,mode:"image",requestId,prompt,imageProvider,...(siteDraw?{...dedicatedDrawSettings,...(grexTranslation?{grexTranslation}:{}),chatMode:freePrexzy?"free":"personal",...(freePrexzy?{prexzyPublicConsent:"prexzy-public-v1"}:{}),mode:siteDraw.edit&&autoMedia==="edit"?"edit":"image",...(autoMedia==="edit"?{imageIds:attached.map(x=>x.id)}:{})}:autoMedia?{mode:autoMedia,imageProvider:autoMedia==="edit"&&imageProvider==="cloudinary"?"cloudinary":undefined,...(autoMedia==="edit"&&imageProvider==="lightcanvas"?{imageProvider:"lightcanvas"}:{}),chatMode:"auto",imageIds:attached.map(x=>x.id)}:freePrimaryDraw?{chatMode:"free"}:requestChatMode==="auto"&&imageProvider!=="replicate"?{chatMode:"auto"}:{})};result=await api("/api/chat/media",submittedPayload,25000);
    }
   if(isImageMessage&&imageStopRequested){
    if(S.user?.id===mediaOwner){
@@ -7640,7 +7637,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
     S.uploading=true;retry.disabled=true;try{retryAttachments=await repairSavedImageAttachments(attached,mediaOwner);if(S.user?.id!==mediaOwner||!sentRow.isConnected)return;retryPayload={...submittedPayload,attachments:retryAttachments.map(x=>x.id)}}catch(err){flashError(humanError(err));return}finally{S.uploading=false;retry.disabled=false}
    }
    setComposerDraft(prompt);S.attachments=retryAttachments;renderAttachments();
-   void sendMessage(continueFrom,forceFreeOnce||(!videoTurn&&requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload,replyDraw,originatingMode});
+   void sendMessage(continueFrom,forceFreeOnce||(!freePrimaryDraw&&!videoTurn&&requestProvider==="free"&&requestModel==="free:auto"),null,{sentRow,loading,requestId:chatRetryState(e)==="REQUEST_RETRYABLE"?undefined:requestId,originalChatId:requestChatId,payload:retryPayload,replyDraw,originatingMode});
   });
   if(freeReceiptQuery(submittedPayload,e)){retry.setAttribute("aria-label","继续查询");retry.title="继续查询"}
   retry.append(node("span","",["REQUEST_PENDING","REQUEST_UNCERTAIN"].includes(e?.code)?"继续查询":automaticTurn?"继续":"重试"));
