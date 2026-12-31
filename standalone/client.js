@@ -733,7 +733,7 @@ function keepModelHallFieldVisible(){
  const active=document.activeElement;
  if(active?.matches("input:not([type=checkbox]),textarea")&&active.closest("#providerAuthorization,#customModelEditor"))revealModelHallField(active);
 }
-let refreshManusDirectoryRow=null;
+let refreshManusDirectoryRow=null,refreshCodespacesDirectoryRow=null;
 function collapseProviderEditor(){
  const directory=$("providerDirectory");
  for(const id of ["keyForm","keyFixedProviderEditor"]){
@@ -768,7 +768,7 @@ function renderProviderDirectory(){
  const groupOpen=new Set([...directory.querySelectorAll(".provider-account-group[open]")].map(el=>el.dataset.vendor));
  const signature=JSON.stringify([S.user?.id,options.map(o=>[o.value,S.savedProviders[o.value]?.verified]),accounts.map(a=>[a.provider,a.updatedAt,a.verified]),fixedPersonalProviderStatus("cloudflare"),fixedPersonalProviderStatus("you")]);
  if(directory.dataset.owner===(S.user?.id||"")){
-  refreshManusDirectoryRow?.();
+  {refreshManusDirectoryRow?.();refreshCodespacesDirectoryRow?.()};
   for(const row of directory.querySelectorAll("[data-provider]")){
    const badge=row.querySelector(".provider-connection-state");
    if(!badge)continue;
@@ -822,6 +822,7 @@ function renderProviderDirectory(){
   groupNodes.get(vendor.key).rows.push(row);
  }
  const manus=node("section","provider-directory-row");directory.append(manus);refreshManusDirectoryRow=appendManusAccount(manus);
+ const cs=node("section","provider-directory-row");directory.append(cs);refreshCodespacesDirectoryRow=appendCodespacesAccount(cs);
  // Display existing authorizations first. Keep the saved provider ID per row so
  // managing one account cannot replace another account of the same provider.
  for(const account of accounts){
@@ -4422,6 +4423,8 @@ function appendMessage(role,content,model,existingRow=null,incomplete=false,mess
    markImageMessage(row,false);if(bubble.querySelector("img.chat-generated-image"))showImageModel(bubble,model);appendMessageCopy(row,content);return row;
   }
   if(model==="GIF动图")row.dataset.mediaFormat="gif";else if(model==="贴纸")row.dataset.mediaFormat="sticker";
+  const csTask=String(content||"").match(/^\[\[aigzt:codespaces-task:([a-f0-9-]{36})\]\]$/i);
+  if(csTask){row.dataset.usedModel="云电脑 · Aider";renderCodespacesTask(bubble,csTask[1]);if(!existingRow&&!detachedMount)mount.append(row);return row}
   const agentTask=String(content||"").match(/^\[\[aigzt:agent-task:([a-f0-9-]{36})\]\]$/i);
   if(agentTask){row.dataset.usedModel="Manus Lite";renderChatAgentTask(bubble,agentTask[1]);if(!existingRow&&!detachedMount)mount.append(row);return row}
   const pending=String(content||"").match(/^\[\[aigzt:image-job:([0-9a-f-]{36})\]\]$/i);
@@ -5543,11 +5546,11 @@ function updateComposerModel(){
  const line=$("composerModelLine"),name=$("composerModelName"),switcher=$("composerSwitchModel"),drawControls=$("composerPersonalDrawControls");
  if(!line||!name||!switcher)return;
  line.hidden=S.freeToolsMode;
- const active=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
- const label=chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";
+ const active=chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":selectedChatMode==="auto"?"":String(S.modelTitle||S.model||"").trim();
+ const label=chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";
  const geminiBlocked=selectedChatMode==="free"&&S.provider==="site-gemini"&&unavailableChatModel(S.provider,S.model);
  name.textContent=geminiBlocked?"Gemini 3.5 Flash-Lite 暂不可用":label;name.title=geminiBlocked?.message||active||"选择模型";
- const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
+ const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"github":chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
  if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,modelBrandMark(brand),brand)}
  syncRepoBrand();
  name.hidden=selectedChatMode==="auto"||S.composerMode==="image";
@@ -7157,7 +7160,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  if(S.busy||chatOpenLoading)return;
  if(selectedChatMode==="free"&&(forceFreeOnce||retryContext?.payload?.chatMode&&retryContext.payload.chatMode!=="free")&&!replyDraw){flashError("自由模式只使用已验证的独立免费线路；原内容已保留");return}
  syncChatToolsOwner();
- const agentTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&chatTools.agent==="manus";
+ const agentTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&!forceText&&voiceTurn===null&&!forceFreeOnce&&S.composerMode==="text"&&selectedChatMode==="personal"&&["manus","codespaces"].includes(chatTools.agent);
  const repoTurn=!personalDrawTurn&&!siteDraw&&!selectedRouterImage&&selectedChatMode==="personal"&&!forceText&&voiceTurn===null&&!forceFreeOnce&&!continueFrom&&S.composerMode==="text";
  if((retryContext?.payload?.repositoryId||retryContext?.payload?.agent||retryContext?.payload?.deepWork)&&selectedChatMode!=="personal"){flashError("请切回个人模式，再继续原授权任务");return}
  if(selectedChatMode==="free"&&freeModeChoosing&&!agentTurn&&!forceFreeOnce&&!retryContext?.payload&&S.composerMode!=="image"){openModels();return}
@@ -7183,9 +7186,10 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  const {autoRepo,manualRepo}=personalRepositoryTurn({enabled:repoTurn&&chatToolVisible("repo"),unlocked:chatTools.repositoryUnlocked,deep:deepSelected,selected:!!chatTools.repoId,approved:chatTools.repositoryConsent,approval:approvalCommand,matched:deepSelected&&chatRepoWorkIntent(prompt,chatTools.repos,chatTools.linkIds.length===0)});
  const deepTurn=deepSelected&&(autoRepo||manualRepo||approvalCommand||chatTools.linkIds.length>0);
  const useRepo=manualRepo||repoTurn&&!deepSelected&&!chatTools.repositoryUnlocked&&chatToolVisible("repo")&&!!chatTools.repoId;
- if(agentTurn&&!retryContext?.payload){if(S.attachments.length){flashError("Manus 聊天任务暂不接收附件，已保留附件");return}if(!confirm((chatTools.taskId&&chatTools.taskChatId===S.chatId?"续接当前 Manus 任务":"使用个人 Manus 执行新任务")+"？可能消耗个人积分，仅启用已勾选的连接器。"))return;}
+ if(agentTurn&&chatTools.agent==="codespaces"&&!retryContext?.payload){const repo=chatTools.repos.find(r=>r.id===chatTools.repoId);if(!useRepo||!repo||repo.private||!chatTools.repositoryConsent||S.attachments.length){flashError("请选择公开仓库，确认只读授权；此线路不接收附件");return}if(!confirm("使用自己的云电脑检查公开仓库？只读，不提交，不付费。"))return;}
+ if(agentTurn&&chatTools.agent==="manus"&&!retryContext?.payload){if(S.attachments.length){flashError("Manus 聊天任务暂不接收附件，已保留附件");return}if(!confirm((chatTools.taskId&&chatTools.taskChatId===S.chatId?"续接当前 Manus 任务":"使用个人 Manus 执行新任务")+"？可能消耗个人积分，仅启用已勾选的连接器。"))return;}
  if(useRepo&&!agentTurn&&!retryContext?.payload&&!chatTools.repositoryConsent){flashError("请在仓库入口确认发送代码授权");return}
- if(agentTurn&&useRepo&&!chatTools.ids.includes("bbb0df76-66bd-4a24-ae4f-2aac4750d90b")){flashError("请先勾选已授权的 GitHub 连接器，或取消本轮仓库选择");return}
+ if(agentTurn&&chatTools.agent==="manus"&&useRepo&&!chatTools.ids.includes("bbb0df76-66bd-4a24-ae4f-2aac4750d90b")){flashError("请先勾选已授权的 GitHub 连接器，或取消本轮仓库选择");return}
  closeChatToolsPanel();
  const submittedCode=!personalDrawTurn&&(retryContext?.payload?retryContext.payload.mode==="code":S.code);
  const autoMediaMode=selectedChatMode==="auto"&&!replyDraw&&!forceFreeOnce&&!forceText&&voiceTurn===null&&!submittedCode&&!continueFrom;
@@ -7262,6 +7266,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
  let requestProvider=retryContext?.payload?.provider||S.provider,requestModel=visionSwitch?"deepseek-flash":retryContext?.payload?.model||S.model;
  const requestChatMode=replyDraw?(freePrimaryDraw?"free":"auto"):retryContext?.payload?.chatMode||(forceFreeOnce?"auto":selectedChatMode);
  if(requestChatMode!==selectedChatMode){flashError("请切换到对应模式后发送");return}
+ if(agentTurn&&chatTools.agent==="codespaces"&&!retryContext?.payload){requestProvider="codespaces";requestModel="codespaces-review"}
  if(replyDraw){requestProvider="free";requestModel="free:auto"}
  if(freePrexzy){requestProvider="site-prexzy-image";requestModel="GenImage"}
  if(personalHfTurn){requestProvider=hfProvider;requestModel=PERSONAL_HF_IMAGE_MODEL}
@@ -7479,7 +7484,7 @@ async function sendMessage(continueFrom=null,forceFreeOnce=false,voiceTurn=null,
      },60);
     };
     try{submittedPayload=retryContext?.payload?{...retryContext.payload,requestId}:{requestId,chatId:requestChatId,provider:requestProvider,model:requestModel,message:question,...(videoEvidence?{videoEvidence}:{}),continueFrom:typeof continueFrom==="string"?continueFrom:undefined,attachments:attached.map(x=>x.id),
-      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(publicTextConsent?{publicTextConsent}:{}),...(ovhFreeConsent?{ovhFreeConsent}:{}),...(grexFreeConsent?{grexFreeConsent}:{}),...(kadoFreeConsent?{kadoFreeConsent}:{}),...(aetherFreeConsent?{aetherFreeConsent}:{}),...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent}:{}),freeFallback:false,outputImages:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages)),imageOnly:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText)),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalMedia?{personalMedia,hfImageRatio,...(hfVideo?{hfVideoTask:hfVideo,hfVideoConsent:"personal-hf-video-v1",hfBindingRevision:mediaBinding.updatedAt}:{}),...(hfEdit?{hfEditConsent:"qwen-2511-v1",hfEditRevision:mediaBinding.updatedAt}:{}),hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalHfImage?{hfReplyDraw:true,hfBindingRevision:mediaBinding.updatedAt,hfImageRatio,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalCfTurn?{cloudReplyDraw:true,cloudImageFreeOnly:true,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!siteFreeTurn&&!videoTurn&&!personalDrawTurn&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:"manus",agentConsent:true,agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
+      mode:submittedCode?"code":"general",chatMode:requestChatMode,...(publicTextConsent?{publicTextConsent}:{}),...(ovhFreeConsent?{ovhFreeConsent}:{}),...(grexFreeConsent?{grexFreeConsent}:{}),...(kadoFreeConsent?{kadoFreeConsent}:{}),...(aetherFreeConsent?{aetherFreeConsent}:{}),...(geminiFreeConsent?{geminiFreeConsent}:{}),...(geminiFreeBackupConsent?{geminiFreeBackupConsent}:{}),freeFallback:false,outputImages:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages)),imageOnly:!videoTurn&&(personalCloudImage||personalHfImage||requestProvider==="openrouter"&&S.remoteModels.some(m=>m.id===requestModel&&m.outputImages&&!m.outputText)),replyLevel,...(pendingCloudImage&&personalCloudImage?{...(cloudImageFreeOnly?{cloudImageFreeOnly:true}:{cloudImageConsent:requestModel+(cloudImageSize==="max"?":max":"")}),cloudImageSize}:{}),...(personalMedia?{personalMedia,hfImageRatio,...(hfVideo?{hfVideoTask:hfVideo,hfVideoConsent:"personal-hf-video-v1",hfBindingRevision:mediaBinding.updatedAt}:{}),...(hfEdit?{hfEditConsent:"qwen-2511-v1",hfEditRevision:mediaBinding.updatedAt}:{}),hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalHfImage?{hfReplyDraw:true,hfBindingRevision:mediaBinding.updatedAt,hfImageRatio,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:personalCfTurn?{cloudReplyDraw:true,cloudImageFreeOnly:true,hfImageStyle:$("composerPersonalHfStyle")?.value||"none"}:{}),creativeMode:S.creativeMode,projectId:S.activeProjectId,allowPaid:!(agentTurn&&chatTools.agent==="codespaces")&&!siteFreeTurn&&!videoTurn&&!personalDrawTurn&&!forceFreeOnce&&requestProvider===S.provider&&S.allowPaid,apiKey:undefined,...(useRepo&&requestChatMode==="personal"?{repositoryId:chatTools.repoId,repositoryFiles:chatTools.repoFiles,repositoryConsent:chatTools.repositoryConsent}:{}),...(deepTurn?{deepWork:{consent:true,links:approvalCommand?[]:chatTools.linkIds.slice(),...(autoRepo||approvalCommand?{autoRepo:true}:{}),...(chatTools.repositoryUnlocked?{noRepository:true}:{})}}:{}),...(agentTurn?{agent:chatTools.agent,agentConsent:true,...(chatTools.agent==="manus"?{agentConnectorIds:chatTools.ids.slice(),...(chatTools.taskId&&chatTools.taskChatId===requestChatId?{agentTaskId:chatTools.taskId}:{})}:{})}: {})};if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,requestChatId);workTurn=Boolean(submittedPayload.deepWork||submittedPayload.agent);if(workTurn)workRun=startWorkAnimation(loading);result=await apiChatStream(submittedPayload,onDelta,event=>{updateWorkAnimation(workRun,event);if(S.user?.id!==mediaOwner||!loading.isConnected)return;updateWorkTrace(loading,event);if(event.stage==="work-output-reset"){streamedContent="";pending="";receivedStreamingText=false;updateAssistantText(bubble,"");}if(event.stage==="context"&&event.userMessageId){if(submittedPayload.deepWork)rememberWorkReceipt(mediaOwner,requestId,event.chatId);sentRow.dataset.messageId=event.userMessageId;if(typeof event.userMessageBody==="string"){delete sentRow._longInputText;appendMessage("user",event.userMessageBody,null,sentRow,false,event.userMessageId);}S.chatId=event.chatId||S.chatId;}},stopSignal);}
     finally{stopWorkAnimation(workRun);finishWorkTrace(loading);if(workTurn)setPortraitState(loading,"idle");active=false;pending="";incrementalAssistantState.delete(bubble);}
    }
   else if(isImageMessage){
@@ -9510,7 +9515,7 @@ const DEEP_MODELS=new Set(["deepseek-flash","deepseek-v4-pro","deepseek-v4-flash
 const DEEP_KINDS={supabase:"Supabase",pages:"Cloudflare Pages",worker:"Cloudflare Workers",d1:"Cloudflare D1"};
 function deepVisionModel(model){return ["deepseek-flash","deepseek-v4-flash","deepseek-v4-flash-vision-exp"].includes(String(model||"").toLowerCase())}
 function deepWorkSelected(){return selectedChatMode==="personal"&&S.provider==="deepseek"&&DEEP_MODELS.has(S.model)&&S.savedProviders.deepseek?.verified===true&&chatTools.agent!=="manus"}
-const chatTools={links:[],linkIds:[],owner:null,repos:[],repositoryUnlocked:false,repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,loaded:{repo:false,connector:false},flights:{},connectorReadFailed:false,busy:false};
+const chatTools={codespaces:null,links:[],linkIds:[],owner:null,repos:[],repositoryUnlocked:false,repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],panel:"",epoch:0,taskId:"",taskChatId:null,loaded:{repo:false,connector:false},flights:{},connectorReadFailed:false,busy:false};
 function chatToolVisibility(mode,composer,workspace,logged,hasModel,agent){
  const personal=logged&&!workspace&&composer==="text"&&mode==="personal";
  return {repo:personal,connector:personal};
@@ -9527,7 +9532,7 @@ function closeChatToolsPanel(){
 function syncChatToolsOwner(){
  const owner=S.user?.id||null;if(chatTools.owner===owner)return;
  closeChatToolsPanel();clearRepoCatalogMemory();
- Object.assign(chatTools,{repoCatalogValidated:false,links:[],linkIds:[],owner,repos:[],repositoryUnlocked:storedRepositoryUnlocked(owner),repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,epoch:chatTools.epoch+1,loaded:{repo:false,connector:false},flights:{},connectorReadFailed:false,busy:false});
+ Object.assign(chatTools,{codespaces:null,repoCatalogValidated:false,links:[],linkIds:[],owner,repos:[],repositoryUnlocked:storedRepositoryUnlocked(owner),repoId:"",repoFiles:"",repositoryConsent:false,manusConnected:false,agent:"",ids:[],connectors:[],taskId:"",taskChatId:null,epoch:chatTools.epoch+1,loaded:{repo:false,connector:false},flights:{},connectorReadFailed:false,busy:false});
  $("chatToolsBody")?.replaceChildren();toolNotice("");syncChatToolsBadge();
 }
 function syncChatToolsBadge(){
@@ -9572,7 +9577,7 @@ async function refreshChatToolList(panel,force=false){
     if(rememberedRepoCatalog&&rememberedRepoCatalog.signature!==repoCatalogMemorySignature(t.repos))clearRepoCatalogMemory();
     if(!t.repos.some(x=>x.id===t.repoId)){t.repoId="";t.repositoryConsent=false}
    }
-   else{t.connectorReadFailed=Boolean(d.manusError);if(!t.connectorReadFailed)t.manusConnected=d.manusConnected===true;t.connectors=d.connectors||[];t.links=d.links||[];t.linkIds=t.linkIds.filter(id=>t.links.some(x=>x.id===id));t.ids=t.ids.filter(id=>t.connectors.some(x=>x.id===id));if(!t.manusConnected)t.agent=""}
+   else{t.connectorReadFailed=Boolean(d.manusError);if(!t.connectorReadFailed)t.manusConnected=d.manusConnected===true;t.connectors=d.connectors||[];t.links=d.links||[];t.linkIds=t.linkIds.filter(id=>t.links.some(x=>x.id===id));t.ids=t.ids.filter(id=>t.connectors.some(x=>x.id===id));t.codespaces=d.codespaces||null;if(t.agent==="manus"&&!t.manusConnected||t.agent==="codespaces"&&!t.codespaces)t.agent=""}
    t.loaded[panel]=true;syncChatToolsBadge();
    if(t.panel===panel){toolNotice(panel==="connector"&&d.manusError?"Manus 授权读取失败："+d.manusError:"");renderChatTools()}
   }catch(e){
@@ -9580,7 +9585,7 @@ async function refreshChatToolList(panel,force=false){
   }
  })();
  t.flights[panel]=flight;
- const refreshRow=()=>{if(panel==="connector"&&providerAuthorizationOpen()&&t.owner===S.user?.id)refreshManusDirectoryRow?.()};
+ const refreshRow=()=>{if(panel==="connector"&&providerAuthorizationOpen()&&t.owner===S.user?.id){refreshManusDirectoryRow?.();refreshCodespacesDirectoryRow?.()}};
  refreshRow();
  try{await flight}finally{if(t.flights[panel]===flight){delete t.flights[panel];refreshRow()}}
 }
@@ -10131,6 +10136,7 @@ function renderConnectorSelection(root,t){
  const toolbar=node("div","connector-selection-toolbar");
  toolbar.append(node("span","",t.ids.length+t.linkIds.length+" 个已选"));
  const manage=node("button","outline","管理连接");manage.type="button";manage.addEventListener("click",()=>{closeChatToolsPanel();openConnectorManager()});toolbar.append(manage);root.append(toolbar);
+ if(t.codespaces)chatToolChoice(root,"GitHub 云电脑 · 任务",t.agent==="codespaces",()=>selectCodespacesTask(),connectorBrand("GitHub"));
  const rows=managerEntries({repos:[],links:t.links,official:t.connectors}).filter(x=>x.links.length||x.official.length).sort((a,b)=>a.name.localeCompare(b.name));
  for(const entry of rows){
   const section=node("section","connector-selection-service"),multiple=entry.links.length+entry.official.length>1;
@@ -10155,6 +10161,41 @@ function renderConnectorSelection(root,t){
  if(t.taskId&&t.taskChatId===S.chatId&&t.agent==="manus")root.append(toolButton("开始新任务",()=>{t.taskId="";t.taskChatId=null;renderChatTools()}));
  renderIcons(root);
 }
+function selectCodespacesTask(){
+ if(!S.user||!chatTools.codespaces)return;
+ if(selectedChatMode!=="personal")switchChatMode("personal");
+ chatTools.agent="codespaces";chatTools.ids=[];chatTools.linkIds=[];chatTools.taskId="";chatTools.taskChatId=null;chatTools.repositoryConsent=false;
+ updateModelTitle();syncChatToolsBadge();leaveProviderAuthorization();closeChatToolsPanel();$("prompt")?.focus({preventScroll:true});
+}
+function appendCodespacesAccount(root){
+ const header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions"),state=node("small","provider-connection-state","");
+ header.append(connectorBrand("GitHub"),node("strong","","GitHub 云电脑 · 工作任务"),state);
+ const form=node("form","chat-tool-form"),name=toolInput("text","Codespaces 实例名称"),check=node("input"),save=node("button","outline full","保存连接"),notice=node("p","small-note","");
+ check.type="checkbox";save.type="submit";const verify=node("label","chat-tool-field");verify.append(check,node("span","","这是我本人拥有的私有云电脑"));
+ form.append(toolLabel("实例名称",name),verify,save,notice);
+ const bind=toolButton("绑定",()=>{form.hidden=false;name.focus()}),use=toolButton("使用",()=>selectCodespacesTask()),manage=toolButton("解除",async()=>{const owner=S.user?.id;if(!owner||!confirm("解除云电脑连接？历史任务保留。"))return;try{await api("/api/work/codespaces/disconnect",{});if(owner!==S.user?.id)return;chatTools.codespaces=null;if(chatTools.agent==="codespaces"){chatTools.agent="";updateModelTitle()}refresh()}catch(e){notice.textContent=humanError(e);form.hidden=false}});
+ actions.append(bind,use,manage);root.append(header,actions,form);
+ function refresh(){const conf=chatTools.owner===S.user?.id?chatTools.codespaces:null;state.textContent=conf?(conf.verifiedAt?"已验证":"待首次运行验证"):"未绑定";state.dataset.state=state.textContent;use.hidden=manage.hidden=!conf;bind.textContent=conf?"修改":"绑定";if(form.hidden&&conf)name.value=conf.name;}
+ form.hidden=true;
+ form.addEventListener("submit",async e=>{e.preventDefault();const owner=S.user?.id;if(!owner||!check.checked||save.disabled)return;save.disabled=true;notice.textContent="保存中…";try{const d=await api("/api/work/codespaces/connect",{name:name.value.trim(),ownInstance:true});if(owner!==S.user?.id)return;syncChatToolsOwner();chatTools.codespaces=d.connection;form.hidden=true;refresh();selectCodespacesTask()}catch(e){notice.textContent=humanError(e)}finally{save.disabled=false}});
+ refresh();return refresh;
+}
+function renderCodespacesTask(bubble,id){
+ const owner=S.user?.id,chatId=S.chatId,key=JSON.stringify([owner,chatId,"codespaces:"+id]),status=node("p","chat-agent-status","读取云电脑任务…"),result=node("div","chat-agent-result"),controls=node("div","chat-agent-actions");
+ activeChatAgentCards.get(key)?.dispose();
+ const launch=toolButton("运行任务",()=>void prepare()),refresh=toolButton("刷新状态",()=>void read()),open=node("a","outline full","打开云电脑并执行");open.target="_blank";open.rel="noopener noreferrer";open.hidden=true;
+ controls.append(launch,open,refresh);bubble.replaceChildren(status,result,controls);let busy=false,timer,state="",visible=false,openedAt=0,terminal=false;
+ const current=()=>bubble.isConnected&&owner===S.user?.id&&chatId===S.chatId&&activeChatAgentCards.get(key)===card;
+ const card={bubble,dispose};activeChatAgentCards.set(key,card);
+ const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)wake();else clearTimeout(timer)},{rootMargin:"120px"});
+ function dispose(){clearTimeout(timer);observer.disconnect();document.removeEventListener("visibilitychange",wake);window.removeEventListener("pageshow",wake);if(activeChatAgentCards.get(key)===card)activeChatAgentCards.delete(key)}
+ function wake(){clearTimeout(timer);if(current()&&visible&&!document.hidden&&!terminal&&!busy)void read()}
+ function schedule(){clearTimeout(timer);if(current()&&visible&&!document.hidden&&!terminal&&(state==="执行中"||state==="等待云电脑"&&openedAt&&Date.now()-openedAt<900000))timer=setTimeout(wake,8000)}
+ async function read(){if(!current()||busy)return;busy=true;try{const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,12000);if(!current())return;const t=d.task;if(t.provider!=="codespaces")throw Error("任务类型无效");state=String(t.state);terminal=["已完成","执行失败","执行超时，未自动重试"].includes(state);status.textContent="云电脑 · "+state;result.textContent=t.result||"";launch.hidden=state!=="等待云电脑";if(state!=="等待云电脑")open.hidden=true;}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;schedule()}}
+ async function prepare(){if(!current()||busy)return;busy=true;launch.disabled=true;try{const d=await api("/api/work/codespaces/launch",{id},12000);if(!current())return;const url=new URL(d.url);if(url.protocol!=="https:"||! /^[a-z0-9-]+-8501\.app\.github\.dev$/.test(url.hostname)||url.username||url.password||url.pathname!=="/"||url.searchParams.get("gzt_task")!==id||! /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-f0-9]{64}$/i.test(url.searchParams.get("gzt_ticket")||""))throw Error("云电脑链接无效");open.href=url.href;open.hidden=false;status.textContent="等待云电脑 · 打开后确认运行";}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;launch.disabled=false}}
+ open.addEventListener("click",()=>{openedAt=Date.now();setTimeout(wake,3000)});observer.observe(bubble);document.addEventListener("visibilitychange",wake);window.addEventListener("pageshow",wake);
+}
+
 function appendManusAccount(root){
  const source=PERSONAL_TASK_PLATFORMS[0],header=node("div","provider-directory-heading"),actions=node("div","provider-directory-actions");
  const connected=chatTools.owner===S.user?.id&&chatTools.manusConnected;
