@@ -8022,6 +8022,18 @@ function openPersonalHfImageEditor(item,root){
  if(remove)remove.onclick=()=>{if(remove.dataset.confirm!=="1"){remove.dataset.confirm="1";remove.textContent="确认解除";status.textContent="只解除这个账号的作图密钥，历史图片保留。";return}void send("delete")};
  revealModelHallField(key,true);
 }
+function selectSavedCustomForComposer(connection,owner,inProviderPanel,isCurrent){
+ if(!isCurrent||S.user?.id!==owner||S.busy||!$("modelDialog").open||connection?.verified!==true||connection.custom!==true||connection.mediaKind||connection.personalHfImage)return false;
+ const chosen=S.connected[connection.provider]?.find(row=>row.id===connection.model);
+ if(!chosen||!(chosen.type==="text"||chosen.type==="image"&&chosen.outputImages===true))return false;
+ composerCatalogMode="personal";
+ setModel({...chosen,provider:connection.provider});
+ // Respect the original selector and do not dismiss the editor on refusal.
+ if(S.provider!==connection.provider||S.model!==connection.model||$("modelDialog").open)return false;
+ if(inProviderPanel)closeProviderAuthorization();else closeCustomModelEditor();
+ refreshSourceChips();invalidateUsageOverview(owner);
+ $("prompt").focus({preventScroll:true});return true;
+}
 function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root=$("customModelEditor")){
  if(item?.personalHfImage)return openPersonalHfImageEditor(item,root);
 
@@ -8175,16 +8187,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
      if(item)unavailableChatModels.delete(chatModelKey(item.provider,item.model));
      unavailableChatModels.delete(chatModelKey(data.connection.provider,data.connection.model));
      rememberCustomConnection(S.savedProviders,data.connection);
-     if(!inProviderPanel&&!item&&isFixed&&current()&&!S.busy){
-      const chosen=S.connected[data.connection.provider]?.[0];
-      if(chosen){
-       if(inProviderPanel){resetFixedProviderPanel();leaveProviderAuthorization()}else closeCustomModelEditor();
-       composerCatalogMode="personal";
-       setModel({...chosen,provider:data.connection.provider});
-       refreshSourceChips();invalidateUsageOverview(owner);
-       $("prompt").focus({preventScroll:true});return;
-      }
-     }
+     if(action==="save"&&selectSavedCustomForComposer(data.connection,owner,inProviderPanel,current()))return;
      if(S.provider===data.connection.provider){S.model=data.connection.model;S.modelTitle=data.connection.model;rememberChatModelSelection();updateModelTitle()}
      if(!item&&current()){S.query="";$("modelSearch").value="";S.filter="all";activateSource("all")}
     }else if(item){

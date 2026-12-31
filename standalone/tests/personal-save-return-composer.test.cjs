@@ -1,0 +1,16 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const src=fs.readFileSync('standalone/client.js','utf8');
+function setup({busy=false,owner='alice',open=true,refuse=false,rows=[{id:'first',type:'text'},{id:'chosen',type:'text'}]}={}){
+ const start=src.indexOf('function selectSavedCustomForComposer('),end=src.indexOf('\nfunction openCustomModelEditor(',start);assert.ok(start>=0&&end>start,'the generic save needs one composer selection path');
+ const S={user:{id:owner},busy,connected:{'custom-test':rows},provider:'previous',model:'old'};const calls=[];const dialog={open},prompt={focus:o=>calls.push(['focus',o])};
+ const get=id=>id==='modelDialog'?dialog:prompt;
+ const select=new Function('S','$','setModel','closeProviderAuthorization','closeCustomModelEditor','refreshSourceChips','invalidateUsageOverview','composerCatalogMode',src.slice(start,end)+';return selectSavedCustomForComposer;')(S,get,row=>{calls.push(['select',row.id,row.provider]);if(!refuse){S.provider=row.provider;S.model=row.id;dialog.open=false}},()=>calls.push(['close-provider']),()=>calls.push(['close-editor']),()=>calls.push(['refresh']),o=>calls.push(['usage',o]),'free');
+ return {S,calls,dialog,select};
+}
+const connection={provider:'custom-test',model:'chosen',verified:true,custom:true};
+test('successful personal save picks the exact verified model and returns to the prompt',()=>{const h=setup();assert.equal(h.select(connection,'alice',false,true),true);assert.equal(h.S.model,'chosen');assert.equal(h.dialog.open,false);assert.deepEqual(h.calls,[['select','chosen','custom-test'],['close-editor'],['refresh'],['usage','alice'],['focus',{preventScroll:true}]]);});
+test('a successful save from the authorization panel follows the same selection path',()=>{const h=setup();assert.equal(h.select(connection,'alice',true,true),true);assert.deepEqual(h.calls[1],['close-provider']);});
+test('do not replace an ongoing generation, stale form, another account, or a closed dialog',()=>{for(const [opts,current] of [[{busy:true},true],[{},false],[{owner:'bob'},true],[{open:false},true]]){const h=setup(opts);assert.equal(h.select(connection,'alice',false,current),false);assert.deepEqual(h.calls,[]);}});
+test('missing, media-only and unverified models do not silently change the composer',()=>{for(const [opts,c] of [[{rows:[{id:'first',type:'text'}]},connection],[{rows:[{id:'chosen',type:'video'}]},connection],[{}, {...connection,verified:false}],[{}, {...connection,mediaKind:'video'}]]){const h=setup(opts);assert.equal(h.select(c,'alice',false,true),false);assert.deepEqual(h.calls,[]);}});
+test('if existing selector refuses a model, leave the form alone',()=>{const h=setup({refuse:true});assert.equal(h.select(connection,'alice',false,true),false);assert.equal(h.dialog.open,true);assert.deepEqual(h.calls,[['select','chosen','custom-test']]);});
+test('success handler invokes the helper only for save, after storing the verified binding',()=>{const needle=src.slice(src.indexOf('function openCustomModelEditor('),src.indexOf('function syncModelHallView('));assert.match(needle,/rememberCustomConnection\(S\.savedProviders,data\.connection\);\s*if\(action==="save"&&selectSavedCustomForComposer\(data\.connection,owner,inProviderPanel,current\(\)\)\)return;/);});
