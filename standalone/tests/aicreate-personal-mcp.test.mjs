@@ -52,7 +52,7 @@ test("cross-owner, non-personal, arbitrary arguments, no confirmation and text-o
  assert.equal((await h.call(path,{...h.body(c),owner:"bob"},"bob")).status,404);assert.equal(h.calls.length,n);
  assert.equal((await h.call(path,h.body(c))).status,502);
 });
-test("MCP binding is in original model editor, and plus item only enabled by verified personal record",()=>{
+test("MCP binding stays in the original model editor; verified AICreate appears only inside the existing drawing model picker",()=>{
  assert.match(client,/MCP 绑定[^\n]+openMcpHallEditor\(root\)/);
  assert.match(client,/url=toolInput\("url","https:\/\/aicreate\.com\/api\/mcp"\)/);
  assert.match(client,/api\("\/api\/mcp\/connections\/"\+action/);
@@ -60,5 +60,15 @@ test("MCP binding is in original model editor, and plus item only enabled by ver
  const ctx={S:{user:{id:"u"}},selectedChatMode:"personal",personalMcpView:{owner:"u",connections:[{endpoint,status:"verified",hasToken:false,tools:["generate_image"]}]},AICREATE_MCP_ENDPOINT:endpoint};
  vm.runInNewContext(client.slice(a,b)+"\nthis.get=currentAICreateRecord",ctx);
  assert.ok(ctx.get());ctx.selectedChatMode="free";assert.equal(ctx.get(),null);ctx.selectedChatMode="auto";assert.equal(ctx.get(),null);ctx.selectedChatMode="personal";ctx.personalMcpView.owner="other";assert.equal(ctx.get(),null);
- assert.match(html,/id="aicreateImageMode" hidden/);assert.match(client,/aicreateImageMode"\);if\(a\)a.hidden=!currentAICreateRecord\(\)/);
+ assert.equal(html.includes('id="aicreateImageMode"'),false,"no separate AICreate plus-menu button");
+ assert.equal(client.includes('aicreateImageMode'),false,"no stale separate button event or visibility hook");
+ assert.match(html,/id="imageMode"[^>]*>/);
+ const begin=client.indexOf("function personalReplyDrawProvider("),end=client.indexOf("const PERSONAL_PROVIDER_ENTRY=",begin);
+ ctx.personalMcpView.owner="u";ctx.readModelPref=()=>"site-image:aicreate";ctx.S.savedProviders={};ctx.S.user.prexzyImage=true;
+ vm.runInNewContext(client.slice(begin,end)+"\nthis.accounts=personalDrawAccounts;this.preferred=personalReplyDrawProvider",ctx);
+ assert.deepEqual(Array.from(ctx.accounts(),row=>row[0]),["site-image:aicreate","site-image:prexzy"]);
+ assert.equal(ctx.preferred("personal",true),"site-image:aicreate");
+ ctx.selectedChatMode="free";assert.deepEqual(Array.from(ctx.accounts(),row=>row[0]),["site-image:prexzy"]);
+ assert.equal(ctx.preferred("free",true),"");
+ ctx.selectedChatMode="personal";ctx.personalMcpView.connections=[];assert.deepEqual(Array.from(ctx.accounts(),row=>row[0]),["site-image:prexzy"]);
 });

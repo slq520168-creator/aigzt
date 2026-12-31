@@ -5785,7 +5785,7 @@ function setComposerMode(mode,originalFreeDraw=""){
   if(choice==="free"||choice==="prexzy"&&S.user?.id)selectedImageProvider=choice;
   else mode="text";
  }
- $("cloudinaryImage")?.setAttribute("aria-pressed","false");$("lightcanvasImage")?.setAttribute("aria-pressed","false");$("anomanImage")?.setAttribute("aria-pressed","false");$("prexzyImage")?.setAttribute("aria-pressed","false");$("grexImage")?.setAttribute("aria-pressed","false");$("aicreateImageMode")?.setAttribute("aria-pressed","false");
+ $("cloudinaryImage")?.setAttribute("aria-pressed","false");$("lightcanvasImage")?.setAttribute("aria-pressed","false");$("anomanImage")?.setAttribute("aria-pressed","false");$("prexzyImage")?.setAttribute("aria-pressed","false");$("grexImage")?.setAttribute("aria-pressed","false");
  mode=mode==="image"?"image":"text";S.composerMode=mode;
  
  if(mode!=="text"&&S.code){S.code=false;$("codeToggle").classList.remove("active");$("codeToggle").setAttribute("aria-pressed","false")}
@@ -9326,7 +9326,6 @@ function wire(){
  $("cloudinaryImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.cloudinaryImage)return;setComposerMode("image");selectedImageProvider="cloudinary";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:cloudinary");$("cloudinaryImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Cloudinary：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("lightcanvasImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.lightcanvasImage)return;setComposerMode("image");selectedImageProvider="lightcanvas";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:lightcanvas");$("lightcanvasImage").setAttribute("aria-pressed","true");$("prompt").placeholder="轻画 AI：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("prexzyImage").addEventListener("click",()=>{closeAttachmentActions();chooseFreeDrawProvider("prexzy")});
- $("aicreateImageMode").addEventListener("click",()=>{closeAttachmentActions();chooseAICreateDraw()});
  for(const [id,op] of [["zskyImageMode","image"],["zskyVideoMode","video"]])$(id).addEventListener("click",()=>{closeAttachmentActions();openZSkyMedia(op)});
  $("zskyMediaDialog").addEventListener("close",()=>{$("zskyMediaContent").replaceChildren()});
  $("grexImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.grexImage)return;setComposerMode("image");selectedImageProvider="grex";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:grex");$("grexImage").setAttribute("aria-pressed","true");$("prompt").placeholder="GrexLabs：输入英文描述（勿输入隐私内容）…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
@@ -9858,7 +9857,6 @@ function currentZSkyRecord(){const owner=S.user?.id;return zskyBinding.owner===o
 function syncZSkyMediaMenu(){
  const visible=Boolean(currentZSkyRecord());
  for(const id of ["zskyImageMode","zskyVideoMode"]){const b=$(id);if(b)b.hidden=!visible}
- const a=$("aicreateImageMode");if(a)a.hidden=!currentAICreateRecord();
 }
 function invalidateZSkyBinding(owner){
  if(zskyBinding.owner!==owner)return;
@@ -9965,7 +9963,6 @@ function chooseAICreateDraw(){
  if(!currentAICreateRecord()||S.busy||S.uploading)return;
  setComposerMode("image");selectedImageProvider="aicreate";
  writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:aicreate");
- $("aicreateImageMode").setAttribute("aria-pressed","true");
  $("prompt").placeholder="AICreate：描述想画的内容…";
  updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true});
 }

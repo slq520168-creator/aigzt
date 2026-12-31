@@ -44,10 +44,13 @@ test("HD job uses one durable claim, no fallback, no replay while recovering, no
  const unbound=statusHarness({bound:false});assert.equal((await unbound.run()).failed,true);assert.equal(unbound.calls.length,0);
  assert.match(w,/job.charged_day!==AICREATE_IMAGE_KIND/);assert.match(w,/if\(ref.v===20\)return aicreateStatus/);
 });
-test("plus choice uses original input and ratio/draft/history; no independent AICreate dialog; native high resolutions",()=>{
+test("existing drawing model picker uses original input and ratio/draft/history; no independent AICreate dialog; native high resolutions",()=>{
  const pick=cut(c,"function chooseAICreateDraw(","function renderZSkyBinding(");
  assert.match(pick,/setComposerMode\("image"\)/);assert.match(pick,/selectedImageProvider="aicreate"/);assert.doesNotMatch(pick,/show\(|showModal\(|zskyMediaDialog/);
  assert.doesNotMatch(c,/function openAICreateMedia\(/);
+ assert.equal(pick.includes("aicreateImageMode"),false,"picker selection must not address removed plus button");
+ const selection=cut(c,"function selectPersonalDrawAccount(","function updateComposerModel(");
+ assert.match(selection,/if\(id==="site-image:aicreate"\)\{chooseAICreateDraw\(\);return\}/);
  assert.match(c,/siteDraw.provider==="aicreate"\?\{mcpConnectionId:siteDraw.connectionId\}/);
  assert.match(c,/siteDraw\?\.provider==="aicreate"\?/);
  for(const d of ['"1:1":[1536,1536]','"3:4":[1152,1536]','"4:3":[1536,1152]','"16:9":[1536,864]','"9:16":[864,1536]'])assert.ok(m.includes(d),d);
