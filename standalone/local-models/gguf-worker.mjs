@@ -1,6 +1,6 @@
 // Dedicated device-side GGUF worker. This file never calls a cloud inference endpoint.
 import {createArtifactStore} from './remote.mjs?v=download2';
-import {createGgufManager} from './gguf-inference.mjs?v=download2';
+import {createGgufManager,createPinnedGgufFiles,inspectGgufWeights} from './gguf-inference.mjs?v=resume1';
 import {validateLocalChat} from './chat-inference.mjs';
 const RUNTIME_CACHE='aigzt-gguf-runtime-v1';
 const MARKER_CACHE='aigzt-gguf-verified-v1';
@@ -45,7 +45,14 @@ self.addEventListener('message',async({data})=>{
   const info=await manifest(),spec=info.models[key];if(!spec)throw Error('该模型尚未开放');
   const size=spec.files.reduce((n,f)=>n+f.size,0);
   let value;
-  if(input?.action==='status'&&!await runtimeReady(info))value={ready:false,loaded:0,total:size};
+  if(input?.action==='status'&&!await runtimeReady(info)){
+   // Engine cache can expire independently of OPFS weights. Never report those
+   // weights as absent or re-fetch them merely because the engine needs repair.
+   const physical=await inspectGgufWeights(spec,createPinnedGgufFiles());
+   const cache=await caches.open(RUNTIME_CACHE);let engineMissingBytes=0;
+   for(const asset of info.runtime.filter(a=>a.path!=="hash-wasm.mjs"))if(!cached(await cache.match(asset.url),asset))engineMissingBytes+=asset.size;
+   value={ready:false,loaded:physical.loaded,total:size,needsVerify:physical.loaded===size,modelReady:physical.loaded===size,engineMissingBytes};
+  }
   else{
    const manager=await loadRuntime(info,{download:input?.action==='download',progress});
    if(input?.action==='status')value=await manager.status(spec);

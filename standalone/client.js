@@ -4820,7 +4820,7 @@ async function getLocalRunner(key=localChoice){
  localTTSRunner?.release();
  if(LOCAL_CHAT_MODELS.find(m=>m.id===key)?.gguf){
   if(!navigator.storage?.getDirectory)throw Error("当前设备不支持 GGUF 模型文件存储");
-  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=mobileq4"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
+  if(!localGGUFRunner){const {createLocalRunner}=await import("/local-models/v4/runner.mjs");localGGUFRunner=createLocalRunner({makeWorker:()=>new Worker("/local-models/v4/gguf-worker.mjs?rev=resume1"+(localAppleMobile()?"&profile=apple-mobile":""),{type:"module"}),allowed:LOCAL_CHAT_MODELS.filter(m=>m.gguf).map(m=>m.id),idleMs:30000,timeoutMs:3600000})}
   localRunner?.release();localOCRRunner?.release();return localGGUFRunner;
  }
  localGGUFRunner?.release();
@@ -4896,10 +4896,13 @@ async function renderLocalModels(){
   cancel.hidden=true;button.disabled=!ready;del.disabled=true;for(const control of [button,del,cancel])control.type="button";controls.append(button,del,cancel);row.append(controls);root.append(row);
   const current=()=>epoch===localCatalogEpoch&&row.isConnected&&$("modelDialog").open&&composerCatalogMode==="local";
   let rowStatus=null;
-  const apply=value=>{if(!current())return;rowStatus=value;localModelStatus.set(m.id,value);progress.hidden=true;
+  const receiptKey="aigzt:gguf-received:"+m.id;
+  const priorReceived=()=>m.gguf?Math.max(0,Number(readModelPref(receiptKey))||0):0;
+  const rememberReceived=n=>{if(m.gguf&&Number.isFinite(n)&&n>0&&(priorReceived()===0||n-priorReceived()>=8*1024*1024||n===m.bytes))writeModelPref(receiptKey,String(n))};
+  const apply=value=>{if(!current())return;rowStatus=value;localModelStatus.set(m.id,value);progress.hidden=true;rememberReceived(value.loaded);
    status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):"未下载";
    if(!value.ready&&value.loaded)showProgress(value,value.needsVerify?"待本机校验":"已保存断点");
-   if(m.id==="qwen3_06b"&&value.modelReady&&value.engineMissingBytes>0){progress.hidden=true;status.textContent="模型已保存 · 更新引擎 "+mb(value.engineMissingBytes)}
+   if((m.id==="qwen3_06b"||m.gguf)&&value.modelReady&&value.engineMissingBytes>0){progress.hidden=true;status.textContent="模型已保存 · 更新引擎 "+mb(value.engineMissingBytes)}
    if(localQwenTracked(m.id)&&value.ready&&localQwenRecoveryRequired(m.id))status.textContent="本机加载失败 · 文件保留";
    if(!value.ready&&value.downloadSupported===false)status.textContent="设备不支持安全的大文件保存";
    if(!value.ready&&localDownloadErrors.has(m.id))status.textContent+=" · "+localDownloadErrors.get(m.id);
@@ -4922,18 +4925,22 @@ async function renderLocalModels(){
     ctl.signal.throwIfAborted();
     if(state.ready){apply(state);return}
     if(state.downloadSupported===false)throw Error("此设备不支持安全的大文件保存");
+    if(m.gguf&&Number.isFinite(state.loaded)&&state.loaded<priorReceived()){
+     if(!confirm("之前下载的部分文件已不在本机缓存。本次需要重新下载缺失部分，是否继续？"))throw new DOMException("已取消","AbortError");
+     writeModelPref(receiptKey,String(state.loaded));
+    }
     // The model worker also checks pinned cache files and per-file storage limits.
     const space=await navigator.storage?.estimate?.().catch(()=>null);ctl.signal.throwIfAborted();
     if(space&&Number.isFinite(space.quota)&&Number.isFinite(space.usage)&&Number.isFinite(state.total)&&Number.isFinite(state.loaded)&&space.quota-space.usage<Math.max(0,state.total-state.loaded))throw Error("本机存储空间不足");
-    const value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.ready?"已保存":p.phase==="verify"?"本机校验":p.phase==="engine"?"下载引擎":p.phase==="saved"||p.loaded===p.total?"已接收 · 保存校验":"下载中")}});
-    apply(value);
+    const value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(p.phase==="download")rememberReceived(p.loaded);if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.ready?"已保存":p.phase==="verify"?"本机校验":p.phase==="engine"?"下载引擎":p.phase==="saved"||p.loaded===p.total?"已接收 · 保存校验":"下载中")}});
+    rememberReceived(value.loaded);apply(value);
    }catch(e){const error=preflightTimedOut?"本机缓存检查超时 · 请重试":e.name==="AbortError"?"已取消 · 可继续下载":humanError(e);localDownloadErrors.set(m.id,error);if(current())status.textContent=error}
    finally{if(localDownload===ctl)localDownload=null;delete row.dataset.downloading;cancel.hidden=true;button.hidden=false;if(current())void renderLocalModels()}
   });
   cancel.addEventListener("click",()=>localDownload?.abort());
   del.addEventListener("click",async()=>{
    if(localDownload||S.busy||!confirm("删除此模型的本地权重？聊天记录不删除。"))return;
-   try{const runner=await getLocalRunner(m.id);await runner.run(m.id,{action:"remove"});if(localQwenTracked(m.id))writeModelPref(localQwenCrashKey(m.id),null);if(m.id==="qwen3_06b_q4"){writeModelPref(localQwenQ4VerifiedKey(),null);localVerifiedSessions.delete(m.id)}releaseLocalRunner();if(localChoice===m.id){localChoice="";writeModelPref(localModePreferenceKey(),null);updateModelTitle()}void renderLocalModels()}catch(e){status.textContent=humanError(e)}
+   try{const runner=await getLocalRunner(m.id);await runner.run(m.id,{action:"remove"});if(m.gguf)writeModelPref(receiptKey,null);if(localQwenTracked(m.id))writeModelPref(localQwenCrashKey(m.id),null);if(m.id==="qwen3_06b_q4"){writeModelPref(localQwenQ4VerifiedKey(),null);localVerifiedSessions.delete(m.id)}releaseLocalRunner();if(localChoice===m.id){localChoice="";writeModelPref(localModePreferenceKey(),null);updateModelTitle()}void renderLocalModels()}catch(e){status.textContent=humanError(e)}
   });
   if(ready)statusTasks.push(async()=>{if(!current()||localDownload||S.busy)return;
    const ctl=localStatusController=new AbortController();

@@ -20,7 +20,62 @@ export async function verifyGgufBlob(blob,file,{createSHA256,signal,onProgress=(
  }finally{if(signal?.aborted)await reader.cancel().catch(()=>{});reader.releaseLock()}
  return true;
 }
-export function createGgufManager({ModelManager,createSHA256,markerStore,estimate=()=>navigator.storage?.estimate?.(),Wllama,wasm,compatWasm}){
+// Wllama 4.1.0 stores OPFS weights in "cache", SHA1(URL)_filename.
+ // Preserve its existing files and write the same entries, never a second copy.
+export async function ggufCacheKey(url){
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(url)));
+ return Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')+'_'+url.split('/').pop();
+}
+export function createPinnedGgufFiles({getDirectory=()=>navigator.storage.getDirectory(),fetcher=fetch,createSHA256}={}){
+ let folder;const dir=()=>folder||=(async()=> (await getDirectory()).getDirectoryHandle('cache',{create:true}))().catch(e=>{folder=null;throw e});
+ async function inspect(url,spec){
+  const key=await ggufCacheKey(url);let handle;
+  try{handle=await (await dir()).getFileHandle(key)}catch(e){if(e?.name==='NotFoundError')return {key,loaded:0};throw e}
+  const blob=await handle.getFile();if(blob.size>spec.size)throw Error('本机文件长度异常，原文件已保留');
+  return {key,loaded:blob.size,handle,blob};
+ }
+ async function save(url,spec,{signal,onProgress=()=>{}}={}){
+  const prior=await inspect(url,spec),handle=prior.handle||await (await dir()).getFileHandle(prior.key,{create:true});
+  let offset=prior.loaded,reader;
+  if(offset<spec.size){
+   if(typeof handle.createSyncAccessHandle!=='function')throw Error('本机不支持安全断点保存，未下载');
+   const access=await handle.createSyncAccessHandle();
+   try{
+    offset=await access.getSize();if(offset>spec.size)throw Error('本机文件长度异常，原文件已保留');
+    if(offset<spec.size){
+     signal?.throwIfAborted();const start=offset;
+     const r=await fetcher(url,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',...(signal?{signal}:{}),...(start?{headers:{Range:'bytes='+start+'-'}}:{})});
+     if(start&&(r.status!==206||r.headers.get('content-range')!=='bytes '+start+'-'+(spec.size-1)+'/'+spec.size)){
+      await r.body?.cancel().catch(()=>{});throw Error('下载源未确认断点续传，原文件已保留，未重新下载');
+     }
+     if(!start&&r.status!==200){await r.body?.cancel().catch(()=>{});throw Error('模型下载源 HTTP '+r.status)}
+     if(!r.ok||!r.body)throw Error('模型下载源未返回文件');
+     reader=r.body.getReader();let flushed=offset;onProgress({phase:'download',loaded:offset});
+     for(;;){
+      signal?.throwIfAborted();const {value,done}=await reader.read();if(done)break;
+      if(offset+value.byteLength>spec.size)throw Error('模型下载长度不一致，原文件已保留');
+      for(let pos=0;pos<value.byteLength;){const n=await access.write(value.subarray(pos),{at:offset});if(!Number.isInteger(n)||n<=0||n>value.byteLength-pos)throw Error('本机写入失败，原断点已保留');offset+=n;pos+=n}
+      if(offset-flushed>=1024*1024){await access.flush();flushed=offset}
+      onProgress({phase:'download',loaded:offset});
+     }
+     if(offset!==spec.size)throw Error('模型下载中断，原断点已保留');
+    }
+   }finally{if(reader){await reader.cancel().catch(()=>{});reader.releaseLock()}try{await access.flush()}finally{await access.close()}}
+  }
+  signal?.throwIfAborted();const blob=await handle.getFile();
+  await verifyGgufBlob(blob,spec,{createSHA256,signal,onProgress:n=>onProgress({phase:'verify',loaded:n})});
+  return {key:prior.key,blob};
+ }
+ async function forget(url,spec){const prior=await inspect(url,spec);if(prior.handle)await (await dir()).removeEntry(prior.key)}
+ return {inspect,save,forget};
+}
+export async function inspectGgufWeights(spec,store){
+ const source=ggufSource(spec),urls=[source.url,...(spec.vision?[source.mmprojUrl]:[])];
+ const parts=await Promise.all(urls.map((url,i)=>store.inspect(url,spec.files[i])));
+ const total=spec.files.reduce((n,f)=>n+f.size,0),loaded=parts.reduce((n,f)=>n+f.loaded,0);
+ return {parts,total,loaded};
+}
+export function createGgufManager({ModelManager,createSHA256,markerStore,estimate=()=>navigator.storage?.estimate?.(),Wllama,wasm,compatWasm,fileStore=createPinnedGgufFiles({createSHA256})}){
  const manager=new ModelManager({allowOffline:true,parallelDownloads:1});
  const running=new Set();
  const marker=spec=>'aigzt-gguf:'+spec.id+':'+spec.revision+':'+spec.files.map(f=>f.sha256).join(':');
@@ -33,8 +88,11 @@ export function createGgufManager({ModelManager,createSHA256,markerStore,estimat
   return model?.validate() === 'valid'&&model.size===count(spec);
  }
  async function status(spec){
-  const model=await find(spec),total=count(spec),loaded=Math.min(total,Math.max(0,model?.size||0));
-  return {ready:matches(model,spec)&&await markerStore.has(marker(spec)),loaded,total};
+  const model=await find(spec),physical=await inspectGgufWeights(spec,fileStore),total=count(spec);
+  // Verified legacy COS or OPFS entries can be reused; partial OPFS sizes are
+  // measured from physical files, not the vendor's completed-model metadata.
+  const loaded=matches(model,spec)?total:physical.loaded;
+  return {ready:matches(model,spec)&&await markerStore.has(marker(spec)),loaded,total,needsVerify:loaded===total};
  }
  async function download(spec,{signal,onProgress=()=>{}}={}){
   if(running.has(spec.id))throw Error('模型正在下载');
@@ -44,23 +102,28 @@ export function createGgufManager({ModelManager,createSHA256,markerStore,estimat
    const before=await status(spec);if(before.ready)return before;onProgress({...before,phase:"download"});
    const space=await estimate();if(space&&Number.isFinite(space.quota)&&Number.isFinite(space.usage)&&space.quota-space.usage<before.total-before.loaded)throw Error('本机存储空间不足');
    const prior=await find(spec);
-   const model=matches(prior,spec)?prior:await manager.downloadModel(ggufSource(spec),{signal,retries:1,connections:1,progressCallback:p=>onProgress({...p,phase:'download',ready:false})});
-   signal?.throwIfAborted();if(!matches(model,spec))throw Error('模型下载不完整');
-   const blobs=await model.open();if(blobs.length!==spec.files.length)throw Error('模型文件数量不一致');
-   let checked=0;
-   try{
-    for(let i=0;i<blobs.length;i++){
-     await verifyGgufBlob(blobs[i],spec.files[i],{createSHA256,signal,onProgress:n=>onProgress({phase:'verify',loaded:checked+n,total:before.total,ready:false})});
-     checked+=blobs[i].size;
+   if(matches(prior,spec)){
+    // Existing complete vendor-cache files, including COS, do not need network.
+    const blobs=await prior.open();if(blobs.length!==spec.files.length)throw Error('模型文件数量不一致');
+    let checked=0;for(let i=0;i<blobs.length;i++){await verifyGgufBlob(blobs[i],spec.files[i],{createSHA256,signal,onProgress:n=>onProgress({phase:'verify',loaded:checked+n,total:before.total,ready:false})});checked+=blobs[i].size}
+   }else{
+    const source=ggufSource(spec),urls=[source.url,...(spec.vision?[source.mmprojUrl]:[])];
+    const physical=await inspectGgufWeights(spec,fileStore);let loaded=physical.loaded;
+    for(let i=0;i<urls.length;i++){
+     const f=spec.files[i],url=urls[i],other=loaded-physical.parts[i].loaded;
+     const saved=await fileStore.save(url,f,{signal,onProgress:p=>onProgress({phase:p.phase,loaded:p.phase==='download'?other+p.loaded:other+p.loaded,total:before.total,ready:false})});
+     signal?.throwIfAborted();
+     await manager.cacheManager.writeMetadata(saved.key,{originalURL:url,originalSize:f.size,mmprojURL:source.mmprojUrl,sha256:f.sha256,etag:'verified-pinned-sha256'});
+     loaded=other+f.size;
     }
-   }catch(error){if(!signal?.aborted){await model.remove();await markerStore.delete(marker(spec))}throw error}
-   signal?.throwIfAborted();await markerStore.add(marker(spec));
-   return status(spec);
+   }
+   signal?.throwIfAborted();const model=await find(spec);if(!matches(model,spec))throw Error('本机模型元数据未确认，原文件已保留');
+   await markerStore.add(marker(spec));return status(spec);
   }finally{running.delete(spec.id)}
  }
  async function remove(spec){
   if(running.has(spec.id))throw Error('请先取消下载');
-  const model=await find(spec);if(model)await model.remove();await markerStore.delete(marker(spec));return status(spec);
+  const model=await find(spec);if(model)await model.remove();const source=ggufSource(spec),urls=[source.url,...(spec.vision?[source.mmprojUrl]:[])];for(let i=0;i<urls.length;i++)await fileStore.forget(urls[i],spec.files[i]);await markerStore.delete(marker(spec));return status(spec);
  }
  async function open(spec,{gpu=false,context=2048,threads=2}={}){
   if(!(await status(spec)).ready)throw Error('请先完整下载并校验模型');

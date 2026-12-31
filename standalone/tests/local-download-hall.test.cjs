@@ -7,7 +7,7 @@ class El{
  setAttribute(){} getAttribute(){return 'false'} removeAttribute(){} querySelector(){return null}
  addEventListener(type,fn){this.events[type]=fn} 
 }
-function setup({unsupported=false,fail=false,stall=false,cached=false,quota=1000}={}){
+function setup({unsupported=false,fail=false,stall=false,cached=false,quota=1000,priorReceipt=0}={}){
  const elements=new Map(),$=id=>elements.get(id)||elements.set(id,new El('div')).get(id),calls=[];
  const models=[{id:'first',name:'First',bytes:10,skills:['聊天']},{id:'second',name:'Second',bytes:20,skills:['聊天'],gguf:true}];
  const node=(...args)=>new El(...args),mark=()=>Object.assign(new El('span'),{classList:{add(){}}});
@@ -15,7 +15,7 @@ function setup({unsupported=false,fail=false,stall=false,cached=false,quota=1000
   if(input.action==='status'&&key==='first'){if(fail)throw Error('status failed');if(stall)await new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')),{once:true}))}
   return {ready:input.action==='download'||cached&&key==='second',loaded:0,total:20};
  }};
- const render=new Function('$','node','getLocalRunner','localDevicePossible','navigator','S','LOCAL_CHAT_MODELS','modelBrandMark','skillIconMark','refreshChatModeUI','humanError',`let localChoice='',localCatalogFilter='全部',localCatalogEpoch=0,localDownload=null,localStatusFlight=null,localStatusController=null,composerCatalogMode='local';const localModelStatus=new Map(),localVerifiedSessions=new Set(),localDownloadErrors=new Map();function localQwenTracked(){return false};function localQwenRecoveryRequired(){return false};${body};return renderLocalModels;`)($,node,async()=>runner,()=>true,{storage:unsupported?{}:{getDirectory(){},async estimate(){return {quota,usage:0}}}},{busy:false},models,mark,mark,()=>{},e=>e.message);
+ const render=new Function('$','node','getLocalRunner','localDevicePossible','navigator','S','LOCAL_CHAT_MODELS','modelBrandMark','skillIconMark','refreshChatModeUI','humanError','priorReceipt','confirm',`let localChoice='',localCatalogFilter='全部',localCatalogEpoch=0,localDownload=null,localStatusFlight=null,localStatusController=null,composerCatalogMode='local';const localModelStatus=new Map(),localVerifiedSessions=new Set(),localDownloadErrors=new Map();const prefs=new Map([["aigzt:gguf-received:second",String(priorReceipt)]]);function readModelPref(k){return prefs.get(k)};function writeModelPref(k,v){prefs.set(k,v)};function localQwenTracked(){return false};function localQwenRecoveryRequired(){return false};${body};return renderLocalModels;`)($,node,async()=>runner,()=>true,{storage:unsupported?{}:{getDirectory(){},async estimate(){return {quota,usage:0}}}},{busy:false},models,mark,mark,()=>{},e=>e.message,priorReceipt,()=>false);
  return {render,calls,buttons:()=> $('modelList').children.map(r=>r.children.at(-1).children[0])}
 }
 test('a failed cache status no longer disables first or other supported model downloads',async()=>{
@@ -33,4 +33,8 @@ test('fresh cache check reuses previously downloaded model, never requests weigh
 });
 test('insufficient storage is detected before requesting model weights',async()=>{
  const h=setup({stall:true,quota:1});const done=h.render();await new Promise(r=>setImmediate(r));await h.buttons()[1].events.click();await done;assert.ok(!h.calls.some(x=>x.join(':')==='second:download'));
+});
+
+test('lost previously downloaded prefix cannot silently trigger a new download',async()=>{
+ const h=setup({priorReceipt:10});await h.render();await h.buttons()[1].events.click();assert.ok(!h.calls.some(x=>x.join(':')==='second:download'));
 });
