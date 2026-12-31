@@ -357,8 +357,6 @@ a{color:inherit}
 .composer-mode-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;gap:16px;border:0;background:transparent;border-radius:8px;padding:10px 12px;color:inherit;text-align:left;font-size:0.8125rem;min-height:38px;cursor:pointer;white-space:nowrap}
 .composer-mode-menu button.selected,.composer-mode-menu button:hover:not(.quick-model-option):not(.personal-draw-settings-list button),.composer-mode-menu button:focus-visible{background:var(--appearance-soft,#edf3f8);color:var(--appearance-blue,#3d6b9b)}
 .composer-mode-mark{min-width:14px;text-align:center}
-.composer-work-mode-label{display:inline-flex;align-items:center;gap:6px}.composer-work-mode-label .ui-icon,.composer-work-mode-label .ui-icon svg{width:16px;height:16px}
-#composerWorkModeIcon{display:none}.composer-model-line:has(#composerWorkOperation) #composerWorkModeIcon{display:block}
 #composerWorkOperation{font-size:0.75rem;font-weight:550;line-height:1.35;flex:none;max-width:100%;padding:0 3px}
 .composer-model-catalog{flex:none;min-width:0}
 .composer-model-catalog .composer-model-symbol{flex:none}

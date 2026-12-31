@@ -4759,7 +4759,7 @@ const LOCAL_CHAT_MODELS=Object.freeze([
  {id:"mandarin",name:"Sherpa 普通话识别",bytes:37194911,skills:["语音"],audio:true},
  {id:"kokoro",name:"Kokoro 中文配音",bytes:365671917,skills:["语音"],tts:true}
 ]);
-let localChoice="",localSession=null,localProfile=null,localRunner=null,localOCRRunner=null,localGGUFRunner=null,localTTSRunner=null,localCatalogFilter="全部",localModelStatus=new Map(),localCatalogEpoch=0,localDownload=null,localStatusFlight=null,localThinking=false;const localVerifiedSessions=new Set(),localDownloadErrors=new Map();
+let localChoice="",localSession=null,localProfile=null,localRunner=null,localOCRRunner=null,localGGUFRunner=null,localTTSRunner=null,localCatalogFilter="全部",localModelStatus=new Map(),localCatalogEpoch=0,localDownload=null,localStatusFlight=null,localStatusController=null,localThinking=false;const localVerifiedSessions=new Set(),localDownloadErrors=new Map();
 const localPreviewUrls=new Set(),localComposerPreviewUrls=new Set();
 function clearLocalPreviews(){for(const url of localPreviewUrls)URL.revokeObjectURL(url);localPreviewUrls.clear()}
 const localModel=()=>LOCAL_CHAT_MODELS.find(m=>m.id===localChoice);
@@ -4834,7 +4834,7 @@ async function getLocalRunner(key=localChoice){
  }
  localOCRRunner?.release();return localRunner;
 }
-function releaseLocalRunner(){localDownload?.abort();localRunner?.release();localOCRRunner?.release();localGGUFRunner?.release();localTTSRunner?.release();localRunner=localOCRRunner=localGGUFRunner=localTTSRunner=null}
+function releaseLocalRunner(){localDownload?.abort();localStatusController?.abort();localRunner?.release();localOCRRunner?.release();localGGUFRunner?.release();localTTSRunner?.release();localRunner=localOCRRunner=localGGUFRunner=localTTSRunner=null}
 function enableLocalMode(){
  if(S.busy||S.uploading)return;
  resetPublicSearchSelection();closeChatToolsPanel();closeQuickModels();stopMessageReader();stopDictation(true);if(voiceSession.active||voiceSession.opening)voiceStop();
@@ -4853,7 +4853,8 @@ function leaveLocalMode(){
  $("messageList").replaceChildren();renderAttachments();showWelcome();
 }
 function renderLocalComposer(){
- const label=$("composerModelName");
+ const label=$("composerModelName"),catalog=$("composerModelCatalog");
+ if(catalog&&catalog.dataset.brandKey!=="local")setBrandSlot(catalog,skillIconMark("brain-circuit"),"local");
  $("composerModelLine").hidden=S.freeToolsMode;label.hidden=false;label.textContent=localModel()?.name||"选择本地模型";
  $("composerCurrentMode").textContent="本地模式";label.title=label.textContent;
  $("composerPersonalDrawControls").hidden=true;$("composerCloudImageSize")?.remove();
@@ -4865,7 +4866,7 @@ function renderLocalComposer(){
 }
 async function renderLocalModels(){
  const root=$("modelList");if(localDownload&&root.querySelector(".local-model-row[data-downloading]"))return;
- const epoch=++localCatalogEpoch;refreshChatModeUI();
+ const epoch=++localCatalogEpoch;localStatusController?.abort();refreshChatModeUI();
  $("modelDialog").dataset.catalogScope="local";
  $("modelHallFilters").hidden=true;$("modelHallSelects").hidden=true;$("modelHallActions").hidden=true;$("modelSearchPanel").hidden=$("modelSearchToggle").getAttribute("aria-expanded")!=="true";
  $("modelSearchToggle").disabled=false;$("moreModels").hidden=true;$("modelCatalogRetry").hidden=true;$("providerAuthorization").hidden=true;$("customModelEditor").hidden=true;root.hidden=false;
@@ -4892,9 +4893,10 @@ async function renderLocalModels(){
    const loaded=Math.max(0,Math.min(p.total,p.loaded)),percent=Math.floor(loaded/p.total*1000)/10;progress.value=percent;status.textContent=phase+" "+percent.toFixed(1)+"% · "+mb(loaded)+" / "+mb(p.total);
   };
   const controls=node("div","local-model-actions"),button=node("button","model-action","下载"),del=node("button","model-action","删除"),cancel=node("button","model-action","取消");
-  cancel.hidden=true;button.disabled=del.disabled=true;for(const control of [button,del,cancel])control.type="button";controls.append(button,del,cancel);row.append(controls);root.append(row);
+  cancel.hidden=true;button.disabled=!ready;del.disabled=true;for(const control of [button,del,cancel])control.type="button";controls.append(button,del,cancel);row.append(controls);root.append(row);
   const current=()=>epoch===localCatalogEpoch&&row.isConnected&&$("modelDialog").open&&composerCatalogMode==="local";
-  const apply=value=>{if(!current())return;localModelStatus.set(m.id,value);progress.hidden=true;
+  let rowStatus=null;
+  const apply=value=>{if(!current())return;rowStatus=value;localModelStatus.set(m.id,value);progress.hidden=true;
    status.textContent=value.ready?(localVerifiedSessions.has(m.id)?"已在本机运行":"已缓存 · 设备实际运行待验证"):"未下载";
    if(!value.ready&&value.loaded)showProgress(value,value.needsVerify?"待本机校验":"已保存断点");
    if(m.id==="qwen3_06b"&&value.modelReady&&value.engineMissingBytes>0){progress.hidden=true;status.textContent="模型已保存 · 更新引擎 "+mb(value.engineMissingBytes)}
@@ -4904,18 +4906,28 @@ async function renderLocalModels(){
    button.textContent=value.ready?(localQwenTracked(m.id)&&localQwenRecoveryRequired(m.id)?"重试":localChoice===m.id?"当前使用":"使用"):value.modelReady&&value.engineMissingBytes>0?"更新引擎":value.needsVerify?"校验文件":value.loaded?"继续下载":"下载";button.disabled=!ready||!value.ready&&value.downloadSupported===false;del.disabled=!value.loaded;};
   button.addEventListener("click",async()=>{
    if(localDownload||S.busy)return;
-   if(localModelStatus.get(m.id)?.ready){
+   if(rowStatus?.ready){
     if(localQwenTracked(m.id)&&localQwenRecoveryRequired(m.id)){if(!confirm("本机上次加载异常退出。重试只使用已保存文件，不会重新下载。"))return;writeModelPref(localQwenCrashKey(m.id),null)}
     ++localCatalogEpoch;releaseLocalRunner();localChoice=m.id;writeModelPref(localModePreferenceKey(),localChoice);updateModelTitle();hide("modelDialog");return;
    }
-   if(!ready||localModelStatus.get(m.id)?.downloadSupported===false)return;
+   if(!ready||rowStatus?.downloadSupported===false)return;
    if(m.id==="qwen3_06b"&&navigator.storage?.persist)void Promise.resolve().then(()=>navigator.storage.persist()).catch(()=>{});
-   const ctl=localDownload=new AbortController();row.dataset.downloading="true";localDownloadErrors.delete(m.id);cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;showProgress(localModelStatus.get(m.id)||{},"连接下载源…");
+   const ctl=localDownload=new AbortController();let preflightTimedOut=false;localStatusController?.abort();row.dataset.downloading="true";localDownloadErrors.delete(m.id);cancel.hidden=false;button.hidden=true;button.disabled=del.disabled=true;showProgress(rowStatus||{},"连接下载源…");
    try{
     await localStatusFlight?.catch(()=>{});ctl.signal.throwIfAborted();
-    const runner=await getLocalRunner(m.id),value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.ready?"已保存":p.phase==="verify"?"本机校验":p.phase==="engine"?"下载引擎":p.phase==="saved"||p.loaded===p.total?"已接收 · 保存校验":"下载中")}});
+    const runner=await getLocalRunner(m.id);
+    // Recheck the requested model only; no model weights are fetched by status.
+    const timer=setTimeout(()=>{preflightTimedOut=true;ctl.abort()},8000);let state;
+    try{state=await runner.run(m.id,{action:"status"},{signal:ctl.signal})}finally{clearTimeout(timer)}
+    ctl.signal.throwIfAborted();
+    if(state.ready){apply(state);return}
+    if(state.downloadSupported===false)throw Error("此设备不支持安全的大文件保存");
+    // The model worker also checks pinned cache files and per-file storage limits.
+    const space=await navigator.storage?.estimate?.().catch(()=>null);ctl.signal.throwIfAborted();
+    if(space&&Number.isFinite(space.quota)&&Number.isFinite(space.usage)&&Number.isFinite(state.total)&&Number.isFinite(state.loaded)&&space.quota-space.usage<Math.max(0,state.total-state.loaded))throw Error("本机存储空间不足");
+    const value=await runner.run(m.id,{action:"download"},{signal:ctl.signal,onProgress:p=>{if(epoch===localCatalogEpoch&&row.isConnected&&composerCatalogMode==="local")showProgress(p,p.ready?"已保存":p.phase==="verify"?"本机校验":p.phase==="engine"?"下载引擎":p.phase==="saved"||p.loaded===p.total?"已接收 · 保存校验":"下载中")}});
     apply(value);
-   }catch(e){const error=e.name==="AbortError"?"已取消 · 可继续下载":humanError(e);localDownloadErrors.set(m.id,error);if(current())status.textContent=error}
+   }catch(e){const error=preflightTimedOut?"本机缓存检查超时 · 请重试":e.name==="AbortError"?"已取消 · 可继续下载":humanError(e);localDownloadErrors.set(m.id,error);if(current())status.textContent=error}
    finally{if(localDownload===ctl)localDownload=null;delete row.dataset.downloading;cancel.hidden=true;button.hidden=false;if(current())void renderLocalModels()}
   });
   cancel.addEventListener("click",()=>localDownload?.abort());
@@ -4923,8 +4935,17 @@ async function renderLocalModels(){
    if(localDownload||S.busy||!confirm("删除此模型的本地权重？聊天记录不删除。"))return;
    try{const runner=await getLocalRunner(m.id);await runner.run(m.id,{action:"remove"});if(localQwenTracked(m.id))writeModelPref(localQwenCrashKey(m.id),null);if(m.id==="qwen3_06b_q4"){writeModelPref(localQwenQ4VerifiedKey(),null);localVerifiedSessions.delete(m.id)}releaseLocalRunner();if(localChoice===m.id){localChoice="";writeModelPref(localModePreferenceKey(),null);updateModelTitle()}void renderLocalModels()}catch(e){status.textContent=humanError(e)}
   });
-  if(ready)statusTasks.push(async()=>{if(!current()||localDownload||S.busy)return;try{const runner=await getLocalRunner(m.id);if(current()&&!localDownload){const value=await runner.run(m.id,{action:"status"});if(!localDownload)apply(value)}}catch(e){if(current())status.textContent=humanError(e)}});
+  if(ready)statusTasks.push(async()=>{if(!current()||localDownload||S.busy)return;
+   const ctl=localStatusController=new AbortController();
+   const timer=setTimeout(()=>ctl.abort(),8000);
+   try{
+    const runner=await getLocalRunner(m.id);
+    if(current()&&!localDownload&&!ctl.signal.aborted){const value=await runner.run(m.id,{action:"status"},{signal:ctl.signal});if(!localDownload&&!ctl.signal.aborted)apply(value)}
+   }catch(e){if(current()&&!localDownload){status.textContent=e.name==="AbortError"?"本机缓存检查超时 · 可点击重试":humanError(e)+" · 可点击重试";button.disabled=false}}
+   finally{clearTimeout(timer);if(localStatusController===ctl)localStatusController=null}
+  });
  }
+ await localStatusFlight?.catch(()=>{});
  for(const load of statusTasks){if(epoch!==localCatalogEpoch||!$("modelDialog").open||localDownload||S.busy)return;const flight=localStatusFlight=load();try{await flight}finally{if(localStatusFlight===flight)localStatusFlight=null}}
 }
 function renderLocalHistory(){
@@ -5556,8 +5577,8 @@ function updateComposerModel(){
  const label=(selectedChatMode==="work"||chatTools.agent==="codespaces"&&selectedChatMode==="personal")?"云电脑 · Aider":chatTools.agent==="manus"&&selectedChatMode==="personal"?"Manus Lite":active?compactModelName(active,S.model,S.provider):"选择模型";
  const geminiBlocked=selectedChatMode==="free"&&S.provider==="site-gemini"&&unavailableChatModel(S.provider,S.model);
  name.textContent=geminiBlocked?"Gemini 3.5 Flash-Lite 暂不可用":label;name.title=geminiBlocked?.message||active||"选择模型";
- const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=(selectedChatMode==="work"||chatTools.agent==="codespaces"&&selectedChatMode==="personal")?"github":chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
- if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,modelBrandMark(brand),brand)}
+ const catalog=$("composerModelCatalog"),activeModel=active?allModels().find(m=>modelRoute(m)===S.provider&&m.id===S.model):null,brand=selectedChatMode==="work"?"work":chatTools.agent==="codespaces"&&selectedChatMode==="personal"?"github":chatTools.agent==="manus"&&selectedChatMode==="personal"?"manus":active?modelBrand(activeModel||{provider:S.provider,id:S.model,name:active}):"free";
+ if(catalog&&catalog.dataset.brandKey!==brand){setBrandSlot(catalog,brand==="work"?skillIconMark("briefcase"):brand==="github"?githubBrand():modelBrandMark(brand),brand)}
  syncRepoBrand();
  name.hidden=selectedChatMode==="auto"||S.composerMode==="image";
  const imageTier=selectedChatMode==="personal"&&!name.hidden&&!chatTools.agent&&cloudflareCatalogImage(S.provider,S.model)?CF_IMAGE_TIERS[S.model]:null;
