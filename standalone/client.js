@@ -8115,7 +8115,11 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
  if(protocol){
   const sync=()=>{discover.hidden=note.hidden=isMediaBinding();save.textContent=isMediaBinding()?"验证并保存":"测试并保存"};protocol.addEventListener("change",sync);sync();
  }
- form.append(heading,fields,note,actions,status);root.append(form);
+ form.append(heading);
+ if(!isFixed&&!item&&!inProviderPanel){
+  const mcp=node("button","outline","MCP 绑定");mcp.type="button";mcp.onclick=()=>void openMcpHallEditor(root);form.append(mcp);
+ }
+ form.append(fields,note,actions,status);root.append(form);
  const current=()=>S.user?.id===owner&&form.isConnected&&!root.hidden;
  let busy=false,confirmDelete=false,draftBase="",draftRevision=0;
  const payload=()=>({owner,provider:item?.provider,revision:item?.updatedAt,name:isFixed?(item?.name||(isCloudflare?"Cloudflare Workers AI":"You.com")):name.value.trim(),baseUrl:isCloudflare?cloudflareBase+account.value.trim().toLowerCase()+"/ai/v1":isYou?"https://api.you.com/v1":url.value.trim(),protocol:isFixed?"openai":protocol.value,apiKey:key.value.trim(),model:model.value.trim(),...(!item&&!key.value.trim()&&reuse&&!(draftBase&&draftBase===cloudflareBase+account?.value.trim().toLowerCase()+"/ai/v1")&&reuse.baseUrl===cloudflareBase+account?.value.trim().toLowerCase()+"/ai/v1"?{credentialProvider:reuse.provider}:{}),...(purpose?.value==="image"?{capability:"image"}:{})});
@@ -9313,6 +9317,7 @@ function wire(){
  $("cloudinaryImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.cloudinaryImage)return;setComposerMode("image");selectedImageProvider="cloudinary";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:cloudinary");$("cloudinaryImage").setAttribute("aria-pressed","true");$("prompt").placeholder="Cloudinary：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("lightcanvasImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.lightcanvasImage)return;setComposerMode("image");selectedImageProvider="lightcanvas";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:lightcanvas");$("lightcanvasImage").setAttribute("aria-pressed","true");$("prompt").placeholder="轻画 AI：描述需要生成或修改的图片…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
  $("prexzyImage").addEventListener("click",()=>{closeAttachmentActions();chooseFreeDrawProvider("prexzy")});
+ $("aicreateImageMode").addEventListener("click",()=>{closeAttachmentActions();openAICreateMedia()});
  for(const [id,op] of [["zskyImageMode","image"],["zskyVideoMode","video"]])$(id).addEventListener("click",()=>{closeAttachmentActions();openZSkyMedia(op)});
  $("zskyMediaDialog").addEventListener("close",()=>{$("zskyMediaContent").replaceChildren()});
  $("grexImage").addEventListener("click",()=>{closeAttachmentActions();if(!S.user||selectedChatMode!=="personal"||!S.user?.grexImage)return;setComposerMode("image");selectedImageProvider="grex";writeModelPref("aigzt:personal-draw-model:"+S.user.id,"site-image:grex");$("grexImage").setAttribute("aria-pressed","true");$("prompt").placeholder="GrexLabs：输入英文描述（勿输入隐私内容）…";updateComposerModel();refreshChatModeUI();$("prompt").focus({preventScroll:true})});
@@ -9745,6 +9750,9 @@ function restoreMcpOAuthReturn(){
  if(!S.user)return;
  const owner=S.user.id,returnHall=readModelPref("aigzt:zsky:oauth-return:"+owner)==="hall";
  if(returnHall){writeModelPref("aigzt:zsky:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");openKeyPanel();if(result!=="ok"){zskyBinding.oauthNotice=/^failed-zsky-[a-z0-9-]{1,60}$/.test(result)?"授权未完成："+result.slice(12):"ZSky 授权未完成";renderZSkyBinding()}return}
+ if(readModelPref("aigzt:mcp:oauth-return:"+owner)==="hall"){
+  writeModelPref("aigzt:mcp:oauth-return:"+owner,"");invalidateZSkyBinding(owner);switchChatMode("personal");openModels(false,"personal");$("customModelEditor").hidden=false;syncModelHallView();void openMcpHallEditor();return;
+ }
  mcpOAuthNotice={owner:S.user.id,message:result==="ok"?"OAuth 授权完成，已检测连接。":"OAuth 未完成或链接已过期，请重新授权。"};
  openConnectorManager();connectorManager.mcpExpanded=true;renderConnectorManager();
 }
@@ -9827,6 +9835,9 @@ function initIsolatedBuildPanel(){
 }
 
 const ZSKY_MCP_ENDPOINT="https://zsky.ai/mcp";
+const AICREATE_MCP_ENDPOINT="https://aicreate.com/api/mcp";
+const personalMcpView={owner:null,endpoints:[],connections:[]};
+const aicreateMediaRuns=new Map();
 function zskyMediaUrl(raw){
  try{const u=new URL(raw);return u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&!u.search&&!u.hash&&((u.hostname==="zsky.ai"&&/^\/media\/generations\/[a-f0-9-]{36}\.(?:webp|png|jpe?g|mp4)$/i.test(u.pathname))||(u.hostname==="mcp.zsky.ai"&&/^\/results\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(u.pathname)))?u.href:null}catch{return null}
 }
@@ -9839,13 +9850,16 @@ function currentZSkyRecord(){const owner=S.user?.id;return zskyBinding.owner===o
 function syncZSkyMediaMenu(){
  const visible=Boolean(currentZSkyRecord());
  for(const id of ["zskyImageMode","zskyVideoMode"]){const b=$(id);if(b)b.hidden=!visible}
+ const a=$("aicreateImageMode");if(a)a.hidden=!currentAICreateRecord();
 }
 function invalidateZSkyBinding(owner){
  if(zskyBinding.owner!==owner)return;
+ if(personalMcpView.owner===owner)Object.assign(personalMcpView,{owner:null,endpoints:[],connections:[]});
  Object.assign(zskyBinding,{record:null,endpoint:false,loaded:false,at:0,flight:null,error:""});syncZSkyMediaMenu();renderZSkyBinding();
 }
 function acceptZSkyBinding(owner,result){
  if(!owner||owner!==S.user?.id||result.owner!==owner)return false;
+ Object.assign(personalMcpView,{owner,endpoints:result.endpoints||[],connections:result.connections||[]});
  Object.assign(zskyBinding,{owner,record:(result.connections||[]).find(x=>x.endpoint===ZSKY_MCP_ENDPOINT)||null,endpoint:(result.endpoints||[]).some(x=>x.url===ZSKY_MCP_ENDPOINT&&x.oauth===true),loaded:true,at:Date.now(),error:""});
  syncZSkyMediaMenu();renderZSkyBinding();return true;
 }
@@ -9860,6 +9874,110 @@ function loadZSkyBinding(force=false){
   return false;
  }).finally(()=>{if(z.flight===flight)z.flight=null});
  z.flight=flight;return flight;
+}
+function currentAICreateRecord(){
+ const owner=S.user?.id;if(!owner||personalMcpView.owner!==owner||selectedChatMode!=="personal")return null;
+ return personalMcpView.connections.find(c=>c.endpoint===AICREATE_MCP_ENDPOINT&&c.status==="verified"&&!c.hasToken&&Array.isArray(c.tools)&&c.tools.includes("generate_image"))||null;
+}
+async function openMcpHallEditor(root=$("customModelEditor")){
+ const owner=S.user?.id;if(!owner||root.hidden)return;
+ const epoch=crypto.randomUUID();root.dataset.editing="mcp";root.dataset.mcpEpoch=epoch;root.replaceChildren(node("strong","","MCP 绑定"),node("p","hint","正在读取连接…"));
+ const current=()=>S.user?.id===owner&&!root.hidden&&root.dataset.editing==="mcp"&&root.dataset.mcpEpoch===epoch&&root.isConnected;
+ await loadZSkyBinding(true);if(!current())return;
+ const view=personalMcpView.owner===owner?personalMcpView:{endpoints:[],connections:[]};
+ const form=node("form","custom-model-form"),fields=node("div","custom-model-fields"),actions=node("div","custom-model-actions"),status=node("p","hint");
+ status.setAttribute("role","status");
+ const name=toolInput("text","连接名称（可选）"),url=toolInput("url","https://aicreate.com/api/mcp"),services=node("select"),token=toolInput("password","Bearer 令牌"),agree=node("input");
+ url.required=true;url.maxLength=512;name.maxLength=60;token.maxLength=4096;token.autocomplete="new-password";agree.type="checkbox";
+ const first=node("option","","选择 MCP 服务（或直接粘贴地址）");first.value="";services.append(first);
+ for(const e of view.endpoints){const o=node("option","",e.name||e.url);o.value=e.url;o.disabled=e.paused===true;services.append(o)}
+ const official=taskPlatformLink("https://aicreate.com/mcp/","获取");
+ const tokenLabel=toolLabel("服务令牌",token),consent=toolLabel("授权检测此服务",agree);
+ const save=node("button","primary","检测并保存"),oauth=node("button","outline","OAuth 授权"),back=node("button","outline","返回 API绑定"),cancel=node("button","outline","返回模型");
+ save.type="submit";oauth.type=back.type=cancel.type="button";
+ let busy=false;
+ const match=()=>view.endpoints.find(e=>e.url===url.value.trim())||null;
+ function sync(){
+  const e=match(),bearer=e?.auth==="bearer"&&!e?.oauthOnly;
+  services.value=e?.url||"";tokenLabel.hidden=!bearer;consent.hidden=!bearer;
+  token.required=Boolean(bearer&&!e?.oauth);agree.required=Boolean(bearer&&!e?.oauth);
+  oauth.hidden=!e?.oauth;save.hidden=Boolean(e?.oauthOnly);save.disabled=busy||!e||e.paused===true;
+  oauth.disabled=busy||!e||e.paused===true;
+  official.hidden=!e?.getUrl;if(e?.getUrl)official.href=e.getUrl;
+  if(!bearer){token.value="";agree.checked=false;}
+  status.textContent=url.value.trim()&&!e?"此地址尚未核实，暂不能绑定。":e?.paused?"该服务暂不可用。":e?.auth==="public"?"免密钥":!view.endpoints.length?"连接清单读取失败，请返回重试。":"";
+ }
+ services.onchange=()=>{url.value=services.value;name.value=match()?.name||"";token.value="";agree.checked=false;sync()};
+ url.oninput=()=>{name.value=match()?.name||"";token.value="";agree.checked=false;sync()};
+ async function mutate(action,data){
+  if(!current()||busy)return;busy=true;for(const x of form.elements)x.disabled=true;status.textContent="正在检测 MCP…";
+  try{
+   const result=await api("/api/mcp/connections/"+action,{owner,...data},32000);
+   if(owner!==S.user?.id)return;
+   if(result.connection){
+    const v=personalMcpView;if(v.owner===owner){v.connections=v.connections.filter(c=>c.endpoint!==result.connection.endpoint);v.connections.push(result.connection)}
+    syncZSkyMediaMenu();
+   }
+   zskyBinding.at=0;
+   if(!current())return;
+   if(action==="add"&&result.connection?.endpoint===AICREATE_MCP_ENDPOINT&&result.connection.tools?.includes("generate_image")){
+    closeCustomModelEditor();hide("modelDialog");$("prompt").focus({preventScroll:true});return;
+   }
+   await openMcpHallEditor(root);
+  }catch(e){if(current())status.textContent=humanError(e)}
+  finally{busy=false;if(current()&&form.isConnected){for(const x of form.elements)x.disabled=false;save.disabled=!match()||match().paused===true}}
+ }
+ form.onsubmit=e=>{e.preventDefault();const service=match();if(!service||service.paused||service.oauthOnly)return;
+  const key=token.value.trim();if(service.auth==="bearer"&&(!key||!agree.checked)){status.textContent="填写令牌并确认授权，或使用 OAuth。";return}
+  token.value="";void mutate("add",{name:name.value.trim()||service.name||service.url,url:service.url,token:service.auth==="bearer"?key:"",accept:service.auth==="bearer"&&agree.checked});
+ };
+ oauth.onclick=async()=>{
+  const e=match();if(!e?.oauth||busy||!current())return;
+  busy=true;oauth.disabled=true;status.textContent="正在前往官方授权…";
+  try{const data=await api("/api/mcp/oauth/start",{owner,name:name.value.trim()||e.name,url:e.url,accept:true,...(e.oauthOnly?{mode:"personal"}:{})},15000);
+   if(!current())return;
+   const target=new URL(data.authorizeUrl);if(target.protocol!=="https:"||target.username||target.password||target.hash)throw Error("OAuth 地址无效");
+   writeModelPref("aigzt:mcp:oauth-return:"+owner,"hall");location.assign(target.href);
+  }catch(err){if(current())status.textContent=humanError(err)}finally{busy=false;oauth.disabled=false}
+ };
+ back.onclick=()=>openCustomModelEditor();cancel.onclick=()=>{closeCustomModelEditor();renderModels()};
+ fields.append(toolLabel("MCP 服务",services),toolLabel("MCP 地址",url),toolLabel("名称",name),official,tokenLabel,consent);
+ actions.append(save,oauth,back,cancel);form.append(node("strong","","MCP 绑定"),fields,actions,status);
+ const list=node("div","connector-manager-resource-list");
+ for(const c of view.connections){
+  const row=node("div","connector-manager-resource"),copy=node("div","connector-manager-copy"),isReady=c.status==="verified";
+  copy.append(node("strong","",c.name),node("small","",isReady?c.tools.length+" 个工具 · 已连接":c.status==="expired"?"授权过期":"待检测"));
+  const recheck=toolButton("检测",()=>void mutate("recheck",{id:c.id}));recheck.disabled=["expired","disabled","paused_quota"].includes(c.status);
+  const remove=toolButton("解除",()=>{if(confirm("解除此 MCP 连接？"))void mutate("remove",{id:c.id})});
+  row.append(copy,recheck,remove);list.append(row);
+ }
+ root.replaceChildren(form,list);sync();
+}
+function openAICreateMedia(){
+ const c=currentAICreateRecord(),owner=S.user?.id;
+ if(!c||S.busy||aicreateMediaRuns.has(owner))return;
+ const dialog=$("zskyMediaDialog"),form=node("form","chat-tool-form"),prompt=node("textarea"),ratio=node("select"),preview=node("div","zsky-media-preview"),status=node("p","form-message"),generate=node("button","primary","开始生成");
+ prompt.rows=4;prompt.maxLength=2000;prompt.required=true;prompt.placeholder="描述需要生成的图片…";prompt.setAttribute("aria-label","提示词");
+ for(const value of ["1:1","16:9","9:16"]){const o=node("option","",value);o.value=value;ratio.append(o)}
+ preview.append(node("span","small-note","图片预览"));preview.style.aspectRatio="1 / 1";
+ ratio.onchange=()=>{if(!preview.querySelector("img"))preview.style.aspectRatio=ratio.value.replace(":"," / ")};
+ status.setAttribute("role","status");generate.type="submit";
+ const current=()=>owner===S.user?.id&&selectedChatMode==="personal"&&dialog.open&&form.isConnected&&currentAICreateRecord()?.id===c.id;
+ form.onsubmit=async e=>{
+  e.preventDefault();if(!current()||aicreateMediaRuns.has(owner)||!prompt.value.trim())return;
+  const requestId=crypto.randomUUID();aicreateMediaRuns.set(owner,requestId);generate.disabled=ratio.disabled=prompt.disabled=true;status.textContent="生成中…";
+  const selectedRatio=ratio.value;preview.style.aspectRatio=selectedRatio.replace(":"," / ");preview.replaceChildren(node("span","small-note","生成中…"));form.querySelector(".zsky-result-link")?.remove();
+  try{
+   const d=await api("/api/mcp/connections/aicreate",{owner,id:c.id,mode:"personal",confirm:true,requestId,input:{prompt:prompt.value.trim(),ratio:selectedRatio}},85000);
+   if(!current())return;
+   if(typeof d.image!=="string"||!d.image.startsWith("data:image/png;base64,"))throw Error("服务未返回 PNG 图片");
+   const img=node("img");img.alt="AICreate 生成图片";img.src=d.image;preview.replaceChildren(img);const download=node("a","outline zsky-result-link","下载图片");download.href=d.image;download.download="AICreate.png";preview.after(download);
+   status.textContent="已完成 · "+d.width+"×"+d.height;
+  }catch(err){if(current()){status.textContent=humanError(err)+"；未自动重试。";preview.replaceChildren(node("span","small-note","未获得图片"))}}
+  finally{if(aicreateMediaRuns.get(owner)===requestId)aicreateMediaRuns.delete(owner);generate.disabled=ratio.disabled=prompt.disabled=false}
+ };
+ form.append(prompt,toolLabel("比例",ratio),generate,preview,status,node("small","small-note","免费共享算力；提示词发送至 AICreate。"));
+ $("zskyMediaTitle").textContent="AICreate 作图";$("zskyMediaContent").replaceChildren(form);show("zskyMediaDialog");
 }
 function renderZSkyBinding(){
  const owner=S.user?.id,z=zskyBinding,known=z.owner===owner&&z.loaded,rec=known?z.record:null,ready=zskyBindingReady(owner,"personal",rec);

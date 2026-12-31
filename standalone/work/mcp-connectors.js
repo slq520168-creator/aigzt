@@ -1,7 +1,9 @@
 // Protocol metadata and explicitly confirmed, fixed public read operations.
 // https://modelcontextprotocol.io/specification/2025-11-25/basic/transports
 const MCP_ZSKY_ENDPOINT="https://zsky.ai/mcp";
+const MCP_AICREATE_ENDPOINT="https://aicreate.com/api/mcp";
 const MCP_BUILTIN_ENDPOINTS=Object.freeze([
+ {name:"AICreate",url:MCP_AICREATE_ENDPOINT,auth:"public",getUrl:"https://aicreate.com/mcp/"},
  {name:"ZSky",url:MCP_ZSKY_ENDPOINT,auth:"bearer",oauthOnly:true,getUrl:"https://zsky.ai/mcp-setup"},
  {name:"You.com 免费 MCP",url:"https://api.you.com/mcp/free",auth:"public",getUrl:"https://you.com/platform/api-keys"},
  {name:"DeepWiki",url:"https://mcp.deepwiki.com/mcp",auth:"public",getUrl:"https://docs.devin.ai/work-with-devin/deepwiki-mcp"},
@@ -95,10 +97,10 @@ function mcpUpstreamStatus(res){
  }
  if(!res.ok)throw mcpError("MCP_UPSTREAM","MCP 上游未确认请求成功",502);
 }
-async function mcpReadReply(res,id){
+async function mcpReadReply(res,id,maxBytes=MCP_MAX_BYTES){
  const type=(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
  const declared=Number(res.headers.get("content-length"));
- if(declared>MCP_MAX_BYTES)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","response_too_large");
+ if(declared>maxBytes)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","response_too_large");
  if(!res.body)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","missing_body");
  if(type!=="application/json"&&type!=="text/event-stream")throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应格式或大小无效","unsupported_media_type");
  const reader=res.body.getReader(),decode=new TextDecoder("utf-8",{fatal:true});let n=0,buf="",dataLines=[];
@@ -108,7 +110,7 @@ async function mcpReadReply(res,id){
  try{
   for(;;){
    const {done,value}=await reader.read();
-   if(value){n+=value.byteLength;if(n>MCP_MAX_BYTES)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应超过大小限制","response_too_large")}
+   if(value){n+=value.byteLength;if(n>maxBytes)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应超过大小限制","response_too_large")}
    try{buf+=decode.decode(value,{stream:!done})}catch{throw mcpResponseError("MCP_BAD_RESPONSE","MCP 响应编码无效","invalid_utf8")}
    if(type==="text/event-stream"){
     let newline;while((newline=buf.indexOf("\n"))>=0){
@@ -124,7 +126,8 @@ async function mcpReadReply(res,id){
 }
 async function mcpDetect(endpoint,token,selected=null){
  mcpRequireOpenEndpoint(endpoint.url);
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+ const aicreate=endpoint.url===MCP_AICREATE_ENDPOINT;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),aicreate?(selected?80000:25000):12000);
  let revision="",sessionId="",seq=0,phase=null,upstreamStatus=null;
  async function request(method,params,notification=false){
   phase=notification?"initialized":method;upstreamStatus=null;
@@ -143,7 +146,7 @@ async function mcpDetect(endpoint,token,selected=null){
     if(res.status!==202&&res.status!==204)throw mcpResponseError("MCP_BAD_RESPONSE","MCP 未确认初始化通知","invalid_notification_status");
     return null;
    }
-   const value=await mcpReadReply(res,id);
+   const value=await mcpReadReply(res,id,aicreate&&method==="tools/call"?4*1024*1024:MCP_MAX_BYTES);
    if(value.error)throw mcpResponseError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求",MCP_RPC_CODE.get(value.error.code)||"rpc_error");
    if(!value.result||typeof value.result!=="object"||Array.isArray(value.result))throw mcpResponseError("MCP_PROTOCOL_ERROR","上游拒绝 MCP 发现请求","invalid_result");
    if(method==="initialize"){
@@ -178,7 +181,7 @@ async function mcpDetect(endpoint,token,selected=null){
   if(selected){
    if(!tools.has(selected.name))throw Object.assign(mcpError("MCP_TOOL_NOT_PRESENT","服务当前工具清单未提供此只读工具，请重新检测",409),{upstreamCode:"tool_not_present"});
    const result=await request("tools/call",selected);
-   return endpoint.url===MCP_ZSKY_ENDPOINT?mcpZSkyResult(result,selected.name):mcpPublicToolResult(result,selected.name);
+   return aicreate?mcpAICreateResult(result,selected):endpoint.url===MCP_ZSKY_ENDPOINT?mcpZSkyResult(result,selected.name):mcpPublicToolResult(result,selected.name);
   }
   return {protocol:revision,capabilities,tools:[...tools],truncated};
  }catch(e){
@@ -269,7 +272,7 @@ function mcpPresent(row,allowed){
 async function mcpRoute(req,env,user,path){
  const base="/api/mcp/connections";
  if(!user?.id)return fail("请先登录独立 AIGZT 账号",401);
- if(!(path===base&&req.method==="GET")&&!(req.method==="POST"&&["/add","/recheck","/remove","/call","/zsky"].some(x=>path===base+x)))return fail("路径不存在",404);
+ if(!(path===base&&req.method==="GET")&&!(req.method==="POST"&&["/add","/recheck","/remove","/call","/zsky","/aicreate"].some(x=>path===base+x)))return fail("路径不存在",404);
  const db=env.DB,uid=user.id,allowed=mcpAllowedEndpoints(env),now=Date.now();
  try{
   await mcpEnsureSchema(db);
@@ -311,6 +314,7 @@ async function mcpRoute(req,env,user,path){
   mcpRequireOpenEndpoint(endpoint.url);
   if(path===base+"/call")return await mcpPublicToolRoute(db,uid,row,endpoint,b,now);
   if(path===base+"/zsky")return await mcpZSkyRoute(env,uid,row,endpoint,b,now);
+  if(path===base+"/aicreate")return await mcpAICreateRoute(db,uid,row,endpoint,b,now);
   if((await mcpConnectionAuthMeta(env,row,uid))?.expired)throw mcpError("MCP_OAUTH_EXPIRED","OAuth 授权已过期，请重新授权",401);
   await mcpTakeCheck(db,uid,now);
   const token=row.ciphertext?await revealKey(env,uid,"mcp:"+id+":"+endpoint.url,row.iv,row.ciphertext):"";
@@ -396,4 +400,42 @@ async function mcpZSkyRoute(env,uid,row,endpoint,b,now){
  }
  const token=await revealKey(env,uid,"mcp:"+row.id+":"+endpoint.url,row.iv,row.ciphertext);
  return response({ok:true,...await mcpDetect(endpoint,token,selected)},200,{"Cache-Control":"no-store"});
+}
+
+
+// AICreate anonymous hosted MCP: only explicitly bound personal image generation.
+// Do not return server instructions or run arbitrary tool names.
+function mcpAICreateInput(b){
+ if(b?.mode!=="personal"||b.confirm!==true||typeof b.requestId!=="string"||!MCP_ID.test(b.requestId)||
+  Object.keys(b).some(k=>!["owner","id","mode","confirm","requestId","input"].includes(k)))
+  throw mcpError("MCP_AICREATE_CONFIRM","请在个人模式确认本次作图",400);
+ const input=b.input;
+ const sizes={"1:1":[512,512],"16:9":[768,432],"9:16":[432,768]};
+ const dims=input&&Object.hasOwn(sizes,input.ratio)?sizes[input.ratio]:null;
+ const prompt=typeof input?.prompt==="string"?input.prompt.trim():"";
+ if(!dims||Object.keys(input).some(k=>!["prompt","ratio"].includes(k))||!prompt||prompt.length>2000||MCP_SECRET.test(prompt))
+  throw mcpError("MCP_AICREATE_INPUT","请输入有效提示词及比例，不要包含凭据",400);
+ return {name:"generate_image",arguments:{prompt,width:dims[0],height:dims[1]}};
+}
+function mcpAICreateResult(result,selected){
+ if(result?.isError===true||!Array.isArray(result?.content))throw mcpResponseError("MCP_TOOL_FAILED","AICreate 未返回图片","tool_reported_error");
+ const image=result.content.find(x=>x?.type==="image"&&x.mimeType==="image/png");
+ const data=image?.data;
+ if(typeof data!=="string"||data.length>3800000||data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw mcpResponseError("MCP_TOOL_FAILED","AICreate 未返回有效 PNG 图片","invalid_tool_output");
+ let bytes;try{bytes=atob(data.slice(0,40))}catch{}
+ const sig="\x89PNG\r\n\x1a\n";
+ const read32=n=>((bytes.charCodeAt(n)*16777216)+(bytes.charCodeAt(n+1)<<16)+(bytes.charCodeAt(n+2)<<8)+bytes.charCodeAt(n+3));
+ if(!bytes||!bytes.startsWith(sig)||bytes.slice(12,16)!=="IHDR"||read32(16)!==selected.arguments.width||read32(20)!==selected.arguments.height)
+  throw mcpResponseError("MCP_TOOL_FAILED","AICreate 图片格式或尺寸不符","invalid_tool_output");
+ return {tool:"generate_image",image:"data:image/png;base64,"+data,width:read32(16),height:read32(20)};
+}
+async function mcpAICreateRoute(db,uid,row,endpoint,b,now){
+ if(endpoint.url!==MCP_AICREATE_ENDPOINT||endpoint.auth!=="public"||row.ciphertext||row.status!=="verified")throw mcpError("MCP_AICREATE_AUTH","请先绑定 AICreate MCP",403);
+ const selected=mcpAICreateInput(b);let tools=[];try{tools=JSON.parse(row.tools)}catch{}
+ if(!Array.isArray(tools)||!tools.includes(selected.name))throw mcpError("MCP_TOOL_NOT_PRESENT","当前连接未检测到作图工具，请重新检测",409);
+ const id=b.requestId.toLowerCase();
+ await dbRun(db,"DELETE FROM imai_mcp_call_receipts WHERE rowid IN (SELECT rowid FROM imai_mcp_call_receipts WHERE expires_at<=? ORDER BY expires_at LIMIT 24)",now);
+ const mark=await dbRun(db,"INSERT INTO imai_mcp_call_receipts(user_id,id,expires_at) VALUES(?,?,?) ON CONFLICT(user_id,id) DO NOTHING",uid,id,now+MCP_CALL_TTL);
+ if(!mark.meta?.changes)throw mcpError("MCP_CALL_ALREADY_USED","此生成请求已提交，不会重复执行",409);
+ return response({ok:true,...await mcpDetect(endpoint,"",selected)},200,{"Cache-Control":"no-store"});
 }
