@@ -11,3 +11,7 @@ test('exactly three new website tool entries remain ordinary links in original �
  assert.match(block,/PictoFlux.*人机验证/);
  assert.doesNotMatch(block,/midgenai/i);
 });
+test('AICreate is one tested ordinary web link, never a new credential or API route',()=>{
+ const rows=block.split('\n').filter(l=>l.includes('provider:"AICreate"'));
+ assert.equal(rows.length,1);assert.match(rows[0],/https:\/\/aicreate\.com\/text-to-image-generator\//);assert.match(rows[0],/512×512 实测/);assert.match(rows[0],/guest:true/);assert.doesNotMatch(w,/aicreate\.com\/(?:api|v1|text-to-image-generator)/);assert.doesNotMatch(w,/site-aicreate|AICREATE_API_KEY/);
+});

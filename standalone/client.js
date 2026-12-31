@@ -4771,6 +4771,24 @@ function localAppleMobile(){return /iPhone|iPad|iPod/i.test(navigator.userAgent|
 function localQwenCrashKey(key="qwen3_06b"){return "aigzt:qwen-local-running:"+localProfileKey()+(key==="qwen3_06b"?"":":"+key)}
 function localQwenRecoveryRequired(key="qwen3_06b"){return Boolean(readModelPref(localQwenCrashKey(key)))}
 function localQwenTracked(key){return key==="qwen3_06b"||key==="qwen3_06b_q4"}
+function localQwenQ4VerifiedKey(){return "aigzt:qwen-q4-verified:"+localProfileKey()}
+async function selectLocalVisionTranslator(signal){
+ const q4="qwen3_06b_q4",onnx="qwen3_06b";
+ const q4Proven=localVerifiedSessions.has(q4)||readModelPref(localQwenQ4VerifiedKey())===true;
+ const mobile=localAppleMobile()||/Android|Mobile/i.test(navigator.userAgent||"");
+ const candidates=[];
+ if(navigator.storage?.getDirectory&&!localQwenRecoveryRequired(q4)&&(!mobile||q4Proven))candidates.push([q4,"Qwen3 0.6B Q4"]);
+ if(!localQwenRecoveryRequired(onnx)&&(!localAppleMobile()||localVerifiedSessions.has(onnx)))candidates.push([onnx,"Qwen3 0.6B"]);
+ for(const [key,name] of candidates){
+  signal.throwIfAborted();
+  const runner=await getLocalRunner(key).catch(()=>null);signal.throwIfAborted();
+  if(!runner)continue;
+  const state=await runner.run(key,{action:"status"},{signal}).catch(()=>null);signal.throwIfAborted();
+  if(state?.ready)return {runner,key,name};
+ }
+ return null;
+}
+
 function localThinkingPreferenceKey(){return "aigzt:local-thinking:"+localProfileKey()}
 function localModePreferenceKey(){return "aigzt:local-mode-choice:"+localProfileKey()}
 async function initLocalSession(){
@@ -4891,7 +4909,7 @@ async function renderLocalModels(){
   cancel.addEventListener("click",()=>localDownload?.abort());
   del.addEventListener("click",async()=>{
    if(localDownload||S.busy||!confirm("删除此模型的本地权重？聊天记录不删除。"))return;
-   try{const runner=await getLocalRunner(m.id);await runner.run(m.id,{action:"remove"});releaseLocalRunner();if(localChoice===m.id){localChoice="";writeModelPref(localModePreferenceKey(),null);updateModelTitle()}void renderLocalModels()}catch(e){status.textContent=humanError(e)}
+   try{const runner=await getLocalRunner(m.id);await runner.run(m.id,{action:"remove"});if(localQwenTracked(m.id))writeModelPref(localQwenCrashKey(m.id),null);if(m.id==="qwen3_06b_q4"){writeModelPref(localQwenQ4VerifiedKey(),null);localVerifiedSessions.delete(m.id)}releaseLocalRunner();if(localChoice===m.id){localChoice="";writeModelPref(localModePreferenceKey(),null);updateModelTitle()}void renderLocalModels()}catch(e){status.textContent=humanError(e)}
   });
   if(ready)statusTasks.push(async()=>{if(!current()||localDownload||S.busy)return;try{const runner=await getLocalRunner(m.id);if(current()&&!localDownload){const value=await runner.run(m.id,{action:"status"});if(!localDownload)apply(value)}}catch(e){if(current())status.textContent=humanError(e)}});
  }
@@ -4962,9 +4980,9 @@ async function sendLocalChat(regenerate=false){
  const thinking=Boolean(m.skills.includes("思考")&&localThinking);
  cancelOpenedChatAnchor?.();const owner=localProfileKey(),epoch=++chatOpenEpoch;
  const run=beginComposerRun(S.user?.id),signal=run.controller.signal;
- let output="",reply=null,chat=null,usedModel=m.name,qwenRunStarted=false;
+ let output="",reply=null,chat=null,usedModel=m.name,qwenRunStarted=false,preservedVisionOriginal=null,session=null;
  try{
-  const runner=await getLocalRunner(m.id),session=await initLocalSession();signal.throwIfAborted();
+  const runner=await getLocalRunner(m.id);session=await initLocalSession();signal.throwIfAborted();
   if(!m.vision&&!m.audio&&inputFile){const {supportsLocalTextFile}=await import("/local-models/v4/chat-files.mjs");if(!supportsLocalTextFile(inputFile))throw Error("此模型支持文本附件")}
   const state=await runner.run(m.id,{action:"status"},{signal});
   if(!state.ready)throw Error(m.id==="qwen3_06b"&&state.modelReady?"模型已保存，请在模型大厅更新引擎（"+(state.engineMissingBytes/1000000).toFixed(1)+" MB），无需重新下载模型":"请先完整下载模型");
@@ -5031,26 +5049,32 @@ async function sendLocalChat(regenerate=false){
    output=value.text;
    if(m.englishVision&&zhVision&&!/\p{Script=Han}/u.test(output)){
     const original=output;
-    // SmolVLM is not reliably multilingual. Translate only with a model already downloaded on this device.
-    const translator=!localQwenRecoveryRequired()&&(!localAppleMobile()||localVerifiedSessions.has("qwen3_06b"))?await runner.run("qwen3_06b",{action:"status"},{signal}).catch(()=>null):null;
-    signal.throwIfAborted();
-    if(translator?.ready){
+    if(regenerate)session.replaceLastReply(chat.id,original,m.name);
+    else session.append(chat.id,{role:"assistant",content:original,model:m.name});
+    preservedVisionOriginal=original;
+    const translator=await selectLocalVisionTranslator(signal);
+    if(translator){
      try{
-      writeModelPref(localQwenCrashKey(),{at:Date.now()});
+      writeModelPref(localQwenCrashKey(translator.key),{at:Date.now()});
       output="";setPortraitState(reply,"thinking");
       updateAssistantText(reply.querySelector(".bubble"),"本机翻译中…",false);
-      const translated=await runner.run("qwen3_06b",{messages:[{role:"user",content:"将下面的英文视觉描述完整翻译为简体中文。保持原有细节，不增加信息，只返回译文：\n"+original}],thinking:false,maxNewTokens:512},{signal,onProgress:p=>{if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}}});
+      const translated=await translator.runner.run(translator.key,{messages:[{role:"user",content:"将下面的英文视觉描述完整翻译为简体中文。保持原有细节，不增加信息，只返回译文：\n"+original}],thinking:false,maxNewTokens:512},{signal,onProgress:p=>{if(p.phase==="delta"){setPortraitState(reply,"speaking");output+=p.text;updateAssistantText(reply.querySelector(".bubble"),output,false)}}});
       if(!/\p{Script=Han}/u.test(translated.text))throw Error("本地翻译未返回中文");
-      output=translated.text;usedModel=m.name+" + Qwen3 0.6B（翻译）";
-     }catch(e){signal.throwIfAborted();output=original}finally{writeModelPref(localQwenCrashKey(),null)}
+      output=translated.text;usedModel=m.name+" + "+translator.name+"（翻译）";
+     }catch(e){signal.throwIfAborted();output=original}finally{writeModelPref(localQwenCrashKey(translator.key),null)}
     }else output=original;
    }
   }
   localVerifiedSessions.add(m.id);
-  if(regenerate){session.replaceLastReply(chat.id,output,usedModel,attachment);await openLocalChatAfterRun(session.get(chat.id))}
+  if(m.id==="qwen3_06b_q4"&&typeof output==="string"&&output.trim())writeModelPref(localQwenQ4VerifiedKey(),true);
+  if(preservedVisionOriginal!==null){
+   if(output!==preservedVisionOriginal||usedModel!==m.name)session.replaceLastReply(chat.id,output,usedModel);
+   if(regenerate)await openLocalChatAfterRun(session.get(chat.id));else{appendMessage("assistant",output,usedModel,reply);renderHistory()}
+  }else if(regenerate){session.replaceLastReply(chat.id,output,usedModel,attachment);await openLocalChatAfterRun(session.get(chat.id))}
   else{session.append(chat.id,{role:"assistant",content:output,model:usedModel,...(attachment||{})});const row=appendMessage("assistant",output,usedModel,reply);if(attachment)await appendLocalAttachment(row,attachment);renderHistory()}
  }catch(e){
-  if(reply){if(output){appendMessage("assistant",output,m.name,reply,true);if(!regenerate&&chat)localSession?.append(chat.id,{role:"assistant",content:output,model:m.name})}else reply.remove()}
+  if(preservedVisionOriginal!==null&&reply){if(regenerate)await openLocalChatAfterRun(session.get(chat.id));else{appendMessage("assistant",preservedVisionOriginal,m.name,reply);renderHistory()}}
+  else if(reply){if(output){appendMessage("assistant",output,m.name,reply,true);if(!regenerate&&chat)localSession?.append(chat.id,{role:"assistant",content:output,model:m.name})}else reply.remove()}
   flashError(signal.aborted?"已停止本机生成":humanError(e))
  }finally{if(reply?.isConnected)setPortraitState(reply,"finished");if(qwenRunStarted)writeModelPref(localQwenCrashKey(m.id),null);finishComposerRun(run)}
 }
@@ -6004,6 +6028,7 @@ function isSiteImageBackend(url){
  catch{return false}
 }
 const ORIGINAL_GENERATION_SITES=[
+ {provider:"AICreate",name:"AICreate · 免费 FLUX 作图",category:"作图",categories:["作图"],url:"https://aicreate.com/text-to-image-generator/",features:["FLUX.2 Klein","512×512 实测","免登录"],access:"free",guest:true,login:"免登录",note:"文生图已实测；网页无每日固定额度，受共享算力及IP节流约束。原始提示词与生成图可能留存。",source:"https://aicreate.com/pricing/",verified:true,aliases:["AI Create","FLUX"]},
  {provider:"Hoodgen",name:"Hoodgen · 免费多模型作图",category:"作图",categories:["作图"],url:"https://hoodgen.com/tools/free-ai-image-generator",features:["7款模型","实测出图","免登录"],access:"free",guest:true,login:"免登录",note:"7款网页免费模型；实测768×768，官网有每小时及共享容量限制。商用遵循模型许可。",source:"https://hoodgen.com/tools/free-ai-image-generator",verified:true,aliases:["Hoodgen AI","FLUX Schnell","DreamShaper","SDXL","Z-Image Turbo"]},
  {provider:"FreeImgGen",name:"FreeImgGen · 免费中文作图",category:"作图",categories:["作图"],url:"https://freeimggen.com/zh-hans/",features:["Z-Image Turbo","排队较长","免登录","5种比例"],access:"community",guest:true,login:"免登录",note:"官网免费文生图无每日积分上限；实测已进入队列，约39分钟，尚未出图。",source:"https://freeimggen.com/",verified:true,aliases:["Free Img Gen","Z-Image Turbo"]},
  {provider:"PictoFlux",name:"PictoFlux · FLUX 免费作图",category:"作图",categories:["作图"],url:"https://pictoflux.com/",features:["FLUX.2 Klein 4B","需人机验证","0.5K","零积分"],access:"free",guest:true,login:"免登录 · 人机验证",note:"仅指定0.5K模型零积分，实测需人机验证；其他模型按官网计费。",source:"https://pictoflux.com/",verified:true,aliases:["PictoFlux AI","FLUX.2 Klein"]},

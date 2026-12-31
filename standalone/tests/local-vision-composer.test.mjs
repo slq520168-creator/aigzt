@@ -25,7 +25,8 @@ test('cloud attachment preview remains original same-origin file URL',()=>{
 test('vision defaults to detailed image description even with empty input; Chinese-capable engine receives Chinese',()=>{
  const send=section('async function sendLocalChat(','async function openLocalChatAfterRun(');
  assert.match(send,/m\.vision&&inputFile\?"详细描述图片"/);assert.match(send,/replyLevel==="long"\?768:replyLevel==="short"\?256:512/);assert.match(send,/请用中文回答/);assert.match(send,/Describe this image in detail/);
- assert.match(send,/runner\.run\("qwen3_06b",\{action:"status"\}/);assert.match(send,/if\(translator\?\.ready\)/);assert.doesNotMatch(send,/action:"download"/);assert.match(send,/usedModel=m\.name\+" \+ Qwen3 0\.6B（翻译）"/);
+ const selector=section('async function selectLocalVisionTranslator(','function localThinkingPreferenceKey');
+ assert.match(send,/selectLocalVisionTranslator\(signal\)/);assert.match(selector,/runner\.run\(key,\{action:"status"\}/);assert.match(send,/if\(translator\)/);assert.doesNotMatch(send,/action:"download"/);assert.match(send,/usedModel=m\.name\+" \+ "\+translator\.name\+"（翻译）"/);
 });
 test('local portrait uses real generation states and final toolbar contains persisted model name',()=>{
  const send=section('async function sendLocalChat(','async function openLocalChatAfterRun(');
