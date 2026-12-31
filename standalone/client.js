@@ -6037,6 +6037,7 @@ function isSiteImageBackend(url){
  catch{return false}
 }
 const ORIGINAL_GENERATION_SITES=[
+ {provider:"PixGenia",name:"PixGenia · 免费文生图",category:"作图",categories:["作图"],url:"https://pixgenia.com/",features:["免登录","每天1张","1280×720 实测"],access:"daily",guest:true,login:"免登录",note:"实测1280×720 PNG；滚动24小时各AI工具共1张，网络共享限额。官方允许商用，仅官网手动使用。",source:"https://pixgenia.com/legal/terms",verified:true},
  {provider:"AICreate",name:"AICreate · 免费 FLUX 作图",category:"作图",categories:["作图"],url:"https://aicreate.com/text-to-image-generator/",features:["FLUX.2 Klein","512×512 实测","免登录"],access:"free",guest:true,login:"免登录",note:"文生图已实测；网页无每日固定额度，受共享算力及IP节流约束。原始提示词与生成图可能留存。",source:"https://aicreate.com/pricing/",verified:true,aliases:["AI Create","FLUX"]},
  {provider:"Hoodgen",name:"Hoodgen · 免费多模型作图",category:"作图",categories:["作图"],url:"https://hoodgen.com/tools/free-ai-image-generator",features:["7款模型","实测出图","免登录"],access:"free",guest:true,login:"免登录",note:"7款网页免费模型；实测768×768，官网有每小时及共享容量限制。商用遵循模型许可。",source:"https://hoodgen.com/tools/free-ai-image-generator",verified:true,aliases:["Hoodgen AI","FLUX Schnell","DreamShaper","SDXL","Z-Image Turbo"]},
  {provider:"FreeImgGen",name:"FreeImgGen · 免费中文作图",category:"作图",categories:["作图"],url:"https://freeimggen.com/zh-hans/",features:["Z-Image Turbo","排队较长","免登录","5种比例"],access:"community",guest:true,login:"免登录",note:"官网免费文生图无每日积分上限；实测已进入队列，约39分钟，尚未出图。",source:"https://freeimggen.com/",verified:true,aliases:["Free Img Gen","Z-Image Turbo"]},

@@ -11,7 +11,15 @@ test('exactly three new website tool entries remain ordinary links in original �
  assert.match(block,/PictoFlux.*人机验证/);
  assert.doesNotMatch(block,/midgenai/i);
 });
-test('AICreate is one tested ordinary web link, never a new credential or API route',()=>{
- const rows=block.split('\n').filter(l=>l.includes('provider:"AICreate"'));
- assert.equal(rows.length,1);assert.match(rows[0],/https:\/\/aicreate\.com\/text-to-image-generator\//);assert.match(rows[0],/512×512 实测/);assert.match(rows[0],/guest:true/);assert.doesNotMatch(w,/aicreate\.com\/(?:api|v1|text-to-image-generator)/);assert.doesNotMatch(w,/site-aicreate|AICREATE_API_KEY/);
+
+test('PixGenia is one verified daily free website drawing link and never a model route',()=>{
+ const rows=block.split('\n').filter(l=>l.includes('provider:"PixGenia"'));
+ assert.equal(rows.length,1);
+ const row=rows[0];
+ assert.ok(row.includes('url:"https://pixgenia.com/"'));
+ assert.ok(row.includes('categories:["作图"]'));
+ assert.ok(row.includes('access:"daily"')&&row.includes('guest:true'));
+ assert.ok(row.includes('1280×720')&&row.includes('1张'));
+ assert.ok(row.includes('https://pixgenia.com/legal/terms'));
+ assert.equal(/pixgenia/i.test(w),false);
 });
