@@ -52,7 +52,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(value["head"],self.commit)
             self.assertEqual(value["edits"][0]["path"],"package.json")
             self.assertIn("node --test",value["edits"][0]["replacement"])
-            self.assertIn("--no-suggest-shell-commands",calls[0])
+            self.assertIn("--no-suggest-shell-commands",calls[0]);self.assertNotIn("--chat-mode",calls[0]);self.assertIn("--no-dry-run",calls[0])
             self.assertIn("JSON 校验通过",value["result"])
     def test_edit_without_paths_refused(self):
         with self.assertRaises(runner.RunnerError): runner.validate_job({**self.job,"role":"edit","paths":[]})

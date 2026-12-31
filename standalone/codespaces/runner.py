@@ -145,7 +145,7 @@ def edit_public(job):
         key=key_from_home()
         env={k:v for k,v in os.environ.items() if k in {"PATH","HOME","USER","LANG","LC_ALL","TERM","TMPDIR","SSL_CERT_FILE","REQUESTS_CA_BUNDLE"}}
         env["GEMINI_API_KEY"]=key
-        cmd=["aider","--model",MODEL,"--no-git","--no-auto-commits","--map-tokens","0","--chat-mode","code","--edit-format","whole","--yes-always","--no-analytics","--no-check-update","--no-show-release-notes","--no-stream","--no-auto-lint","--no-auto-test","--no-suggest-shell-commands","--chat-history-file",str(root/"history.md"),"--input-history-file",str(root/"input")]
+        cmd=["aider","--model",MODEL,"--no-git","--no-auto-commits","--map-tokens","0","--edit-format","whole","--no-dry-run","--yes-always","--no-analytics","--no-check-update","--no-show-release-notes","--no-stream","--no-auto-lint","--no-auto-test","--no-suggest-shell-commands","--chat-history-file",str(root/"history.md"),"--input-history-file",str(root/"input")]
         for rel in files: cmd+=["--file",rel]
         cmd+=["--message","仅编辑已经明确选中的公开源码文件；禁止执行命令、添加文件、读取其他文件、删除文件、改变工作流或出站请求。按用户要求做最小修改，不提交。任务：\n"+prompt]
         try: run=subprocess.run(cmd,cwd=root,env=env,capture_output=True,text=True,timeout=180)
