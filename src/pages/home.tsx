@@ -3,7 +3,7 @@ import { Link,useSearchParams } from "react-router"
 import {PanelLeft,SquarePen,Ellipsis,Settings2,Moon,Sun} from "lucide-react"
 const ChatMarkdown=lazy(()=>import("@/components/chat-markdown").then(x=>({default:x.ChatMarkdown})))
 import {getTheme,setTheme} from "@/lib/theme"
-import { ArrowUp, BookOpen, Bot, BrainCircuit, Check, ChevronRight, Clock3, Code2, Compass, Copy, FolderKanban, History, ImagePlus, Image as ImageIcon, Layers3, LoaderCircle, MessageSquareText, MoreHorizontal, PenLine, Plus, ChevronDown, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, WandSparkles, X } from "lucide-react"
+import { ArrowUp, BarChart3, BookOpen, Bot, BrainCircuit, Check, ChevronRight, Clock3, Code2, Compass, Copy, FolderKanban, History, ImagePlus, Image as ImageIcon, Layers3, LoaderCircle, MessageSquareText, MoreHorizontal, PenLine, Plus, ChevronDown, RotateCcw, Search, ShieldCheck, Sparkles, Trash2, WandSparkles, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Input } from "@/components/ui/input"
@@ -14,12 +14,13 @@ import ModelPicker from "@/components/model-picker"
 import {discoverProviderModels,completeProvider,engineName,modelName,PROVIDERS,type ModelEngine} from "@/lib/providers"
 import { type WorkspaceChat,type WorkspaceMessage,type WorkspaceProject,type ChatAttachment,issueText } from "@/lib/workspace"
 
-type Mode = "general"|"creative"|"code"|"analysis"|"translate"
+type Mode = "general"|"creative"|"code"|"analysis"|"statistics"|"translate"
 const tools: {id:Mode;label:string;detail:string;prompt:string;icon:typeof Sparkles}[] = [
  {id:"general",label:"自由对话",detail:"头脑风暴与问答",prompt:"帮我梳理一下这个想法，并给出可执行的步骤。",icon:MessageSquareText},
  {id:"creative",label:"创意写作",detail:"文案 · 脚本 · 灵感",prompt:"请帮我构思一份高质量的创作方案，包含定位、结构和示例。",icon:PenLine},
  {id:"code",label:"编程开发",detail:"代码 · 架构 · 排错",prompt:"请针对下面的开发需求，提供完整实现和测试方案：",icon:Code2},
  {id:"analysis",label:"深度分析",detail:"研究 · 比较 · 规划",prompt:"请分析以下问题的根因、方案、风险和验证方法：",icon:BrainCircuit},
+ {id:"statistics",label:"统计报告",detail:"指标 · 趋势 · 结论",prompt:"请根据以下统计数据生成一份结构化分析报告：\n",icon:BarChart3},
  {id:"translate",label:"精准翻译",detail:"中外文多语言",prompt:"请准确翻译下面的内容，保留原格式和语气：",icon:BookOpen},
 ]
 const taskRules:Record<Mode,string> = {
@@ -27,6 +28,7 @@ const taskRules:Record<Mode,string> = {
  creative:"你是创作助手。产出能直接使用的创意文案，尊重目标受众和风格。",
  code:"你是工程助手。给出可维护的代码、异常处理、测试与回滚计划；不假装代码已运行。",
  analysis:"分析根因、证据、替代方案和验证步骤；没有实时信息时明确说明，禁止虚构联网结果。",
+ statistics:"你是统计分析助手。先明确口径、时间范围、样本与单位，再计算可得指标；区分描述性统计与因果结论，标注缺失值、异常值和置信度。报告应包含：执行摘要、关键指标、趋势与对比、异常及解释、局限性、可执行建议。不要编造未提供的数据、基准或统计显著性。",
  translate:"你是专业译者。准确保留事实、术语、语气、段落格式，不增加原文没有的信息。",
 }
 type SessionPending={key:string;messages:WorkspaceMessage[]}
@@ -127,6 +129,7 @@ export default function Home() {
 
  function startNew(){setEngine("free");setStrategy("auto");setSelected(null);setProjectForNew(null);setModeForNew("general");setDraft("");setSelectedImages([]);setPending(null);setStreaming(null);setNotice("");setShowHistory(false);setDeleteConfirm(false)}
  function startCoding(){if(inFlight.current)return;startNew();setModeForNew("code");setDraft("请帮我完成以下编程需求，给出完整可运行代码、错误处理和验证步骤：\n");setShowHistory(false);editor.current?.focus()}
+ function startStatistics(){if(inFlight.current)return;startNew();setModeForNew("statistics");setDraft("请根据以下统计数据生成一份结构化分析报告：\n");setShowHistory(false);editor.current?.focus()}
  function openChat(key:string){const v=entries?.find(e=>e.key===key)?.value;setSelected(key);setShowHistory(false);setPending(null);setStreaming(null);setSelectedImages([]);setNotice("");setDeleteConfirm(false);setEngine(v?.engine??"free");setStrategy(v?.modelChoice??"auto")}
  useEffect(()=>{
   const source=urlParams.get("source"),model=urlParams.get("model")
@@ -307,6 +310,7 @@ export default function Home() {
    <Link to="/directory" className="chat-sidebar-action" onClick={()=>setShowHistory(false)}><Layers3 className="size-4"/>模型管理</Link>
    <Link to="/create" className="chat-sidebar-action" onClick={()=>setShowHistory(false)}><ImagePlus className="size-4"/>图片与视频创作</Link>
    <button type="button" className="chat-sidebar-action" onClick={startCoding}><Code2 className="size-4"/>编程助手</button>
+   <button type="button" className="chat-sidebar-action" onClick={startStatistics}><BarChart3 className="size-4"/>统计报告</button>
    <Link to="/projects" className="chat-sidebar-action" onClick={()=>setShowHistory(false)}><FolderKanban className="size-4"/>项目</Link>
    <Link to="/settings" className="chat-sidebar-action" onClick={()=>setShowHistory(false)}><Settings2 className="size-4"/>设置</Link>
    {me?<button type="button" onClick={()=>setShowAccount(v=>!v)} className="chat-sidebar-action truncate"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{me.email.slice(0,1).toUpperCase()}</span><span className="truncate">{me.email}</span></button>:<button type="button" className="chat-sidebar-action" onClick={()=>tiny.login()}>登录工作台</button>}
@@ -360,6 +364,7 @@ export default function Home() {
          <Link className="chat-pop-row" to="/create?mode=image" onClick={()=>setShowTools(false)}><ImagePlus className="size-4"/>AI 生成图片</Link>
          <Link className="chat-pop-row" to="/create?mode=video" onClick={()=>setShowTools(false)}><ImageIcon className="size-4"/>AI 生成视频</Link>
          <button type="button" className="chat-pop-row" onClick={startCoding}><Code2 className="size-4"/>编程助手</button>
+         <button type="button" className="chat-pop-row" onClick={startStatistics}><BarChart3 className="size-4"/>统计报告</button>
          <button type="button" className="chat-pop-row" onClick={()=>{setShowTools(false);setShowProjectMenu(true)}}><FolderKanban className="size-4"/>关联项目</button><div className="my-1 border-t"/>
          {tools.map(t=><button type="button" key={t.id} className="chat-pop-row" onClick={()=>{void changeMode(t.id);setShowTools(false)}}>{t.id===activeMode?<Check className="size-4"/>:<span className="size-4"/>}{t.label}</button>)}
         </div>}
