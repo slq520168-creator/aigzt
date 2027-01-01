@@ -713,6 +713,7 @@ const PERSONAL_PROVIDER_ENTRY=Object.freeze({
  [PERSONAL_HF_IMAGE_BASE]:[HUGGING_FACE_TOKEN_URL,"huggingface.co"],
  "https://api.you.com/v1":["https://you.com/platform/api-keys","you.com"],
  "https://api.prod.adaptionlabs.ai/api/v1":["https://adaptionlabs.ai/app","adaptionlabs.ai"],
+ "https://ai-gateway.kilo.ai/api/v1":["https://app.kilo.ai/profile","kilo.ai"],
  "https://api.xkiro.com/v1":["https://xkiro.com/dashboard/api/keys","xkiro.com"],
  "https://integrate.api.nvidia.com/v1":["https://build.nvidia.com","build.nvidia.com"],
  "https://api.sea-lion.ai/v1":["https://sea-lion.ai/try-sea-lion/","sea-lion.ai"]
@@ -751,7 +752,7 @@ function hallVendor(provider,saved=S.savedProviders[provider]){
  if(saved.personalHfImage)return {key:"huggingface",label:"Hugging Face"};
  let host="";
  try{host=new URL(saved.baseUrl).hostname}catch{}
- const known={"api.cloudflare.com":["cloudflare","Cloudflare Workers AI"],"api.you.com":["you","You.com"],"api.xkiro.com":["xkiro","xKiro"],"api.prod.adaptionlabs.ai":["adaption","Adaption"],"api.openai.com":["openai","OpenAI"],"api.anthropic.com":["claude","Anthropic"],"generativelanguage.googleapis.com":["gemini","Google"],"api.groq.com":["groq","Groq"],"openrouter.ai":["openrouter","OpenRouter"]}[host];
+ const known={"api.cloudflare.com":["cloudflare","Cloudflare Workers AI"],"api.you.com":["you","You.com"],"api.xkiro.com":["xkiro","xKiro"],"api.prod.adaptionlabs.ai":["adaption","Adaption"],"ai-gateway.kilo.ai":["kilo","Kilo AI"],"api.openai.com":["openai","OpenAI"],"api.anthropic.com":["claude","Anthropic"],"generativelanguage.googleapis.com":["gemini","Google"],"api.groq.com":["groq","Groq"],"openrouter.ai":["openrouter","OpenRouter"]}[host];
  return known?{key:known[0],label:known[1]}:{key:host||provider,label:host||"自定义服务商"};
 }
 function hallModelVendor(model){
@@ -8155,6 +8156,7 @@ function openCustomModelEditor(item=null,deleteFirst=false,fixedPreset=null,root
   protocol.value=item?.protocol||"openai";protocolLabel.append(protocol);fields.append(protocolLabel);
  }
  const key=field("API Key","password","",item?"留空保留现有密钥":"输入该服务商的密钥");if(reuse)key.placeholder="已绑定此账号，留空复用密钥";key.autocomplete="new-password";key.maxLength=1500;key.autocapitalize="none";key.spellcheck=false;
+ if(url){const kiloKey=taskPlatformLink("https://app.kilo.ai/profile","获取 Kilo 密钥");const syncKilo=()=>{kiloKey.hidden=!/^https:\/\/ai-gateway\.kilo\.ai\/api\/v1(?:\/|$)/.test(url.value.trim())};url.addEventListener("input",syncKilo);syncKilo();fields.append(kiloKey)}
  const select=node("select");select.setAttribute("aria-label","选择已获取的模型");
  const option=(label,value)=>{const o=node("option","",label);o.value=value;return o};
  let purpose=null,model;
