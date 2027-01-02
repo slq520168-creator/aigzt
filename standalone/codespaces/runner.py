@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tempfile
+import time
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -54,8 +55,8 @@ def selection(value,role):
     match=re.fullmatch(r"(.+):([1-9]\d{0,6})-([1-9]\d{0,6})",value)
     if not match: return safe_path(value,role),None
     start,end=int(match[2]),int(match[3])
-    if role!="review" or end<start or end-start>=MAX_RANGE_LINES:
-        raise RunnerError("检查行段无效，修改仅支持完整文件")
+    if role not in {"review","edit"} or end<start or end-start>=MAX_RANGE_LINES:
+        raise RunnerError("行段无效，最多1000行")
     return safe_path(match[1],role),(start,end)
 
 def get(url,limit,method="GET",body=None,ticket=None):
@@ -94,7 +95,7 @@ def validate_job(job):
     if len(set(selections))!=len(selections): raise RunnerError("重复文件路径")
     return repo,branch,prompt,paths
 
-def collect(job,root,progress=lambda stage: None):
+def collect(job,root,progress=lambda stage: None,whole_sources=None):
     repo,branch,prompt,paths=validate_job(job)
     progress("verify_repo")
     meta=git_json(GH_ORIGIN+"/repos/"+repo)
@@ -147,6 +148,8 @@ def collect(job,root,progress=lambda stage: None):
             start,end=line_range
             if end>len(lines): raise RunnerError("指定行号超出文件范围："+item)
             data="".join(lines[start-1:end]); raw=data.encode("utf-8")
+            if whole_sources is not None:
+                whole_sources[rel]=(source.decode("utf-8"),len("".join(lines[:start-1])),len("".join(lines[:end])))
         else:
             # A pinned public content request; reject unexpected types and non-text inputs.
             content=git_json(GH_ORIGIN+"/repos/"+repo+"/contents/"+quote(rel,safe="/")+"?ref="+head,160000)
@@ -163,6 +166,8 @@ def collect(job,root,progress=lambda stage: None):
         dest=root.joinpath(*rel.split("/"));dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(raw);files.append(rel);labels.append(item)
     if job["role"]=="review":
         prompt+="\n本次实际读取范围："+", ".join(labels)+"。行段只包含给定原始行，禁止将片段当作整个文件或仓库。"
+    elif whole_sources:
+        prompt+="\n授权编辑范围："+", ".join(labels)+"。行段文件仅包含指定原始行；只修改该片段、保留其余原文件，不要补写文件外层结构。"
     return repo,head,prompt,files
 
 def key_from_home():
@@ -190,11 +195,38 @@ def analyze(job,progress=lambda stage: None):
         output="\n".join(line for line in output.splitlines() if not re.match(r"^(?:Aider v|Model:|Git repo:|Repo-map:|Added |Tokens:)",line.strip()))
         return "仓库："+repo+"\n提交："+head+"\n真实读取："+", ".join(job.get("paths") or files)+"\n只读，未修改或提交任何文件。\n\n"+output[-18000:]
 
+def scoped_patch(before,after,full,start,end):
+    if full[start:end]!=before or before==after:
+        raise RunnerError("修改基线无效")
+    # Keep a single bounded replacement inside the authorized selection. Shrink
+    # common prefix/suffix, then expand only inside that selection for uniqueness.
+    left=0
+    while left<min(len(before),len(after)) and before[left]==after[left]:
+        left+=1
+    right=0
+    while right<min(len(before),len(after))-left and before[-1-right]==after[-1-right]:
+        right+=1
+    a,b=left,len(before)-right
+    if a==b:
+        if a>0: a-=1
+        elif b<len(before): b+=1
+    while True:
+        old=before[a:b]
+        # find a unique occurrence including overlapping matches.
+        pos=full.find(old) if old else -1
+        if pos==start+a and full.find(old,pos+1)==-1:
+            repl=after[a:len(after)-(len(before)-b)]
+            if repl.strip():
+                return old,repl
+        if a==0 and b==len(before):
+            raise RunnerError("授权范围内无法形成唯一的原文替换，请选择含上下文的行段")
+        a=max(0,a-128); b=min(len(before),b+128)
+
 def edit_public(job,progress=lambda stage: None):
     import ast, difflib
     with tempfile.TemporaryDirectory(prefix="gzt-edit-") as directory:
-        root=Path(directory); repo,head,prompt,files=collect(job,root,progress)
-        original={rel:(root/rel).read_text() for rel in files}
+        root=Path(directory); whole_sources={}; repo,head,prompt,files=collect(job,root,progress,whole_sources)
+        original={rel:(root/rel).read_bytes().decode("utf-8") for rel in files}
         key=key_from_home()
         env={k:v for k,v in os.environ.items() if k in {"PATH","HOME","USER","LANG","LC_ALL","TERM","TMPDIR","SSL_CERT_FILE","REQUESTS_CA_BUNDLE"}}
         env["GEMINI_API_KEY"]=key
@@ -212,20 +244,25 @@ def edit_public(job,progress=lambda stage: None):
         for rel,before in original.items():
             f=root/rel
             if not f.is_file() or f.is_symlink() or f.stat().st_size>MAX_FILE: raise RunnerError("文件删除、替换或大小超出范围")
-            after=f.read_text()
+            after=f.read_bytes().decode("utf-8")
             if after==before: continue
             if not after.strip() or SECRET_RE.search(after): raise RunnerError("拒绝清空文件或包含疑似密钥的修改")
+            full,start,end=whole_sources.get(rel,(before,0,len(before)))
+            old,replacement=scoped_patch(before,after,full,start,end)
+            final=full[:start]+after+full[end:]
+            if len(final.encode("utf-8"))>MAX_RANGE_SOURCE: raise RunnerError("完整修改文件超出安全边界")
+            f.write_bytes(final.encode("utf-8"))
             try:
-                if f.suffix==".json": json.loads(after); checks.append(rel+": JSON 校验通过")
-                elif f.suffix==".py": ast.parse(after); checks.append(rel+": Python 语法通过")
+                if f.suffix==".json": json.loads(final); checks.append(rel+": JSON 校验通过")
+                elif f.suffix==".py": ast.parse(final); checks.append(rel+": Python 语法通过")
                 elif f.suffix in {".js",".mjs",".cjs"}:
                     check_env={k:v for k,v in env.items() if k!="GEMINI_API_KEY"}
                     check=subprocess.run(["node","--check",str(f)],cwd=root,env=check_env,capture_output=True,text=True,timeout=15)
                     if check.returncode: raise RunnerError(rel+"：JavaScript 语法检查失败")
                     checks.append(rel+": JavaScript 语法通过")
             except (ValueError,SyntaxError,OSError,subprocess.TimeoutExpired): raise RunnerError(rel+"：语法检查未通过") from None
-            # Exact, complete prior contents keep the server-side write pinned.
-            edits.append({"path":rel,"old":before,"replacement":after})
+            # Exact and uniquely matching original text keeps the write pinned.
+            edits.append({"path":rel,"old":old,"replacement":replacement})
             previews.append("".join(difflib.unified_diff(before.splitlines(True),after.splitlines(True),rel,rel,n=3)))
         if not edits: raise RunnerError("未产生真实文件修改")
         if len(json.dumps(edits,ensure_ascii=False).encode())>48000: raise RunnerError("修改过大，请缩小选定文件及修改范围")
@@ -243,24 +280,69 @@ def endpoint(action,task,ticket,body):
     if value.get("ok") is not True: raise RunnerError("工作台拒绝授权")
     return value
 
-def run_once(task,ticket):
-    if not TASK_RE.fullmatch(task) or not TICKET_RE.fullmatch(ticket): raise RunnerError("任务或授权凭据无效")
+def result_path(task,ticket):
+    if not TASK_RE.fullmatch(task) or not TICKET_RE.fullmatch(ticket):
+        raise RunnerError("任务或授权凭据无效")
     os.umask(0o077)
     cache=Path.home()/".config/aider/runner-results"
     cache.mkdir(parents=True,exist_ok=True)
     suffix=hashlib.sha256(ticket.encode()).hexdigest()[:20]
-    path=cache/(task+"-"+suffix+".json")
+    return cache/(task+"-"+suffix+".json")
+
+def run_claimed(task,ticket,job):
+    path=result_path(task,ticket)
     if path.exists():
         result=json.loads(path.read_text())
     else:
-        spec=endpoint("claim",task,ticket,{"codespace":os.environ.get("CODESPACE_NAME","")})
-        if spec.get("claimed") is not True: raise RunnerError("任务已领取或已结束，禁止重复生成")
         def progress(stage):
-            # Telemetry alone never retries inference or changes authorized execution.
             try: endpoint("progress",task,ticket,{"stage":stage})
             except RunnerError: pass
-        try: result=edit_public(spec["job"],progress=progress) if spec["job"].get("role")=="edit" else {"state":"completed","result":analyze(spec["job"],progress=progress)}
-        except RunnerError as e: result={"state":"failed","result":str(e)}
+        try:
+            result=edit_public(job,progress=progress) if job.get("role")=="edit" else {"state":"completed","result":analyze(job,progress=progress)}
+        except RunnerError as e:
+            result={"state":"failed","result":str(e)}
         with path.open("x") as f: json.dump(result,f,ensure_ascii=False)
     endpoint("result",task,ticket,result)
     return result
+
+def run_once(task,ticket,on_bridge=None):
+    path=result_path(task,ticket)
+    if path.exists():
+        return run_claimed(task,ticket,None)
+    spec=endpoint("claim",task,ticket,{"codespace":os.environ.get("CODESPACE_NAME",""),**({"bridge":True} if on_bridge else {})})
+    if spec.get("claimed") is not True: raise RunnerError("任务已领取或已结束，禁止重复生成")
+    value=run_claimed(task,ticket,spec["job"])
+    if on_bridge and spec.get("bridge"): on_bridge(spec["bridge"])
+    return value
+
+def run_bridge(anchor,bridge,idle_limit=12):
+    # A short, explicit foreground work session; no boot-time daemon, no
+    # inference until a distinct authorized task is actually claimed.
+    ticket=bridge.get("ticket",""); expiry=bridge.get("expiresAt",0)
+    if not TICKET_RE.fullmatch(ticket) or not isinstance(expiry,int): return
+    codespace=os.environ.get("CODESPACE_NAME","")
+    idle=0
+    try:
+        while time.time()*1000<expiry and idle<idle_limit:
+            reply=endpoint("next",anchor,ticket,{"codespace":codespace})
+            task=reply.get("task")
+            if task is None:
+                idle+=1
+                if idle<idle_limit: time.sleep(10)
+                continue
+            idle=0
+            # The per-task ticket is distinct from the short-lived session
+            # token. Execution remains exactly-once in the original result path.
+            try: run_claimed(task["id"],task["ticket"],task["job"])
+            except RunnerError:
+                # If result publication failed, retry cached receipt only.
+                path=result_path(task["id"],task["ticket"])
+                if path.exists():
+                    try: endpoint("result",task["id"],task["ticket"],json.loads(path.read_text()))
+                    except RunnerError: break
+                else: break
+    except RunnerError:
+        pass
+    finally:
+        try: endpoint("close",anchor,ticket,{"codespace":codespace})
+        except RunnerError: pass

@@ -14,9 +14,9 @@ const ICON_MASKABLE_BASE64="iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAMAAADDpiTIAAAAM1BM
 const IMAI_ROBOT_IDLE="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAA7";
 const IMAI_ROBOT_MOTION="R0lGODlhJAAwAIIAAOTg+nXI9Y6M2kNluB4TTwACeAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQJFAAHACwAAAAAJAAwAAAI/wAPCBxIsKDBgwgTHgwQAIDChxAZCnAIsaLBAAMGULTI8UDGiR07ChggQEBIiABSAiA5cePJgg1VylT5kmBMlSVz0qx5UwABAgZ+EmCZ8mVKhkCFCmXZMiTDlAKCThwgtGVJACYtMtS40kBJjVRJEvgKIADHrVOHKl2bsexZjF/HUh068ufHlR0lfh1QwK7PpSVP6h2ZMSNdq1lP5mQY86ZLnnAxfhxZc6AAxhKTEjjAOHFHrJcxB6jLeEDDkDqhZhQtuWjIwhrrDt1KF+vLuXKHmh4Nu6bh3FaxhjXqswDnoSmpNpwLkiPOgSSx8k7O9XHCmQJzlmyovaVrhaChCracvPvjgas5H36kK1DyT9qxfbJ82JJke6iHCRQASbjpdaxDCSTTAOON5VpY3x20l3Hn/RTYeXsJpJt9CfWWHWEEEVbUUAUQqJ6HB5TFnWXRMTTeSSKOtpF2pxkl3WiJLcYYcYNBx5JEKL6YXntM7eQcVFAlBpd31im0l3YbwdidZxBpR1VzEP7l3WcyjZTYb9hZNJNq0HUYnUwVXbbbViaOx9JqpVXEWkYFnTlmmRGlGVFldB4QEAAh+QQJEQAGACwAAAAAJAAwAILd2/prx/aSjN5NbMEkHmIAAAAAAAAAAAAI/wANCBxIsKDBgwgTHgwAoKHChw8DBBAAAKLFhQMGCLjIcaBEih1DDpgYEmLDhgIoOix58KTLlywJMkQ5gIBNjSpjGpgJgECBnzYJ4FwZ0qVPAgJq3gSQkujFAANQFiDANKXNqk0DcJSIlKnQAVPBCr0ZVetTqFEF3AyaUmlSAAO2SsSZsebUhmLpdpQ4sW3Qr2yZlmSIM6Vhwyc3xmzLlydKnQYQ81U6Mi7kuhQn3+Q7sClEqADmdm08cu7GjCnNJqx50m3NxlApJkVsUKNGqEJR2ky62a0A3DkP9s7oFalQlXC/esWJsGZl4ht5q4za83hSjQh5EzCt2ADq5ctTd6wvmHEtSYLQTVe8rRrh3IOH44+HmLH58YxoU0IWqNumaOz7JbabWl3tZ0BVcAnk3En7EQhgVcdBlphlCl5VUUwNSeSURqG111GGH3WHIGclodRXd4d1WGJVJ3pkmIYXcoRSfB6h1lSMFiGnEkgChYiSUw9ZZSOPBx6GGUdD1kRkf2nhaJJLSZG3G0wWvYQXetZR+VBpfKWmWoi2TWYRbGiR1xaXEp2V5pgGxhQQACH5BAkZAAcALAAAAAAkADAAguHg+3PX+J2S4laB0i0wdgABmgAAAAAAAAj/AA8IHEiwoMGDCBMiDABAocOHASIKeEjxYIABAyZW3CjwYkaOIDFqLAigIciBDAGINEmw5MkDJWPKjDkQQACYLCHKFECgJ4GMLlEG1VlyAAEDBnz+HDD0ZsWdSTMqFQCAKsuUDiPGPCrgIoCeAgQwpaqRodOFAX5WTcozqVKfNjdGxFi1p9GeHsEyzZnVY1ijPPHa9Ml0AMe5YsX6jDpV7OEAYjOGnZw4pmOOGA/8HcDQquXLDsMOXEp5LuGRAunyTY2R84ACVAHbvIiUwIGIrMOuFmh3LlCef31HhHyAgO7dvAnkJVDU+M/hflX2HDowslHXKwETxvgcMljUqZVi2Yxo/OvPn2R5jg8LFmFkuyIVg60a+/tk5NzPi9Zst+R0AWxNRpxCmRUkW1deXRfWRQ/ZZhBluk12QEYMvqRga/EJBB5I7PWWlnEvkbQVekcxh9xGMgF2l1Uh1mTXSJP91KKGisGo4IwlaUWQbNRxlKNXBOkm0UslIbgfTALidlJREtkomY4gVeUaaF09yVCURVJWXXwy+RhZeltKltiGCW224kj0KUiVjymCuKUBe/Wo0ExZDnSXZF0+FJxwhrGWEYZzUQSdR2dNeFFk0PUJEXRkajhehTOeFBAAIfkECREABgAsAAAAACQAMACC3tv6ccf2cnzOGBpUDwBbAQAAAAAAAAAACP8ADQgcSLCgwYMIEyYEoLChQwMAIj6cWDCARQEUMxq4iFEjxQACOnpsGABASJEjDVqMaDIkS4YpBa58SVNiypUlI550yXIkgJwmBwwoQJTATpsfXwogUEAoAaEDjsKcCJLl0AEXhQrQuXWqQ44/hbYMoDVk1Z9UQW4lG5Wo0wFPXYL8qFZAVLtNBZDNe1Ijx5NMjeKNi/Kj2Z2ISxbWaHZmzZgD9Wa9C3ngS4sgoWL2mrFuRMxqQacMCVVvVNA8ferUqjUz1gCqrd4FulNgX4WYT3KNqrOk1pZ6ORckTXoATN667W49LLxgVNYY5a5VvFx3w8YWDexEfTJzV4XEMWuPZ4357knkCYsrh7gauVDFP0OCNy//ZdnfMmE/lF/fpUjeJlVml1iReQeZUiKRhpRHn61EEE8lqZabV1U5yOBPHFkWmoUZxVfXQHVJ1pxCn0kmn0yI9URRTXqBqNtLFCFmnUDxyRgjT8p5pZ6KD9XU0oO/wdhjVzUmmGKJDkmWW4sFbifaV6DNNZyT2VXmUUAAOw==";
 const IMAI_ROBOT_ATLAS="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";
-const VERSION="aigzt-cf-5.512-work-history-storage";
+const VERSION="aigzt-cf-5.513-work-session";
 /* BUILD VIDEO EVIDENCE */
-const ASSET_VERSION="858-kilo-personal-free";
+const ASSET_VERSION="859-work-session";
 const FREE_MODELS=[
  {id:"free:auto",name:"免费自动",provider:"free",type:"text",free:true,isRoute:true}
 ];
@@ -4125,19 +4125,19 @@ const CS_TASK_ID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const CS_TICKET=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-f0-9]{64}$/i;
 const CS_NAME=/^[a-z0-9](?:[a-z0-9-]{4,128}[a-z0-9])$/;
 const CS_WAIT="等待云电脑",CS_RUN="执行中",CS_DONE="已完成",CS_FAIL="执行失败";
-const CS_CLAIM_MS=15*60000,CS_RESULT_MS=25*60000;
+const CS_CLAIM_MS=15*60000,CS_RESULT_MS=25*60000,CS_BRIDGE_MS=10*60000;
 const CS_PROGRESS_STAGES=["verify_repo","read_files","model","validate"];
 function codespacesProgress(spec){
  return (Array.isArray(spec?.progress)?spec.progress:[]).filter(x=>x&&CS_PROGRESS_STAGES.includes(x.stage)&&Number.isFinite(x.at)).slice(0,CS_PROGRESS_STAGES.length);
 }
-function codespacesRunnerPath(path){return ["/api/work/codespaces/claim","/api/work/codespaces/result","/api/work/codespaces/progress"].includes(path)}
+function codespacesRunnerPath(path){return ["/api/work/codespaces/claim","/api/work/codespaces/result","/api/work/codespaces/progress","/api/work/codespaces/next","/api/work/codespaces/close"].includes(path)}
 function codespacesName(value){const name=String(value||"").trim().toLowerCase();if(!CS_NAME.test(name))throw workError("请输入 Codespaces 实例名称");return name}
 function codespacesPaths(value,role="edit"){
  const paths=[...new Set(String(value||"").split(/[\r\n,，;；]+/).map(x=>x.trim()).filter(Boolean))],names=new Set();
  if(paths.length>8)throw workError("一次请选择最多8个文件，检查时也可留空自动查找");
  for(const x of paths){
   const range=x.match(/^(.+):([1-9]\d{0,6})-([1-9]\d{0,6})$/);
-  if(range&&(role!=="review"||Number(range[3])<Number(range[2])||Number(range[3])-Number(range[2])>=1000))throw workError(role==="review"?"行段无效，请使用起始-结束行（最多1000行）":"修改请选择完整文件，不要填写行号");
+  if(range&&(!["review","edit"].includes(role)||Number(range[3])<Number(range[2])||Number(range[3])-Number(range[2])>=1000))throw workError("行段无效，请使用起始-结束行（最多1000行）");
   const path=range?range[1]:x,parts=path.split("/"),workflow=role==="review"&&parts[0]===".github"&&parts[1]==="workflows"&&parts.length===3;
   if(path.length>200||!/^[A-Za-z0-9_. /-]+$/.test(path)||path.startsWith("-")||parts.some((s,i)=>!s||s.startsWith(".")&&!(workflow&&i===0))||/(?:secret|credential|password|private.?key|(^|[/_.-])token([/_.-]|$)|\.(?:pem|key|env)$)/i.test(path)||! /\.(?:js|ts|tsx|jsx|py|go|rs|java|html|css|json|md|mjs|cjs|sql|toml|yaml|yml|sh|txt)$/i.test(path)||names.has(path))throw workError("文件路径无效、重复或涉及敏感路径，请选择公开文本文件");
   names.add(path);
@@ -4145,7 +4145,11 @@ function codespacesPaths(value,role="edit"){
  return paths;
 }
 function codespacesInfo(info){try{const o=JSON.parse(info||"");return CS_NAME.test(o.name)?{name:o.name,verifiedAt:Number(o.verifiedAt)||0}:null}catch{return null}}
-async function codespacesConnection(env,user){const x=await dbGet(env.DB,"SELECT info FROM imai_work_connections WHERE user_id=? AND provider='codespaces'",user.id);return codespacesInfo(x?.info)}
+function codespacesBridge(info,now=Date.now()){
+ try{const v=JSON.parse(info||"").bridge;if(CS_TASK_ID.test(v?.id||"")&&/^[a-f0-9]{64}$/.test(v.hash||"")&&Number.isSafeInteger(v.startedAt)&&Number.isSafeInteger(v.expiresAt)&&v.startedAt<=now&&v.expiresAt>now&&v.expiresAt-v.startedAt===CS_BRIDGE_MS)return v}catch{}
+ return null;
+}
+async function codespacesConnection(env,user){const x=await dbGet(env.DB,"SELECT info FROM imai_work_connections WHERE user_id=? AND provider='codespaces'",user.id);const info=codespacesInfo(x?.info),bridge=codespacesBridge(x?.info);return info?{...info,...(bridge?{bridgeSessionId:bridge.id,bridgeExpiresAt:bridge.expiresAt}:{})}:null}
 async function codespacesConfigure(req,env,user,path){
  requireUser(user);await workSchema(env);const b=await parseJSON(req,4000);
  if(path.endsWith("/disconnect")){await dbRun(env.DB,"DELETE FROM imai_work_connections WHERE user_id=? AND provider='codespaces'",user.id);return response({ok:true})}
@@ -4167,7 +4171,7 @@ async function codespacesChatTurn(req,env,user,b,markMutation){
  const paths=role==="deploy"?[]:codespacesPaths(b.repositoryFiles,role);
  if(role!=="review"&&(target.branch!=="main"||!target.ciphertext))throw workError("修改或部署需要已绑定 main 仓库的个人 GitHub 写入授权",403);
  if(role==="edit"&&!paths.length)throw workError("修改须指定具体文件");
- const spec={role,repo:target.full_name,repoId:target.id,branch:target.branch,paths,prompt,codespace:conf.name};
+ const spec={role,repo:target.full_name,repoId:target.id,branch:target.branch,paths,prompt,codespace:conf.name,bridgeEligible:b.chatMode==="work",...(b.chatMode==="work"&&conf.bridgeSessionId?{bridgeSessionId:conf.bridgeSessionId}:{})};
  const fp=await sha(JSON.stringify(spec)),title=prompt.slice(0,36),now=Date.now(),messageId=crypto.randomUUID(),assistantMessageId=crypto.randomUUID();
  let chatId=typeof b.chatId==="string"?b.chatId:null;
  if(chatId)requireChatHistoryMode(await dbGet(env.DB,"SELECT id,"+historyModeExpr()+" AS history_mode FROM chats WHERE id=? AND user_id=?",chatId,user.id),b.chatMode,{resumeLegacy:false});
@@ -4195,10 +4199,31 @@ async function codespacesLaunch(req,env,user){
  url.searchParams.set("gzt_task",id);url.searchParams.set("gzt_ticket",ticket);
  return response({ok:true,url:url.href,expiresAt:now+CS_CLAIM_MS},200,{"cache-control":"no-store"});
 }
+async function codespacesBridgeTurn(env,path,b,owner,hash){
+ const binding=await dbGet(env.DB,"SELECT info FROM imai_work_connections WHERE user_id=? AND provider='codespaces'",owner),conf=codespacesInfo(binding?.info),bridge=codespacesBridge(binding?.info);
+ if(!conf||!bridge||bridge.hash!==hash||b.codespace!==conf.name)return fail("工作连接已结束或无效",403);
+ if(path.endsWith("/close")){
+  const saved=await dbRun(env.DB,"UPDATE imai_work_connections SET info=?,updated_at=? WHERE user_id=? AND provider='codespaces' AND info=?",JSON.stringify(conf),Date.now(),owner,binding.info);
+  return saved.meta?.changes?response({ok:true}):fail("工作连接已变化",409);
+ }
+ const row=await dbGet(env.DB,"SELECT id,prompt FROM imai_work_tasks WHERE user_id=? AND provider='codespaces' AND state=? AND remote_id IS NULL AND role IN ('review','edit') AND created_at>=? AND json_extract(prompt,'$.bridgeSessionId')=? ORDER BY created_at,id LIMIT 1",owner,CS_WAIT,bridge.startedAt,bridge.id);
+ if(!row)return response({ok:true,task:null});
+ const spec=JSON.parse(row.prompt);
+ if(!spec.bridgeEligible||spec.codespace!==conf.name||spec.bridgeSessionId!==bridge.id||!["review","edit"].includes(spec.role))return fail("任务不属于本次工作连接",409);
+ const now=Date.now();
+ if(now>=bridge.expiresAt)return fail("工作连接已过期",403);
+ const ticket=owner+"."+hex(crypto.getRandomValues(new Uint8Array(32))),taskHash=await sha(ticket);
+ const saved=await dbRun(env.DB,"UPDATE imai_work_tasks SET remote_id=?,state=?,updated_at=? WHERE user_id=? AND id=? AND provider='codespaces' AND state=? AND remote_id IS NULL AND prompt=? AND EXISTS(SELECT 1 FROM imai_work_connections WHERE user_id=? AND provider='codespaces' AND info=?)",taskHash,CS_RUN,now,owner,row.id,CS_WAIT,row.prompt,owner,binding.info);
+ if(!saved.meta?.changes)return response({ok:true,task:null});
+ return response({ok:true,task:{id:row.id,ticket,job:spec}},200,{"cache-control":"no-store"});
+}
 async function codespacesRunner(req,env,path){
  const ticket=String(req.headers.get("X-AIGZT-Work-Ticket")||"");if(req.method!=="POST"||!CS_TICKET.test(ticket))return fail("任务授权无效",403);
- await workSchema(env);const b=await parseJSON(req,80000),id=String(b.id||"");if(!CS_TASK_ID.test(id))return fail("任务授权无效",403);
- const owner=ticket.split(".")[0],hash=await sha(ticket),row=await dbGet(env.DB,"SELECT user_id,id,prompt,state,result,updated_at FROM imai_work_tasks WHERE user_id=? AND id=? AND provider='codespaces' AND remote_id=?",owner,id,hash);
+ await workSchema(env);const b=await parseJSON(req,80000),id=String(b.id||"");
+ const owner=ticket.split(".")[0],hash=await sha(ticket);
+ if(path.endsWith("/next")||path.endsWith("/close"))return codespacesBridgeTurn(env,path,b,owner,hash);
+ if(!CS_TASK_ID.test(id))return fail("任务授权无效",403);
+ const row=await dbGet(env.DB,"SELECT user_id,id,prompt,state,result,updated_at FROM imai_work_tasks WHERE user_id=? AND id=? AND provider='codespaces' AND remote_id=?",owner,id,hash);
  if(!row)return fail("任务授权无效",403);
  const spec=JSON.parse(row.prompt),now=Date.now();
  if(path.endsWith("/claim")){
@@ -4206,9 +4231,15 @@ async function codespacesRunner(req,env,path){
   const binding=await dbGet(env.DB,"SELECT info FROM imai_work_connections WHERE user_id=? AND provider='codespaces'",owner);if(codespacesInfo(binding?.info)?.name!==spec.codespace)return fail("连接已撤销或改变",403);
   const saved=await dbRun(env.DB,"UPDATE imai_work_tasks SET state=?,updated_at=? WHERE user_id=? AND id=? AND provider='codespaces' AND remote_id=? AND state=?",CS_RUN,now,row.user_id,id,hash,CS_WAIT);
   if(!saved.meta?.changes)return fail("任务已经领取",409);
-  const info=JSON.stringify({name:spec.codespace,verifiedAt:now});
-  await dbRun(env.DB,"UPDATE imai_work_connections SET info=?,updated_at=? WHERE user_id=? AND provider='codespaces' AND info=?",info,now,row.user_id,binding.info);
-  return response({ok:true,claimed:true,job:spec},200,{"cache-control":"no-store"});
+  let bridge=null,bridgeData=null;
+  if(spec.bridgeEligible===true&&b.bridge===true){
+   const sessionTicket=owner+"."+hex(crypto.getRandomValues(new Uint8Array(32)));
+   bridgeData={id:crypto.randomUUID(),hash:await sha(sessionTicket),startedAt:now,expiresAt:now+CS_BRIDGE_MS};
+   bridge={ticket:sessionTicket,expiresAt:bridgeData.expiresAt};
+  }
+  const info=JSON.stringify({name:spec.codespace,verifiedAt:now,...(bridgeData?{bridge:bridgeData}:{})});
+  const recorded=await dbRun(env.DB,"UPDATE imai_work_connections SET info=?,updated_at=? WHERE user_id=? AND provider='codespaces' AND info=?",info,now,row.user_id,binding.info);
+  return response({ok:true,claimed:true,job:spec,...(bridge&&recorded.meta?.changes?{bridge}:{})},200,{"cache-control":"no-store"});
  }
  if(path.endsWith("/progress")){
   if(row.state!==CS_RUN||now-row.updated_at>CS_RESULT_MS)return fail("任务已结束或执行凭据过期",409);
@@ -4227,7 +4258,7 @@ async function codespacesRunner(req,env,path){
  let finalState=state;
  if(spec.role==="edit"&&state===CS_DONE){
   if(!/^[a-f0-9]{40}$/.test(b.head||"")||!Array.isArray(b.edits)||!b.edits.length||b.edits.length>8||utf(JSON.stringify(b.edits)).length>48000)return fail("修改结果或基线无效");
-  const paths=new Set();for(const e of b.edits){if(!spec.paths.includes(e.path)||paths.has(e.path)||typeof e.old!=="string"||typeof e.replacement!=="string"||!e.old||!e.replacement.trim()||e.old===e.replacement||workSensitive(e.old+"\n"+e.replacement))return fail("修改内容不符合原授权范围");paths.add(e.path)}
+  const paths=new Set();for(const e of b.edits){if(!spec.paths.some(p=>p.replace(/:[1-9]\d{0,6}-[1-9]\d{0,6}$/,"")===e.path)||paths.has(e.path)||typeof e.old!=="string"||typeof e.replacement!=="string"||!e.old||!e.replacement.trim()||e.old===e.replacement||workSensitive(e.old+"\n"+e.replacement))return fail("修改内容不符合原授权范围");paths.add(e.path)}
   spec.edit={head:b.head,edits:b.edits};finalState="待确认修改";
  }else if(b.edits!==undefined||b.head!==undefined)return fail("此任务不允许返回修改");
  const saved=spec.edit?await dbRun(env.DB,"UPDATE imai_work_tasks SET state=?,result=?,prompt=?,updated_at=? WHERE user_id=? AND id=? AND provider='codespaces' AND remote_id=? AND state=?",finalState,result,JSON.stringify(spec),now,row.user_id,id,hash,CS_RUN):await dbRun(env.DB,"UPDATE imai_work_tasks SET state=?,result=?,updated_at=? WHERE user_id=? AND id=? AND provider='codespaces' AND remote_id=? AND state=?",state,result,now,row.user_id,id,hash,CS_RUN);
@@ -4258,8 +4289,8 @@ async function codespacesAction(req,env,user){
   const head=await deepHead(repo,key,scope,true);let plan;
   if(row.state==="待确认修改"&&spec.role==="edit"&&spec.edit){
    if(head!==spec.edit.head)return fail("仓库 HEAD 已改变，原修改不能提交",409);
-   const checked=await deepEdits(repo,key,head,spec.edit.edits,scope);
-   plan=await deepPlan(env,user,spec.chatId,repo,"repo_commit_plan",{head,message:"Update "+spec.paths.map(x=>x.split("/").pop()).join(", ").slice(0,150),edits:spec.edit.edits},"仓库 "+repo.full_name+" / main\n基线 "+head+"\n"+checked.preview);
+   const checked=await deepEdits(repo,key,head,spec.edit.edits,scope,spec.paths);
+   plan=await deepPlan(env,user,spec.chatId,repo,"repo_commit_plan",{head,message:"Update "+spec.paths.map(x=>x.split("/").pop()).join(", ").slice(0,150),edits:spec.edit.edits,codespacesPaths:spec.paths},"仓库 "+repo.full_name+" / main\n基线 "+head+"\n"+checked.preview);
   }else if(["待选择工作流","已提交修改"].includes(row.state)){
    if(!Number.isSafeInteger(b.workflow)||b.workflow<1)return fail("请选择现有工作流");
    const w=await githubWorkRead(repo.full_name,"/actions/workflows/"+b.workflow,key);
@@ -4654,10 +4685,14 @@ async function deepLoadCheckpoint(env,user,chatId,messageId,ctx,model,requestId=
   return requestId===null&&deepPublicReadScope(ctx)&&!!ctx.modelGrant&&saved.portableGrant===ctx.modelGrant&&portableFrom!==model&&DEEP_MODELS.has(portableFrom)&&DEEP_MODELS.has(model)&&deepTaskMatches(saved,ctx,portableFrom)?deepCheckpointEntries(saved.entries):[];
  }catch{return []}
 }
-async function deepEdits(r,key,head,edits,scope=null){
+async function deepEdits(r,key,head,edits,scope=null,codespacesSelection=null){
  if(!Array.isArray(edits)||!edits.length||edits.length>DEEP_MAX_COMMIT_EDITS)throw workError("修改参数无效");
  if(utf(JSON.stringify(edits)).length>DEEP_MAX_COMMIT_PLAN_BYTES)throw workError("提交计划超过96 KB，请缩小修改内容");
  const files=new Map(),preview=[];let treeBytes=0;
+ const selected=codespacesSelection===null?null:new Map(codespacesSelection.map(value=>{
+  const m=value.match(/^(.+):([1-9]\d{0,6})-([1-9]\d{0,6})$/);
+  return [m?m[1]:value,m?[Number(m[2]),Number(m[3])]:null];
+ }));
  const tree=await githubWorkRead(r.full_name,"/git/trees/"+head+"?recursive=1",key,{scope});
  if(!Array.isArray(tree.tree)||tree.truncated)throw workError("不能确认完整基线树，请缩小操作范围");
  const entries=new Map(tree.tree.map(entry=>[entry.path,entry]));
@@ -4665,17 +4700,43 @@ async function deepEdits(r,key,head,edits,scope=null){
   const path=deepPath(e?.path),old=e?.old,replacement=e?.replacement;
   if(typeof old!=="string"||typeof replacement!=="string"||(!old&&!replacement)||old===replacement||workSensitive(old+"\n"+replacement))throw workError("修改内容无效或含潜在密钥");
   const original=entries.get(path);
+  if(selected&&(!selected.has(path)||!old||!original||files.has(path)))throw workError("修改超出云电脑授权范围");
   let f=files.get(path);
   if(!f){
    if(original&&(!["100644","100755"].includes(original.mode)||original.type!=="blob"))throw workError("不能修改此类型路径");
    if(!old&&original)throw workError("新建文件已存在");if(old&&!original)throw workError("原文件不存在");
-   f={path,mode:original?.mode||"100644",content:original?await deepRead(r,key,head,path,false,scope):""};
+   let content="";
+   if(selected&&original){
+    const limit=2*1024*1024;
+    if(!Number.isSafeInteger(original.size)||original.size<0||original.size>limit||!(/^[a-f0-9]{40}$/i.test(original.sha||"")))throw workError("云电脑完整修改文件超出2MiB安全边界");
+    const blob=await githubWorkRead(r.full_name,"/git/blobs/"+original.sha,key,{scope});
+    if(blob.sha!==original.sha||blob.encoding!=="base64"||typeof blob.content!=="string")throw workError("修改基线未确认");
+    const bytes=fromB64(blob.content.replace(/\s/g,""));
+    if(bytes.length!==original.size)throw workError("修改基线长度不符");
+    content=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    const range=selected.get(path);
+    if(content.includes("\0")||(!range&&workSensitive(content)))throw workError("文件含潜在密钥或非文本",403);
+    if(range){
+     const lines=content.match(/[^\r\n\v\f\x1c-\x1e\x85\u2028\u2029]*(?:\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029]|$)/g).filter(Boolean);
+     if(range[0]<1||range[1]<range[0]||range[1]-range[0]>=1000||range[1]>lines.length)throw workError("授权行段无效");
+     const start=lines.slice(0,range[0]-1).join("").length,end=start+lines.slice(range[0]-1,range[1]).join("").length,pos=content.indexOf(old);
+     if(pos<start||pos+old.length>end||content.indexOf(old,pos+1)!==-1)throw workError("修改越过授权行段或原文不唯一");
+     const selectedText=content.slice(start,end),changed=selectedText.replace(old,()=>replacement);
+     if(workSensitive(selectedText)||workSensitive(changed))throw workError("授权行段含潜在密钥",403);
+     // Retain the boundary newline when the original selection is followed by
+     // more source; never combine a touched line with an untouched line.
+     const tail=selectedText.match(/(?:\r\n|[\r\n\v\f\x1c-\x1e\x85\u2028\u2029])$/)?.[0];
+     if(end<content.length&&(!tail||!changed.endsWith(tail)))throw workError("不能跨越授权行段边界");
+
+    }
+   }else if(original)content=await deepRead(r,key,head,path,false,scope);
+   f={path,mode:original?.mode||"100644",content};
   }
   const priorBytes=files.has(path)?utf(f.content).length:0;
   if(old){if(f.content.split(old).length!==2)throw workError("原文未唯一匹配："+path);f.content=f.content.replace(old,()=>replacement)}
   else{if(files.has(path)||original)throw workError("不能覆盖已有文件");f.content=replacement}
   const bytes=utf(f.content).length;
-  if(workSensitive(f.content)||bytes>1000000)throw workError("结果文件不符合安全限制");
+  if((!selected?.get(path)&&workSensitive(f.content))||bytes>(selected?2*1024*1024:1000000))throw workError("结果文件不符合安全限制");
   treeBytes+=bytes-priorBytes;
   if(treeBytes>DEEP_MAX_COMMIT_TREE_BYTES)throw workError("本次提交的结果文件超过4 MB");
   files.set(path,f);preview.push(path+"\n原文：\n"+old+"\n替换为：\n"+replacement);
@@ -4840,7 +4901,7 @@ async function deepApprove(env,user,ctx,chatId,id,onActivity=null){
    if(p.kind==="repo_commit_plan"){
     const target=workTraceTarget(p.kind,p.args,{repo:r});
     step=workTraceStep(onActivity,"edit","写入修改",target);
-    const edits=await deepEdits(r,key,head,p.args.edits,scope),parent=await githubWorkRead(r.full_name,"/git/commits/"+head,key);
+    const edits=await deepEdits(r,key,head,p.args.edits,scope,p.args.codespacesPaths??null),parent=await githubWorkRead(r.full_name,"/git/commits/"+head,key);
     deepTaskActivity(onActivity,"edit");
     const tree=await gh("/git/trees","POST",{base_tree:parent.tree.sha,tree:edits.files.map(f=>({...f,type:"blob"}))});
     if(!/^[a-f0-9]{40}$/i.test(tree.sha||""))throw workError("目录写入未确认",502);
@@ -8866,10 +8927,10 @@ async function workRoutes(req,env,user,path){
  if(path==="/api/work/bootstrap"&&req.method==="GET")return workBootstrap(env,user);
  if(path==="/api/work/preferences"&&req.method==="GET")return response({ok:true,preferences:await workPreferences(env,user)});
  if(path==="/api/work/repos"&&req.method==="GET"){const d=await env.DB.prepare("SELECT id,full_name,url,branch,private,CASE WHEN ciphertext<>'' THEN 1 ELSE 0 END AS has_token,updated_at FROM imai_work_repositories WHERE user_id=? ORDER BY updated_at DESC").bind(user.id).all();return response({ok:true,repos:d.results||[]})}
- if(path==="/api/work/connections"&&req.method==="GET"){const d=await env.DB.prepare("SELECT provider,info,updated_at FROM imai_work_connections WHERE user_id=? ORDER BY provider").bind(user.id).all();return response({ok:true,connections:d.results||[]})}
+ if(path==="/api/work/connections"&&req.method==="GET"){const d=await env.DB.prepare("SELECT provider,info,updated_at FROM imai_work_connections WHERE user_id=? ORDER BY provider").bind(user.id).all();return response({ok:true,connections:(d.results||[]).map(x=>x.provider==="codespaces"?{...x,info:JSON.stringify(codespacesInfo(x.info))}:x)})}
  if(path==="/api/work/tasks"&&req.method==="GET"){const summary=new URL(req.url).searchParams.get("summary")==="1";const sql=summary?"SELECT id,provider,role,title,state,created_at,updated_at FROM imai_work_tasks WHERE user_id=? ORDER BY created_at DESC LIMIT 60":"SELECT id,provider,role,title,prompt,state,remote_id,url,result,created_at,updated_at FROM imai_work_tasks WHERE user_id=? ORDER BY created_at DESC LIMIT 60";const d=await env.DB.prepare(sql).bind(user.id).all();return response({ok:true,tasks:d.results||[]})}
  if(path==="/api/work/events"&&req.method==="GET"){const q=new URL(req.url).searchParams,id=q.get("id")||"",cursor=q.get("cursor")||"";if(!/^[0-9a-f-]{36}$/i.test(id)||cursor.length>3000)return fail("任务或游标无效");const t=await dbGet(env.DB,"SELECT provider,remote_id FROM imai_work_tasks WHERE user_id=? AND id=?",user.id,id);if(t?.provider!=="manus"||!t.remote_id)return fail("任务不存在或未授权",404);const key=await workKey(env,user,"manus"),d=await workFetch("https://api.manus.ai/v2/task.listMessages?task_id="+encodeURIComponent(t.remote_id)+"&order=desc&limit=80&verbose=true"+(cursor?"&cursor="+encodeURIComponent(cursor):""),key,"manus");if(d.ok!==true||d.task_id!==t.remote_id||!Array.isArray(d.messages))throw workError("任务消息未确认",502);return response({ok:true,events:manusWorkEvents(d.messages),nextCursor:d.has_more?d.next_cursor||"":""})}
- if(path==="/api/work/task"&&req.method==="GET"){const id=new URL(req.url).searchParams.get("id")||"";if(!/^[a-f0-9-]{36}$/i.test(id))return fail("任务编号无效");const t=await dbGet(env.DB,"SELECT id,provider,role,title,prompt,state,remote_id,url,result,created_at,updated_at FROM imai_work_tasks WHERE user_id=? AND id=?",user.id,id);if(!t)return fail("任务不存在或未授权",404);if(t.provider==="codespaces"){const spec=JSON.parse(t.prompt);t.progress=codespacesProgress(spec);t.launchExpiresAt=t.state===CS_WAIT&&t.remote_id&&Number(t.updated_at)+CS_CLAIM_MS>Date.now()?Number(t.updated_at)+CS_CLAIM_MS:0;t.approvalId=spec.planId||null;if(t.approvalId){const p=await dbGet(env.DB,"SELECT payload FROM imai_deep_plans WHERE user_id=? AND id=? AND chat_id=?",user.id,t.approvalId,spec.chatId);t.approvalSummary=p?JSON.parse(p.payload).summary:""}if(t.state===CS_RUN&&Date.now()-Number(t.updated_at)>CS_RESULT_MS)t.state="执行超时，未自动重试";delete t.remote_id;delete t.prompt;}return response({ok:true,task:t})}
+ if(path==="/api/work/task"&&req.method==="GET"){const id=new URL(req.url).searchParams.get("id")||"";if(!/^[a-f0-9-]{36}$/i.test(id))return fail("任务编号无效");const t=await dbGet(env.DB,"SELECT id,provider,role,title,prompt,state,remote_id,url,result,created_at,updated_at FROM imai_work_tasks WHERE user_id=? AND id=?",user.id,id);if(!t)return fail("任务不存在或未授权",404);if(t.provider==="codespaces"){const spec=JSON.parse(t.prompt);t.progress=codespacesProgress(spec);t.launchExpiresAt=t.state===CS_WAIT&&t.remote_id&&Number(t.updated_at)+CS_CLAIM_MS>Date.now()?Number(t.updated_at)+CS_CLAIM_MS:0;if(t.state===CS_WAIT&&!t.remote_id&&spec.bridgeSessionId){const conf=await codespacesConnection(env,user);if(conf?.bridgeSessionId===spec.bridgeSessionId)t.bridgeExpiresAt=conf.bridgeExpiresAt;}t.approvalId=spec.planId||null;if(t.approvalId){const p=await dbGet(env.DB,"SELECT payload FROM imai_deep_plans WHERE user_id=? AND id=? AND chat_id=?",user.id,t.approvalId,spec.chatId);t.approvalSummary=p?JSON.parse(p.payload).summary:""}if(t.state===CS_RUN&&Date.now()-Number(t.updated_at)>CS_RESULT_MS)t.state="执行超时，未自动重试";delete t.remote_id;delete t.prompt;}return response({ok:true,task:t})}
  if(path==="/api/work/sources"&&req.method==="GET")return response({ok:true,sources:await workSources(await workKey(env,user,"jules"))});
  if(req.method!=="POST")return fail("路径不存在",404);
  const b=await parseJSON(req,40000),p=String(b.provider||"");

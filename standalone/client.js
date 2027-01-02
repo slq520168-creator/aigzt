@@ -10278,14 +10278,14 @@ function renderCodespacesTask(bubble,id){
  function dispose(){clearTimeout(timer);observer.disconnect();document.removeEventListener("visibilitychange",wake);window.removeEventListener("pageshow",wake);if(activeChatAgentCards.get(key)===card)activeChatAgentCards.delete(key)}
  function wake(){clearTimeout(timer);if(current()&&visible&&!document.hidden&&!terminal&&!busy)void read()}
  function schedule(){clearTimeout(timer);if(current()&&visible&&!document.hidden&&!terminal&&(state==="执行中"||state==="等待云电脑"&&launchExpiresAt>Date.now()))timer=setTimeout(wake,8000)}
- async function read(){if(!current()||busy)return;busy=true;try{const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,12000);if(!current())return;const t=d.task;if(t.provider!=="codespaces")throw Error("任务类型无效");state=String(t.state);launchExpiresAt=Number(t.launchExpiresAt)||0;terminal=["已完成","执行失败","执行超时，未自动重试","待确认修改","待选择工作流","已提交修改","已提交工作流","操作待核对"].includes(state);status.textContent="云电脑 · "+(state==="等待云电脑"&&launchExpiresAt>Date.now()?"等待云电脑确认启动":state);
+ async function read(){if(!current()||busy)return;busy=true;try{const d=await api("/api/work/task?id="+encodeURIComponent(id),undefined,12000);if(!current())return;const t=d.task;if(t.provider!=="codespaces")throw Error("任务类型无效");state=String(t.state);launchExpiresAt=Number(t.launchExpiresAt)||Number(t.bridgeExpiresAt)||0;terminal=["已完成","执行失败","执行超时，未自动重试","待确认修改","待选择工作流","已提交修改","已提交工作流","操作待核对"].includes(state);status.textContent="云电脑 · "+(state==="等待云电脑"&&Number(t.bridgeExpiresAt)>Date.now()?"已连接，等待领取任务":state==="等待云电脑"&&launchExpiresAt>Date.now()?"等待云电脑确认启动":state);
  const labels={verify_repo:"核对仓库与版本",read_files:"读取授权文件",model:t.role==="edit"?"模型正在修改":"模型正在分析",validate:"检查修改与语法"};
  const events=Array.isArray(t.progress)?t.progress.filter(x=>Object.hasOwn(labels,x.stage)):[];
  const running=state==="执行中",done=state==="已完成"||state==="待确认修改"||state==="已提交修改"||state==="已提交工作流";
  const details=events.map((x,i)=>(i<events.length-1||done?"✓ ":running?"● ":"• ")+labels[x.stage]).join("\n");
  const progressText=details||(running?"云电脑已领取任务，等待执行阶段回传…":"");
  if(progress.textContent!==progressText)progress.textContent=progressText;
- progress.hidden=!progressText;result.textContent=t.result||"";launch.hidden=state!=="等待云电脑";if(state!=="等待云电脑")open.hidden=true;
+ progress.hidden=!progressText;result.textContent=t.result||"";launch.hidden=state!=="等待云电脑"||Number(t.bridgeExpiresAt)>Date.now();if(state!=="等待云电脑"||Number(t.bridgeExpiresAt)>Date.now())open.hidden=true;
  approvalId=t.approvalId||"";planText=t.approvalSummary||"";planPreview.textContent=planText;planPreview.hidden=!approvalId;
  commit.hidden=state!=="待确认修改"||!!approvalId;deploy.hidden=!["待选择工作流","已提交修改"].includes(state)||!!approvalId;approve.hidden=!approvalId;check.hidden=state!=="已提交工作流";}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;schedule()}}
  async function prepare(){if(!current()||busy)return;busy=true;launch.disabled=true;try{const d=await api("/api/work/codespaces/launch",{id},12000);if(!current())return;const url=new URL(d.url);if(url.protocol!=="https:"||! /^[a-z0-9-]+-8501\.app\.github\.dev$/.test(url.hostname)||url.username||url.password||url.pathname!=="/"||url.searchParams.get("gzt_task")!==id||! /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-f0-9]{64}$/i.test(url.searchParams.get("gzt_ticket")||""))throw Error("云电脑链接无效");open.href=url.href;open.hidden=false;launchExpiresAt=Number(d.expiresAt)||0;status.textContent="等待云电脑 · 打开后确认启动";}catch(e){if(current())status.textContent=humanError(e)}finally{busy=false;launch.disabled=false;schedule()}}
@@ -10509,7 +10509,7 @@ function renderRepositoryPicker(root,t){
   const options=node("details","chat-tool-add"),form=node("div","chat-tool-form");if(selectedChatMode==="work")options.open=true;
   options.append(node("summary","","所选仓库选项"));
   if(t.agent!=="manus"){
-   const paths=node("textarea");paths.rows=2;paths.placeholder=t.agent==="codespaces"?"检查可留空；路径或路径:起始行-结束行（修改填完整路径）":"可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
+   const paths=node("textarea");paths.rows=2;paths.placeholder=t.agent==="codespaces"?"检查可留空；修改填写文件路径或行段":"可选：文件路径或路径:起始行-结束行";paths.value=t.repoFiles;
    const consent=toolInput("checkbox","");consent.checked=t.repositoryConsent;
    paths.addEventListener("input",()=>{t.repoFiles=paths.value});consent.addEventListener("change",()=>{t.repositoryConsent=consent.checked});
    form.append(toolLabel("指定文件（可选）",paths),toolLabel("允许本轮模型读取所选仓库代码",consent));

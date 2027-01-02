@@ -14,7 +14,7 @@ test('private task ticket is bound to one owner and one Codespace',async()=>{con
 test('claim only once, result returns idempotently without extra work',async()=>{const f=fixture();const claim=await f.call('/api/work/codespaces/claim',{codespace:f.spec.codespace});assert.equal(claim.status,200);assert.equal(claim.d.claimed,true);assert.equal(f.row.state,'执行中');assert.equal((await f.call('/api/work/codespaces/claim',{codespace:f.spec.codespace})).status,409);const result={state:'completed',result:'实际读取 package.json'};assert.equal((await f.call('/api/work/codespaces/result',result)).status,200);assert.equal(f.row.state,'已完成');assert.equal((await f.call('/api/work/codespaces/result',result)).d.reused,true);assert.equal((await f.call('/api/work/codespaces/result',{state:'failed',result:'changed'})).status,409);});
 test('revoked binding and expiry refuse claim',async()=>{const f=fixture();f.remove();assert.equal((await f.call('/api/work/codespaces/claim',{codespace:f.spec.codespace})).status,403);const g=fixture();g.row.updated_at=Date.now()-16*60000;assert.equal((await g.call('/api/work/codespaces/claim',{codespace:g.spec.codespace})).status,409);});
 test('private URL generation uses scoped ticket and keeps only its hash',async()=>{const f=fixture();const req=new Request('https://aigzt.youxuansi.online/api/work/codespaces/launch',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id})});const r=await f.ctx.cs.codespacesLaunch(req,f.ctx.env,f.ctx.user);assert.equal(r.status,200);const u=new URL(r.d.url),issued=u.searchParams.get('gzt_ticket');assert.equal(u.hostname,f.spec.codespace+'-8501.app.github.dev');assert.equal(u.searchParams.get('gzt_task'),id);assert.match(issued,/^[a-f0-9-]{36}\.[a-f0-9]{64}$/);assert.equal(f.row.remote_id,crypto.createHash('sha256').update(issued).digest('hex'));assert.notEqual(f.row.remote_id,issued)});
-test('sensitive paths and unsupported line slices refused',()=>{const {ctx}=fixture();for(const p of ['.env','src/password.js','src/../evil.js','src/app.js:1-5'])assert.throws(()=>ctx.cs.codespacesPaths(p));assert.equal(ctx.cs.codespacesPaths('src/app.js')[0],'src/app.js')});
+test('sensitive paths and unsupported line slices refused',()=>{const {ctx}=fixture();for(const p of ['.env','src/password.js','src/../evil.js','src/app.js:5-1'])assert.throws(()=>ctx.cs.codespacesPaths(p));assert.equal(ctx.cs.codespacesPaths('src/app.js')[0],'src/app.js')});
 test('existing mode routes unchanged and runner exception narrow',()=>{const w=fs.readFileSync(__dirname+'/../worker.js','utf8'),c=fs.readFileSync(__dirname+'/../client.js','utf8');assert.ok(w.includes('if(path.startsWith("/api/work-mode/"))return fail("独立工作模式已下线",410)'));assert.ok(w.includes('codespacesRunnerPath(path)&&CS_TICKET.test'));assert.ok(c.includes('["manus","codespaces"].includes(chatTools.agent)'));assert.ok(c.includes('selectedChatMode==="personal"'));assert.ok(c.includes('aigzt:codespaces-task:'));});
 
 test('edit results can only touch the selected files, and await approval',async()=>{const f=fixture();f.row.prompt=JSON.stringify({...f.spec,role:"edit"});await f.call('/api/work/codespaces/claim',{codespace:f.spec.codespace});const r={state:"completed",result:"真实差异",head:"a".repeat(40),edits:[{path:"unselected.js",old:"old",replacement:"new"}]};assert.equal((await f.call('/api/work/codespaces/result',r)).status,400);assert.equal(f.row.state,"执行中");r.edits[0].path="package.json";assert.equal((await f.call('/api/work/codespaces/result',r)).status,200);assert.equal(f.row.state,"待确认修改");assert.equal(JSON.parse(f.row.prompt).edit.head,r.head);assert.equal((await f.call('/api/work/codespaces/result',r)).d.reused,true);});
@@ -69,13 +69,40 @@ test('chat task polls a prepared launch after refresh and displays only server s
  assert.match(worker,/t\.progress=.?codespacesProgress/);
 });
 
-test("read-only Codespaces accepts public code line ranges and separators while edit and sensitive locations remain restricted",()=>{
+test("Codespaces allows scoped code line ranges in review and edit while sensitive and workflow edits remain restricted",()=>{
  const {ctx}=fixture(),parse=ctx.cs.codespacesPaths;
  assert.deepEqual(Array.from(parse('standalone/client.js:10-20，README.md; .github/workflows/windows-desktop.yml','review')),['standalone/client.js:10-20','README.md','.github/workflows/windows-desktop.yml']);
  assert.deepEqual(Array.from(parse('README.md\nREADME.md','review')),['README.md']);
- assert.throws(()=>parse('standalone/client.js:10-20','edit'));
+ assert.deepEqual(Array.from(parse('standalone/client.js:10-20','edit')),['standalone/client.js:10-20']);
  assert.throws(()=>parse('src/.env:1-2','review'));
  assert.throws(()=>parse('src/a.js:100-10','review'));
  assert.throws(()=>parse('src/a.js:1-1001','review'));
  assert.throws(()=>parse('.github/workflows/windows-desktop.yml','edit'));
+});
+
+test("one explicitly started private runner session claims only fresh, authorized chat tasks once",async()=>{
+ const {DatabaseSync}=require("node:sqlite"),db=new DatabaseSync(":memory:");
+ db.exec("CREATE TABLE imai_work_connections(user_id TEXT,provider TEXT,info TEXT,updated_at INTEGER); CREATE TABLE imai_work_tasks(user_id TEXT,id TEXT,provider TEXT,role TEXT,prompt TEXT,state TEXT,remote_id TEXT,result TEXT,created_at INTEGER,updated_at INTEGER)");
+ const f=fixture(),now=Date.now(),spec={...f.spec,bridgeEligible:true};
+ db.prepare("INSERT INTO imai_work_connections VALUES(?,?,?,?)").run(owner,"codespaces",JSON.stringify({name:spec.codespace,verifiedAt:0}),now);
+ const insert=db.prepare("INSERT INTO imai_work_tasks VALUES(?,?,?,?,?,?,?,?,?,?)");
+ insert.run(owner,id,"codespaces","review",JSON.stringify(spec),"等待云电脑",hash,null,now,now);
+ Object.assign(f.ctx,{dbGet:async(_,sql,...args)=>db.prepare(sql).get(...args),dbRun:async(_,sql,...args)=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});
+ const claim=await f.call('/api/work/codespaces/claim',{codespace:spec.codespace,bridge:true});
+ assert.equal(claim.status,200);assert.match(claim.d.bridge.ticket,/^[a-f0-9-]+\.[a-f0-9]{64}$/);
+ const info=JSON.parse(db.prepare("SELECT info FROM imai_work_connections").get().info);
+ assert.notEqual(info.bridge.hash,claim.d.bridge.ticket);
+ const nextId="92345678-abcd-1234-abcd-123456789abc",other="a2345678-abcd-1234-abcd-123456789abc";
+ const approved={...spec,bridgeSessionId:info.bridge.id};
+ insert.run(owner,nextId,"codespaces","review",JSON.stringify(approved),"等待云电脑",null,null,Date.now(),Date.now());
+ insert.run(owner,other,"codespaces","review",JSON.stringify(spec),"等待云电脑",null,null,now,now);
+ assert.equal((await f.call('/api/work/codespaces/next',{codespace:"other-instance"},claim.d.bridge.ticket)).status,403);
+ assert.equal((await f.call('/api/work/codespaces/next',{codespace:spec.codespace},ticket)).status,403);
+ const next=await f.call('/api/work/codespaces/next',{codespace:spec.codespace},claim.d.bridge.ticket);
+ assert.equal(next.d.task.id,nextId);assert.notEqual(next.d.task.ticket,claim.d.bridge.ticket);
+ assert.equal(db.prepare("SELECT state FROM imai_work_tasks WHERE id=?").get(nextId).state,"执行中");
+ assert.equal((await f.call('/api/work/codespaces/next',{codespace:spec.codespace},claim.d.bridge.ticket)).d.task,null);
+ assert.equal(db.prepare("SELECT state FROM imai_work_tasks WHERE id=?").get(other).state,"等待云电脑");
+ assert.equal((await f.call('/api/work/codespaces/close',{codespace:spec.codespace},claim.d.bridge.ticket)).status,200);
+ assert.equal((await f.call('/api/work/codespaces/next',{codespace:spec.codespace},claim.d.bridge.ticket)).status,403);
 });

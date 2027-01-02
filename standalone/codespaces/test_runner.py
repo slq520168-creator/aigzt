@@ -72,8 +72,40 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual((Path(d)/"src/big.js").read_bytes(),b"second\nthird\n")
             self.assertIn("src/big.js:2-3",prompt)
             self.assertEqual(files,["src/big.js"])
-        with self.assertRaises(runner.RunnerError): runner.validate_job({**job,"role":"edit"})
+        self.assertEqual(runner.validate_job({**job,"role":"edit"})[3],["src/big.js:2-3"])
         with self.assertRaises(runner.RunnerError): runner.validate_job({**job,"paths":["src/.env:1-2"]})
+    def test_edit_range_large_file_sends_slice_and_validates_full_file(self):
+        import hashlib
+        raw=("const padding = '"+("x"*1200000)+"';\nfunction greeting() {\n  return 'old';\n}\n").encode()
+        sha=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+        job={**self.job,"role":"edit","paths":["src/big.js:2-4"]}
+        data=[{"full_name":self.job["repo"],"private":False},{"sha":self.commit},{"tree":[{"path":"src/big.js","type":"blob","mode":"100644","size":len(raw),"sha":sha}]}]
+        def fake_run(command,cwd,env,**opts):
+            target=cwd/"src/big.js"
+            if command[0]=="aider":
+                self.assertEqual(target.read_text(),"function greeting() {\n  return 'old';\n}\n")
+                target.write_text("function greeting() {\n  return 'new';\n}\n")
+                return Mock(returncode=0,stdout="Tokens: 10 sent, 5 received",stderr="")
+            self.assertEqual(command[:2],["node","--check"])
+            self.assertEqual(target.read_bytes(),raw.replace(b"'old'",b"'new'"))
+            return Mock(returncode=0)
+        with patch.object(runner,"git_json",side_effect=data),patch.object(runner,"get",return_value=raw),patch.object(runner,"key_from_home",return_value="AQ."+"x"*50),patch.object(runner.subprocess,"run",side_effect=fake_run):
+            value=runner.edit_public(job)
+            edit=value["edits"][0]
+            self.assertEqual(edit["path"],"src/big.js")
+            self.assertLess(len(edit["old"]),100)
+            self.assertEqual(raw.decode().replace(edit["old"],edit["replacement"],1),raw.decode().replace("'old'","'new'"))
+
+    def test_active_session_uses_server_claimed_task_and_stops_when_idle(self):
+        anchor="01234567-aaaa-bbbb-cccc-0123456789ab"
+        ticket=anchor+"."+"a"*64
+        task="11234567-aaaa-bbbb-cccc-0123456789ab"
+        job_ticket=anchor+"."+"b"*64
+        sequence=[{"task":{"id":task,"ticket":job_ticket,"job":self.job}},{"task":None},{"task":None},{"ok":True}]
+        with patch.object(runner,"endpoint",side_effect=sequence) as api,patch.object(runner,"run_claimed",return_value={"state":"completed"}) as execute,patch.object(runner.time,"sleep"),patch.object(runner.time,"time",return_value=100):
+            runner.run_bridge(anchor,{"ticket":ticket,"expiresAt":200000},idle_limit=2)
+            execute.assert_called_once_with(task,job_ticket,self.job)
+            self.assertEqual([v.args[0] for v in api.call_args_list],["next","next","next","close"])
     def test_autodiscovery_relevant_nested_file(self):
         import base64
         job={**self.job,"paths":[],"prompt":"检查 standalone/codespaces/runner.py"}
